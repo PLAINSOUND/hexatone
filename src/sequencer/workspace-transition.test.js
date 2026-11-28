@@ -1,18 +1,18 @@
 import { expect, it } from "vitest";
 import { sequenceWorkspaceTransition } from "./workspace-transition.js";
 
-it.each(["io", "calculator", "manual", "hexatone"])("preserves a held snapshot on entering %s", tab => {
+it.each(["sounds", "midi", "bind", "calculator", "manual", "hexatone"])("preserves a held snapshot on entering %s", tab => {
   expect(sequenceWorkspaceTransition({ previousPerformanceTab: "sequencer",
     performanceTab: tab === "hexatone" ? "hexatone" : "sequencer",
     previousTab: "sequencer", tab, playhead: { stepIndex: 27, markerIndex: null, stopped: false },
     timedClockSeconds: -Infinity })).toBe("flush-manual-snapshot");
 });
 
-it.each(["io", "calculator", "manual", "hexatone"])("applies timed-playback policy on entering %s", tab => {
+it.each(["sounds", "midi", "bind", "calculator", "manual", "hexatone"])("applies timed-playback policy on entering %s", tab => {
   expect(sequenceWorkspaceTransition({ previousPerformanceTab: "sequencer",
     performanceTab: tab === "hexatone" ? "hexatone" : "sequencer",
     previousTab: "sequencer", tab, playhead: { stepIndex: 27, markerIndex: 3, stopped: false },
-    timedClockSeconds: 5 })).toBe(tab === "io" ? "preserve" : "stop-sequencer");
+    timedClockSeconds: 5 })).toBe(["sounds", "midi"].includes(tab) ? "preserve" : "stop-sequencer");
 });
 
 it("does nothing on unrelated renders or returning from I/O", () => {
@@ -21,12 +21,12 @@ it("does nothing on unrelated renders or returning from I/O", () => {
       previousTab, tab: "sequencer", playhead: { stepIndex: 27, stopped: true } })).toBe("preserve");
 });
 
-it.each(["io", "calculator", "manual", "hexatone"])("does not treat a manual cue as a shared snapshot in %s", tab => {
+it.each(["sounds", "midi", "bind", "calculator", "manual", "hexatone"])("does not treat a manual cue as a shared snapshot in %s", tab => {
   expect(sequenceWorkspaceTransition({ previousPerformanceTab: "sequencer",
     performanceTab: tab === "hexatone" ? "hexatone" : "sequencer",
     previousTab: "sequencer", tab,
     playhead: { stepIndex: 27, markerIndex: 0, stopped: false },
-    timedClockSeconds: -Infinity })).toBe(tab === "io" ? "preserve" : "stop-sequencer");
+    timedClockSeconds: -Infinity })).toBe(["sounds", "midi"].includes(tab) ? "preserve" : "stop-sequencer");
 });
 
 it("recognises timed ownership even without a marker and never flushes a stopped snapshot", () => {

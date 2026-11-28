@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { soundfontCacheBudget } from "../fluidsynth_synth/cache-budget.js";
+import { soundfontAdmission, soundfontCacheBudget } from "../fluidsynth_synth/cache-budget.js";
 import { soundfontErrorDetail } from "../fluidsynth_synth/load-error.js";
 import { HOSTED_SOUNDFONTS } from "../fluidsynth_synth/soundfont-catalog.js";
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "../fluidsynth_synth/index.js";
@@ -76,7 +76,7 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
         show(`${prefix}Loading ${bankName}…`);
         let copySaved;
         let source;
-        let size;
+        let admission;
         let memory;
         try {
           source = typeof bank === "string" ? createSoundfontSource({
@@ -105,14 +105,14 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
             },
             onWaitingForSilence: () => show(`${prefix}Waiting for silence to load ${bankName}…`),
             onBytesReady: (file, bytes) => {
-              size = bytes.byteLength;
               memory = peekFluidSynthEngine()?.soundfontCache ?? cache;
+              admission = soundfontAdmission(bytes.byteLength, memory);
               // Offline storage may be slow or blocked. The worklet only
               // needs the ArrayBuffer, so don't await an IndexedDB write.
               if (typeof bank === "string" && !file.cachedBankKey) {
                 copySaved = saveCopy(file, bytes);
               }
-              if (size * 2 <= memory?.budgetBytes && size * 2 + memory.estimatedBytes > memory.budgetBytes) {
+              if (admission.fitsAlone && !admission.fitsAlongside) {
                 throw new Error("SoundFont memory budget exceeded");
               }
             },
@@ -122,15 +122,14 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
         } catch (error) {
           signal.throwIfAborted();
           if (/memory budget exceeded|out of memory|allocation failed/i.test(error.message) &&
-              memory?.estimatedBytes > 0 && size * 2 <= memory.budgetBytes) {
+              memory?.estimatedBytes > 0 && admission?.fitsAlone) {
             await copySaved;
             signal.throwIfAborted();
             await onReplaceForMemory(source, signal);
             continue;
           }
-          const tooLarge = size * 2 > memory?.budgetBytes;
-          errors.push({ name: bankName, reason: tooLarge
-            ? `This bank needs ${formatMiB(size * 2)} estimated. The player limit is ${formatMiB(memory.budgetBytes)}.`
+          errors.push({ name: bankName, reason: admission?.fitsAlone === false
+            ? `This bank needs ${formatMiB(admission.estimate)} estimated. The player limit is ${formatMiB(admission.budget)}.`
             : error.message });
         }
       }

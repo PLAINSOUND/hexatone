@@ -187,6 +187,8 @@ const Keyboard = (props) => {
   useEffect(() => {
     if (keysRef.current) {
       keysRef.current.typing = props.active;
+      // Closing the sidebar returns the computer keyboard to the canvas.
+      if (props.active) keysRef.current.state.canvasInputFocused = true;
       if (!props.active && !keysRef.current.state?.canvasInputFocused &&
           typeof keysRef.current.releaseAllKeyboardNotes === "function")
         keysRef.current.releaseAllKeyboardNotes();

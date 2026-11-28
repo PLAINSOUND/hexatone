@@ -232,6 +232,7 @@ a:hover {
     position: fixed;
     top: 0;
     left: 0;
+    right: 0;
     height: 100vh;
     max-width: 40em;
     padding-left: 3.5em;
@@ -308,10 +309,14 @@ a:hover {
   right: 0.5rem;
   z-index: 100;
   padding: 0.5rem;
-  border: 1px solid #9a2f2f;
-  background: #f0e9e9;
   box-shadow: 0 0 14px rgba(230, 170, 45, 0.38);
   color: #9a2f2f;
+}
+
+.audio-recovery-alert,
+.keybinding-dialog {
+  border: 1px solid #9a2f2f;
+  background: #f0e9e9;
 }
 
 .audio-recovery-alert span {

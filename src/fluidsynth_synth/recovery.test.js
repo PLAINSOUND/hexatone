@@ -268,3 +268,14 @@ it.each([
     expect(peekFluidSynthEngine().soundfontSource.name).toBe("Next.sf2");
     read.mockRestore();
   });
+
+it("can cancel direct engine activation during a cold-start wait before creating a worklet", async () => {
+  const { getFluidSynthEngine, peekFluidSynthEngine } = await import("./index.js");
+  const controller = new AbortController();
+  const waiting = vi.fn();
+  const start = getFluidSynthEngine(() => false, { signal: controller.signal, onWaitingForSilence: waiting });
+  expect(waiting).toHaveBeenCalledOnce();
+  controller.abort();
+  await expect(start).rejects.toMatchObject({ name: "AbortError" });
+  expect(peekFluidSynthEngine()).toBeNull();
+});

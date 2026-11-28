@@ -155,8 +155,9 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
   const onApply = vi.fn();
   render(<UserSounds settings={{ dsf_timbre: 0.9 }} onApply={onApply} />);
   const menu = screen.getByLabelText("User sounds");
+  expect([...menu.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Built-in"]);
   expect([...menu.options].map(option => option.textContent)).toEqual([
-    "Default", "Reed Organ", "Hammond", "Baroque Organ", "Harpsichord", "Test Tone", "──────────",
+    "Default", "Reed Organ", "Hammond", "Baroque Organ", "Harpsichord", "Test Tone",
   ]);
   fireEvent.change(menu, { target: { value: builtinValue("Test Tone") } });
   expect(onApply.mock.calls[0][0].settings).toMatchObject({

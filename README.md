@@ -29,7 +29,7 @@ cc 2026 [PLAINSOUND MUSIC EDITION](https://www.plainsound.org)
 
 Hexatone **3.3.0-rc.6** is the current development release candidate, updated 27 November 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
 
-Six tabs organise the workspace: **HEXATONE** for tuning and keyboard layout, **SEQUENCER** for composing and playing sequences, **SOUNDS** for the built-in engines and named User Sounds, **MIDI** for controllers and external routing, **CALCULATOR** for HEJI pitch calculations, and **MANUAL** for documentation. SOUNDS and MIDI share the sequence transport and keep playback running. User Sounds can be saved locally and imported or exported as JSON.
+The seven sidebar tabs, in order, are **HEXATONE** (tuning and layout), **SEQUENCER** (capture, edit, and play sequences), **SOUNDS** (instruments and sound presets), **MIDI** (controllers and external routing), **BIND** (keyboard and MIDI assignments), **CALC** (HEJI pitch calculations), and **MANUAL**. SOUNDS and MIDI also show the transport when a sequence is loaded.
 
 Features include:
 
@@ -78,7 +78,11 @@ The **SOUNDS** tab provides four independently enabled engines: **DSF Synthesis*
 
 DSF offers volume and timbre envelopes, harmonic partials, ISO-226 compensation, and expressive velocity/pressure controls. FluidSynth loads the supplied SoundFonts or local `.sf2` / `.sf3` files, with browser storage for reuse. Baroque Organ prefers the full Organ bank on desktop and the smaller Principal bank on phones and tablets. The scsynth section layers Pluck, Buzz, Formant, and Saw through browser-local **SuperSonic** or a local **OSC bridge**.
 
+In **Load SoundFonts**, preload the banks you plan to play. Both SoundFont menus use the same status labels. **(loaded)** means ready in player memory, and **(available)** means a browser copy can be loaded. A sound preset can select its bank automatically. Resident banks support live switching. A cold load can wait for held notes to release, and the latest sound selection takes precedence. The shared **Change patches immediately and rearticulate** preference controls whether held notes finish with their original sound or retrigger when the new sound is ready.
+
 The **MIDI** tab contains controller settings and external output routing. Haken Continuum's incoming MPE bend range follows the editable MIDI Input setting, including 0 for no bending. Sound and MIDI restoration can be controlled separately.
+
+To bind a control, right-click or Option-click a sound fader, engine checkbox, or the recall button beside User Sounds. Choose **Listen for keybinding…**, move a MIDI control or press a key, then confirm the mapping. Bound controls turn green. In **BIND**, edit assignments, save named controller setups, and import or export them as JSON. For the built-in playing shortcuts, see [Keyboard Bindings](./Keyboard%20Bindings.md).
 
 Hexatone is a live performance and composition companion to [Scale Workshop](https://scaleworkshop.plainsound.org).
 

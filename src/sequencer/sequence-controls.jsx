@@ -2,6 +2,7 @@
 // It owns the PLAY FROM, TIMED PLAYBACK, and SPEED/PITCH row UI, while the
 // sequencer and timed-transport controllers own the actual playback state.
 
+import { releaseFaderFocus } from "../ui/canvas-keyboard-focus.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
 import { deriveStickyCenterValue } from "../settings/shared/sticky-center.js";
@@ -117,6 +118,7 @@ function StickyPlaybackSlider({
 
   const handlePointerDown = (event) => {
     event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
     draggingRef.current = true;
     setIsActive(true);
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -149,6 +151,7 @@ function StickyPlaybackSlider({
   };
 
   const handleKeyDown = (event) => {
+    if (releaseFaderFocus(event)) return;
     let nextValue = clampedValue;
     if (event.key === "ArrowLeft" || event.key === "ArrowDown") nextValue -= safeStep || 1;
     else if (event.key === "ArrowRight" || event.key === "ArrowUp") nextValue += safeStep || 1;

@@ -1226,7 +1226,8 @@ describe("App workspace tabs", () => {
   });
   it.each([
     ["sequencer", "SEQUENCER"],
-    ["calculator", "CALCULATOR"],
+    ["calculator", "CALC"],
+    ["bind", "BIND"],
     ["sounds", "SOUNDS"],
     ["manual", "MANUAL"],
   ])("opens the restored %s workspace on startup", async (storedTab, tabName) => {
@@ -1244,6 +1245,10 @@ describe("App workspace tabs", () => {
     await waitFor(() =>
       expect(screen.getByRole("tab", { name: tabName }).getAttribute("aria-selected")).toBe("true"),
     );
+    if (storedTab === "bind") {
+      for (const name of ["User Keybindings", "Name and Description", "Keybindings"])
+        expect(await screen.findByRole("group", { name })).toBeTruthy();
+    }
     if (storedTab === "sounds") {
       const play = await screen.findByLabelText("play timed transport");
       expect(document.getElementById("io-sequencer-transport-host").contains(play)).toBe(true);
@@ -2103,14 +2108,14 @@ describe("App workspace tabs", () => {
       "SOUNDS and MIDI tabs",
     );
 
-    await user.click(screen.getByRole("tab", { name: "CALCULATOR" }));
+    await user.click(screen.getByRole("tab", { name: "CALC" }));
     await waitFor(() => {
       expect(screen.queryByTestId("manual-sidebar")).toBeNull();
     });
 
     await user.click(screen.getByText("… more"));
     expect((await screen.findByTestId("manual-sidebar")).dataset.initialSectionTitle).toBe(
-      "CALCULATOR tab",
+      "CALC tab",
     );
 
     await user.click(screen.getByRole("tab", { name: "HEXATONE" }));
@@ -2312,15 +2317,17 @@ describe("App workspace tabs", () => {
       expect(keys.stopSnapshot).toHaveBeenCalledTimes(stopCount);
       expect(keys.playSnapshot).toHaveBeenCalledTimes(attackCount);
     }
-    fireEvent.click(screen.getByLabelText("play timed transport"));
-    expect(screen.getByLabelText("pause timed transport")).not.toBeNull();
-    keys.stopSnapshot.mockClear();
-    await user.click(screen.getByRole("tab", { name: "CALCULATOR" }));
-    expect(keys.stopSnapshot).toHaveBeenCalled();
-    expect(keys.panic).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("tab", { name: "SEQUENCER" }));
-    expect(screen.getByLabelText("play timed transport")).not.toBeNull();
-    expect(screen.queryByLabelText("pause timed transport")).toBeNull();
+    for (const tab of ["BIND", "HEXATONE", "CALC", "MANUAL"]) {
+      fireEvent.click(screen.getByLabelText("play timed transport"));
+      expect(screen.getByLabelText("pause timed transport")).not.toBeNull();
+      keys.stopSnapshot.mockClear();
+      await user.click(screen.getByRole("tab", { name: tab }));
+      expect(keys.stopSnapshot).toHaveBeenCalled();
+      expect(keys.panic).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("tab", { name: "SEQUENCER" }));
+      expect(screen.getByLabelText("play timed transport")).not.toBeNull();
+      expect(screen.queryByLabelText("pause timed transport")).toBeNull();
+    }
     await user.click(screen.getByRole("tab", { name: "SOUNDS" }));
     await user.click(screen.getByLabelText("play timed transport"));
     expect(screen.getByLabelText("pause timed transport")).not.toBeNull();
@@ -2334,7 +2341,7 @@ describe("App workspace tabs", () => {
     expect(screen.getByLabelText("pause timed transport")).not.toBeNull();
     await user.click(screen.getByRole("tab", { name: "SEQUENCER" }));
     expect(screen.getByLabelText("pause timed transport")).not.toBeNull();
-    await user.click(screen.getByRole("tab", { name: "CALCULATOR" }));
+    await user.click(screen.getByRole("tab", { name: "CALC" }));
     expect(screen.queryByLabelText("pause timed transport")).toBeNull();
   });
 
@@ -2468,7 +2475,7 @@ describe("App workspace tabs", () => {
     render(<App />);
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole("tab", { name: "CALCULATOR" }));
+    await user.click(screen.getByRole("tab", { name: "CALC" }));
     const pitch = await screen.findByLabelText("Calculator lookup ratio or cents");
     fireEvent.input(pitch, { target: { value: "5/4" } });
     fireEvent.blur(pitch);
@@ -2477,7 +2484,7 @@ describe("App workspace tabs", () => {
     expect(pitch.isConnected).toBe(true);
     expect(pitch.closest(".calculator-tab").hidden).toBe(true);
 
-    await user.click(screen.getByRole("tab", { name: "CALCULATOR" }));
+    await user.click(screen.getByRole("tab", { name: "CALC" }));
     expect(screen.getByLabelText("Calculator lookup ratio or cents")).toBe(pitch);
     expect(pitch.value).toBe("5/4");
     expect(pitch.closest(".calculator-tab").hidden).toBe(false);
@@ -2520,7 +2527,7 @@ describe("App workspace tabs", () => {
     expect(document.querySelector("#snapshot-palette")).not.toBeNull();
     expect(document.querySelector("#modulation-palette")).not.toBeNull();
 
-    await user.click(screen.getByRole("tab", { name: "CALCULATOR" }));
+    await user.click(screen.getByRole("tab", { name: "CALC" }));
     expect(document.querySelector("#snapshot-palette")).not.toBeNull();
     expect(document.querySelector("#modulation-palette")).not.toBeNull();
     fireEvent.pointerDown(screen.getByLabelText("Step modulation forward"));
@@ -2607,7 +2614,7 @@ describe("App workspace tabs", () => {
     sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
   });
 
-  it.each(["HEXATONE", "SOUNDS", "MIDI", "CALCULATOR", "MANUAL"].flatMap(
+  it.each(["HEXATONE", "SOUNDS", "MIDI", "BIND", "CALC", "MANUAL"].flatMap(
     (destination) => ["snapshot", "cue"].map((target) => [destination, target]),
   ))(
     "handles a switch to %s after manual %s playback",

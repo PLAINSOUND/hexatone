@@ -1,3 +1,6 @@
+import { useBoundEngineSwitches } from "./hooks/use-bound-engine-switches.js";
+import { useKeybindings } from "./hooks/use-keybindings.js";
+import { BoundControlColors, KeybindingDialog, KeybindingList } from "./settings/keybindings.jsx";
 import { isTextEntryElement } from "./ui/text-entry.js";
 import { isAppleTouchDevice } from "./ui/device.js";
 /**
@@ -266,7 +269,7 @@ export function applyReloadPersistencePolicy({
 }
 
 export const RELOAD_WORKSPACE_TAB_KEY = "hexatone_reload_workspace_tab";
-const RELOADABLE_WORKSPACE_TABS = new Set(["sequencer", "calculator", "sounds", "midi", "manual"]);
+const RELOADABLE_WORKSPACE_TABS = new Set(["sequencer", "calculator", "sounds", "midi", "bind", "manual"]);
 
 export function loadReloadWorkspaceTab(storage = globalThis.sessionStorage) {
   try {
@@ -679,7 +682,7 @@ const MANUAL_VIEW_DEFAULT_SECTIONS = {
   sequencer: "SEQUENCER Tab",
   sounds: "SOUNDS and MIDI tabs",
   midi: "SOUNDS and MIDI tabs",
-  calculator: "CALCULATOR tab",
+  calculator: "CALC tab",
 };
 
 // Sequence snapshots store absolute MIDI pitches, so their playback does not
@@ -4388,6 +4391,9 @@ const App = () => {
       ![...(keysRef.current?._soundingSnapshotHexes ?? [])].some(note => !note.release) &&
       canLoadColdSoundfont(keysRef.current),
   }, settings.output_fluidsynth);
+  const setBoundEngine = useBoundEngineSwitches({ settings, keysRef, soundRecall, onChange, setSettings,
+    onError: error => audioRecovery.startupFailed("FluidSynth", error) });
+  const keybindings = useKeybindings(soundSession, settings, midi, midiTick, soundRecall, setBoundEngine);
 
   // Validate that all required settings are present and consistent.
   // This prevents Keys from being constructed with invalid state that would crash.
@@ -5650,6 +5656,8 @@ const App = () => {
         .filter(Boolean)
         .join(" ")}
     >
+      <BoundControlColors manager={keybindings} />
+      <KeybindingDialog manager={keybindings} midi={midi} />
       <MissingSoundfontAlert startingAudio={startingPatchAudio} enabled={settings.output_fluidsynth} lookupComplete={soundfontLookupComplete} recall={soundRecall}
         onReleaseSustain={latch ? () => {
           const keys = keysRef.current;
@@ -6310,7 +6318,7 @@ const App = () => {
           >
             SEQUENCER
           </button>
-          {["sounds", "midi"].map(tab => <button key={tab}
+          {["sounds", "midi", "bind"].map(tab => <button key={tab}
             type="button"
             role="tab"
             data-canvas-keyboard-controls
@@ -6327,7 +6335,7 @@ const App = () => {
             class={`workspace-tab${workspaceTab === "calculator" ? " workspace-tab--active" : ""}`}
             onClick={() => switchWorkspaceTab("calculator")}
           >
-            CALCULATOR
+            CALC
           </button>
           <button
             type="button"
@@ -6345,8 +6353,8 @@ const App = () => {
             ? "USER MANUAL"
             : workspaceTab === "calculator"
               ? "HEJI CALCULATOR"
-              : ["sounds", "midi"].includes(workspaceTab)
-                ? (workspaceTab === "midi" ? "MIDI" : "SOUNDS")
+              : ["sounds", "midi", "bind"].includes(workspaceTab)
+                ? workspaceTab.toUpperCase()
                 : workspaceTab === "sequencer"
                   ? "PLAINSOUND SEQUENCER"
                   : "PLAINSOUND HEXATONE"}
@@ -6385,11 +6393,9 @@ const App = () => {
           </p>
         ) : workspaceTab === "calculator" ? (
           <p class="sidebar-intro settings-form__helper-text">
-            <em>Choose a tuning reference (for example, </em>*nA = 440 Hz
-            <em>
-              ), then input a HEJI spelling, ratio or cents value to determine its staff notation,
+            <em>Choose a tuning reference (for example, <span style={{ fontStyle: "normal" }}>*nA = 440 Hz</span>), then input a HEJI spelling, ratio or cents value to determine its staff notation,
               cents deviation, frequency, and nearby rational intonation options. Choosing a tuning
-              in HEXATONE tab changes the Reference Frequency and Spelling Anchor in CALCULATOR but
+              in HEXATONE tab changes the Reference Frequency and Spelling Anchor in CALC but
               changing the settings here does not retune the Keyboard canvas.{" "}
               <button
                 type="button"
@@ -6554,7 +6560,7 @@ const App = () => {
               </>
             ) : ["sounds", "midi"].includes(workspaceTab) ? (
               ioSettingsSidebar
-            ) : workspaceTab === "calculator" ? null : (
+            ) : ["calculator", "bind"].includes(workspaceTab) ? null : (
               <>
                 <Settings
                   layoutControllerId={inputController?.id}
@@ -6609,6 +6615,9 @@ const App = () => {
           <legend><b>Sequencer Transport</b></legend>
           <div id="io-sequencer-transport-host" ref={ioTransportTargetRef} />
         </fieldset>
+        {workspaceTab === "bind" && !activeManualView && <div data-canvas-keyboard-controls class="keybinding-library">
+          <KeybindingList manager={keybindings} midi={midi} />
+        </div>}
         <div id="sidebar-spacer"></div>
       </nav>
     </div>

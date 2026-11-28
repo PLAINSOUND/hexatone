@@ -670,7 +670,16 @@ describe("Sequencer", () => {
     expect(screen.getByLabelText("sequence playback speed")).toBeTruthy();
     expect(screen.getByLabelText("sequence playback pitch")).toBeTruthy();
     expect(screen.getByRole("slider", { name: "sequence playback speed slider" })).toBeTruthy();
-    expect(screen.getByRole("slider", { name: "sequence playback pitch slider" })).toBeTruthy();
+    const pitchSlider = screen.getByRole("slider", { name: "sequence playback pitch slider" });
+    fireEvent.pointerDown(pitchSlider);
+    fireEvent.pointerUp(pitchSlider);
+    expect(document.activeElement).toBe(pitchSlider);
+    for (const key of ["ArrowRight", "Home", "End"])
+      expect(fireEvent.keyDown(document.activeElement, { key })).toBe(false);
+    fireEvent.keyDown(pitchSlider, { key: "Escape", shiftKey: true });
+    expect(document.activeElement).toBe(pitchSlider);
+    fireEvent.keyDown(pitchSlider, { key: "Escape" });
+    expect(document.activeElement).not.toBe(pitchSlider);
     const timbreWheel = screen.getByRole("checkbox", { name: "Sequencer Timbre Control" });
     const timbreOption = timbreWheel.closest("label");
     const snapOption = screen

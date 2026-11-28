@@ -7,7 +7,7 @@ export function sequenceWorkspaceTransition({ previousPerformanceTab, performanc
     playhead?.markerIndex == null && !Number.isFinite(timedClockSeconds);
   if (changedTab && tab !== "sequencer" && heldSnapshot) return "flush-manual-snapshot";
   if ((previousPerformanceTab === "sequencer" && performanceTab === "hexatone") ||
-    (performanceTab === "sequencer" && changedTab && ["manual", "calculator"].includes(tab)))
+    (performanceTab === "sequencer" && changedTab && ["bind", "calculator", "manual"].includes(tab)))
     return "stop-sequencer";
   return "preserve";
 }

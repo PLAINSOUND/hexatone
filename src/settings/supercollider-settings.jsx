@@ -35,7 +35,7 @@ function BrightnessControl({ brightness, onInputValue }) {
     Brightness
     <span class="sidebar-input settings-form__range-row">
       <CustomRangeSlider
-        ariaLabel="Brightness"
+        bindingTarget="osc_brightness" bindingLabel="SuperSonic brightness" ariaLabel="Brightness"
         defaultValue={0.2}
         min={0}
         max={1}
@@ -107,7 +107,7 @@ const SuperColliderSettings = ({
       <label>
         Use SuperCollider Sounds
         <input
-          name="output_osc"
+          name="output_osc" data-binding-target="output_osc" data-binding-label="SuperCollider"
           type="checkbox"
           checked={!!settings.output_osc}
           onChange={(event) => {

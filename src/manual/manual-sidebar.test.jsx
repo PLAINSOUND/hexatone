@@ -7,7 +7,8 @@ describe("ManualSidebar", () => {
     ["HEXATONE tab", "manual-hexatone-tab"],
     ["SEQUENCER tab", "manual-sequencer-tab"],
     ["SOUNDS and MIDI tabs", "manual-sounds-and-midi-tabs"],
-    ["CALCULATOR tab", "manual-calculator-tab"],
+    ["BIND tab", "manual-bind-tab"],
+    ["CALC tab", "manual-calc-tab"],
   ])("opens at the requested %s section", (initialSectionTitle, expectedSectionId) => {
     const { container } = render(
       <ManualSidebar onClose={vi.fn()} initialSectionTitle={initialSectionTitle} />,

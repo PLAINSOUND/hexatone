@@ -43,7 +43,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
   const renderFader = ([key, label, min, max, step, display]) => <label
     title={FADER_HELP[key] ?? (timeKeys.includes(key) ? "Hold Shift while dragging for fine adjustment." : undefined)}>
     {label}<span class="sidebar-input settings-form__range-row">
-      <CustomRangeSlider ariaLabel={`DSF ${label}`} min={min} max={max} step={step}
+      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} min={min} max={max} step={step}
         exponent={key === "partials" ? 2 : 1}
         fineDrag={timeKeys.includes(key)}
         knee={timeKeys.includes(key) ? { value: 100, position: 0.4, exponent: 2 } : undefined}
@@ -73,7 +73,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
       </button>
     </legend>
     <label>Use Oscillator
-      <input name="output_dsf" type="checkbox" checked={!!settings.output_dsf}
+      <input name="output_dsf" data-binding-target="output_dsf" data-binding-label="DSF Oscillator" type="checkbox" checked={!!settings.output_dsf}
         onChange={event => save("output_dsf", event.currentTarget.checked)} />
     </label>
     {settings.output_dsf && <>

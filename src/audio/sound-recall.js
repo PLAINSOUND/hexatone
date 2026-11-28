@@ -1,4 +1,4 @@
-import { soundfontCacheBudget } from "../fluidsynth_synth/cache-budget.js";
+import { soundfontAdmission } from "../fluidsynth_synth/cache-budget.js";
 import { soundfontErrorDetail } from "../fluidsynth_synth/load-error.js";
 import { ensureFluidSynthEngineAwake, isFluidSynthEngineRunning, loadFluidSynthSoundFont, peekFluidSynthEngine, waitForColdBankGap } from "../fluidsynth_synth/index.js";
 import { readySoundfontRecall, resolveSoundfontRecall } from "../fluidsynth_synth/soundfont-source.js";
@@ -161,14 +161,12 @@ export function createSoundRecall(getBindings) {
         const manualLoad = () => complete("over-budget", { name: candidate.name, preset: candidate.preset,
           message: `Preload memory full. Please select ${candidate.name} manually in "Current SoundFont".` });
         const cache = peekFluidSynthEngine()?.soundfontCache;
-        // Match the worklet's two-times-file-size estimate before allocating any bank bytes.
-        const budget = cache?.budgetBytes ?? soundfontCacheBudget();
-        const estimate = 2 * (target.fileBytes ?? 0);
-        if (estimate > budget) return manualLoad();
+        const admission = soundfontAdmission(target.fileBytes, cache);
+        if (!admission.fitsAlone) return manualLoad();
         const progress = phase => {
           if (current() && state?.phase !== phase) publish({ reference, phase, name: candidate.name });
         };
-        if (estimate && (cache?.estimatedBytes ?? 0) + estimate > budget) {
+        if (!admission.fitsAlongside) {
           await waitForColdBankGap(bindings.canLoadColdBank, signal, () => progress("waiting"));
           if (!current()) return;
           progress("loading");

@@ -1,10 +1,10 @@
 # User Manual
 
-Updated: 2026-11-27
+Updated: 2026-11-28
 
 ## About
 
-`HEXATONE` is a microtonal workspace based on a two-dimensional hexagonal pitch layout invented by Erv Wilson. `SEQUENCER` edits and plays chords progressions captured in Hexatone. `SOUNDS` and `MIDI` have settings for built-in sounds and MIDI input/output. `CALCULATOR` makes JI calculations (HEJI spelling, frequency, cents deviation, and rationalisation).
+`HEXATONE` is a microtonal workspace based on a two-dimensional hexagonal pitch layout invented by Erv Wilson. `SEQUENCER` edits and plays chord progressions captured in Hexatone. `SOUNDS` and `MIDI` have settings for built-in sounds and MIDI input/output. `BIND` stores keyboard and MIDI controller assignments. `CALC` makes JI calculations (HEJI spelling, frequency, cents deviation, and rationalisation).
 
 ## Features
 
@@ -41,7 +41,7 @@ To explore scales, compare tunings, build and recall chords:
 - change to the `SOUNDS` tab; try different sound combinations while the sequencer is playing
     - under `Built-in DSF Synthesis` adjust envelopes for volume and timbre
     - under `Built-in Samples` change `Instrument`
-    - under `Built-in SoundFont Player`, add a bank with `Load SoundFonts`, then choose it in `Current SoundFont`
+    - under `Built-in SoundFont Player`, add a bank with `Load SoundFonts`, then use a sound preset or select the bank yourself in `Current SoundFont`
     - under `Built-in scsynth` try mixing the layers and adjusting `Brightness`
 - open `MANUAL` for complete documentation, or use *… more* for contextual help
 
@@ -105,7 +105,11 @@ and system power-saving restrictions can still interrupt audio.
   - MIDI Setup
   - MIDI Input
   - MIDI Output (Monophonic Single-Channel / MTS / MPE)
-`CALCULATOR`
+`BIND`
+  - User Keybindings
+  - Name and Description
+  - Keybindings, grouped by destination tab
+`CALC`
   - Reference
   - HEJI Spelling
   - Palette Input
@@ -113,6 +117,8 @@ and system power-saving restrictions can still interrupt audio.
   - Rationalisation Search
   - Calculated Data
   - Nearby Rational Pitches
+`MANUAL`
+  - User guide and table of contents
 
 ### Performance Controls
 
@@ -395,7 +401,7 @@ The whole snapshot is considered intentionally: later entries or replacement not
 
 Chord choices are prepared in the background, favouring upcoming snapshots. If a choice is not ready, or a formation exceeds the search limits, ordinary nearest-note Snap keeps playback on time. A late result does not change an arpeggio midway; it can be used on the next trigger. Explicit fader changes retune the sounding formation live within the search limits.
 
-A manually triggered SNAPSHOT keeps sounding when you switch to `HEXATONE`, `SOUNDS` and `MIDI`, `CALCULATOR` or `MANUAL`, with the active snapshot highlighted in the floating palette. You can stop it there. CUES or timed playback of notes are only active in `SEQUENCER` and `SOUNDS` and `MIDI` tabs, where transport controls are provided.
+A manually triggered SNAPSHOT keeps sounding across tab changes. The floating palette highlights the active snapshot and lets you stop it. Cue and timed playback continue when you open `SOUNDS` or `MIDI`. Transport controls are available in `SEQUENCER`, `SOUNDS`, and `MIDI`.
 
 `Sequencer Timbre Control` is enabled by default and allows the selected timbre controller to shape recorded sequence timbre while playing. The scsynth `Brightness` fader can also shape sequence timbre through this option. For Lumatone this follows the enabled `Mod Wheel` and/or `Foot Controller` timbre assignments, including soft pickup when both are selected. Disable it to retain the recorded sequence timbre unchanged.
 
@@ -475,11 +481,11 @@ Repeat markers participate directly in cue playback. When cue stepping crosses a
 
 `SOUNDS` contains User Sounds and four built-in engines, which can be used independently or layered. `MIDI` contains MIDI Setup, MIDI Input, and MIDI Output. Switching between these tabs keeps live and sequenced playback running. A loaded sequence shares the same transport controls as the `SEQUENCER` tab.
 
-After clicking the canvas, you can keep playing the computer keyboard while moving faders or using other non-typing controls in SOUNDS, MIDI, and Scale Settings. Focusing a typing field suspends keyboard playing and releases sustained notes; click the canvas to resume.
+After clicking the canvas, you can keep playing the computer keyboard while moving faders or using other non-typing controls in SOUNDS, MIDI, and Scale Settings. Focusing a typing field suspends keyboard playing and releases sustained notes; click the canvas or close the sidebar to resume.
 
 ### User Sounds
 
-Choose **Default**, **Reed Organ**, **Hammond**, **Baroque Organ**, **Harpsichord**, or **Test Tone**, or recall one of your saved sounds. Each sound remembers the four engines' enabled states, instruments, levels, envelopes, and expression settings. Toggling an engine off and on keeps its current working settings.
+Choose **Default**, **Reed Organ**, **Hammond**, **Baroque Organ**, **Harpsichord**, or **Test Tone**, in the menu’s **Built-in** group. Your saved and imported sounds appear under **User**. Each sound remembers the four engines' enabled states, instruments, levels, envelopes, and expression settings. Toggling an engine off and on keeps its current working settings.
 
 - **Save** updates the selected user sound; **Save as copy** creates a new entry. Built-in sounds can only be saved as copies.
 - An **asterisk** after the sound name marks unsaved edits. **⟳** restores the selected sound's saved settings.
@@ -487,7 +493,7 @@ Choose **Default**, **Reed Organ**, **Hammond**, **Baroque Organ**, **Harpsichor
 
 SoundFont files are stored separately. Recall uses an available browser copy or asks you to provide the bank. Baroque Organ prefers the full Organ bank on desktop and the smaller Principal bank on phones and tablets. Sound recall does not change tuning or MIDI connections.
 
-`Restore SOUND settings on reload` and `Restore MIDI settings on reload` work independently. Turning either off resets its active setup on the next reload, while keeping saved sounds, SoundFonts, and controller profiles. MIDI permissions must still be granted and the selected ports must be available.
+`Restore SOUND settings on reload` and `Restore MIDI settings on reload` work independently. Turning either off resets on the next reload, while keeping named sound presets and controller profiles. Browser copies of SoundFonts follow the SOUND restore preference. MIDI permissions must still be granted and the selected ports must be available.
 
 ### Built-in DSF Synthesis
 
@@ -508,17 +514,21 @@ Enable the sample engine, choose an `Instrument`, and set its `Volume`. The libr
 
 ### Built-in SoundFont Player
 
-Use `Load SoundFonts` to download banks or add local `.sf2` and `.sf3` files. Its memory readout shows the preload budget. With `Restore SOUND settings on reload` enabled, Hexatone keeps browser copies and uses them to restore the selected bank and load the remembered set when audio starts. With Restore disabled, Hexatone clears previous browser copies on reload. The current page can still use the banks you loaded. The `(loaded)` label appears when a bank is ready in memory. `Unload Bank` frees memory once the bank is inactive and the player is silent. The bank stays in the library for manual selection.
+**Load SoundFonts** manages the bank library. **Current SoundFont** selects the bank for playing, and **Preset** selects the instrument within it. Both menus show the same bank status.
 
-Enable `Use FluidSynth Sounds`, choose a bank in `Current SoundFont`, then select its `Preset`. Banks marked `load on selection` wait for silence to load. Resident banks switch on the next note while existing notes keep their original sound.
+| Menu label | What you can do |
+|---|---|
+| Bank name | Choose **Download SoundFont** or **Import a Local SoundFont** to load any local `.sf2` or `.sf3` file(s). |
+| **(available)** | The browser has a copy of the SoundFont. Choose **Load** to prepare it for smooth switching during live performance, or select it in **Current SoundFont** to play it. |
+| **(loaded)** | The bank is in player memory. **Unload** releases it when safe. **Remove** also removes the browser copy. **Save Current SoundFont** saves the playing bank to your device. |
 
-**Volume** and **Reverb** set the mix. The fieldset arrow reveals **Pressure Smoothing**, **Expression Y Smoothing**, and **Minimum Smoothing**. Smoothing softens supported pressure/timbre loudness changes; 0 ms is off. Minimum Smoothing sets a lower time limit for small changes. The SoundFont determines how expression affects its sound.
+For a performance, load your banks in advance and check **SoundFonts in memory**. The memory allotment allows up to 384 MiB on phones and tablets and 2,048 MiB on desktop. When a new bank needs more free space, the player can unload older eligible banks.
 
-Recently used banks are cached for faster switching. Larger banks may take longer to load, especially on phones. Selecting a preset affects new attacks; held notes keep their sound. A bank that needs loading while notes are sounding waits for a new attack or silence and may briefly delay that attack.
+Selecting a sound chooses its required bank automatically when available. With **Change patches immediately and rearticulate** unchecked (the default), newly played notes use the new patch and held notes finish with their existing timbres. Check it to retrigger held notes when the new sound is ready. If a cold load must wait, release the notes or use **Release Sustain** in the alert.
 
-**Save SoundFont File…** saves the original file to your device regardless of the Restore setting.
+Unchecking **Use FluidSynth Sounds** mutes the engine. **Shut Down FluidSynth** frees player memory. When restarted, the player attempts to reload previously resident banks from browser copies. With **Restore SOUND settings on reload** enabled, Hexatone also keeps browser copies across page reloads and prepares remembered banks when audio starts. With Restore disabled, those copies can be cleared on reload. Keep a file on your device if you need it later.
 
-A local file matching a supplied bank's filename can be reused through that bank's menu entry. Choose the file again to pick up later edits. Browser copies can be lost when site data is cleared or a private session ends; saving a file to your device is separate from browser storage.
+**Volume** and **Reverb** set the mix. Expand the fieldset for **Pressure Smoothing**, **Expression Y Smoothing**, and **Minimum Smoothing**. The SoundFont determines how its instruments respond to expression.
 
 ### Built-in scsynth
 
@@ -688,11 +698,27 @@ The four faders use MIDI values from 0–127 and default to 64. Enabling `Auto-G
 
 The pedal/wheel option is independent of `Sequencer Timbre Control`: it controls the Eagan Matrix’s global `Brightness / Tilt EQ` parameters, whereas the sequencer option shapes the saved per-note timbre. Either or both may be enabled. Lumatone’s foot-controller calibration also applies to this global control path.
 
-## CALCULATOR tab
+## BIND tab
 
-The `CALCULATOR` tab obtains its initial values from the currently selected `HEXATONE` tuning. These values may subsequently be edited without affecting the active tuning.
+### Assign a control while playing
 
-Entering `CALCULATOR` stops cue and timed playback. Live keyboard and external-controller notes are not interrupted.
+1. Right-click or Option-click a fader or checkbox. To bind a specific sound, select it in **User Sounds** and use the **⟳** button beside the menu as the binding target.
+2. Choose **Listen for keybinding…**. Move the desired MIDI control or press a computer key. For MIDI, enable Web MIDI and connect the controller first.
+3. Check the captured source. For a fader, choose **Linear**, **Reverse**, or **Toggle endpoints** and set **From** and **To**. Choose **Confirm** to activate the assignment or **Cancel** to keep the previous setup.
+
+Click a fader to focus it. Use the arrow keys to adjust it and Esc to release focus. A bound fader has a green knob. A bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold **Shift** while moving for fine adjustment. With **Soft pickup** checked, after releasing Shift the controller takes over when it crosses the adjusted value. For a full 0–1 or 0–100 mapping, CC 14 reaches minimum, CC 64 reaches midpoint, and CC 114 reaches maximum.
+
+### Save, recall, and reassign
+
+**User Keybindings** selects a setup. **No bindings** starts empty. **Engine switches** assigns F1–F4 to DSF, Internal Sounds, FluidSynth, and SuperCollider in that order. Give your setup a name in **Name and Description**, then choose **Save** or **Save as copy**. Use **Save as copy** to keep a variation of a built-in setup. A star marks unsaved edits. **⟳** recalls the saved version. The working setup persists on reload. **Export .json** and **Open File(s)…** let you move setups between browsers.
+
+The **Keybindings** list groups assignments by destination tab and follows the fieldset order. Each row shows the destination, source, range or action, and editing buttons. If a MIDI device is disconnected or replaced, choose **Edit → Listen again**, move the replacement control, and confirm. Use **Remove** in the list or **Delete** in the binding editor to clear one assignment.
+
+## CALC tab
+
+The `CALC` tab obtains its initial values from the currently selected `HEXATONE` tuning. These values may subsequently be edited without affecting the active tuning.
+
+Entering `CALC` stops cue and timed playback. Live keyboard and external-controller notes are not interrupted.
 
 ### Reference
 

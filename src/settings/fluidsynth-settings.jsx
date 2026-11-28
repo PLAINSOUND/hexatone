@@ -1,3 +1,5 @@
+import { soundfontInventory } from "../fluidsynth_synth/bank-inventory.js";
+import { enableFluidPlayer } from "../fluidsynth_synth/enable-player.js";
 import { soundfontErrorDetail } from "../fluidsynth_synth/load-error.js";
 /** FluidSynth browser backend controls: local SoundFont, enumerated preset and level. */
 
@@ -7,21 +9,19 @@ import PrepareSoundfonts from "./prepare-soundfonts.jsx";
 import { useSoundRecallState } from "../hooks/use-sound-session.js";
 import CustomRangeSlider from "./shared/range-slider.jsx";
 import { findSound, loadUserSounds, restoreSelection } from "../persistence/user-sounds.js";
-import { createSoundfontSource, readySoundfontRecall, resolveSoundfontRecall } from "../fluidsynth_synth/soundfont-source.js";
+import { createSoundfontSource, readySoundfontRecall } from "../fluidsynth_synth/soundfont-source.js";
 import { soundfontCopiesChanged, workingSoundfontKeys, removeSoundfontCopy, soundfontStorageKey, readWorkingSoundfont, storeSoundfontCopy, saveSoundfontFile } from "../fluidsynth_synth/soundfont-storage.js";
 import { rememberSoundSession, restoreSoundOnReload } from "../persistence/io-reload-policy.js";
 import {
   clearPreparedSoundfonts,
   loadFluidSynthSoundFont,
-  getFluidSynthEngine,
-  ensureFluidSynthEngineAwake,
   peekFluidSynthEngine,
   subscribeFluidSynthEngine,
   stopFluidSynthEngine,
   waitForColdBankGap,
 } from "../fluidsynth_synth/index.js";
 
-import { BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, hostedSoundfontUrl, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, legacyLocalSoundfontKey, readRememberedSoundfont, rememberBankPreset } from "../fluidsynth_synth/soundfont-catalog.js";
+import { BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, legacyLocalSoundfontKey, readRememberedSoundfont, rememberBankPreset } from "../fluidsynth_synth/soundfont-catalog.js";
 import { canLoadColdSoundfont, forgetPerformanceBank, readPerformanceBanks, rememberPerformanceBanks } from "../fluidsynth_synth/performance-banks.js";
 import MixerFader from "./mixer-fader.jsx";
 import { FLUID_VOLUME_KEY } from "../audio/sound-mixer.js";
@@ -91,27 +91,12 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     update();
     return () => { revision++; soundfontCopiesChanged.removeEventListener("change", update); };
   }, []);
-  const residentKeys = new Set([...(cache?.keys ?? []), ...(cache?.preparedKeys ?? [])]);
-  if (activeEngine?.soundfontId != null && source) residentKeys.add(soundfontStorageKey(source));
-  const availableKeys = new Set([...storedKeys, ...Array.from(localFiles.current.values(), soundfontStorageKey)]);
-  const playbackBanks = new Map(banks.map(bank => [bank.name, bank]));
-  for (const bank of [readRememberedSoundfont(sessionStorage), readRememberedSoundfont(), source, recalled?.phase === "over-budget" && recalled]) {
-    if (bank?.name && !playbackBanks.has(bank.name)) playbackBanks.set(bank.name, bank);
-  }
-  for (const key of [...availableKeys, ...residentKeys]) {
-    let name = key.slice(key.lastIndexOf("/") + 1);
-    if (key.startsWith("local:")) name = key.slice(6);
-    else { try { name = decodeURIComponent(name); } catch { /* Preserve the stored filename. */ } }
-    if (name && !playbackBanks.has(name)) playbackBanks.set(name, { name, url: key });
-  }
-  for (const name of HOSTED_SOUNDFONTS) {
-    if (!playbackBanks.has(name)) playbackBanks.set(name, { name, url: hostedSoundfontUrl(name) });
-  }
-  for (const sound of loadUserSounds()) {
-    for (const bank of [sound.soundfont, sound.soundfont.fallback]) {
-      if (bank?.name && !playbackBanks.has(bank.name)) playbackBanks.set(bank.name, bank);
-    }
-  }
+  const { playbackBanks, bankState, bankLabel } = soundfontInventory({
+    cache, activeSource: activeEngine?.soundfontId != null ? source : null,
+    storedKeys, localFiles: localFiles.current, banks, sounds: loadUserSounds(),
+    remembered: [readRememberedSoundfont(sessionStorage), readRememberedSoundfont(),
+      recalled?.phase === "over-budget" && recalled],
+  });
   const removeBank = async bank => {
     const key = soundfontStorageKey(bank);
     await removeSoundfontCopy(key);
@@ -127,13 +112,6 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     setStoredKeys(previous => previous.filter(candidate => candidate !== key));
     setLibraryBankName("");
   };
-  const bankState = bank => {
-    const key = soundfontStorageKey(bank);
-    if (residentKeys.has(key)) return "loaded";
-    if (availableKeys.has(key)) return "available";
-    return "";
-  };
-  const bankLabel = bank => bank.name + (bankState(bank) ? ` (${bankState(bank)})` : "");
   useEffect(() => {
     if (source) setBanks(previous => rememberPerformanceBanks(previous, [source]));
   }, [source]);
@@ -367,20 +345,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     downloadControllerRef.current = controller;
     const { signal } = controller;
     try {
-      const engine = await getFluidSynthEngine(canLoadColdBank);
-      signal.throwIfAborted();
-      if (engine.soundfontId != null) {
-        await ensureFluidSynthEngineAwake();
-        return;
-      }
-      const sounds = loadUserSounds();
-      const selected = findSound(restoreSelection(sounds).selection, sounds);
-      const reference = readRememberedSoundfont(sessionStorage) ??
-        (selected?.soundfont.name ? selected.soundfont : readRememberedSoundfont());
-      if (!reference?.name) return;
-      const target = await resolveSoundfontRecall(reference, peekFluidSynthEngine, () => !signal.aborted);
-      if (target?.source && !signal.aborted)
-        await loadSoundFont(target.source, signal, target.candidate.preset);
+      await enableFluidPlayer(canLoadColdBank, signal, loadSoundFont);
     } catch (error) {
       if (!signal.aborted) {
         setFeedbackOwner("current");
@@ -397,7 +362,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     setFeedbackOwner("current");
     setStatus("");
     soundRecall?.cancel({ quiet: true });
-    if (busy) {
+    if (busy || downloadControllerRef.current) {
       downloadControllerRef.current?.abort();
       downloadControllerRef.current = null;
       ++loadGenerationRef.current;
@@ -410,7 +375,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     downloadControllerRef.current = controller;
     const cachedFile = localFiles.current.get(bank.name);
     const bankSource = createSoundfontSource({
-      cachedBank: cachedFile ? { blob: cachedFile } : undefined,
+      cachedBank: cachedFile && soundfontStorageKey(cachedFile) === soundfontStorageKey(bank) ? { blob: cachedFile } : undefined,
       name: bank.name,
       url: soundfontStorageKey(bank),
       allowDownload: HOSTED_SOUNDFONTS.includes(bank.name),
@@ -490,7 +455,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
         Use FluidSynth Sounds
         <input
           type="checkbox"
-          aria-label="Use FluidSynth output"
+          aria-label="Use FluidSynth output" data-binding-target="output_fluidsynth" data-binding-label="FluidSynth"
           checked={!!settings.output_fluidsynth}
           onChange={(event) => event.currentTarget.checked ? void enablePlayer() : onChange("output_fluidsynth", false)}
         />

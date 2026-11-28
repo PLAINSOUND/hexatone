@@ -1,4 +1,4 @@
-import { soundfontCacheBudget } from "./cache-budget.js";
+import { soundfontAdmission } from "./cache-budget.js";
 import { readOfflineSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 import { BANK_PRESETS_KEY, readRememberedSoundfont, legacyLocalSoundfontKey } from "./soundfont-catalog.js";
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "./index.js";
@@ -36,8 +36,7 @@ export async function restorePerformanceSoundfonts({ signal, canLoadColdBank, on
         unavailable.push({ name: bank.name, reason: "No saved browser copy" });
         continue;
       }
-      if (!resident && (cache?.estimatedBytes ?? 0) + 2 * cached.blob.size >
-          (cache?.budgetBytes ?? soundfontCacheBudget())) {
+      if (!resident && !soundfontAdmission(cached.blob.size, cache).fitsAlongside) {
         unavailable.push({ name: bank.name, reason: "SoundFont memory budget exceeded" });
         continue;
       }

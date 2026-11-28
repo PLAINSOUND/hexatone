@@ -17,7 +17,12 @@ it("snaps envelope times to progressively coarser steps and crosses keyboard bou
     expect(input).toHaveBeenLastCalledWith(expected);
   }
   pointer(slider, "pointerup", 100);
-  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(slider);
+  for (const [key, expected] of [["Home", 0], ["End", 4000]]) {
+    expect(fireEvent.keyDown(document.activeElement, { key })).toBe(false);
+    expect(input).toHaveBeenLastCalledWith(expected);
+  }
+  fireEvent.keyDown(document.activeElement, { key: "ArrowRight" });
   expect(input).toHaveBeenLastCalledWith(105);
   fireEvent.keyDown(slider, { key: "ArrowLeft" });
   expect(input).toHaveBeenLastCalledWith(99);
@@ -27,6 +32,10 @@ it("snaps envelope times to progressively coarser steps and crosses keyboard bou
   expect(input).toHaveBeenLastCalledWith(510);
   fireEvent.keyDown(slider, { key: "ArrowLeft" });
   expect(input).toHaveBeenLastCalledWith(495);
+    fireEvent.keyDown(slider, { key: "Escape", shiftKey: true });
+    expect(document.activeElement).toBe(slider);
+    fireEvent.keyDown(slider, { key: "Escape" });
+    expect(document.activeElement).not.toBe(slider);
 });
 it.each([2000, 4000])("uses matching linear short-time travel with a %i ms maximum", max => {
   const input = vi.fn();

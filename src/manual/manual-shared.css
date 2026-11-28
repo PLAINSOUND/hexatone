@@ -97,7 +97,8 @@
 #sidebar #manual-hexatone-tab,
 #sidebar #manual-sequencer-tab,
 #sidebar #manual-sounds-and-midi-tabs,
-#sidebar #manual-calculator-tab {
+#sidebar #manual-bind-tab,
+#sidebar #manual-calc-tab {
   scroll-margin-top: calc(var(--manual-anchor-inset, 0px) + 0.2em);
 }
 

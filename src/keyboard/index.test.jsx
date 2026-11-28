@@ -30,6 +30,7 @@ vi.mock("./keys.js", () => {
       _initialModulationLibrary,
       onModWheelChange,
     ) {
+      this.state = { canvas };
       this.initialSettings = settings;
       this.settings = settings;
       this.onTakeSnapshot = onTakeSnapshot;
@@ -121,6 +122,15 @@ describe("Keyboard settings-impact boundary", () => {
 
     expect(canvas.width).toBe(999);
     expect(canvas.height).toBe(777);
+  });
+
+  it("returns keyboard playing to the canvas when the sidebar closes after editing", () => {
+    const { rerender } = render(<Keyboard {...baseProps} active={false} />);
+    const keys = keysState.instances[0];
+    keys.state.canvasInputFocused = false;
+    rerender(<Keyboard {...baseProps} active />);
+    expect(keys.state.canvasInputFocused).toBe(true);
+    expect(keys.typing).toBe(true);
   });
 
   it("updates live input runtime without reconstructing Keys", () => {

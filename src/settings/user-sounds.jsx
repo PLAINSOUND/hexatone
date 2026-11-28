@@ -90,9 +90,12 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     const option = (sound, value) => <option key={value} value={value}>{sound.name}</option>;
     return <select ref={pickerRef} aria-label="User sounds"
       onChange={event => changePickerRef.current(event)}>
-      {BUILTIN_USER_SOUNDS.map((sound, index) => option(sound, `builtin:${index}`))}
-      <option disabled>──────────</option>
-      {orderPresetsByName(sounds).map(sound => option(sound, `user:${sound.name}`))}
+      <optgroup label="Built-in">
+        {BUILTIN_USER_SOUNDS.map((sound, index) => option(sound, `builtin:${index}`))}
+      </optgroup>
+      {sounds.length > 0 && <optgroup label="User">
+        {orderPresetsByName(sounds).map(sound => option(sound, `user:${sound.name}`))}
+      </optgroup>}
     </select>;
   }, [sounds]);
 
@@ -117,6 +120,8 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     <div class="preset-selector-row user-sounds-selector-row">
       {soundPicker}
       <button type="button" class="preset-refresh-btn" disabled={!selected}
+        data-binding-target={selectedSound && `recall:${selected.startsWith("builtin:") ? "builtin" : "user"}:${selectedSound.name}`}
+        data-binding-label={selectedSound && `Recall ${selectedSound.name}`}
         aria-label="Reload selected sound" title="Reload selected sound" onClick={() => recall(selected)}>
         <span class="preset-refresh-glyph" aria-hidden="true">⟳</span>
       </button>

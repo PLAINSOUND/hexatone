@@ -2,6 +2,7 @@
 // It replaces browser-native range thumbs so Hexatone and Sequencer sliders
 // share the same hover, drag, and keyboard behavior across browsers.
 
+import { releaseFaderFocus } from "../../ui/canvas-keyboard-focus.js";
 import { useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { deriveStickyCenterValue } from "./sticky-center.js";
@@ -21,6 +22,8 @@ function snapToStep(value, min, step) {
 
 export default function CustomRangeSlider({
   ariaLabel,
+  bindingTarget,
+  bindingLabel,
   min,
   max,
   step,
@@ -89,8 +92,9 @@ export default function CustomRangeSlider({
   };
 
   const beginDrag = (event) => {
-    if (disabled) return;
+    if (disabled || event.button > 0) return;
     event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
     draggingRef.current = true;
     pointerIdRef.current = event.pointerId;
     dragPositionRef.current = null;
@@ -122,6 +126,7 @@ export default function CustomRangeSlider({
   };
 
   const handleKeyDown = (event) => {
+    if (releaseFaderFocus(event)) return;
     if (disabled) return;
     let nextValue = clampedValue;
     const direction = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 1;
@@ -146,6 +151,9 @@ export default function CustomRangeSlider({
   return (
     <div
       ref={trackRef}
+      data-binding-target={bindingTarget}
+      data-binding-label={bindingLabel}
+      data-binding-step={bindingTarget && typeof step === "number" ? step : undefined}
       role="slider"
       tabIndex={disabled ? -1 : 0}
       aria-label={ariaLabel}

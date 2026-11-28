@@ -1,0 +1,158 @@
+import { expect, it, vi } from "vitest";
+import { createKeybindings, midiBindingInput } from "./keybindings.js";
+
+const timbre = { id: "dsf_timbre", label: "DSF Timbre", min: 0, max: 1, step: 0.001 };
+const cc = (value, port = "A", channel = 1) =>
+  midiBindingInput({ id: port, name: "Knobs" }, [0xb0 + channel - 1, 74, value]);
+const key = { source: { type: "Key", code: "KeyT" }, value: 1 };
+function setup() {
+  localStorage.clear();
+  const apply = vi.fn();
+  const make = () => createKeybindings(localStorage, apply, () => 0.8);
+  return { manager: make(), apply, make };
+}
+
+it("learns without applying, maps only matching MIDI input, and restores edits on reopen", () => {
+  const { manager, apply, make } = setup();
+  manager.open(timbre, "listen");
+  manager.input(cc(55));
+  expect(manager.draft.phase).toBe("edit");
+  expect(apply).not.toHaveBeenCalled();
+  manager.edit({ low: 0.1, high: 0.8, mode: "reverse" });
+  manager.confirm();
+  const restored = make();
+  expect(restored.input(cc(127, "B"))).toBe(false);
+  expect(restored.input(cc(127, "A", 3))).toBe(false);
+  restored.input(cc(127));
+  expect(apply).toHaveBeenLastCalledWith("dsf_timbre", 0.1);
+  restored.input(cc(0));
+  expect(apply).toHaveBeenLastCalledWith("dsf_timbre", 0.8);
+});
+
+it("supports a second input, cancelled reassignment, replacing a device, and deletion", () => {
+  const { manager, apply } = setup();
+  for (const input of [cc(1), key]) {
+    manager.open(timbre, "listen");
+    manager.input(input);
+    manager.confirm();
+  }
+  const original = manager.bindings[0];
+  manager.open(timbre, "listen", undefined, original);
+  manager.input(cc(30, "B"));
+  manager.cancel();
+  expect(manager.input(cc(30, "B"))).toBe(false);
+  manager.open(timbre, "listen", undefined, original);
+  manager.input(cc(30, "B"));
+  manager.confirm();
+  expect(manager.input(cc(1))).toBe(false);
+  expect(manager.input(cc(1, "B"))).toBe(true);
+  manager.input(key);
+  expect(apply).toHaveBeenLastCalledWith("dsf_timbre", 0);
+  manager.remove(manager.bindings.find(b => b.source.type === "Key"));
+  expect(manager.input(key)).toBe(false);
+});
+
+it("recalls once per pedal press and ignores realtime MIDI and note releases during learn", () => {
+  const { manager, apply } = setup();
+  manager.open({ id: "recall:builtin:Hammond", label: "Recall Hammond", min: 0, max: 0 }, "listen");
+  expect(midiBindingInput({}, [0xf8])).toBeUndefined();
+  expect(midiBindingInput({}, [0x90, 60, 0])).toBeUndefined();
+  manager.input(cc(127));
+  manager.confirm();
+  for (const value of [0, 70, 127, 0, 127]) manager.input(cc(value));
+  expect(apply).toHaveBeenCalledTimes(2);
+});
+
+it.each([1, 100])("centers CC 64 and clamps both ends for a 0–%i target", max => {
+  const { manager, apply } = setup();
+  manager.open({ ...timbre, max, step: max / 100 }, "listen");
+  manager.input(cc(64));
+  manager.confirm();
+  for (const [input, percent] of [[0, 0], [14, 0], [15, 1], [64, 50], [113, 99], [114, 100], [127, 100]]) {
+    manager.input(cc(input));
+    expect(apply.mock.lastCall[1]).toBeCloseTo(percent * max / 100, 10);
+  }
+});
+
+it.each([undefined, false])("restores the fine-adjustment pickup preference %s", softPickup => {
+  const { manager: editor, make, apply } = setup();
+  editor.open(timbre, "listen");
+  editor.input(cc(64));
+  editor.edit({ softPickup });
+  editor.confirm();
+  const manager = make();
+  manager.setFine(true);
+  manager.input(cc(64));
+  manager.input(cc(65));
+  expect(apply.mock.lastCall[1]).toBeCloseTo(0.801);
+  manager.setFine(false);
+  manager.input(cc(80));
+  expect(apply.mock.lastCall[1]).toBeCloseTo(softPickup === false ? 0.66 : 0.801);
+  manager.input(cc(95));
+  expect(apply.mock.lastCall[1]).toBeCloseTo(0.81);
+});
+
+it.each(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"])("toggles %s once per CC press", id => {
+  let enabled = 0;
+  const apply = vi.fn((target, value) => { enabled = value; });
+  localStorage.clear();
+  const manager = createKeybindings(localStorage, apply, () => enabled);
+  manager.open({ id, label: id, min: 0, max: 1, step: 1 }, "listen");
+  manager.input(cc(100));
+  manager.confirm();
+  for (const value of [0, 100, 127, 0, 100]) manager.input(cc(value));
+  expect(apply.mock.calls).toEqual([[id, 1], [id, 0]]);
+});
+
+it("preserves existing bindings and recalls named sets independently of working edits", () => {
+  const { manager, make } = setup();
+  manager.open(timbre, "listen");
+  manager.input(key);
+  manager.confirm();
+  const legacy = manager.bindings;
+  localStorage.setItem("hexatone_keybindings_v1", JSON.stringify(legacy));
+  const migrated = make();
+  migrated.savePreset("Keys");
+  migrated.remove(migrated.bindings[0]);
+  migrated.savePreset("Silent", true);
+  migrated.selectPreset("Keys");
+  expect(migrated.bindings).toEqual(legacy);
+  migrated.remove(migrated.bindings[0]);
+  const restored = make();
+  expect(restored.selected).toBe("Keys");
+  expect(restored.dirty).toBe(true);
+  restored.selectPreset("Keys");
+  expect(restored.bindings).toEqual(legacy);
+  expect(restored.dirty).toBe(false);
+  restored.deletePreset();
+  expect(restored.presets.map(p => p.name)).toEqual(["Silent"]);
+  expect(restored.bindings).toEqual(legacy);
+});
+
+it("can copy a built-in, import an exported setup, and restore working metadata", () => {
+  const { manager, make } = setup();
+  manager.selectPreset("Engine switches", true);
+  expect(manager.bindings).toHaveLength(4);
+  manager.editMetadata({ description: "My switches" });
+  manager.savePreset("Live", true);
+  expect(manager.builtin).toBe(false);
+  expect(manager.metadata.description).toBe("My switches");
+  manager.importPresets(JSON.parse(JSON.stringify(manager.presets)));
+  manager.selectPreset("Live (2)");
+  manager.editMetadata({ name: "Concert" });
+  expect(make().metadata).toEqual({ name: "Concert", description: "My switches" });
+  expect(() => manager.importPresets([{ name: "Invalid" }])).toThrow();
+});
+
+it("keeps a held CC toggle latched when another binding is added", () => {
+  const { manager, apply } = setup();
+  manager.open({ id: "output_dsf", label: "DSF", min: 0, max: 1, step: 1 }, "listen");
+  manager.input(cc(0));
+  manager.confirm();
+  manager.input(cc(110));
+  manager.open(timbre, "listen");
+  manager.input(key);
+  manager.confirm();
+  manager.input(cc(112));
+  expect(apply).toHaveBeenCalledTimes(1);
+});

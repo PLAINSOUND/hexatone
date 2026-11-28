@@ -598,7 +598,11 @@ async function openFluidSynthEngine() {
   return enginePromise;
 }
 
-export async function getFluidSynthEngine(canLoadColdBank) {
+export async function getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence } = {}) {
+  signal?.throwIfAborted();
+  // Compiling WASM on the audio worklet also needs a gap on first activation.
+  if (!engine && !enginePromise) await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
+  signal?.throwIfAborted();
   const active = await openFluidSynthEngine();
   if (restoringBanks) await restoringBanks.promise;
   else if (restartBanks.size) {
@@ -660,11 +664,7 @@ export async function loadFluidSynthSoundFont(file, options = {}) {
       throw new Error("Audio is suspended. Activate audio before loading SoundFonts.");
     }
   }
-  // The first engine also compiles and instantiates WASM on its worklet.
-  if (!engine && !enginePromise) {
-    await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
-  }
-  const active = await getFluidSynthEngine(canLoadColdBank);
+  const active = await getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence });
   return loadBankIntoEngine(active, file, options);
 }
 
