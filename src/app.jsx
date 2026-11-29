@@ -1,3 +1,4 @@
+import { handleSidebarMenuClick } from "./ui/sidebar-menu-focus.js";
 import { useBoundEngineSwitches } from "./hooks/use-bound-engine-switches.js";
 import { useKeybindings } from "./hooks/use-keybindings.js";
 import { BoundControlColors, KeybindingDialog, KeybindingList } from "./settings/keybindings.jsx";
@@ -6293,7 +6294,7 @@ const App = () => {
         </div>
       )}
 
-      <nav id="sidebar" ref={sidebarRef} onScroll={event => {
+      <nav id="sidebar" ref={sidebarRef} onClick={handleSidebarMenuClick} onScroll={event => {
         if (event.target === sidebarRef.current && !activeManualView) {
           workspaceScrollPositionsRef.current[workspaceTab] = event.currentTarget.scrollTop;
         }

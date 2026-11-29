@@ -9,7 +9,7 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
   return [
     {
       name: "Default",
-      settings: { output_sample: false },
+      settings: { output_sample: false, instrument: "mkii" },
       soundfont: soundfontVariants(
         { name: "PlainsoundOrgan.sf2", preset: "0:1" },
         { name: "PlainsoundOrganGedackt.sf2", preset: "0:1" },
