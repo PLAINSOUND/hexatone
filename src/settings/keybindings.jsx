@@ -148,8 +148,27 @@ export function KeybindingDialog({ manager, midi }) {
   if (!draft) return null;
   const { phase, target, source, mode, low, high } = draft;
   const listen = () => manager.edit({ phase: "listen" });
+  const commitEndpoint = input => {
+    const text = input.value.trim().replace(",", ".");
+    const value = Number(text);
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text) ||
+        !Number.isFinite(value) || value < target.min || value > target.max) {
+      input.setCustomValidity(`Enter a number from ${target.min} to ${target.max}.`);
+      return false;
+    }
+    input.setCustomValidity("");
+    input.value = String(value);
+    if (manager.draft[input.name] !== value) manager.edit({ [input.name]: value });
+    return true;
+  };
   const confirm = e => {
     e.preventDefault();
+    for (const input of e.currentTarget.querySelectorAll("input[name]")) {
+      if (!commitEndpoint(input)) {
+        input.reportValidity();
+        return;
+      }
+    }
     try { manager.confirm(); }
     catch { setError("Could not save the binding in this browser."); }
   };
@@ -180,8 +199,14 @@ export function KeybindingDialog({ manager, midi }) {
       </select></label>
       {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">Hold SHIFT while moving for fine adjustment.</p>}
       {[["From", "low", low], ["To", "high", high]].map(([label, field, value]) =>
-        <label key={field}>{label} <input required type="number" min={target.min} max={target.max} step="any"
-          value={value} onInput={e => manager.edit({ [field]: e.currentTarget.value === "" ? "" : e.currentTarget.valueAsNumber })} /></label>)}
+        <label key={field}>{label} <input required type="text" inputMode="decimal" name={field}
+          defaultValue={value} onInput={e => e.currentTarget.setCustomValidity("")}
+          onBlur={e => commitEndpoint(e.currentTarget)}
+          onKeyDown={e => {
+            if (e.key !== "Enter" || e.isComposing) return;
+            e.preventDefault();
+            if (!commitEndpoint(e.currentTarget)) e.currentTarget.reportValidity();
+          }} /></label>)}
       {source.type === "CC" && mode !== "toggle" && <label class="keybinding-pickup"
         title="After fine adjustment, wait until the controller reaches the adjusted value.">
         <input type="checkbox" checked={draft.softPickup !== false}

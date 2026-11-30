@@ -33,12 +33,23 @@ it("assigns from the fader, drives it with the sidebar closed, and edits in MIDI
     send(100);
     expect(screen.getByText("Controller · Ch 1 · CC 74")).toBeTruthy();
     expect(apply).not.toHaveBeenCalled();
+    const from = screen.getByLabelText("From");
+    const to = screen.getByLabelText("To");
+    for (const text of ["0", "0,", "0,5"]) {
+      fireEvent.input(from, { target: { value: text } });
+      expect(from.value).toBe(text);
+    }
+    fireEvent.keyDown(from, { key: "Enter" });
+    expect(from.value).toBe("0.5");
+    fireEvent.input(to, { target: { value: "0.90" } });
+    fireEvent.blur(to);
+    expect(to.value).toBe("0.9");
     fireEvent.click(screen.getByText("Confirm"));
     send(127);
-    expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe("1");
+    expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe("0.9");
     view.rerender(<Harness />);
     send(0);
-    expect(apply).toHaveBeenLastCalledWith("dsf_timbre", 0);
+    expect(apply).toHaveBeenLastCalledWith("dsf_timbre", 0.5);
     view.rerender(<Harness panel="midi" />);
     fireEvent.click(screen.getByText("Edit"));
     fireEvent.click(screen.getByText("Listen again"));
