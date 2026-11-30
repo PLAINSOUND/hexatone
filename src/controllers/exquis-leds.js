@@ -291,14 +291,13 @@ export class ExquisLEDs {
     if (!this._ready || !this._out || !this._controls) return;
     for (const [id, cc] of this._buttonCcs) {
       const value = this._controls.getControlValue?.(cc) ?? this._controlValues.get(cc) ?? 0;
-      const anchorReady = id === 4 && !!this._controls.onAnchor && !!this._lastPlayedNote;
-      const active = id === 4 ? anchorReady && this._pressedButtons.has(`${0x2a}.4`) : value >= 64;
-      const state = `${cc}:${active}:${anchorReady}`;
+      const anchor = id === 4 && !!this._controls.onAnchor;
+      const active = anchor ? !!this._lastPlayedNote && this._pressedButtons.has(`${0x2a}.4`) : value >= 64;
+      const state = `${cc}:${active}:${anchor}`;
       if (this._buttonLedValues.get(id) === state) continue;
       this._buttonLedValues.set(id, state);
-      // CC32 enables *bypass*: its asserted state means bend is OFF.
-      // Anchor is available only after this input has supplied a playable pad.
-      const rgb = id === 4 ? (anchorReady ? (active ? [0, 70, 20] : [20, 20, 20]) : [0, 0, 0]) : cc === 32
+      // CC32 enables bypass. The anchor uses the neutral button colour at rest.
+      const rgb = !anchor && cc === 32
         ? (active ? [40, 0, 0] : [0, 40, 0])
         : (active ? [0, 70, 20] : [20, 20, 20]);
       this._out.send(new Uint8Array([...HDR, 0x29, id, ...rgb, 0xf7]));

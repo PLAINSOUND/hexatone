@@ -119,7 +119,7 @@ describe("Exquis App Mode buttons", () => {
     for (const id of [6, 7]) expect(restored).toContainEqual(frame(0x29, id, 40, 40, 40).data);
     expect(restored).toContainEqual(frame(0x29, 2, ...(value ? [40, 0, 0] : [0, 40, 0])).data);
     expect(restored).toContainEqual(frame(0x29, 3, 20, 20, 20).data);
-    expect(restored).toContainEqual(frame(0x29, 4, 0, 0, 0).data);
+    expect(restored).toContainEqual(frame(0x29, 4, 20, 20, 20).data);
     send(0x2a, 7, 1);
     send(0x2a, 7, 0);
     expect(controls.onOctave).toHaveBeenCalledExactlyOnceWith(1);
@@ -220,7 +220,7 @@ describe("Exquis App Mode buttons", () => {
     const frames = () => out.send.mock.calls.map(([data]) => [...data]);
     expect(frames()).toContainEqual(frame(0x29, 2, 0, 40, 0).data);
     expect(frames()).toContainEqual(frame(0x29, 3, 20, 20, 20).data);
-    expect(frames()).toContainEqual(frame(0x29, 4, 0, 0, 0).data);
+    expect(frames()).toContainEqual(frame(0x29, 4, 20, 20, 20).data);
     send(0x2a, 2, 1);
     expect(frames()).toContainEqual(frame(0x29, 2, 40, 0, 0).data);
     send(0x2a, 3, 1);
