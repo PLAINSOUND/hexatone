@@ -1,9 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta name="Description" content="Plainsound Hexatone"/>
+  <meta name="description" content="Play and sequence microtonal music in your browser with custom synthesis engines, SoundFonts, MIDI, and a Helmholtz-Ellis JI Pitch Notation calculator."/>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
-  <title>Plainsound Hexatone</title>
+  <title>Plainsound Hexatone – Microtonal Keyboard and Sequencer</title>
+  <link rel="canonical" href="https://hexatone.plainsound.org/"/>
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"WebSite","name":"Plainsound Hexatone","url":"https://hexatone.plainsound.org/"}
+  </script>
   <!-- Discover text fonts before the app/CSS loads; swap still permits fallback text. -->
   <link rel="preload" href="/src/fonts/PlainsoundSans-Regular.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/src/fonts/PlainsoundSans-Italic.woff2" as="font" type="font/woff2" crossorigin />
@@ -18,8 +22,13 @@
   <link rel="manifest" href="manifest.webmanifest"/>
 </head>
 <body>
-  <div id="application"></div>
-  <noscript>This application requires javascript.</noscript>
+  <div id="application">
+    <main>
+      <h1>Plainsound Hexatone</h1>
+      <p>Plainsound Hexatone is an open-source microtonal keyboard and sequencer that runs in your browser. Play and retune a hexagonal keyboard with touch, computer keys, or MIDI. Shape sounds with custom built-in synthesis engines, or play your own SoundFonts. The Helmholtz-Ellis JI Pitch Notation calculator lets you explore how a just-intonation spelling relates to a frequency, ratio, or cents value.</p>
+    </main>
+  </div>
+  <noscript>Enable JavaScript to play the instrument.</noscript>
 
   <!-- Overflow debugger — logs elements wider than viewport to console -->
   <script>

@@ -1,8 +1,10 @@
 # User Manual
 
-Updated: 2026-11-28
+Updated: 2026-11-30
 
 ## About
+
+Plainsound Hexatone is an open-source microtonal keyboard and sequencer that runs in your browser. Play and retune a hexagonal keyboard with touch, computer keys, or MIDI. Shape sounds with custom built-in synthesis engines, or play your own SoundFonts. The Helmholtz-Ellis JI Pitch Notation calculator lets you explore how a just-intonation spelling relates to a frequency, ratio, or cents value.
 
 `HEXATONE` is a microtonal workspace based on a two-dimensional hexagonal pitch layout invented by Erv Wilson. `SEQUENCER` edits and plays chord progressions captured in Hexatone. `SOUNDS` and `MIDI` have settings for built-in sounds and MIDI input/output. `BIND` stores keyboard and MIDI controller assignments. `CALC` makes JI calculations (HEJI spelling, frequency, cents deviation, and rationalisation).
 

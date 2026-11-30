@@ -58,4 +58,6 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   });
 }
 
-render(<App />, document.getElementById("application"));
+const application = document.getElementById("application");
+application.replaceChildren();
+render(<App />, application);
