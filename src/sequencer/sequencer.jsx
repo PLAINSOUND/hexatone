@@ -91,6 +91,7 @@ import { buildAutoSelectInputProps } from "../ui/input-selection.js";
 const Sequencer = ({
   transportTarget = null,
   transportCommandsRef,
+  onTimedRunningChange,
   controllerOnly = false,
   snapshots,
   runtimeModel = null,
@@ -3102,6 +3103,11 @@ const Sequencer = ({
     armPendingCue: controllerOnly ? index => onCueSequenceCue?.(Number(index)) : armVirtualizedPendingCue,
     onSelectSequenceBar: controllerOnly ? onSelectSequenceBar : selectSequenceBarWithViewport,
   }, playFromTarget, setPlayFromTarget);
+  useLayoutEffect(() => {
+    onTimedRunningChange?.(timedTransportUiState.running);
+  }, [onTimedRunningChange, timedTransportUiState.running]);
+  useLayoutEffect(() => () => onTimedRunningChange?.(false), [onTimedRunningChange]);
+
   useLayoutEffect(() => {
     if (!transportCommandsRef) return;
     transportCommandsRef.current = commands;

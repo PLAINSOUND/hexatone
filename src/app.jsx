@@ -1,3 +1,4 @@
+import { exquisButtonInput } from "./input/exquis-control-bindings.js";
 import { useDisplayTooltips } from "./ui/display-tooltips.js";
 import { adjacentRecord, canvasControls } from "./input/workspace-bindings.js";
 import { orderPresetsByName } from "./persistence/preset-name-order.js";
@@ -4454,6 +4455,9 @@ const App = () => {
     },
   });
 
+  const exquisBindingPort = exquisRawPorts?.input?.id;
+  useLayoutEffect(() => keybindings.setExquisPort(exquisBindingPort), [keybindings, exquisBindingPort]);
+  const [timedRunning, setTimedRunning] = useState(false);
   const [boundTransport, setBoundTransport] = useState(false);
   useLayoutEffect(() => {
     const sync = () => setBoundTransport(keybindings.bindings.some(({ target }) =>
@@ -4908,6 +4912,22 @@ const App = () => {
   exquisOctaveOffsetRef.current = octaveTranspose;
   const exquisAnchorRef = useRef(onAnchorLearn);
   exquisAnchorRef.current = onAnchorLearn;
+  const playFeedbackRef = useRef(false);
+  useLayoutEffect(() => {
+    const sync = () => {
+      const active = keybindings.bindings.some(({ source, target }) => {
+        if (source.type !== "Exquis button" || source.number !== 5 || (source.port !== undefined && source.port !== exquisBindingPort)) return false;
+        if (["recall:transport:timed-play", "recall:transport:timed-stop"].includes(target.id)) return timedRunning;
+        if (["recall:transport:play", "recall:transport:stop"].includes(target.id)) return playingSnapshotId != null && !timedRunning;
+        return false;
+      });
+      playFeedbackRef.current = active;
+      exquisLedsRef.current?.setPlayActive?.(active);
+    };
+    sync();
+    keybindings.changes.addEventListener("change", sync);
+    return () => keybindings.changes.removeEventListener("change", sync);
+  }, [keybindings, exquisBindingPort, timedRunning, playingSnapshotId]);
   const exquisLifecycleRef = useRef(null);
   if (!exquisLifecycleRef.current) {
     exquisLifecycleRef.current = createExquisAppModeLifecycle({
@@ -4946,6 +4966,8 @@ const App = () => {
         heldPads,
         {
           onHeartbeatLost: () => releaseExpiredExquisInput(exquisTransitionGate, keysRef.current),
+          getPlayActive: () => playFeedbackRef.current,
+          onPanelPress: id => keybindings.input(exquisButtonInput(exquisRawPorts.input, id)),
           onOctave: direction => exquisOctaveRef.current(direction),
           getOctaveOffset: () => exquisOctaveOffsetRef.current,
           onAnchor: (note, channel) => exquisAnchorRef.current(note, channel),
@@ -6515,6 +6537,7 @@ const App = () => {
                     onSelectMarker={onSelectSequencerMarker}
                     onPlaySnapshot={onPlaySnapshot}
                     onStopSnapshot={onStopSnapshot}
+                    onTimedRunningChange={setTimedRunning}
                     timedTransportStopRef={timedTransportStopRef}
                     onSelectSequenceBar={onSelectSequenceBar}
                     onCueSequenceSnapshot={onCueSequenceSnapshot}

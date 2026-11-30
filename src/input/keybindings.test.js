@@ -1,3 +1,4 @@
+import { exquisButtonInput } from "./exquis-control-bindings.js";
 import { expect, it, vi } from "vitest";
 import { createKeybindings, midiBindingInput } from "./keybindings.js";
 
@@ -155,4 +156,40 @@ it("keeps a held CC toggle latched when another binding is added", () => {
   manager.confirm();
   manager.input(cc(112));
   expect(apply).toHaveBeenCalledTimes(1);
+});
+
+it.each([5, 8, 9])("restores an Exquis button binding for its own port (%i)", number => {
+  const { manager, make, apply } = setup();
+  const input = exquisButtonInput({ id: "ex", name: "Exquis" }, number);
+  manager.open(timbre, "listen");
+  manager.input(input);
+  expect(manager.draft.mode).toBe("toggle");
+  manager.confirm();
+  const restored = make();
+  expect(restored.input(exquisButtonInput({ id: "other" }, number))).toBe(false);
+  expect(restored.input(input)).toBe(true);
+  expect(apply).toHaveBeenCalledTimes(1);
+});
+
+it("uses the Exquis defaults on first connection and preserves the working setup on reconnect", () => {
+  const { manager, make, apply } = setup();
+  manager.setExquisPort("first");
+  expect(manager.selected).toBe("Exquis");
+  expect(manager.dirty).toBe(false);
+  for (const number of [5, 8, 9]) manager.input(exquisButtonInput({ id: "first" }, number));
+  expect(apply.mock.calls.map(([id]) => id)).toEqual([
+    "recall:transport:timed-play", "recall:transport:marker-back", "recall:transport:marker-forward",
+  ]);
+  manager.remove(manager.bindings[0]);
+  const restored = make();
+  restored.setExquisPort("second");
+  expect(restored.dirty).toBe(true);
+  expect(restored.input(exquisButtonInput({ id: "second" }, 5))).toBe(false);
+  expect(restored.input(exquisButtonInput({ id: "second" }, 8))).toBe(true);
+  expect(restored.input(exquisButtonInput({ id: "first" }, 8))).toBe(false);
+  restored.selectPreset("No bindings", true);
+  const empty = make();
+  empty.setExquisPort("first");
+  expect(empty.selected).toBe("No bindings");
+  expect(empty.bindings).toHaveLength(0);
 });

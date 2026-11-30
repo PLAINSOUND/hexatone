@@ -18,7 +18,7 @@ export const transportButtons = {
   stop: "stop sequence playback",
   end: "move sequence playhead to end",
   "timed-start": "move timed transport to start",
-  "timed-play": "play or pause timed transport",
+  "timed-play": "Timed Playback: Play/Pause",
   "timed-stop": "stop timed transport",
   "timed-end": "move timed transport to end",
 };
@@ -66,6 +66,7 @@ export function adjacentRecord(records, currentIndex, direction) {
 
 export function bindingLabel(target) {
   const [kind, action, group, ...name] = target.id.split(":");
+  if (target.id === "recall:transport:timed-play") return transportButtons["timed-play"];
   if (kind === "recall" && action === "canvas") return canvasControls[group] ?? target.label;
   if (kind === "recall" && action === "tuning" && ["builtin", "user"].includes(group))
     return tuningRecallLabel(group, name.join(":"));

@@ -1,6 +1,6 @@
 import { dsfEnvelopeStep } from "../dsf_synth/controls.js";
 
-export const sourceId = s => s.type === "Key" ? `key:${s.code}` : `midi:${s.port}:${s.channel}:${s.type}:${s.number ?? ""}`;
+export const sourceId = s => s.type === "Key" ? `key:${s.code}` : `midi:${s.port}:${s.channel ?? ""}:${s.type}:${s.number ?? ""}`;
 
 const continuousTypes = new Set(["CC", "Pressure", "Poly pressure", "Pitch bend"]);
 

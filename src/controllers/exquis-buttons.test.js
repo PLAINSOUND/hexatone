@@ -267,3 +267,34 @@ describe("Exquis App Mode buttons", () => {
     driver.exit();
   });
 });
+
+it("sends one binding trigger per panel press and flashes only the arrows", () => {
+  const { driver, controls, send, out } = setup();
+  controls.onPanelPress = vi.fn();
+  vi.advanceTimersByTime(200);
+  const messages = () => out.send.mock.calls.map(([data]) => [...data]);
+  expect(messages()).toContainEqual(frame(0x29, 5, 40, 0, 0).data);
+  for (const id of [5, 8, 9]) {
+    out.send.mockClear();
+    send(0x2a, id, 1);
+    send(0x2a, id, 1);
+    send(0x2a, id, 0);
+    if (id === 5) {
+      expect(messages()).toEqual([]);
+      driver.setPlayActive(true);
+      driver.setPlayActive(true);
+      expect(messages()).toEqual([frame(0x29, 5, 0, 70, 0).data]);
+      driver.restoreControls();
+      expect(messages().filter(msg => msg[4] === 0x29 && msg[5] === 5).at(-1)).toEqual(frame(0x29, 5, 0, 70, 0).data);
+      driver.setPlayActive(false);
+      expect(messages().at(-1)).toEqual(frame(0x29, 5, 40, 0, 0).data);
+    }
+    else {
+      expect(messages()).toContainEqual(frame(0x29, id, 127, 127, 127).data);
+      vi.advanceTimersByTime(120);
+      expect(messages()).toContainEqual(frame(0x29, id, 20, 20, 20).data);
+    }
+  }
+  expect(controls.onPanelPress.mock.calls).toEqual([[5], [8], [9]]);
+  driver.exit();
+});

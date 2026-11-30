@@ -1,3 +1,9 @@
+export const exquisPanelButtons = new Map([[5, "Play"], [8, "Back"], [9, "Forward"]]);
+
+export function exquisButtonInput(port, number) {
+  return { source: { type: "Exquis button", port: port.id, device: port.name || port.id, number }, value: 1 };
+}
+
 // Fixed defaults until controller bindings are exposed in the Keybindings tab.
 export const EXQUIS_BEND_BYPASS_CC = 32;
 

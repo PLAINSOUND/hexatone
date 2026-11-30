@@ -41,7 +41,7 @@
 
 import { debugLog, warnLog } from "../debug/logging.js";
 import { exquisOrientation, exquisLayoutFlags } from "./exquis-orientation.js";
-import { exquisOctaveButtonRgb } from "../input/exquis-control-bindings.js";
+import { exquisOctaveButtonRgb, exquisPanelButtons } from "../input/exquis-control-bindings.js";
 
 const HDR = [0xf0, 0x00, 0x21, 0x7e];
 
@@ -139,6 +139,7 @@ export class ExquisLEDs {
     this._recoveryPending = false;
     this._heldPads = new Set(heldPads);
     this._controls = controls;
+    this._playActive = !!controls?.getPlayActive?.();
     this._pressedButtons = new Set();
     this._buttonCcs = new Map([[2, 32], [3, 33], [4, 34]]);
     this._knobButtonCcs = new Map([[0, 21], [1, 22], [2, 23]]);
@@ -148,7 +149,7 @@ export class ExquisLEDs {
     this._lastPlayedNote = null;
     const octave = controls?.getOctaveOffset?.();
     this._octaveOffset = Number.isFinite(octave) ? Math.trunc(octave) : 0;
-    this._octaveFlashes = new Map();
+    this._buttonFlashes = new Map();
 
     this._heldPadCount = this._heldPads.size; // includes presses before driver creation
     this._mpeModePending = null; // deferred CMD 0x07 send timer
@@ -304,16 +305,26 @@ export class ExquisLEDs {
     }
   }
 
+  setPlayActive(active) {
+    if (this._playActive === active) return;
+    this._playActive = active;
+    this._refreshPanelLeds();
+  }
+
   setOctaveOffset(offset) {
     if (!Number.isFinite(offset)) return;
     this._octaveOffset = Math.trunc(offset);
-    this._refreshOctaveLeds();
+    this._refreshPanelLeds();
   }
 
-  _refreshOctaveLeds() {
+  _refreshPanelLeds() {
     if (!this._ready || !this._out || !this._controls) return;
-    for (const [id, direction] of [[6, -1], [7, 1]]) {
-      const rgb = exquisOctaveButtonRgb(this._octaveOffset, direction, this._octaveFlashes.has(id));
+    for (const id of [5, 6, 7, 8, 9]) {
+      const flash = this._buttonFlashes.has(id);
+      let rgb;
+      if (id === 6 || id === 7) rgb = exquisOctaveButtonRgb(this._octaveOffset, id === 6 ? -1 : 1, flash);
+      else if (id === 5) rgb = this._playActive ? [0, 70, 0] : [40, 0, 0];
+      else rgb = flash ? [127, 127, 127] : [20, 20, 20];
       const state = rgb.join(",");
       if (this._buttonLedValues.get(id) === state) continue;
       this._buttonLedValues.set(id, state);
@@ -321,18 +332,18 @@ export class ExquisLEDs {
     }
   }
 
-  _clearOctaveFlashes() {
-    for (const timer of this._octaveFlashes.values()) clearTimeout(timer);
-    this._octaveFlashes.clear();
+  _clearButtonFlashes() {
+    for (const timer of this._buttonFlashes.values()) clearTimeout(timer);
+    this._buttonFlashes.clear();
   }
 
-  _flashOctaveButton(id) {
-    clearTimeout(this._octaveFlashes.get(id));
-    this._octaveFlashes.set(id, setTimeout(() => {
-      this._octaveFlashes.delete(id);
-      this._refreshOctaveLeds();
+  _flashButton(id) {
+    clearTimeout(this._buttonFlashes.get(id));
+    this._buttonFlashes.set(id, setTimeout(() => {
+      this._buttonFlashes.delete(id);
+      this._refreshPanelLeds();
     }, 120));
-    this._refreshOctaveLeds();
+    this._refreshPanelLeds();
   }
 
   /** Reclaim buttons after App-mode sleep, even if a returning heartbeat
@@ -343,9 +354,9 @@ export class ExquisLEDs {
     this._out.send(new Uint8Array([...HDR, 0x28, 1, 0xf7]));
     this._out.send(new Uint8Array([...HDR, 0x32, 0, 0xf7]));
     if (queryAssignments) this._out.send(new Uint8Array([...HDR, 0x02, 0xf7]));
-    this._clearOctaveFlashes();
+    this._clearButtonFlashes();
     this._buttonLedValues.clear();
-    this._refreshOctaveLeds();
+    this._refreshPanelLeds();
     this.refreshControlLeds();
   }
 
@@ -354,7 +365,7 @@ export class ExquisLEDs {
    * Call this on scale mode switch or device disconnect.
    */
   exit() {
-    this._clearOctaveFlashes();
+    this._clearButtonFlashes();
     clearTimeout(this._orientationTimer);
     this._orientationPending = null;
     clearTimeout(this._versionTimeout);
@@ -558,11 +569,18 @@ export class ExquisLEDs {
     if (pressed === this._pressedButtons.has(key)) return;
     if (pressed) this._pressedButtons.add(key);
     else this._pressedButtons.delete(key);
+    if (panel && exquisPanelButtons.has(id)) {
+      if (pressed) {
+        if (id !== 5) this._flashButton(id);
+        this._controls.onPanelPress?.(id);
+      }
+      return;
+    }
     if (panel && [6, 7].includes(id)) {
       if (pressed) {
         const direction = id === 6 ? -1 : 1;
         this._octaveOffset += direction;
-        this._flashOctaveButton(id);
+        this._flashButton(id);
         this._controls.onOctave?.(direction);
       }
       return;

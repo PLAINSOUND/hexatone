@@ -1,3 +1,4 @@
+import { transportButtons } from "../input/workspace-bindings.js";
 // SequenceControls renders the transport and playback control strips.
 // It owns the PLAY FROM, TIMED PLAYBACK, and SPEED/PITCH row UI, while the
 // sequencer and timed-transport controllers own the actual playback state.
@@ -1344,7 +1345,7 @@ function TimedPlaybackRow({ commands, timedTransportUiState, getTimedTransportDi
           class="snapshot-play-btn"
           title={timedTransportUiState?.running ? "Pause timed transport" : "Play timed transport"}
           data-binding-target="recall:transport:timed-play"
-          data-binding-label="Play or pause timed transport"
+          data-binding-label={transportButtons["timed-play"]}
           aria-label={
             timedTransportUiState?.running ? "pause timed transport" : "play timed transport"
           }
