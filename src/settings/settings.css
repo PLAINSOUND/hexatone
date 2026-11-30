@@ -6658,6 +6658,21 @@ input.equiv-cell:disabled,
   font: inherit;
 }
 
+/* Translation percentages follow the full menu size, including saved bindings. */
+.keybinding-dialog--anchored {
+  position: fixed;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  overflow: auto;
+  transform: translate(
+    clamp(8px, var(--anchor-x), 100dvw - 100% - 8px),
+    clamp(8px, var(--anchor-y), 100dvh - 100% - 8px)
+  );
+}
+
 .keybinding-dialog label {
   display: grid;
   grid-template-columns: 4em minmax(0, 1fr);
@@ -6665,8 +6680,24 @@ input.equiv-cell:disabled,
   margin-block: 0.4em;
 }
 
+.keybinding-menu-actions {
+  display: grid;
+  gap: 0.5em;
+  margin-block: 0.25em;
+  text-align: left;
+}
+
 .keybinding-dialog button {
   margin-block: 0.25em;
+}
+
+.keybinding-menu-actions > button {
+  margin-block: 0;
+  text-align: left;
+}
+
+.keybinding-menu-cancel {
+  justify-self: start;
 }
 
 .keybinding-dialog label > :is(input, select) {

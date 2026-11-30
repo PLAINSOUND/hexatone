@@ -7630,3 +7630,25 @@ describe("Sequencer", () => {
     expect(screen.getByLabelText("snapshot 1 attack name").value).toBe("A");
   });
 });
+
+it("runs position and transport bindings with no controls mounted, and validates against the current sequence", () => {
+  const transportCommandsRef = { current: null };
+  const arm = vi.fn();
+  const step = vi.fn();
+  const props = {
+    controllerOnly: true, workspaceVisible: false, transportCommandsRef,
+    snapshots: [{ id: 1, length: 1, notes: [] }, { id: 2, length: 1, notes: [] }],
+    bars: [], tempi: [], repeats: [], onCueSequenceSnapshot: arm, onStepSequence: step,
+  };
+  const view = render(<Sequencer {...props} />);
+  expect(screen.queryByLabelText("next sequence step")).toBeNull();
+  transportCommandsRef.current.select("snapshot", "1");
+  expect(arm).toHaveBeenCalledExactlyOnceWith(1);
+  transportCommandsRef.current.run("step-forward");
+  expect(step).toHaveBeenCalledExactlyOnceWith(1);
+  view.rerender(<Sequencer {...props} snapshots={props.snapshots.slice(0, 1)} />);
+  transportCommandsRef.current.select("snapshot", "1");
+  expect(arm).toHaveBeenCalledTimes(1);
+  view.unmount();
+  expect(transportCommandsRef.current).toBeNull();
+});

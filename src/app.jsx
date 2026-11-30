@@ -1,3 +1,7 @@
+import { useDisplayTooltips } from "./ui/display-tooltips.js";
+import { adjacentRecord, canvasControls } from "./input/workspace-bindings.js";
+import { orderPresetsByName } from "./persistence/preset-name-order.js";
+import { loadUserTunings } from "./hexatone/user-tunings.js";
 import { handleSidebarMenuClick } from "./ui/sidebar-menu-focus.js";
 import { useBoundEngineSwitches } from "./hooks/use-bound-engine-switches.js";
 import { useKeybindings } from "./hooks/use-keybindings.js";
@@ -35,7 +39,6 @@ import {
   deriveCurrentFundamentalSummary,
   deriveDegreeColorsForFrame,
   deriveHejiLabelsForFrame,
-  deriveModulationPaletteTitles,
   deriveModulationSummaryText,
   hasActiveModulationHistory,
   modulationHistoryKey,
@@ -704,8 +707,10 @@ const SEQUENCE_PLAYBACK_FALLBACK_TUNING = Object.freeze({
 // normalized into the live runtime slices consumed by Keyboard, Settings, and
 // Sequencer.
 const App = () => {
+  const [displayTooltips, setDisplayTooltips] = useDisplayTooltips();
   const [ready, setReady] = useState(false);
   const [workspaceTab, setWorkspaceTab] = useState(loadReloadWorkspaceTab);
+  const transportCommandsRef = useRef(null);
   const ioTransportTargetRef = useRef(null);
   // I/O and Calculator are auxiliary views over the current musical workspace.
   // Keeping the underlying workspace separate lets a running sequence continue
@@ -4364,6 +4369,7 @@ const App = () => {
   }, [onOscBrightnessChange, applySequenceModWheelChange]);
   const soundSession = useSoundSession(settings, onAtomicChange, applyDsfControls, {
     oscBrightness, applyBrightness,
+    releaseHandlers: { osc_quick_release: onOscQuickReleaseChange, osc_quick_release_time: onOscQuickReleaseTimeChange },
     applyMixer: (key, value) => applyMixerParameter(key, value, {
       sample: onVolumeChange, layer: onOscLayerVolumeChange, recall: soundRecall,
     }),
@@ -4394,7 +4400,68 @@ const App = () => {
   }, settings.output_fluidsynth);
   const setBoundEngine = useBoundEngineSwitches({ settings, keysRef, soundRecall, onChange, setSettings,
     onError: error => audioRecovery.startupFailed("FluidSynth", error) });
-  const keybindings = useKeybindings(soundSession, settings, midi, midiTick, soundRecall, setBoundEngine);
+  const onStepModulationRoute = useCallback((routeIndex, delta) => {
+    if (modulationMode === "idle") keysRef.current?.stepModulationRoute?.(routeIndex, delta);
+  }, [modulationMode]);
+  const canvas = {
+    "octave-down": () => shiftOctave(-1),
+    "octave-state": toggleOctaveDeferred,
+    "octave-up": () => shiftOctave(1),
+    sustain: () => keysRef.current?.latchToggle(),
+    mod: () => {
+      if (!keysRef.current?.toggleModulationArm) return;
+      if (modulationMode === "idle") setModulationArmed(true);
+      keysRef.current.toggleModulationArm();
+    },
+    panic: panicPlayback,
+    snapshot: onTakeSnapshot,
+  };
+  function canvasControlProps(id) {
+    return {
+      "data-binding-target": "recall:canvas:" + id,
+      "data-binding-menu": id.startsWith("octave-") ? "octave" : undefined,
+      "data-binding-label": canvasControls[id],
+      onPointerDown(e) {
+        if (e.button !== 0) return;
+        if (id === "octave-down" || id === "octave-up") {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        runTouchControlAction(e, canvas[id]);
+      },
+      onClick(e) {
+        if (skipSuppressedTouchClick(e)) return;
+        e.stopPropagation();
+        canvas[id]();
+      },
+    };
+  }
+  const keybindings = useKeybindings(soundSession, settings, midi, midiTick, soundRecall, setBoundEngine, {
+    stepModulation: onStepModulationRoute, canvas, transport: transportCommandsRef,
+    read: id => id === "transport:speed" ? Math.log2(sequencePlaybackSpeed) : sequencePlaybackPitchOffset,
+    set: (id, value) => id === "transport:speed"
+      ? setSequencePlaybackSpeed(clampSequencePlaybackSpeed(2 ** value))
+      : commitSequencePlaybackPitchOffset(value),
+    async tuning(action, group, value) {
+      const builtin = group === "builtin";
+      const records = builtin
+        ? (await import("./hexatone/preset-tunings/index.js")).presetTuningGroups.flatMap(category => category.settings)
+        : orderPresetsByName(loadUserTunings());
+      const index = group === activeSource ? records.findIndex(record => record.name === activePresetName) : -1;
+      const target = action === "step" ? adjacentRecord(records, index, value) : records.find(record => record.name === value);
+      if (!target || (isPresetDirty && target !== records[index] && !window.confirm("Discard current unsaved tuning?"))) return;
+      (builtin ? onLoadBuiltinPreset : onLoadCustomPreset)(target);
+    },
+  });
+
+  const [boundTransport, setBoundTransport] = useState(false);
+  useLayoutEffect(() => {
+    const sync = () => setBoundTransport(keybindings.bindings.some(({ target }) =>
+      target.id.startsWith("recall:transport:") || target.id.startsWith("recall:position:")));
+    sync();
+    keybindings.changes.addEventListener("change", sync);
+    return () => keybindings.changes.removeEventListener("change", sync);
+  }, [keybindings]);
 
   // Validate that all required settings are present and consistent.
   // This prevents Keys from being constructed with invalid state that would crash.
@@ -4532,13 +4599,6 @@ const App = () => {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deferredModulationHistory is intentionally represented by deferredModulationHistoryKey so palette clicks do not synchronously re-render modulation-dependent table displays.
   }, [tuningWorkspace, activeDeferredModulationKey, settings.fundamental]);
-  const modulationPaletteTitle = useMemo(() => {
-    return deriveModulationPaletteTitles(modulationHistory, modulationDegreeLabel, tuningWorkspace);
-  }, [modulationDegreeLabel, modulationHistory, tuningWorkspace]);
-  const onStepModulationRoute = useCallback((routeIndex, delta) => {
-    if (!keysRef.current?.stepModulationRoute) return;
-    keysRef.current.stepModulationRoute(routeIndex, delta);
-  }, []);
   const onClearModulationRoute = useCallback((routeIndex) => {
     if (!keysRef.current?.clearModulationRoute) return;
     keysRef.current.clearModulationRoute(routeIndex);
@@ -5576,6 +5636,7 @@ const App = () => {
     {exquisModePending && <span role="status">Release keys to apply mode change.</span>}
     <Suspense fallback={<SidebarLoadingFallback />}>
       <IOSettings
+        soundNameVisible={!active && !activeManualView}
         panel={workspaceTab === "midi" ? "midi" : "sounds"}
         exquisPendingSettings={exquisPendingSettings}
         onSaveAudioReport={audioRecovery.save}
@@ -5598,8 +5659,6 @@ const App = () => {
         hakenPedalLearnActive={hakenPedalLearnActive}
         oscBrightness={oscBrightness}
         onOscBrightnessChange={editBrightness}
-        onOscQuickReleaseChange={onOscQuickReleaseChange}
-        onOscQuickReleaseTimeChange={onOscQuickReleaseTimeChange}
         onOscQuickReleaseRasterOnlyChange={onOscQuickReleaseRasterOnlyChange}
         settings={settings}
         midi={midi}
@@ -5789,21 +5848,11 @@ const App = () => {
       </button>
       <div id="bottom-bar">
         <div id="main-bottom-controls">
-          <div id="octave-island">
+          <div id="octave-island" data-binding-menu="octave">
             <button
               className="octave-btn"
               title="Octave down"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                runTouchControlAction(e, () => shiftOctave(-1));
-              }}
-              onClick={(e) => {
-                if (skipSuppressedTouchClick(e)) return;
-                e.stopPropagation();
-                shiftOctave(-1);
-              }}
-              onContextMenu={(e) => e.preventDefault()}
+              {...canvasControlProps("octave-down")}
             >
               ▼
             </button>
@@ -5812,13 +5861,7 @@ const App = () => {
               title={
                 octaveDeferred ? "Transpose on next event" : "Transpose sounding notes immediately"
               }
-              onClick={(e) => {
-                if (skipSuppressedTouchClick(e)) return;
-                toggleOctaveDeferred();
-              }}
-              onPointerDown={(e) => {
-                runTouchControlAction(e, toggleOctaveDeferred);
-              }}
+              {...canvasControlProps("octave-state")}
             >
               {octaveTranspose === 0
                 ? "OCT"
@@ -5829,17 +5872,7 @@ const App = () => {
             <button
               className="octave-btn"
               title="Octave up"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                runTouchControlAction(e, () => shiftOctave(+1));
-              }}
-              onClick={(e) => {
-                if (skipSuppressedTouchClick(e)) return;
-                e.stopPropagation();
-                shiftOctave(+1);
-              }}
-              onContextMenu={(e) => e.preventDefault()}
+              {...canvasControlProps("octave-up")}
             >
               ▲
             </button>
@@ -5847,17 +5880,7 @@ const App = () => {
           <button
             id="sustain-island"
             className={latch ? "latch-active" : ""}
-            onClick={(e) => {
-              if (skipSuppressedTouchClick(e)) return;
-              e.stopPropagation();
-              if (keysRef.current) keysRef.current.latchToggle();
-            }}
-            onPointerDown={(e) => {
-              runTouchControlAction(e, () => {
-                if (keysRef.current) keysRef.current.latchToggle();
-              });
-            }}
-            onContextMenu={(e) => e.preventDefault()}
+            {...canvasControlProps("sustain")}
           >
             <b>SUSTAIN</b>
           </button>
@@ -5876,21 +5899,7 @@ const App = () => {
                   ? `Arm modulation target selection (Shift+Backquote): ${modulationSummary}`
                   : "Arm modulation target selection (Shift+Backquote)"
             }
-            onClick={(e) => {
-              if (skipSuppressedTouchClick(e)) return;
-              e.stopPropagation();
-              if (!keysRef.current?.toggleModulationArm) return;
-              if (modulationMode === "idle") setModulationArmed(true);
-              keysRef.current.toggleModulationArm();
-            }}
-            onPointerDown={(e) => {
-              runTouchControlAction(e, () => {
-                if (!keysRef.current?.toggleModulationArm) return;
-                if (modulationMode === "idle") setModulationArmed(true);
-                keysRef.current.toggleModulationArm();
-              });
-            }}
-            onContextMenu={(e) => e.preventDefault()}
+            {...canvasControlProps("mod")}
           >
             <b>MOD</b>
             {modulationSummary ? (
@@ -5900,17 +5909,7 @@ const App = () => {
           <button
             id="panic-button"
             title="Panic - kill all stuck notes"
-            onClick={(e) => {
-              if (skipSuppressedTouchClick(e)) return;
-              e.stopPropagation();
-              panicPlayback();
-            }}
-            onPointerDown={(e) => {
-              runTouchControlAction(e, () => {
-                panicPlayback();
-              });
-            }}
-            onContextMenu={(e) => e.preventDefault()}
+            {...canvasControlProps("panic")}
           >
             <b>PANIC</b>
           </button>
@@ -5918,15 +5917,7 @@ const App = () => {
         <button
           id="snapshot-button"
           title="Capture current notes as a snapshot"
-          onPointerDown={(e) => {
-            runTouchControlAction(e, onTakeSnapshot);
-          }}
-          onClick={(e) => {
-            if (skipSuppressedTouchClick(e)) return;
-            e.stopPropagation();
-            onTakeSnapshot();
-          }}
-          onContextMenu={(e) => e.preventDefault()}
+          {...canvasControlProps("snapshot")}
         >
           ◉
         </button>
@@ -6226,22 +6217,24 @@ const App = () => {
                 <div
                   key={`${entry.sourceDegree}:${entry.targetDegree}:${index}`}
                   className={`modulation-palette-row${count !== 0 ? " modulation-palette-row-active" : ""}`}
-                  title={modulationPaletteTitle[index] || routeLabel}
                 >
-                  <span className="modulation-palette-route">
-                    {sourceLabel}
+                  <span className="modulation-palette-route" data-binding-menu="modulation" data-binding-slot={index + 1}>
+                    <span className="modulation-palette-row-number">{index + 1}.</span>{" "}{sourceLabel}
                     <span className="modulation-palette-route-arrow" aria-hidden="true" />
                     {targetLabel}
                   </span>
-                  <span className="modulation-palette-modulation">
+                  <span className="modulation-palette-modulation" title={`${routeLabel} (cents)`}>
                     {modulationEntryDisplayText(entry, tuningWorkspace)}
                   </span>
                   <button
                     className="modulation-palette-step modulation-palette-step--left"
                     aria-label="Step modulation backward"
                     disabled={modulationMode !== "idle"}
+                    data-binding-menu="modulation" data-binding-slot={index + 1}
+                    data-binding-target={`recall:modulation:${index + 1}:prev`}
                     title="Step modulation backward"
                     onPointerDown={(e) => {
+                      if (e.button !== 0) return;
                       e.preventDefault();
                       e.stopPropagation();
                       onStepModulationRoute(index, -1);
@@ -6251,15 +6244,18 @@ const App = () => {
                       e.stopPropagation();
                     }}
                   />
-                  <span className="modulation-palette-count">
+                  <span className="modulation-palette-count" title={`${routeLabel} (number of steps)`}>
                     {count > 0 ? `+${count}` : `${count}`}
                   </span>
                   <button
                     className="modulation-palette-step modulation-palette-step--right"
                     aria-label="Step modulation forward"
                     disabled={modulationMode !== "idle"}
+                    data-binding-menu="modulation" data-binding-slot={index + 1}
+                    data-binding-target={`recall:modulation:${index + 1}:next`}
                     title="Step modulation forward"
                     onPointerDown={(e) => {
+                      if (e.button !== 0) return;
                       e.preventDefault();
                       e.stopPropagation();
                       onStepModulationRoute(index, 1);
@@ -6433,6 +6429,8 @@ const App = () => {
           <Suspense fallback={<SidebarLoadingFallback />}>
             <ManualSidebar
               key={activeManualView}
+              displayTooltips={displayTooltips}
+              onDisplayTooltipsChange={setDisplayTooltips}
               initialSectionTitle={manualSectionTitles[activeManualView]}
               onSectionChange={rememberManualSection}
               onClose={workspaceTab === "manual" ? undefined : closeInlineManual}
@@ -6443,13 +6441,15 @@ const App = () => {
         {/* Contextual help hides the workspace without disposing its transport. */}
         <Suspense fallback={activeManualView ? null : <SidebarLoadingFallback />}>
           <div hidden={Boolean(activeManualView)}>
-            {performanceWorkspaceTab === "sequencer" ? (
+            {(performanceWorkspaceTab === "sequencer" || (boundTransport && snapshots.length > 0)) && (
               <>
                 <div
                   hidden={workspaceTab !== "sequencer"}
                   aria-hidden={workspaceTab !== "sequencer"}
                 >
                   <Sequencer
+                    transportCommandsRef={transportCommandsRef}
+                    controllerOnly={performanceWorkspaceTab !== "sequencer"}
                     workspaceVisible={workspaceTab === "sequencer" && !activeManualView}
                     transportTarget={["sounds", "midi"].includes(workspaceTab) && snapshots.length > 0 ? ioTransportTargetRef.current : null}
                     snapshots={snapshots}
@@ -6557,11 +6557,10 @@ const App = () => {
                     onResetSnapshotDescription={onResetSnapshotDescription}
                   />
                 </div>
-                {["sounds", "midi"].includes(workspaceTab) ? ioSettingsSidebar : null}
               </>
-            ) : ["sounds", "midi"].includes(workspaceTab) ? (
-              ioSettingsSidebar
-            ) : ["calculator", "bind"].includes(workspaceTab) ? null : (
+            )}
+            {["sounds", "midi"].includes(workspaceTab) ? ioSettingsSidebar
+              : performanceWorkspaceTab === "sequencer" ? null : ["calculator", "bind"].includes(workspaceTab) ? null : (
               <>
                 <Settings
                   layoutControllerId={inputController?.id}

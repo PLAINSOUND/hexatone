@@ -1,8 +1,9 @@
+import { LAST_SOUNDFONT_KEY, matchSoundfontVariant } from "../fluidsynth_synth/soundfont-catalog.js";
 import { soundfontAdmission } from "../fluidsynth_synth/cache-budget.js";
 import { soundfontErrorDetail } from "../fluidsynth_synth/load-error.js";
 import { ensureFluidSynthEngineAwake, isFluidSynthEngineRunning, loadFluidSynthSoundFont, peekFluidSynthEngine, waitForColdBankGap } from "../fluidsynth_synth/index.js";
 import { readySoundfontRecall, resolveSoundfontRecall } from "../fluidsynth_synth/soundfont-source.js";
-import { PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
+import { MANUAL_SOUNDFONT_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { BUILTIN_USER_SOUNDS, normalizeUserSound, storeSoundSelection } from "../persistence/user-sounds.js";
 import { REVERB_KEY } from "../fluidsynth_synth/reverb.js";
 import { SMOOTHING_KEY } from "../fluidsynth_synth/smoothing.js";
@@ -78,7 +79,7 @@ export function createSoundRecall(getBindings) {
       const policy = localStorage.getItem(PATCH_REARTICULATION_KEY) === "true" ? "rearticulate" : "preserve";
       const enteringFluid = needsBank && bindings.fluidOutputEnabled === false;
       const currentBank = engine => engine && !engine.pendingSoundfont && engine.soundfontId != null &&
-        [reference, reference.fallback].find(bank => bank?.name && bank.name === engine.soundfontSource?.name);
+        matchSoundfontVariant(reference, engine.soundfontSource?.name);
       const readyTarget = engine => {
         const candidate = enteringFluid && currentBank(engine);
         return candidate ? { active: engine, candidate } : readySoundfontRecall(reference, engine);
@@ -123,6 +124,10 @@ export function createSoundRecall(getBindings) {
         name: sound.name,
         description: sound.description,
       };
+      try {
+        sessionStorage.removeItem(MANUAL_SOUNDFONT_KEY);
+        sessionStorage.removeItem(LAST_SOUNDFONT_KEY);
+      } catch { /* Storage is optional. */ }
       storeSoundSelection(selection);
       selectionChanges.dispatchEvent(new Event("change"));
       revision++;
@@ -203,6 +208,11 @@ export function createSoundRecall(getBindings) {
         return complete("complete", { name: candidate.name, preset, presets });
       })().catch(error => complete("failed", { message: `SoundFont recall failed: ${soundfontErrorDetail(error)}` }));
       return bankReady;
+    },
+    bankRemoved(reference) {
+      if (pending) return;
+      revision++;
+      publish({ reference, phase: "missing" });
     },
     markManualBankSelection() {
       if (state && !pending) publish({ reference: state.reference, phase: "manual" });

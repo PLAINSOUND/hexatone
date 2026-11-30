@@ -1637,6 +1637,7 @@ const useSynthWiring = (
   useEffect(() => {
     if (patchUpdate) return;
     const value = deriveOscQuickRelease(settings);
+    if (oscRuntimeControlsRef.current.quickRelease === value) return;
     oscRuntimeControlsRef.current.quickRelease = value;
     oscSynthRef.current.synth?.setQuickRelease?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this control only
@@ -1644,6 +1645,7 @@ const useSynthWiring = (
   useEffect(() => {
     if (patchUpdate) return;
     const value = deriveOscQuickReleaseTime(settings);
+    if (oscRuntimeControlsRef.current.quickReleaseTime === value) return;
     oscRuntimeControlsRef.current.quickReleaseTime = value;
     oscSynthRef.current.synth?.setQuickReleaseTime?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this control only

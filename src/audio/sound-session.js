@@ -1,6 +1,10 @@
+import { releaseControls } from "../osc_synth/release-controls.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings } from "../dsf_synth/controls.js";
 import { isMixerParameter, mixerValue, readMixerValue } from "./sound-mixer.js";
 import { countAudioTestEvent } from "./runtime-diagnostics.js";
+
+export const isSoundParameter = key => key === "osc_brightness" || Object.hasOwn(releaseControls, key) ||
+  isMixerParameter(key) || (key.startsWith("dsf_") && typeof DSF_DEFAULTS[key.slice(4)] === "number");
 
 // Live controls are independent of the sidebar and the persisted settings.
 // Keep committed previews until App acknowledges them on its next render.
@@ -16,6 +20,10 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
     if (!mixer.has(key)) mixer.set(key, readMixerValue(key, getBindings().settings));
     return mixer.get(key);
   };
+
+  const readParameter = key => isMixerParameter(key) ? readMixer(key) :
+    pending[key] ?? committed[key] ?? getBindings().settings[key] ?? releaseControls[key]?.defaultValue ??
+    (key === "osc_brightness" ? 0.2 : DSF_DEFAULTS[key.slice(4)]);
 
   const workingSettings = base =>
     Object.keys(committed).length || Object.keys(pending).length
@@ -37,6 +45,7 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
   return {
     changes,
     readMixer,
+    readParameter,
     mixerValues: () => Object.fromEntries(mixer),
     settings: workingSettings,
     acknowledge(settings) {
@@ -47,7 +56,7 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
     setParameter(key, value) {
       const brightness = key === "osc_brightness";
       const mix = isMixerParameter(key);
-      if (!mix && !brightness && (!key.startsWith("dsf_") || !Object.hasOwn(DSF_DEFAULTS, key.slice(4)))) {
+      if (!isSoundParameter(key)) {
         throw new Error(`Unknown sound parameter: ${key}`);
       }
       const bindings = getBindings();
@@ -58,6 +67,13 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
         pending[key] = next;
         bindings.applyMixer?.(key, next);
         countAudioTestEvent("mixerControlEdits");
+      } else if (Object.hasOwn(releaseControls, key)) {
+        const { min, max } = releaseControls[key];
+        if (!Number.isFinite(value)) return;
+        const next = Math.max(min, Math.min(max, value));
+        if (readParameter(key) === next) return;
+        pending[key] = next;
+        bindings.releaseHandlers[key](next);
       } else if (brightness) {
         const base = workingSettings(bindings.settings);
         const next = Math.max(0, Math.min(1, Number(value) || 0));

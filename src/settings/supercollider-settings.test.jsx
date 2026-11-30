@@ -6,6 +6,7 @@ import SuperColliderSettingsView from "./supercollider-settings.jsx";
 
 function SuperColliderSettings(props) {
   const session = useSoundSession(props.settings, props.onChange, null, {
+    releaseHandlers: { osc_quick_release: props.onOscQuickReleaseChange, osc_quick_release_time: props.onOscQuickReleaseTimeChange },
     applyMixer: (key, value) => applyMixerParameter(key, value, { layer: props.onOscLayerVolumeChange }),
   });
   return <SuperColliderSettingsView {...props} soundSession={session} />;
@@ -187,6 +188,8 @@ describe("SuperCollider scsynth settings", () => {
       />,
     );
 
+    expect(screen.getByLabelText("Release Time").dataset.bindingTarget).toBe("osc_quick_release_time");
+    expect(screen.getByLabelText("Release Override Amount").dataset.bindingTarget).toBe("osc_quick_release");
     expect(screen.getByLabelText("Release Time").getAttribute("aria-valuemax")).toBe("4");
     expect(screen.getByLabelText("Release Override Amount")).toBeTruthy();
     expect(screen.getByText("50%")).toBeTruthy();

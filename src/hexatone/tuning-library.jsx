@@ -433,7 +433,7 @@ const TuningLibrary = ({
           <b>Built-in Tunings</b>
         </legend>
         <label class="preset-selector-row">
-          <select aria-label="Built-in tunings" value={builtInValue} onChange={handleBuiltInSelect}>
+          <select data-binding-menu="builtin" aria-label="Built-in tunings" value={builtInValue} onChange={handleBuiltInSelect}>
             <option value="">Choose a built-in tuning:</option>
             {presetGroups.map((group) => (
               <optgroup key={group.name} label={group.name}>
@@ -524,7 +524,7 @@ const TuningLibrary = ({
 
         {userTunings.length > 0 && (
           <label class="preset-selector-row">
-            <select aria-label="User tunings" value={userValue} onChange={handleUserSelect}>
+            <select data-binding-menu="user" aria-label="User tunings" value={userValue} onChange={handleUserSelect}>
               <option value="">Choose a user tuning:</option>
               {orderedUserTunings.map(entry => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
             </select>

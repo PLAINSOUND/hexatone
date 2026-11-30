@@ -364,7 +364,7 @@ a:hover {
 .octave-btn {
   background: none;
   border: none;
-  color: var(--color-accent);
+  color: var(--bound-control-color, var(--color-accent));
   font-size: 0.85em;
   padding: 0.45em 0.75em;
   font-family: inherit;
@@ -388,7 +388,7 @@ a:hover {
 }
 
 .octave-display {
-  color: var(--color-accent);
+  color: var(--bound-control-color, var(--color-accent));
   font-size: 0.95em;
   font-family: inherit;
   font-weight: bold;
@@ -512,7 +512,7 @@ a:hover {
   border-radius: var(--btn-radius-pill);
   background-color: var(--color-bg-btn);
   border: 1px solid var(--color-border);
-  color: var(--color-accent);
+  color: var(--bound-control-color, var(--color-accent));
   font-size: 0.95em;
   font-family: inherit;
   letter-spacing: 0.04em;
@@ -588,7 +588,7 @@ a:hover {
   border-radius: 50%;
   background-color: var(--color-bg-btn);
   border: 1px solid var(--color-border);
-  color: var(--color-accent);
+  color: var(--bound-control-color, var(--color-accent));
   font-size: 1.1em;
   line-height: 1;
   -webkit-touch-callout: none;
@@ -1142,6 +1142,10 @@ a:hover {
   opacity: 0.8;
 }
 
+.modulation-palette-row-number {
+  font-style: normal;
+}
+
 .modulation-palette-route {
   min-width: 0;
   color: #004d5c;
@@ -1467,7 +1471,7 @@ a:hover {
   border-radius: var(--btn-radius-pill);
   background-color: var(--color-bg-btn);
   border: 1px solid var(--color-border);
-  color: var(--color-accent);
+  color: var(--bound-control-color, var(--color-accent));
   font-size: 0.95em;
   font-family: inherit;
   letter-spacing: 0.04em;

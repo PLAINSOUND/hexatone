@@ -1,8 +1,10 @@
+import { releaseControls } from "../osc_synth/release-controls.js";
+import { bindingLabel, canvasControls, transportButtons } from "../input/workspace-bindings.js";
 import { Fragment } from "preact";
 import { DSF_AMOUNT_ROUTES } from "../dsf_synth/modulation.js";
 import { FLUID_VOLUME_KEY, OSC_LAYER_KEYS } from "../audio/sound-mixer.js";
 import { REVERB_KEY } from "../fluidsynth_synth/reverb.js";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { exportFilename } from "../persistence/export-filename.js";
 import { builtinKeybindings, isEngineBinding, describeSource } from "../input/keybindings.js";
 
@@ -19,23 +21,29 @@ function useChanges(manager) {
 // A scoped variable also reaches controls mounted after the binding is recalled.
 export function BoundControlColors({ manager }) {
   useChanges(manager);
-  const targets = [...new Set(manager.bindings.map(binding => binding.target.id))];
-  if (!targets.length) return null;
-  const selectors = targets.map(id => {
-    // Preset names may contain quotes, backslashes, or other CSS punctuation.
-    const escaped = id.replace(/[^a-zA-Z0-9_-]/gu, char => "\\" + char.codePointAt(0).toString(16) + " ");
-    return '[data-binding-target="' + escaped + '"]';
-  });
-  return <style>{selectors.join(",") + "{--bound-control-color:#198444;--bound-control-hover:#20bd59}"}</style>;
+  const bindings = manager.bindings;
+  const css = useMemo(() => {
+    const targets = new Set(bindings.map(binding => binding.target.id));
+    const selectors = Array.from(targets, id => {
+      // Preset names may contain quotes, backslashes, or other CSS punctuation.
+      const escaped = id.replace(/[^a-zA-Z0-9_-]/gu, char => "\\" + char.codePointAt(0).toString(16) + " ");
+      return '[data-binding-target="' + escaped + '"]';
+    });
+    return selectors.length ? selectors.join(",") + "{--bound-control-color:#198444;--bound-control-hover:#20bd59}" : "";
+  }, [bindings]);
+  return css ? <style>{css}</style> : null;
 }
 
 // Destination order follows the fieldsets and their visible controls.
 const destinations = {
-  SOUNDS: ["recall:", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
+  CANVAS: [...Object.keys(canvasControls).map(key => "recall:canvas:" + key), "recall:modulation"],
+  HEXATONE: ["recall:tuning:builtin", "recall:step:builtin", "recall:tuning:user", "recall:step:user"],
+  SEQUENCER: ["recall:position", ...Object.keys(transportButtons).map(key => "recall:transport:" + key), "transport:speed", "transport:pitch"],
+  SOUNDS: ["recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
     "partials", "timbre", "timbreAmount", "timbreAttack", "timbreDecay", "timbreSustain", "timbreRelease",
     ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressure", "timbreResponse"].map(key => "dsf_" + key),
     "output_sample", "synth_volume", "output_fluidsynth", FLUID_VOLUME_KEY, REVERB_KEY,
-    "output_osc", ...OSC_LAYER_KEYS, "osc_brightness"],
+    "output_osc", ...OSC_LAYER_KEYS, "osc_brightness", ...Object.keys(releaseControls)],
 };
 
 function UserKeybindings({ manager }) {
@@ -104,18 +112,18 @@ function UserKeybindings({ manager }) {
 export function KeybindingList({ manager, midi }) {
   useChanges(manager);
   return <><UserKeybindings manager={manager} /><fieldset><legend><b>Keybindings</b></legend>
-    {!manager.bindings.length && <p class="settings-form__intro-copy">Right-click or Option-click an engine checkbox, a sound fader, or the recall button beside User Sounds to assign a MIDI control or keyboard key.</p>}
+    {!manager.bindings.length && <p class="settings-form__intro-copy">Right-click or Option-click a canvas control, tuning menu, User Sounds menu, transport control, engine checkbox, or sound fader to assign a MIDI control or keyboard key.</p>}
     {Object.entries(destinations).map(([tab, order]) => {
-      const rank = ({ target }) => order.indexOf(target.id.startsWith("recall:") ? "recall:" : target.id);
+      const rank = ({ target }) => order.findIndex(id => target.id === id || target.id.startsWith(id + ":"));
       const rows = manager.bindings.filter(b => rank(b) >= 0).sort((a, b) => rank(a) - rank(b) ||
-        a.target.label.localeCompare(b.target.label) || describeSource(a.source).localeCompare(describeSource(b.source)));
+        a.target.label.localeCompare(b.target.label, undefined, { numeric: true }) || describeSource(a.source).localeCompare(describeSource(b.source)));
       return rows.length > 0 && <Fragment key={tab}><h4 class="keybinding-tab-heading">{tab}</h4>
       {rows.map(binding => {
       const { target, source, mode, low, high } = binding;
       return <div class="keybinding-list-row" key={JSON.stringify([target.id, source])}>
-      <span>{target.label}</span>
+      <span>{bindingLabel(target)}</span>
       <div>{describeSource(source)}{source.port && !midi?.inputs?.has(source.port) ? " (disconnected)" : ""}</div>
-      <div>{mode === "recall" ? "Recall sound" : isEngineBinding(target.id) ? "Off ↔ On" : `${mode} · ${low} → ${high}`}</div>
+      <div>{mode === "recall" ? "Trigger" : isEngineBinding(target.id) ? "Off ↔ On" : `${mode} · ${low} → ${high}`}</div>
       <div class="keybinding-list-actions">
         <button type="button" onClick={() => manager.open(target, "edit", undefined, binding)}>Edit</button>
         <button type="button" onClick={() => manager.remove(binding)}>Remove</button>
@@ -146,18 +154,21 @@ export function KeybindingDialog({ manager, midi }) {
     catch { setError("Could not save the binding in this browser."); }
   };
   const position = phase === "menu" && draft.position ? {
-    margin: 0, left: `clamp(0px, ${draft.position.x}px, max(0px, 100vw - 17rem))`,
-    top: `clamp(0px, ${draft.position.y}px, max(0px, 100vh - 9rem))`,
+    "--anchor-x": `${draft.position.x}px`, "--anchor-y": `${draft.position.y}px`,
   } : undefined;
-  return <dialog style={position} ref={ref} class="keybinding-dialog" onKeyDown={e => e.stopPropagation()} aria-label={`Keybinding for ${target.label}`}
+  const title = draft.menuLabel && phase === "menu" ? draft.menuLabel : bindingLabel(target);
+  return <dialog style={position} ref={ref} class={`keybinding-dialog${position ? " keybinding-dialog--anchored" : ""}`} onKeyDown={e => e.stopPropagation()} aria-label={`Keybinding for ${title}`}
     onCancel={e => { e.preventDefault(); manager.cancel(); }}>
-    <strong>{target.label}</strong>
-    {phase === "menu" && <div class="preset-actions">
-      <button type="button" onClick={listen}>Listen for keybinding...</button>
-      {manager.bindings.filter(b => b.target.id === target.id).map(binding =>
-        <button key={describeSource(binding.source)} type="button" onClick={() => manager.open(target, "edit", undefined, binding)}>
+    <strong>{title}</strong>
+    {phase === "menu" && <div class="keybinding-menu-actions">
+      {draft.choices ? draft.choices.map(choice =>
+        <button key={choice.id} type="button" onClick={() => manager.edit({ target: choice, phase: "listen" })}>{choice.label}</button>
+      ) : <button type="button" onClick={listen}>Listen for keybinding...</button>}
+      {manager.bindings.filter(b => draft.choices ? draft.choices.some(choice => choice.id === b.target.id) : b.target.id === target.id).map(binding =>
+        <button key={JSON.stringify([binding.target.id, binding.source])} type="button" onClick={() => manager.open(binding.target, "edit", undefined, binding)}>
           Edit {describeSource(binding.source)}
         </button>)}
+      <button type="button" class="keybinding-menu-cancel" onClick={() => manager.cancel()}>Cancel</button>
     </div>}
     {phase === "listen" && <p role="status">{midi?.inputs?.size ? "Move a MIDI control or press a keyboard key." : "Press a keyboard key. For MIDI, enable Web MIDI and connect an input."}</p>}
     {phase === "edit" && <form onSubmit={confirm}>
@@ -185,6 +196,6 @@ export function KeybindingDialog({ manager, midi }) {
           onClick={() => manager.remove(draft.original)}>Delete</button>}
       </div>
     </form>}
-    {phase !== "edit" && <button type="button" onClick={() => manager.cancel()}>Cancel</button>}
+    {phase === "listen" && <button type="button" onClick={() => manager.cancel()}>Cancel</button>}
   </dialog>;
 }

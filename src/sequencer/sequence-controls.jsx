@@ -6,7 +6,6 @@ import { releaseFaderFocus } from "../ui/canvas-keyboard-focus.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
 import { deriveStickyCenterValue } from "../settings/shared/sticky-center.js";
-import { createManualTransportActions, stopTimedTransportBefore } from "./transport-actions.js";
 import { SNAPSHOT_LABEL_MODES } from "./labels.js";
 import ChordSnapControls from "./chord-snap-controls.jsx";
 import { normalizeSequenceLegatoMode, SEQUENCE_LEGATO_MODES } from "./legato.js";
@@ -58,6 +57,7 @@ function buildSliderText(value, formatValue) {
 
 function StickyPlaybackSlider({
   ariaLabel,
+  bindingTarget,
   min,
   max,
   step,
@@ -175,6 +175,8 @@ function StickyPlaybackSlider({
       role="slider"
       tabIndex={0}
       class={`sequencer-playback-slider${isActive ? " sequencer-playback-slider--active" : ""}`}
+      data-binding-target={bindingTarget}
+      data-binding-step={step}
       aria-label={ariaLabel}
       aria-valuemin={safeMin}
       aria-valuemax={safeMax}
@@ -208,6 +210,7 @@ function TransportLocation({ target, children }) {
 }
 
 const SequenceControls = ({
+  commands,
   onRefreshTransportReadout,
   transportTarget = null,
   editControlsExpanded,
@@ -263,36 +266,16 @@ const SequenceControls = ({
   selectedBarIndex,
   timedBarSelectValue,
   sortedBars,
-  transportScrollTargetRef,
-  onSelectSequenceBar,
   snapshotSelectValue,
   renderedSnapshots,
   impliedPendingSnapshotIndex,
-  armPendingSnapshot,
   snapshots,
-  playheadIsOff,
-  nextSnapshotIndexFromBar,
   playheadIsEnd,
-  runTransportAction: runEditAwareTransportAction,
-  onJumpSequenceSnapshot,
-  onStepSequence,
   cueSelectValue,
   sequenceCueGroups,
   impliedPendingCueIndex,
-  armPendingCue,
-  nextCueIndexFromBar,
-  onJumpSequenceCue,
-  onStepSequenceMarker,
-  onResetSequencePlayhead,
-  onJumpSequenceEnd,
-  onPlaySequence,
-  onPlayCue,
-  playingSnapshotId,
-  onStopSnapshot,
   timedTransportUiState,
   getTimedTransportDisplay,
-  onTimedTransportPlayPause,
-  onTimedTransportStop,
   onPlaybackSelectWheel,
   terminalSequenceTarget,
 }) => {
@@ -301,32 +284,13 @@ const SequenceControls = ({
   useLayoutEffect(() => {
     onRefreshTransportReadout?.();
   });
-  const [playFromTarget, setPlayFromTarget] = useState(
-    Number.isFinite(playhead?.markerIndex) ? "cue" : "snapshot",
-  );
+  const { playFromTarget } = commands;
   const normalizedManualArpeggiation = normalizeManualArpeggiation(manualArpeggiation);
   const spreadVariationPercent = Math.round(normalizedManualArpeggiation.spreadVariation * 100);
   const timingVariationPercent = Math.round(normalizedManualArpeggiation.timingVariation * 100);
   const decayVariationPercent = Math.round(normalizedManualArpeggiation.decayVariation * 100);
   const decaySliderValue = manualArpeggiationDecaySliderValue(normalizedManualArpeggiation);
   const decayDisplayValue = manualArpeggiationDecayDisplay(normalizedManualArpeggiation);
-  // A sounding first item can rewind to (1), but that prepared first item is
-  // the lower boundary: do not add another silent pre-start navigation step.
-  const transportBackAvailable = snapshots.length > 0 && playhead?.preStart !== true;
-  const snapshotBackAvailable = transportBackAvailable &&
-    (timedTransportUiState?.running || impliedPendingSnapshotIndex !== "0");
-  const cueBackAvailable = transportBackAvailable &&
-    (timedTransportUiState?.running || impliedPendingCueIndex !== "0");
-  const { runTransportAction, triggerManualTarget } = createManualTransportActions({
-    timedTransportUiState,
-    onTimedTransportStop,
-    runEditAwareTransportAction,
-    getTimedTransportDisplay,
-    sequenceCueGroups,
-    onJumpSequenceSnapshot,
-    onJumpSequenceCue,
-  });
-
   return (
     <>
       {editControlsExpanded ? (
@@ -739,21 +703,15 @@ const SequenceControls = ({
               <span class="sequencer-playback-key">BAR</span>
               <select
                 class="sidebar-input sequencer-playback-select"
+                data-binding-target={Number.isInteger(Number(timedBarSelectValue ?? selectedBarIndex ?? playhead?.barIndex ?? 0)) && `recall:position:bar:${timedBarSelectValue ?? selectedBarIndex ?? playhead?.barIndex ?? 0}` || undefined}
+                data-binding-label={`Play from bar ${Number(timedBarSelectValue ?? selectedBarIndex ?? playhead?.barIndex ?? 0) + 1}`}
                 data-timed-transport-field="bar"
                 onWheel={onPlaybackSelectWheel}
                 value={timedBarSelectValue ?? selectedBarIndex ?? playhead?.barIndex ?? 0}
-                onChange={(e) => {
-                  const selectedBarIndex = Number(e.currentTarget.value);
+                onChange={e => {
+                  const value = e.currentTarget.value;
                   e.currentTarget.blur();
-                  setPlayFromTarget("cue");
-                  stopTimedTransportBefore(
-                    () => {
-                      transportScrollTargetRef.current = "bar";
-                      onSelectSequenceBar?.(selectedBarIndex);
-                    },
-                    timedTransportUiState,
-                    onTimedTransportStop,
-                  );
+                  commands.select("bar", value);
                 }}
               >
                 {sortedBars.map((bar, index) => (
@@ -769,14 +727,11 @@ const SequenceControls = ({
               <button
                 type="button"
                 class="sequencer-arrow-btn sequencer-arrow-btn--snapshot"
+                data-binding-target="recall:transport:step-back"
                 aria-label="previous sequence step"
                 title="Previous step"
-                disabled={!snapshotBackAvailable}
-                onClick={() => {
-                  if (!snapshotBackAvailable) return;
-                  setPlayFromTarget("snapshot");
-                  triggerManualTarget("snapshot", () => onStepSequence?.(-1), -1);
-                }}
+                disabled={!commands.enabled["step-back"]}
+                onClick={() => commands.run("step-back")}
               >
                 <span
                   class="sequencer-arrow-glyph sequencer-arrow-glyph--left"
@@ -787,26 +742,15 @@ const SequenceControls = ({
                 class={`sidebar-input sequencer-playback-select sequencer-playback-select--pending${playFromTarget === "snapshot" ? " sequencer-playback-select--active-target" : ""}`}
                 aria-label="next snapshot target"
                 data-play-from-active={playFromTarget === "snapshot" ? "true" : "false"}
+                data-binding-target={Number.isInteger(Number(snapshotSelectValue)) && `recall:position:snapshot:${snapshotSelectValue}` || undefined}
+                data-binding-label={`Play from snapshot ${Number(snapshotSelectValue) + 1}`}
                 data-timed-transport-field="snapshot"
                 onWheel={onPlaybackSelectWheel}
                 value={snapshotSelectValue}
-                onChange={(e) => {
-                  const selectedSnapshotValue = e.currentTarget.value;
+                onChange={e => {
+                  const value = e.currentTarget.value;
                   e.currentTarget.blur();
-                  setPlayFromTarget("snapshot");
-                  stopTimedTransportBefore(
-                    () => {
-                      if (selectedSnapshotValue === "") {
-                        return;
-                      }
-                      if (selectedSnapshotValue === terminalSequenceTarget) {
-                        return;
-                      }
-                      armPendingSnapshot(selectedSnapshotValue);
-                    },
-                    timedTransportUiState,
-                    onTimedTransportStop,
-                  );
+                  commands.select("snapshot", value);
                 }}
               >
                 {renderedSnapshots.map((snapshot, index) => (
@@ -825,22 +769,11 @@ const SequenceControls = ({
               <button
                 type="button"
                 class="sequencer-arrow-btn sequencer-arrow-btn--snapshot"
+                data-binding-target="recall:transport:step-forward"
                 aria-label="next sequence step"
                 title="Next step"
-                disabled={
-                  snapshots.length === 0 ||
-                  (playheadIsOff
-                    ? nextSnapshotIndexFromBar < 0 || nextSnapshotIndexFromBar >= snapshots.length
-                    : false)
-                }
-                onClick={() => {
-                  setPlayFromTarget("snapshot");
-                  if (playheadIsEnd) {
-                    runTransportAction(() => onJumpSequenceSnapshot?.(0));
-                    return;
-                  }
-                  triggerManualTarget("snapshot", () => onStepSequence?.(1), 1);
-                }}
+                disabled={!commands.enabled["step-forward"]}
+                onClick={() => commands.run("step-forward")}
               >
                 <span
                   class="sequencer-arrow-glyph sequencer-arrow-glyph--right"
@@ -854,14 +787,11 @@ const SequenceControls = ({
               <button
                 type="button"
                 class="sequencer-arrow-btn sequencer-arrow-btn--snapshot"
+                data-binding-target="recall:transport:marker-back"
                 aria-label="previous sequence marker"
                 title="Previous marker"
-                disabled={!cueBackAvailable}
-                onClick={() => {
-                  if (!cueBackAvailable) return;
-                  setPlayFromTarget("cue");
-                  triggerManualTarget("cue", () => onStepSequenceMarker?.(-1), -1);
-                }}
+                disabled={!commands.enabled["marker-back"]}
+                onClick={() => commands.run("marker-back")}
               >
                 <span
                   class="sequencer-arrow-glyph sequencer-arrow-glyph--left"
@@ -872,26 +802,15 @@ const SequenceControls = ({
                 class={`sidebar-input sequencer-playback-select sequencer-playback-select--pending${playFromTarget === "cue" ? " sequencer-playback-select--active-target" : ""}`}
                 aria-label="next cue target"
                 data-play-from-active={playFromTarget === "cue" ? "true" : "false"}
+                data-binding-target={Number.isInteger(Number(cueSelectValue)) && `recall:position:cue:${cueSelectValue}` || undefined}
+                data-binding-label={`Play from cue ${Number(cueSelectValue) + 1}`}
                 data-timed-transport-field="cue"
                 onWheel={onPlaybackSelectWheel}
                 value={cueSelectValue}
-                onChange={(e) => {
-                  const selectedCueValue = e.currentTarget.value;
+                onChange={e => {
+                  const value = e.currentTarget.value;
                   e.currentTarget.blur();
-                  setPlayFromTarget("cue");
-                  stopTimedTransportBefore(
-                    () => {
-                      if (selectedCueValue === "") {
-                        return;
-                      }
-                      if (selectedCueValue === terminalSequenceTarget) {
-                        return;
-                      }
-                      armPendingCue(selectedCueValue);
-                    },
-                    timedTransportUiState,
-                    onTimedTransportStop,
-                  );
+                  commands.select("cue", value);
                 }}
               >
                 {sequenceCueGroups.map((group, index) => (
@@ -913,19 +832,11 @@ const SequenceControls = ({
               <button
                 type="button"
                 class="sequencer-arrow-btn sequencer-arrow-btn--snapshot"
+                data-binding-target="recall:transport:marker-forward"
                 aria-label="next sequence marker"
                 title="Next marker"
-                disabled={
-                  snapshots.length === 0 || (playheadIsOff ? nextCueIndexFromBar < 0 : false)
-                }
-                onClick={() => {
-                  setPlayFromTarget("cue");
-                  if (playheadIsEnd) {
-                    runTransportAction(() => onJumpSequenceCue?.(0));
-                    return;
-                  }
-                  triggerManualTarget("cue", () => onStepSequenceMarker?.(1), 1);
-                }}
+                disabled={!commands.enabled["marker-forward"]}
+                onClick={() => commands.run("marker-forward")}
               >
                 <span
                   class="sequencer-arrow-glyph sequencer-arrow-glyph--right"
@@ -939,11 +850,10 @@ const SequenceControls = ({
                 type="button"
                 class="snapshot-play-btn snapshot-play-btn--plain sequencer-transport-trigger-btn"
                 title="Move playhead to start"
+                data-binding-target="recall:transport:start"
                 aria-label="move sequence playhead to start"
-                disabled={snapshots.length === 0 && playheadIsOff}
-                onClick={() => {
-                  runTransportAction(() => onResetSequencePlayhead?.());
-                }}
+                disabled={!commands.enabled["start"]}
+                onClick={() => commands.run("start")}
               >
                 <svg
                   class="snapshot-start-icon"
@@ -959,27 +869,10 @@ const SequenceControls = ({
                 type="button"
                 class="snapshot-play-btn"
                 title={`Play highlighted ${playFromTarget} target`}
+                data-binding-target="recall:transport:play"
                 aria-label="play current sequence position"
-                disabled={snapshots.length === 0}
-                onClick={() => {
-                  triggerManualTarget(playFromTarget, () => {
-                    const cueIndex =
-                      cueSelectValue === "" || cueSelectValue === terminalSequenceTarget
-                        ? NaN
-                        : Number(cueSelectValue);
-                    if (
-                      playFromTarget === "cue" &&
-                      Number.isInteger(cueIndex) &&
-                      cueIndex >= 0 &&
-                      cueIndex < sequenceCueGroups.length &&
-                      typeof onPlayCue === "function"
-                    ) {
-                      onPlayCue(cueIndex);
-                      return;
-                    }
-                    onPlaySequence?.();
-                  });
-                }}
+                disabled={!commands.enabled["play"]}
+                onClick={() => commands.run("play")}
               >
                 <span
                   className="snapshot-play-glyph snapshot-play-glyph--play"
@@ -990,11 +883,10 @@ const SequenceControls = ({
                 type="button"
                 class="snapshot-play-btn snapshot-stop-btn"
                 title="Stop sequence playback"
+                data-binding-target="recall:transport:stop"
                 aria-label="stop sequence playback"
-                disabled={!playingSnapshotId}
-                onClick={() => {
-                  runTransportAction(() => onStopSnapshot?.(null, { armCurrentPosition: true }));
-                }}
+                disabled={!commands.enabled["stop"]}
+                onClick={() => commands.run("stop")}
               >
                 <span class="snapshot-stop-glyph" aria-hidden="true" />
               </button>
@@ -1002,11 +894,10 @@ const SequenceControls = ({
                 type="button"
                 class="snapshot-play-btn snapshot-play-btn--plain sequencer-transport-trigger-btn"
                 title="Move playhead to end"
+                data-binding-target="recall:transport:end"
                 aria-label="move sequence playhead to end"
-                disabled={snapshots.length === 0 && playheadIsEnd}
-                onClick={() => {
-                  runTransportAction(() => onJumpSequenceEnd?.());
-                }}
+                disabled={!commands.enabled["end"]}
+                onClick={() => commands.run("end")}
               >
                 <svg
                   class="snapshot-start-icon snapshot-start-icon--end"
@@ -1023,17 +914,9 @@ const SequenceControls = ({
             <span class="sequencer-playback-row__break" aria-hidden="true" />
           </div>
 
-          <TimedPlaybackRow
-            snapshots={snapshots}
-            playheadIsOff={playheadIsOff}
-            playheadIsEnd={playheadIsEnd}
-            runTransportAction={runTransportAction}
-            onResetSequencePlayhead={onResetSequencePlayhead}
-            onJumpSequenceEnd={onJumpSequenceEnd}
+          <TimedPlaybackRow commands={commands}
             timedTransportUiState={timedTransportUiState}
             getTimedTransportDisplay={getTimedTransportDisplay}
-            onTimedTransportPlayPause={onTimedTransportPlayPause}
-            onTimedTransportStop={onTimedTransportStop}
           />
 
           <PlaybackModifiersRow
@@ -1285,7 +1168,8 @@ export function PlaybackModifiersRow({
         </span>
         <span class="sequencer-playback-modifier__slider-row">
           <StickyPlaybackSlider
-            ariaLabel="sequence playback speed slider"
+            bindingTarget="transport:speed"
+              ariaLabel="sequence playback speed slider"
             min={-1}
             max={1}
             step={0.001}
@@ -1354,6 +1238,7 @@ export function PlaybackModifiersRow({
           </span>
           <span class="sequencer-playback-modifier__slider-row">
             <StickyPlaybackSlider
+              bindingTarget="transport:pitch"
               ariaLabel="sequence playback pitch slider"
               min={-1200}
               max={1200}
@@ -1394,18 +1279,7 @@ export function PlaybackModifiersRow({
   );
 }
 
-function TimedPlaybackRow({
-  snapshots,
-  playheadIsOff,
-  playheadIsEnd,
-  runTransportAction,
-  onResetSequencePlayhead,
-  onJumpSequenceEnd,
-  timedTransportUiState,
-  getTimedTransportDisplay,
-  onTimedTransportPlayPause,
-  onTimedTransportStop,
-}) {
+function TimedPlaybackRow({ commands, timedTransportUiState, getTimedTransportDisplay }) {
   const [timedTransportDisplay, setTimedTransportDisplay] = useState(
     () =>
       getTimedTransportDisplay?.() ?? {
@@ -1455,11 +1329,10 @@ function TimedPlaybackRow({
           type="button"
           class="snapshot-play-btn snapshot-play-btn--plain sequencer-transport-trigger-btn"
           title="Move playhead to start"
+          data-binding-target="recall:transport:timed-start"
           aria-label="move timed transport to start"
-          disabled={snapshots.length === 0 && playheadIsOff}
-          onClick={() => {
-            runTransportAction(() => onResetSequencePlayhead?.());
-          }}
+          disabled={!commands.enabled["start"]}
+          onClick={() => commands.run("start")}
         >
           <svg class="snapshot-start-icon" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
             <rect x="1" y="1" width="1.4" height="8" rx="0.2" />
@@ -1470,11 +1343,13 @@ function TimedPlaybackRow({
           type="button"
           class="snapshot-play-btn"
           title={timedTransportUiState?.running ? "Pause timed transport" : "Play timed transport"}
+          data-binding-target="recall:transport:timed-play"
+          data-binding-label="Play or pause timed transport"
           aria-label={
             timedTransportUiState?.running ? "pause timed transport" : "play timed transport"
           }
-          disabled={!timedTransportUiState?.canPlay}
-          onClick={() => onTimedTransportPlayPause?.()}
+          disabled={!commands.enabled["timed-play"]}
+          onClick={() => commands.run("timed-play")}
         >
           {timedTransportUiState?.running ? (
             <span class="sequencer-pause-glyph" aria-hidden="true" />
@@ -1486,9 +1361,10 @@ function TimedPlaybackRow({
           type="button"
           class="snapshot-play-btn snapshot-stop-btn"
           title="Stop timed transport"
+          data-binding-target="recall:transport:timed-stop"
           aria-label="stop timed transport"
-          disabled={!timedTransportUiState?.canStop}
-          onClick={() => onTimedTransportStop?.()}
+          disabled={!commands.enabled["timed-stop"]}
+          onClick={() => commands.run("timed-stop")}
         >
           <span class="snapshot-stop-glyph" aria-hidden="true" />
         </button>
@@ -1496,11 +1372,10 @@ function TimedPlaybackRow({
           type="button"
           class="snapshot-play-btn snapshot-play-btn--plain sequencer-transport-trigger-btn"
           title="Move playhead to end"
+          data-binding-target="recall:transport:timed-end"
           aria-label="move timed transport to end"
-          disabled={snapshots.length === 0 && playheadIsEnd}
-          onClick={() => {
-            runTransportAction(() => onJumpSequenceEnd?.());
-          }}
+          disabled={!commands.enabled["end"]}
+          onClick={() => commands.run("end")}
         >
           <svg
             class="snapshot-start-icon snapshot-start-icon--end"

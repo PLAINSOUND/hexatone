@@ -137,9 +137,26 @@ it("makes Default's available Gedackt current before preloading another window's
 });
 
 it("restores the edited current bank on same-window reload", async () => {
-  sessionStorage.setItem(LAST_SOUNDFONT_KEY, JSON.stringify({ name: "Edited.sf2" }));
+  const edited = JSON.stringify({ name: "Edited.sf2" });
+  sessionStorage.setItem(LAST_SOUNDFONT_KEY, edited);
+  sessionStorage.setItem("hexatone_manual_soundfont", edited);
   mocks.read.mockResolvedValue({ blob: new Blob(["bank"]) });
   await restoreSoundfontSession({ restoreSelectedSound: true, preferredPreset: "0:4" });
   expect(mocks.load).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: "Edited.sf2" }),
     expect.objectContaining({ preferredPreset: "0:4" }));
+});
+
+it.each([false, true])("recalls Default with a stale Srutibox session entry and a resident organ (warm=%s)", async warm => {
+  const stale = { name: "PlainsoundSrutibox.sf2" };
+  sessionStorage.setItem(LAST_SOUNDFONT_KEY, JSON.stringify(stale));
+  const organ = "PlainsoundOrgan.sf2";
+  mocks.peek.mockReturnValue({
+    soundfontId: warm ? 4 : null, soundfontSource: warm ? stale : null, setVolume: vi.fn(),
+    soundfontCache: { keys: ["https://soundfonts.plainsound.org/" + organ] },
+  });
+  mocks.load.mockResolvedValue({ presets: [] });
+  await restoreLocalSoundfont({ restoreSelectedSound: true });
+  expect(mocks.load).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: organ }),
+    expect.objectContaining({ preferredPreset: "0:1" }));
+  expect(mocks.read).not.toHaveBeenCalled();
 });

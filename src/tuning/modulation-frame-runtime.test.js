@@ -12,7 +12,6 @@ import {
   deriveGeometryShiftForHistory,
   deriveHejiLabelsForFrame,
   deriveModulationIdentityForHistory,
-  deriveModulationPaletteTitles,
   deriveModulationSummaryText,
   geometryDeltaFromCoords,
   getActiveModulationHistory,
@@ -249,8 +248,8 @@ describe("modulation-frame-runtime", () => {
     expect(snapshot?.history).toEqual([{ sourceDegree: 1, targetDegree: 3, count: 1 }]);
     expect(deriveModulationSummaryText(snapshot, degreeLabel, workspace)).toBe("d1 →");
     expect(presetModulationSnapshot(snapshot?.history)?.mode).toBe("idle");
-    expect(deriveModulationPaletteTitles(snapshot?.history, degreeLabel, workspace)).toEqual([
-      "d1 ↔ d3",
-    ]);
+    expect(modulationRouteLabelPair(snapshot.history[0], degreeLabel, workspace)).toEqual({
+      sourceLabel: "d1", targetLabel: "d3",
+    });
   });
 });

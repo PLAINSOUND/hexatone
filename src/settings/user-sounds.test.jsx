@@ -37,7 +37,7 @@ it("keeps live Mod wheel movement clean while saved brightness edits remain dirt
   fireEvent.click(screen.getByRole("button", { name: "Save as copy" }));
   expect(loadUserSounds()[1].settings.osc_brightness).toBe(0.2);
   localStorage.setItem("osc_brightness", "0.7");
-  view.rerender(<UserSounds {...props} oscBrightness={0.7} />);
+  view.rerender(<UserSounds {...props} settings={{ osc_brightness: 0.7 }} oscBrightness={0.7} />);
   expect(screen.getByLabelText("Unsaved sound changes")).toBeTruthy();
   localStorage.setItem("osc_brightness", "0.2");
   view.rerender(<UserSounds {...props} oscBrightness={1} />);
@@ -320,4 +320,36 @@ it("shows the dirty star between edits and excludes it from saved names", () => 
   view.rerender(<UserSounds {...props} settings={{ dsf_attack: 81 }} />);
   fireEvent.click(screen.getByRole("button", { name: "Save as copy" }));
   expect(loadUserSounds().map(sound => sound.name)).toEqual(["Warm", "Warm 2"]);
+});
+
+it("coalesces a controller burst, clears the star on return, and skips checks while hidden", async () => {
+  const { markAudioTestStage, setLatencyMeasurementEnabled, audioRuntimeReport } = await import("../audio/runtime-diagnostics.js");
+  const saved = BUILTIN_USER_SOUNDS[0];
+  let timbre = saved.settings.dsf_timbre;
+  const session = { changes: new EventTarget(), settings: base => ({ ...base, dsf_timbre: timbre }) };
+  const props = { settings: saved.settings, onApply: vi.fn(), soundSession: session };
+  const view = render(<UserSounds {...props} />);
+  setLatencyMeasurementEnabled(true);
+  markAudioTestStage("Sound edit sweep");
+  const counts = () => audioRuntimeReport().testStages.at(-1).counts;
+  const sweep = value => act(() => {
+    timbre = value;
+    for (let index = 0; index < 64; index++) session.changes.dispatchEvent(new Event("change"));
+  });
+  try {
+    sweep(0.82);
+    await screen.findByLabelText("Unsaved sound changes");
+    sweep(saved.settings.dsf_timbre);
+    await waitFor(() => expect(screen.queryByLabelText("Unsaved sound changes")).toBeNull());
+    expect(counts()).toMatchObject({ soundDirtyChecks: 2, soundDirtyTransitions: 2 });
+    view.rerender(<UserSounds {...props} nameVisible={false} />);
+    sweep(0.9);
+    await new Promise(requestAnimationFrame);
+    expect(counts().soundDirtyChecks).toBe(2);
+    view.rerender(<UserSounds {...props} />);
+    expect(screen.getByLabelText("Unsaved sound changes")).toBeTruthy();
+    sweep(0.66);
+    fireEvent.click(screen.getByRole("button", { name: "Save as copy" }));
+    expect(loadUserSounds()[0].settings.dsf_timbre).toBe(0.66);
+  } finally { setLatencyMeasurementEnabled(false); }
 });

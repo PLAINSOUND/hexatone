@@ -1,13 +1,11 @@
 import { createBindingRouter, sourceId } from "./keybinding-router.js";
-import { DSF_DEFAULTS } from "../dsf_synth/controls.js";
-import { isMixerParameter } from "../audio/sound-mixer.js";
+import { isSoundParameter } from "../audio/sound-session.js";
 
 const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13: "Pressure", 14: "Pitch bend" };
 const storageKey = "hexatone_keybindings_v1";
 const engines = new Set(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
 export const isEngineBinding = id => engines.has(id);
-const supported = id => typeof id === "string" && (isEngineBinding(id) || id.startsWith("recall:") || id === "osc_brightness" || isMixerParameter(id) ||
-  (id.startsWith("dsf_") && typeof DSF_DEFAULTS[id.slice(4)] === "number"));
+const supported = id => typeof id === "string" && (isEngineBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
 
 export function midiBindingInput(port, data) {
   if (!data?.length) return;

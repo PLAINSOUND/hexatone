@@ -25,6 +25,8 @@ function getInitialSectionId(initialSectionTitle) {
 const ManualSidebar = ({
   onClose,
   initialSectionTitle = "About",
+  displayTooltips = true,
+  onDisplayTooltipsChange,
   onSectionChange,
   scrollContainerRef,
 }) => {
@@ -149,6 +151,13 @@ const ManualSidebar = ({
               <em>{updated}</em>
             </p>
           )}
+        </div>
+        <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
+          <label class="settings-form__checkbox-row settings-form__reload-checkbox">
+            <input type="checkbox" checked={displayTooltips}
+              onChange={event => onDisplayTooltipsChange(event.currentTarget.checked)} />
+            <em class="settings-form__global-preference">Display Tooltips</em>
+          </label>
         </div>
       </fieldset>
 

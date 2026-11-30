@@ -13,11 +13,14 @@ export function readPerformanceBanks() {
 export function rememberPerformanceBanks(previous, sources, preload) {
   const banks = new Map(previous.map(bank => [soundfontStorageKey(bank), bank]));
   let changed = false;
-  for (const { name, url = "" } of sources) {
+  for (const { name, url = "", presets } of sources) {
     const key = soundfontStorageKey({ name, url });
     const existing = banks.get(key);
-    if (existing && (preload === undefined || (existing.preload === preload && existing.url === url))) continue;
-    banks.set(key, { name, url, preload: preload ?? false });
+    const nextPreload = preload ?? existing?.preload ?? false;
+    const programs = presets?.length ? presets : existing?.presets;
+    if (existing && existing.preload === nextPreload && existing.presets === programs &&
+        (preload === undefined || existing.url === url)) continue;
+    banks.set(key, { name, url, preload: nextPreload, ...(programs && { presets: programs }) });
     changed = true;
   }
   if (!changed) return previous;

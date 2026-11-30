@@ -82,7 +82,7 @@ In **Load SoundFonts**, preload the banks you plan to play. Both SoundFont menus
 
 The **MIDI** tab contains controller settings and external output routing. Haken Continuum's incoming MPE bend range follows the editable MIDI Input setting, including 0 for no bending. Sound and MIDI restoration can be controlled separately.
 
-To bind a control, right-click or Option-click a sound fader, engine checkbox, or the recall button beside User Sounds. Choose **Listen for keybinding…**, move a MIDI control or press a key, then confirm the mapping. Bound controls turn green. In **BIND**, edit assignments, save named controller setups, and import or export them as JSON. For the built-in playing shortcuts, see [Keyboard Bindings](./Keyboard%20Bindings.md).
+To bind a control, right-click or Option-click a sound fader, engine checkbox, or the User Sounds menu. Choose **Listen for keybinding…** or the desired menu action, move a MIDI control or press a key, then confirm the mapping. Bound controls turn green. In **BIND**, edit assignments, save named controller setups, and import or export them as JSON. For the built-in playing shortcuts, see [Keyboard Bindings](./Keyboard%20Bindings.md).
 
 Hexatone is a live performance and composition companion to [Scale Workshop](https://scaleworkshop.plainsound.org).
 

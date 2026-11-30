@@ -1,15 +1,56 @@
-import { useWorkingSoundSettings } from "../hooks/use-sound-session.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, restoreSelection, storeSoundSelection, availableUserSoundName, captureUserSound, loadUserSounds, parseUserSounds, saveUserSounds, userSoundHasChanges } from "../persistence/user-sounds.js";
+import { countAudioTestEvent } from "../audio/runtime-diagnostics.js";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, restoreSelection, storeSoundSelection, availableUserSoundName, captureUserSound, loadUserSounds, parseUserSounds, saveUserSounds, sameSoundSettings, userSoundHasChanges } from "../persistence/user-sounds.js";
 import { orderPresetsByName } from "../persistence/preset-name-order.js";
 import { exportFilename } from "../persistence/export-filename.js";
 import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "../fluidsynth_synth/index.js";
 
-export default function UserSounds({ settings, onApply, workingSoundChanges, soundSession, soundRecall, children }) {
-  const workingSettings = useWorkingSoundSettings(soundSession, settings);
+function SoundName({ name, onInput, selectedSound, capture, soundSession, workingSoundChanges, visible }) {
+  const [editing, setEditing] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const lastDirty = useRef(false);
+  useLayoutEffect(() => {
+    if (!visible) return;
+    let frame = null;
+    const check = () => {
+      frame = null;
+      countAudioTestEvent("soundDirtyChecks");
+      const next = !!selectedSound && (!name.trim() || userSoundHasChanges(capture(), selectedSound));
+      if (next === lastDirty.current) return;
+      lastDirty.current = next;
+      countAudioTestEvent("soundDirtyTransitions");
+      setDirty(next);
+    };
+    const schedule = () => {
+      if (frame === null) frame = requestAnimationFrame(check);
+    };
+    check();
+    const unsubscribe = subscribeFluidSynthEngine((_engine, reason) => {
+      if (reason !== "cache") schedule();
+    });
+    soundSession?.changes?.addEventListener("change", schedule);
+    workingSoundChanges?.addEventListener("change", schedule);
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      unsubscribe();
+      soundSession?.changes?.removeEventListener("change", schedule);
+      workingSoundChanges?.removeEventListener("change", schedule);
+    };
+  }, [visible, capture, name, selectedSound, workingSoundChanges, soundSession]);
+  return <><label>
+    <input type="text" aria-label="Sound name" placeholder="User Sound"
+      aria-describedby={dirty ? "user-sound-unsaved" : undefined}
+      autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+      value={dirty && name && !editing ? name + " *" : name}
+      onFocus={() => setEditing(true)} onBlur={() => setEditing(false)} onInput={onInput} />
+  </label>
+  {dirty && <span hidden id="user-sound-unsaved" aria-label="Unsaved sound changes">Unsaved sound changes</span>}
+  </>;
+}
+
+export default function UserSounds({ settings, onApply, workingSoundChanges, soundSession, soundRecall, nameVisible = true, children }) {
   const [sounds, setSounds] = useState(loadUserSounds);
   const [{ selection: selected, name, description }, setSelection] = useState(() => restoreSelection(sounds));
-  const [editingName, setEditingName] = useState(false);
   const updateSelection = (selection, name, description) => {
     const next = { selection, name, description };
     setSelection(next);
@@ -27,13 +68,6 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     return () => soundRecall.selectionChanges.removeEventListener("change", update);
   }, [soundRecall]);
   const [error, setError] = useState("");
-  const [, setEngineRevision] = useState(0);
-  useEffect(() => {
-    const refresh = () => setEngineRevision(value => value + 1);
-    const unsubscribe = subscribeFluidSynthEngine(refresh);
-    workingSoundChanges?.addEventListener("change", refresh);
-    return () => { unsubscribe(); workingSoundChanges?.removeEventListener("change", refresh); };
-  }, [workingSoundChanges]);
   const fileInput = useRef(null);
   const pickerRef = useRef(null);
   const attempt = action => {
@@ -47,10 +81,14 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     }
   };
   const selectedSound = findSound(selected, sounds);
-  const capture = () => captureUserSound(name, soundSession?.settings(settings) ?? workingSettings, { engine: peekFluidSynthEngine(), description,
-    mixer: soundSession?.mixerValues?.(), referenceSoundfont: selectedSound?.soundfont });
-  const dirty = !!selectedSound && (!name.trim() || userSoundHasChanges(capture(), selectedSound));
-  const displayedName = dirty && name && !editingName ? name + " *" : name;
+  // Ignore App updates outside the saved sound (for example MIDI routing).
+  const soundSettingsRef = useRef(settings);
+  if (!sameSoundSettings(soundSettingsRef.current, settings)) soundSettingsRef.current = settings;
+  const soundSettings = soundSettingsRef.current;
+  const capture = useCallback(() => captureUserSound(name, soundSession?.settings(soundSettings) ?? soundSettings, {
+    engine: peekFluidSynthEngine(), description, mixer: soundSession?.mixerValues?.(),
+    referenceSoundfont: selectedSound?.soundfont,
+  }), [name, description, soundSettings, selectedSound, soundSession]);
   const recall = value => {
     const record = findSound(value, sounds);
     return record && attempt(() => {
@@ -88,7 +126,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
 
   const soundPicker = useMemo(() => {
     const option = (sound, value) => <option key={value} value={value}>{sound.name}</option>;
-    return <select ref={pickerRef} aria-label="User sounds"
+    return <select data-binding-menu="sound" ref={pickerRef} aria-label="User sounds"
       onChange={event => changePickerRef.current(event)}>
       <optgroup label="Built-in">
         {BUILTIN_USER_SOUNDS.map((sound, index) => option(sound, `builtin:${index}`))}
@@ -120,8 +158,6 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     <div class="preset-selector-row user-sounds-selector-row">
       {soundPicker}
       <button type="button" class="preset-refresh-btn" disabled={!selected}
-        data-binding-target={selectedSound && `recall:${selected.startsWith("builtin:") ? "builtin" : "user"}:${selectedSound.name}`}
-        data-binding-label={selectedSound && `Recall ${selectedSound.name}`}
         aria-label="Reload selected sound" title="Reload selected sound" onClick={() => recall(selected)}>
         <span class="preset-refresh-glyph" aria-hidden="true">⟳</span>
       </button>
@@ -149,14 +185,9 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
   </fieldset>
   <fieldset>
     <legend><b>Name and Description</b></legend>
-    <label>
-      <input type="text" aria-label="Sound name" placeholder="User Sound"
-        aria-describedby={dirty ? "user-sound-unsaved" : undefined}
-        autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={displayedName}
-        onFocus={() => setEditingName(true)} onBlur={() => setEditingName(false)}
-        onInput={event => updateSelection(selected, event.currentTarget.value, description)} />
-    </label>
-    {dirty && <span hidden id="user-sound-unsaved" aria-label="Unsaved sound changes">Unsaved sound changes</span>}
+    <SoundName name={name} visible={nameVisible} capture={capture} selectedSound={selectedSound}
+      soundSession={soundSession} workingSoundChanges={workingSoundChanges}
+      onInput={event => updateSelection(selected, event.currentTarget.value, description)} />
     <label><textarea aria-label="Sound description" autoComplete="off" autoCorrect="off"
       autoCapitalize="off" spellCheck={false} value={description}
       onInput={event => updateSelection(selected, name, event.currentTarget.value)} /></label>

@@ -130,7 +130,17 @@ const TuneCell = ({
       setRationaliseCandidates(null);
     };
     document.addEventListener("pointerdown", dismiss, true);
-    return () => document.removeEventListener("pointerdown", dismiss, true);
+    const escape = event => {
+      if (event.key !== "Escape" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setRationaliseCandidates(null);
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      window.removeEventListener("keydown", escape, true);
+      document.removeEventListener("pointerdown", dismiss, true);
+    };
   }, [rationaliseCandidates]);
 
   // Clean up drag state and any in-flight glide on unmount.

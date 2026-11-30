@@ -1,3 +1,6 @@
+import { useSoundfontCopyKeys } from "../hooks/use-soundfont-copy-keys.js";
+import { soundfontVariantsFor } from "../fluidsynth_synth/soundfont-catalog.js";
+import { soundfontStorageKey } from "../fluidsynth_synth/soundfont-storage.js";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "../fluidsynth_synth/index.js";
 import { useSoundRecallState } from "../hooks/use-sound-session.js";
@@ -19,7 +22,9 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, l
   const available = reference?.name
     ? !!readySoundfontRecall(reference, engine)
     : engine?.soundfontId != null;
-  const missing = !available && !engine?.pendingSoundfont && (state?.phase === "missing" ||
+  const storedKeys = useSoundfontCopyKeys();
+  const hasCopy = soundfontVariantsFor(reference).some(bank => storedKeys.includes(soundfontStorageKey(bank)));
+  const missing = !hasCopy && !available && !engine?.pendingSoundfont && (state?.phase === "missing" ||
     ((lookupComplete || state?.phase === "complete") && (!state || state.phase === "complete")));
   const revision = state?.revision ?? 0;
   const overBudget = state?.phase === "over-budget" && !available;

@@ -1,3 +1,5 @@
+import { MANUAL_SOUNDFONT_KEY } from "../persistence/io-reload-policy.js";
+
 export const HOSTED_SOUNDFONTS = Object.freeze([
   "PlainsoundOrgan.sf2",
   "PlainsoundOrganGedackt.sf2",
@@ -8,6 +10,16 @@ export const HOSTED_SOUNDFONTS = Object.freeze([
   "PlainsoundHarpsichordLute.sf2",
   "PlainsoundSrutibox.sf2",
 ]);
+
+// User Sounds declare a primary bank and an optional equivalent bank. Each
+// entry carries its own bank:program, even when both provide the same timbre.
+export function soundfontVariantsFor(reference) {
+  return [reference, reference?.fallback].filter(bank => bank?.name);
+}
+
+export function matchSoundfontVariant(reference, name) {
+  return soundfontVariantsFor(reference).find(bank => bank.name === name);
+}
 
 const SLIM_SOUNDFONTS = new Set([
   "PlainsoundOrganGedackt.sf2", "PlainsoundOrganSpielFl.sf2",
@@ -40,6 +52,15 @@ export function readRememberedSoundfont(storage = localStorage) {
     if (typeof source?.name === "string" && source.name) return source;
     const name = storage.getItem(LAST_BANK_KEY);
     return name ? { name, url: hostedSoundfontUrl(name) } : null;
+  } catch { return null; }
+}
+
+// Only a deliberate Current SoundFont or preset edit overrides the User Sound.
+export function readManualSoundfont() {
+  try {
+    const source = sessionStorage.getItem(LAST_SOUNDFONT_KEY);
+    if (!source || source !== sessionStorage.getItem(MANUAL_SOUNDFONT_KEY)) return null;
+    return readRememberedSoundfont(sessionStorage);
   } catch { return null; }
 }
 

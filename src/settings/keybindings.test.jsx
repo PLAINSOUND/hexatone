@@ -1,3 +1,4 @@
+import { canvasControls } from "../input/workspace-bindings.js";
 import { useState } from "preact/hooks";
 import { act, fireEvent, render, screen } from "@testing-library/preact";
 import { expect, it, vi } from "vitest";
@@ -51,5 +52,55 @@ it("assigns from the fader, drives it with the sidebar closed, and edits in MIDI
   } finally {
     delete HTMLDialogElement.prototype.showModal;
     delete HTMLDialogElement.prototype.close;
+  }
+});
+
+it("routes saved keyboard and MIDI transport assignments without a rendered transport", () => {
+  const port = Object.assign(new EventTarget(), { id: "foot", name: "Foot controller" });
+  const midi = { inputs: new Map([[port.id, port]]) };
+  const transport = { current: { run: vi.fn(), select: vi.fn() } };
+  const binding = (id, source) => ({
+    target: { id, label: id, min: 0, max: 1, step: 1 }, source, low: 0, high: 1, mode: "recall",
+  });
+  localStorage.setItem("hexatone_keybindings_v1", JSON.stringify([
+    binding("recall:transport:timed-play", { type: "Key", code: "KeyT" }),
+    binding("recall:position:cue:3", { type: "CC", number: 74, port: port.id, channel: 1 }),
+  ]));
+  function Harness() {
+    useKeybindings({}, {}, midi, 0, null, null, { transport });
+    return null;
+  }
+  const view = render(<Harness />);
+  fireEvent.keyDown(window, { key: "t", code: "KeyT" });
+  fireEvent.keyUp(window, { key: "t", code: "KeyT" });
+  act(() => port.dispatchEvent(Object.assign(new Event("midimessage"), { data: [176, 74, 127] })));
+  expect(transport.current.run).toHaveBeenCalledExactlyOnceWith("timed-play");
+  expect(transport.current.select).toHaveBeenCalledExactlyOnceWith("cue", "3");
+  view.unmount();
+  localStorage.removeItem("hexatone_keybindings_v1");
+});
+
+it("routes every saved canvas binding once per MIDI pedal press", () => {
+  const port = Object.assign(new EventTarget(), { id: "pedals" });
+  const midi = { inputs: new Map([[port.id, port]]) };
+  const canvas = Object.fromEntries(Object.keys(canvasControls).map(id => [id, vi.fn()]));
+  localStorage.setItem("hexatone_keybindings_v1", JSON.stringify(Object.keys(canvas).map((id, number) => ({
+    target: { id: "recall:canvas:" + id, label: canvasControls[id], min: 0, max: 1, step: 1 },
+    source: { type: "CC", number, port: port.id, channel: 1 }, low: 0, high: 1, mode: "recall",
+  }))));
+  function Harness() {
+    useKeybindings({}, {}, midi, 0, null, null, { canvas });
+    return null;
+  }
+  const view = render(<Harness />);
+  try {
+    Object.values(canvas).forEach((action, number) => {
+      for (const value of [127, 127, 0, 127, 0])
+        act(() => port.dispatchEvent(Object.assign(new Event("midimessage"), { data: [176, number, value] })));
+      expect(action).toHaveBeenCalledTimes(2);
+    });
+  } finally {
+    view.unmount();
+    localStorage.removeItem("hexatone_keybindings_v1");
   }
 });

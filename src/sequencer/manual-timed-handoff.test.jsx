@@ -1,6 +1,13 @@
 import { render, screen } from "@testing-library/preact";
 import { fireEvent } from "../test-utils/dom-events.js";
-import SequenceControls from "./sequence-controls.jsx";
+import { useState } from "preact/hooks";
+import { createTransportCommands } from "./transport-commands.js";
+import Controls from "./sequence-controls.jsx";
+
+function SequenceControls(props) {
+  const [target, change] = useState(Number.isFinite(props.playhead?.markerIndex) ? "cue" : "snapshot");
+  return <Controls {...props} commands={createTransportCommands(props, target, change)} />;
+}
 
 it("disables backward stepping at the prepared first snapshot and cue", () => {
   const step = vi.fn();

@@ -603,7 +603,10 @@ export function midinoteOn(event) {
     this._suppressedMidiNotes?.add(notePlayed);
     return;
   }
-  const hex = this.hexOn(coords, notePlayed, velocityPlayed, bend, { liveInputAddress });
+  const rasterAttack = this.controller?.id === "hakenaudio" && this.inputRuntime.mpeInput &&
+    resolveHakenXGlideMode(this.inputRuntime) === "raster_to_notes";
+  const hex = this.hexOn(coords, notePlayed, velocityPlayed, bend,
+    rasterAttack ? { liveInputAddress, rasterAttack } : { liveInputAddress });
   if (!hex) {
     if (this._lastHexOnSuppressed) this._suppressedMidiNotes?.add(notePlayed);
     return;
@@ -677,7 +680,7 @@ export function midinoteOn(event) {
     entry.baseCents = hex._baseCents ?? hex.cents;
     entry.hexes.add(hex);
     const bend14 = this._mpeInputBendByChannel.get(event.message.channel);
-    if (usesPerChannelPitchBend(this.inputRuntime) && bend14 != null && bend14 !== 8192) {
+    if (!rasterAttack && usesPerChannelPitchBend(this.inputRuntime) && bend14 != null && bend14 !== 8192) {
       const primed = hex._mpePrimedBeforeNoteOn;
       if (primed?.channel === event.message.channel && primed?.bend14 === bend14) {
         hex._lastPitchBend14 = bend14;
@@ -1041,18 +1044,12 @@ export function hakenRasterBend(entry, channel, bend14, scaleMode) {
   if (hex.coords) this.hexOff(hex.coords);
 
   // --- Note-on at new coords ---
-  // Temporarily set the channel's bend to 8192 so hexOn's MPE pre-bend
-  // priming block doesn't apply an extra offset on the new note's centre pitch.
-  this._mpeInputBendByChannel.set(channel, 8192);
-
   const newHex = this.hexOn(newCoords, notePlayed, newVelocity, 0, {
     liveInputAddress,
     rasterGenerated: true,
+    rasterAttack: true,
   });
   if (!newHex) return;
-
-  // Restore the live bend value so subsequent bend events route correctly.
-  this._mpeInputBendByChannel.set(channel, bend14);
 
   // --- Propagate metadata to the new hex ---
   newHex._inputChannel = channel;

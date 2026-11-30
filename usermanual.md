@@ -634,12 +634,7 @@ Haken `Continuum X Glide` offers two modes: `Rastered Attack + Pitch Bend` and `
 
 Continuum `Minimum Note Duration` extends to 200 ms, allowing more overlap with slow sounds.
 
-`Raster Attack Suppression` gives each new Continuum touch a short period of
-`Rastered Attack + Pitch Bend` before entering `Rastered Notes`. The default is
-80 ms; 0 is displayed as `off`. The initial attack remains immediate, X Glide
-Shaping applies during suppression, and pressure/timbre continue normally.
-Afterwards, the usual mode-switch handoff avoids a forced pitch jump; generated
-raster notes do not restart the interval. Physical release always ends the touch.
+`Raster Attack Suppression` holds each new Rastered Notes attack on its tuned degree before allowing X movement to trigger another raster note. The default is 80 ms. At 0 ms (off), raster crossings are enabled immediately. Pressure and timbre remain continuous. Generated raster notes do not restart the interval. When the pedal switches an already bent note into raster mode, it keeps its bend until it reaches a raster point.
 
 Hexatone can treat MIDI input broadly in two ways:
 
@@ -704,11 +699,13 @@ The pedal/wheel option is independent of `Sequencer Timbre Control`: it controls
 
 ### Assign a control while playing
 
-1. Right-click or Option-click a fader or checkbox. To bind a specific sound, select it in **User Sounds** and use the **⟳** button beside the menu as the binding target.
-2. Choose **Listen for keybinding…**. Move the desired MIDI control or press a computer key. For MIDI, enable Web MIDI and connect the controller first.
+1. Right-click or Option-click a fader or checkbox. To bind a specific sound, select it in **User Sounds** and right-click or Option-click the menu itself. Choose **Recall User Sound** for the selected sound.
+2. Choose **Listen for keybinding…**, or choose an action when binding a menu. Move the desired MIDI control or press a computer key. For MIDI, enable Web MIDI and connect the controller first.
 3. Check the captured source. For a fader, choose **Linear**, **Reverse**, or **Toggle endpoints** and set **From** and **To**. Choose **Confirm** to activate the assignment or **Cancel** to keep the previous setup.
 
 Click a fader to focus it. Use the arrow keys to adjust it and Esc to release focus. A bound fader has a green knob. A bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold **Shift** while moving for fine adjustment. With **Soft pickup** checked, after releasing Shift the controller takes over when it crosses the adjusted value. For a full 0–1 or 0–100 mapping, CC 14 reaches minimum, CC 64 reaches midpoint, and CC 114 reaches maximum.
+
+In **SOUNDS**, bind the User Sounds menu to step forward or backward through the sounds in menu order. In **HEXATONE**, each tuning menu offers next, previous, and recall of its selected tuning. Stepping wraps within that library. Esc closes an open TuneCell candidate list. In **SEQUENCER**, bind PLAY FROM navigation, a selected bar, snapshot or cue number, TIMED PLAYBACK buttons, and the SPEED and PITCH faders.
 
 ### Save, recall, and reassign
 

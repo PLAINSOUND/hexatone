@@ -113,3 +113,16 @@ it.each([true, false])("reopens the last sound according to Restore SOUND settin
   expect(sessionStorage.getItem("output_fluidsynth")).toBe(enabled ? "false" : null);
   expect(sessionStorage.getItem("output_sample")).toBe(enabled ? "false" : null);
 });
+
+it.each([false, true])("opens a fresh window with a working bank only for an explicit edit (%s)", manual => {
+  localStorage.clear();
+  sessionStorage.clear();
+  const bank = JSON.stringify({ name: "PlainsoundSrutibox.sf2" });
+  localStorage.setItem("hexatone_sound_session", JSON.stringify({
+    hexatone_active_sound: JSON.stringify({ builtinName: "Default" }),
+    fluidsynth_last_soundfont_source: bank,
+    ...(manual && { hexatone_manual_soundfont: bank }),
+  }));
+  restoreSoundSession();
+  expect(sessionStorage.getItem("fluidsynth_last_soundfont_source")).toBe(manual ? bank : null);
+});

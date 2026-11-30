@@ -51,8 +51,8 @@ const engineListeners = new Set();
 const failedNodes = new WeakSet();
 const recoveryGates = new WeakMap();
 
-function notifyEngineListeners() {
-  engineListeners.forEach((listener) => listener(engine));
+function notifyEngineListeners(reason = "engine") {
+  engineListeners.forEach((listener) => listener(engine, reason));
 }
 
 export function subscribeFluidSynthEngine(listener) {
@@ -214,6 +214,16 @@ async function createWorkletNode(context) {
   node.port.addEventListener("message", ({ data }) => {
     const active = engine?.node === node ? engine : null;
     if (data?.type === "soundfont-unloaded" && active?.soundfontId === data.soundfontId) {
+      // The worklet sends the full cache report after this notification.
+      // Do not offer the just-unloaded bank as a resident replacement.
+      const removedKey = active.soundfontSource && soundfontStorageKey(active.soundfontSource);
+      if (removedKey && active.soundfontCache) {
+        const cache = active.soundfontCache;
+        active.soundfontCache = { ...cache,
+          keys: (cache.keys ?? []).filter(key => key !== removedKey),
+          preparedKeys: (cache.preparedKeys ?? []).filter(key => key !== removedKey),
+        };
+      }
       active.soundfontId = null;
       active.soundfontSource = null;
       active.selectedPreset = null;
@@ -231,7 +241,7 @@ async function createWorkletNode(context) {
           previous?.wasmHeapCapacityBytes !== data.wasmHeapCapacityBytes || previous?.budgetBytes !== data.budgetBytes ||
           previousKeys.length !== keys.length || previousKeys.some((key, index) => key !== keys[index]) ||
           previousPrepared.length !== prepared.length || previousPrepared.some((key, index) => key !== prepared[index])) {
-        notifyEngineListeners();
+        notifyEngineListeners("cache");
       }
     }
     if (!["ready", "processor-disposed", "processing-stopped", "soundfont-loaded", "release-complete", "memory-snapshot", "soundfont-cache", "soundfont-staged"].includes(data?.type)) return;

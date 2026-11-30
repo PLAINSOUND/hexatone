@@ -1,3 +1,4 @@
+import { useSoundfontCopyKeys } from "../hooks/use-soundfont-copy-keys.js";
 import { soundfontInventory } from "../fluidsynth_synth/bank-inventory.js";
 import { enableFluidPlayer } from "../fluidsynth_synth/enable-player.js";
 import { soundfontErrorDetail } from "../fluidsynth_synth/load-error.js";
@@ -10,8 +11,8 @@ import { useSoundRecallState } from "../hooks/use-sound-session.js";
 import CustomRangeSlider from "./shared/range-slider.jsx";
 import { findSound, loadUserSounds, restoreSelection } from "../persistence/user-sounds.js";
 import { createSoundfontSource, readySoundfontRecall } from "../fluidsynth_synth/soundfont-source.js";
-import { soundfontCopiesChanged, workingSoundfontKeys, removeSoundfontCopy, soundfontStorageKey, readWorkingSoundfont, storeSoundfontCopy, saveSoundfontFile } from "../fluidsynth_synth/soundfont-storage.js";
-import { rememberSoundSession, restoreSoundOnReload } from "../persistence/io-reload-policy.js";
+import { removeSoundfontCopy, soundfontStorageKey, readWorkingSoundfont, storeSoundfontCopy, saveSoundfontFile } from "../fluidsynth_synth/soundfont-storage.js";
+import { MANUAL_SOUNDFONT_KEY, rememberSoundSession, restoreSoundOnReload } from "../persistence/io-reload-policy.js";
 import {
   clearPreparedSoundfonts,
   loadFluidSynthSoundFont,
@@ -21,7 +22,7 @@ import {
   waitForColdBankGap,
 } from "../fluidsynth_synth/index.js";
 
-import { BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, legacyLocalSoundfontKey, readRememberedSoundfont, rememberBankPreset } from "../fluidsynth_synth/soundfont-catalog.js";
+import { matchSoundfontVariant, soundfontVariantsFor, BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, legacyLocalSoundfontKey, readRememberedSoundfont, rememberBankPreset } from "../fluidsynth_synth/soundfont-catalog.js";
 import { canLoadColdSoundfont, forgetPerformanceBank, readPerformanceBanks, rememberPerformanceBanks } from "../fluidsynth_synth/performance-banks.js";
 import MixerFader from "./mixer-fader.jsx";
 import { FLUID_VOLUME_KEY } from "../audio/sound-mixer.js";
@@ -80,23 +81,30 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
   const recallPending = ["checking", "waiting", "loading"].includes(recalled?.phase);
   const activeEngine = peekFluidSynthEngine();
   const source = activeEngine?.soundfontSource;
-  const [storedKeys, setStoredKeys] = useState([]);
-  useEffect(() => {
-    let revision = 0;
-    const update = () => {
-      const current = ++revision;
-      workingSoundfontKeys().then(keys => { if (current === revision) setStoredKeys(keys); });
-    };
-    soundfontCopiesChanged.addEventListener("change", update);
-    update();
-    return () => { revision++; soundfontCopiesChanged.removeEventListener("change", update); };
-  }, []);
+  const storedKeys = useSoundfontCopyKeys();
+  const sounds = loadUserSounds();
+  const requiredBank = recallReference ?? findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
   const { playbackBanks, bankState, bankLabel } = soundfontInventory({
     cache, activeSource: activeEngine?.soundfontId != null ? source : null,
-    storedKeys, localFiles: localFiles.current, banks, sounds: loadUserSounds(),
+    storedKeys, localFiles: localFiles.current, banks, sounds,
     remembered: [readRememberedSoundfont(sessionStorage), readRememberedSoundfont(),
       recalled?.phase === "over-budget" && recalled],
   });
+  const requiredNames = soundfontVariantsFor(requiredBank).map(bank => bank.name);
+  const lastPlayingBank = useRef("");
+  const previousBank = lastPlayingBank.current || readRememberedSoundfont(sessionStorage)?.name;
+  const availableRequired = [previousBank, ...requiredNames].find(name =>
+    name && requiredNames.includes(name) && bankState(playbackBanks.get(name)) === "available");
+  const residentTarget = readySoundfontRecall(requiredBank, activeEngine);
+  const residentName = residentTarget?.candidate.name;
+  const residentProgram = residentTarget?.candidate.preset;
+  const currentName = selectedBankName || residentName || availableRequired || "";
+  const rememberWorkingBank = () => {
+    try {
+      const working = sessionStorage.getItem(LAST_SOUNDFONT_KEY);
+      if (working) sessionStorage.setItem(MANUAL_SOUNDFONT_KEY, working);
+    } catch { /* Storage is optional. */ }
+  };
   const removeBank = async bank => {
     const key = soundfontStorageKey(bank);
     await removeSoundfontCopy(key);
@@ -109,12 +117,17 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     }
     rememberSoundSession(settings);
     setBanks(previous => forgetPerformanceBank(previous, key));
-    setStoredKeys(previous => previous.filter(candidate => candidate !== key));
+    if (settings.output_fluidsynth && noticeRevision === (soundRecall?.state?.revision ?? 0) &&
+        matchSoundfontVariant(requiredBank, bank.name)) {
+      soundRecall?.bankRemoved(requiredBank);
+    }
     setLibraryBankName("");
   };
   useEffect(() => {
-    if (source) setBanks(previous => rememberPerformanceBanks(previous, [source]));
-  }, [source]);
+    if (source) setBanks(previous => rememberPerformanceBanks(previous, [{
+      name: source.name, url: source.url, presets: activeEngine.presets,
+    }]));
+  }, [source, activeEngine, activeEngine?.presets]);
   useEffect(() => {
     const syncEngineState = (nextEngine = peekFluidSynthEngine()) => {
       setPresets(nextEngine?.presets ?? []);
@@ -122,6 +135,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
       if (nextEngine?.selectedPreset) {
         setPresetValue(`${nextEngine.selectedPreset.bank}:${nextEngine.selectedPreset.program}`);
       }
+      if (nextEngine?.soundfontSource?.name) lastPlayingBank.current = nextEngine.soundfontSource.name;
       if (!downloadControllerRef.current) {
         setSelectedBankName(nextEngine?.soundfontSource?.name ?? "");
       }
@@ -132,8 +146,16 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
   // must reflect the playing engine, not a previously browsed menu candidate.
   }, [settings.output_fluidsynth]);
   const loaded = activeEngine?.soundfontId != null && presets.length > 0;
-  const presetControlsReady = loaded && !busy && !recallPending && !activeEngine?.pendingSoundfont;
-  const selectedPreset = presetControlsReady ? presetValue : "";
+  const currentBank = playbackBanks.get(currentName);
+  const currentBankActive = loaded && (!source || source.name === currentName);
+  const availableBank = currentBank && bankState(currentBank) === "available";
+  const knownBank = availableBank && banks.find(bank => soundfontStorageKey(bank) === soundfontStorageKey(currentBank));
+  const menuPresets = currentBankActive ? presets : knownBank?.presets ?? [];
+  const presetControlsReady = menuPresets.length > 0 && !busy && !recallPending && !activeEngine?.pendingSoundfont;
+  const selectedPreset = presetControlsReady && currentBankActive ? presetValue : "";
+  const availableProgram = availableBank && (readSavedPreset(soundfontStorageKey(currentBank)) ??
+    matchSoundfontVariant(requiredBank, currentName)?.preset);
+  const availablePreset = availableBank && menuPresets.find(preset => `${preset.bank}:${preset.program}` === availableProgram);
   const canShutdown = activeEngine || busy || selectedBankName || preparationRequest.current || settings.output_fluidsynth;
   const storageActionsReady = loaded && !!source && !activeEngine?.pendingSoundfont;
   const waitingForSilence = loadingProgress?.phase === "Waiting for silence to load";
@@ -171,16 +193,13 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
 
   const canLoadColdBank = () => canLoadColdSoundfont(keysRef?.current);
 
-  const loadSoundFont = async (source, signal, requestedPreset) => {
+  const loadSoundFont = async (source, signal, requestedPreset, manual = false) => {
     if (!source) return;
     setFeedbackOwner("current");
     const generation = ++loadGenerationRef.current;
     const current = () => generation === loadGenerationRef.current;
-    const useRecallPreset = recalled?.phase === "missing" || recalled?.phase === "over-budget" || recallPending;
-    const recalledPreset = useRecallPreset
-      ? [recallReference, recallReference.fallback].find(bank => bank?.name === source.name)?.preset
-      : undefined;
-    const preferredPreset = requestedPreset ?? recalledPreset ?? readSavedPreset(soundfontStorageKey(source)) ??
+    const soundPreset = matchSoundfontVariant(requiredBank, source.name)?.preset;
+    const preferredPreset = requestedPreset ?? soundPreset ?? readSavedPreset(soundfontStorageKey(source)) ??
       (source.name === localStorage.getItem(LAST_BANK_KEY) ? settings.fluidsynth_preset : undefined);
     setBusy(true);
     setStatus(source.url ? "" : `${loaded ? "Replacing" : "Loading"} ${source.name}…`);
@@ -239,6 +258,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
           "fluidsynth_runtime_revision",
           (Number(settings.fluidsynth_runtime_revision) || 0) + 1,
         );
+        if (manual) rememberWorkingBank();
         soundRecall?.markManualBankSelection();
         setStatus("");
       }
@@ -279,7 +299,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
       report("loading");
       const sounds = loadUserSounds();
       const reference = findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
-      const preset = [reference, reference?.fallback].find(candidate => candidate?.name === bank.name)?.preset;
+      const preset = matchSoundfontVariant(reference, bank.name)?.preset;
       return await loadSoundFont(bank, signal, preset);
     } finally {
       report(null);
@@ -291,7 +311,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     const sounds = loadUserSounds();
     const sound = findSound(restoreSelection(sounds).selection, sounds);
     const reference = sound?.soundfont ?? soundRecall?.state?.reference;
-    if (!reference?.name || !names.some(name => name === reference.name || name === reference.fallback?.name)) return;
+    if (!reference?.name || !names.some(name => matchSoundfontVariant(reference, name))) return;
     const engine = peekFluidSynthEngine();
     const target = readySoundfontRecall(reference, engine);
     if (!target) return;
@@ -356,8 +376,8 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     }
   };
 
-  const selectSoundfont = event => {
-    const bank = playbackBanks.get(event.currentTarget.value);
+  const selectSoundfont = (name, requestedPreset) => {
+    const bank = playbackBanks.get(name);
     if (!bank) return;
     setFeedbackOwner("current");
     setStatus("");
@@ -386,7 +406,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
         setLoadingProgress(progress => ({ ...progress, phase }));
       },
     });
-    void loadSoundFont(bankSource, controller.signal);
+    void loadSoundFont(bankSource, controller.signal, requestedPreset, true);
   };
 
   // Abort a superseded manual selection before its result can overwrite a
@@ -422,11 +442,33 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
     setPresetValue(recalled.preset);
   }, [recalled]);
 
+  // A prepared bank can remain resident after the current bank is unloaded.
+  // Activate that bank through the same cached-bank path as explicit recall.
+  useEffect(() => {
+    if (!residentName || activeEngine?.soundfontId != null || !settings.output_fluidsynth ||
+        recallPending || downloadControllerRef.current || preparationRequest.current ||
+        (restoreProgress && restoreProgress.phase !== "complete")) return;
+    const target = readySoundfontRecall(requiredBank, peekFluidSynthEngine());
+    if (target?.source && target.candidate.name === residentName) {
+      const controller = new AbortController();
+      downloadControllerRef.current = controller;
+      void loadSoundFont(target.source, controller.signal, residentProgram);
+    }
+    // Only a change in the requested or resident bank starts an activation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [residentName, residentProgram, activeEngine?.soundfontId, settings.output_fluidsynth,
+    recallPending, noticeRevision, restoreProgress?.phase]);
+
   const selectPreset = (event) => {
+    if (!currentBankActive) {
+      selectSoundfont(currentName, event.currentTarget.value);
+      return;
+    }
     const [bank, program] = event.currentTarget.value.split(":").map(Number);
     const preset = presets.find((item) => item.bank === bank && item.program === program);
     if (!preset) return;
     peekFluidSynthEngine()?.selectPreset(preset);
+    rememberWorkingBank();
     soundRecall?.markManualBankSelection();
     setPresetValue(event.currentTarget.value);
     if (source) rememberBankPreset(soundfontStorageKey(source), event.currentTarget.value);
@@ -495,8 +537,8 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
       <label>
         Current SoundFont
         <select class="sidebar-input" aria-label="Current SoundFont"
-          value={playbackBanks.has(selectedBankName) ? selectedBankName : ""}
-          disabled={busy && !canCancelLoad} onChange={selectSoundfont}>
+          value={playbackBanks.has(currentName) ? currentName : ""}
+          disabled={busy && !canCancelLoad} onChange={event => selectSoundfont(event.currentTarget.value)}>
           <option value="" disabled>{playbackBanks.size ? "Choose a SoundFont…" : "Add a bank in Load SoundFonts…"}</option>
           {[...playbackBanks.values()].map(bank =>
             <option key={bank.name} value={bank.name}>{bankLabel(bank)}</option>)}
@@ -520,7 +562,10 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
               onChange={selectPreset}
             >
               {!presetControlsReady ? <option value="">{busy ? "Loading instrument…" : "Load the selected SoundFont first"}</option> : null}
-              {(presetControlsReady ? presets : []).map((preset) => (
+              {presetControlsReady && !currentBankActive && <option value="" disabled>
+                {availablePreset ? `${availablePreset.name} (available)` : "Choose a preset to load…"}
+              </option>}
+              {(presetControlsReady ? menuPresets : []).map((preset) => (
                 <option
                   key={`${preset.bank}:${preset.program}`}
                   value={`${preset.bank}:${preset.program}`}

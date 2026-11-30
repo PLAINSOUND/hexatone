@@ -1,7 +1,8 @@
+import { releaseControls } from "../osc_synth/release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
 import { SETTINGS_REGISTRY } from "./settings-registry.js";
-import { dsfControlsFromSettings } from "../dsf_synth/controls.js";
+import { DSF_DEFAULTS, dsfControlsFromSettings } from "../dsf_synth/controls.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
 import { builtinSoundDefinitions } from "./builtin-user-sounds.js";
 import { normalizeFluidSynthSmoothing, readFluidSynthSmoothing } from "../fluidsynth_synth/smoothing.js";
@@ -16,6 +17,13 @@ const entries = SETTINGS_REGISTRY.filter(({ key }) =>
   ["output_dsf", "output_sample", "output_fluidsynth", "output_osc", "instrument",
     "osc_brightness", "osc_quick_release", "osc_quick_release_time",
     "osc_quick_release_raster_only", "osc_retrigger_buzz_formant"].includes(key));
+const captureKeys = [...entries.map(entry => entry.key), ...Object.keys(DSF_DEFAULTS).map(key => "dsf_" + key),
+  "dsf_velocity", "fluidsynth_preset", "fluidsynth_runtime_revision"];
+
+export function sameSoundSettings(previous, next) {
+  return previous === next || captureKeys.every(key => previous[key] === next[key]);
+}
+
 const bounded = (value, fallback, low, high) => Number.isFinite(value)
   ? Math.max(low, Math.min(high, value)) : fallback;
 const storedNumber = (key, fallback) => {
@@ -64,7 +72,7 @@ export function captureUserSound(name, settings, { engine, description = "", ref
       values[entry.key] = mixer[entry.key];
       continue;
     }
-    if (entry.key === "osc_brightness" && values[entry.key] != null) continue;
+    if ((entry.key === "osc_brightness" || Object.hasOwn(releaseControls, entry.key)) && values[entry.key] != null) continue;
     if (entry.key.startsWith("osc_") && entry.type !== "bool")
       values[entry.key] = storedNumber(entry.key, values[entry.key] ?? entry.default);
   }

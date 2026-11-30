@@ -24,7 +24,7 @@ import { createSoundRecall } from "../audio/sound-recall.js";
 import IOSettings from "./io-settings.jsx";
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); });
 
-it("updates the dirty marker for imperative faders without rerendering the whole panel", () => {
+it("updates the dirty marker for imperative faders without rerendering the whole panel", async () => {
   const onVolumeChange = vi.fn();
   const session = createSoundSession(() => ({ settings: {}, applyMixer: onVolumeChange, commit: vi.fn() }));
   render(<IOSettings settings={{}} onChange={vi.fn()} soundSession={session} />);
@@ -39,8 +39,8 @@ it("updates the dirty marker for imperative faders without rerendering the whole
   const pickerChanges = observer.takeRecords();
   observer.disconnect();
   expect(onVolumeChange).toHaveBeenCalledWith("synth_volume", 0.3);
+  expect(await screen.findByLabelText("Unsaved sound changes")).toBeTruthy();
   session.discardEdits();
-  expect(screen.getByLabelText("Unsaved sound changes")).toBeTruthy();
   expect(mocks.renderDsf).toHaveBeenCalledTimes(renders);
   expect(pickerChanges).toEqual([]);
 });

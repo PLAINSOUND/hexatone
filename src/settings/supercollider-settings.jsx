@@ -10,13 +10,24 @@ import { getBridgeToken, setBridgeToken } from "../osc_synth/bridge-auth.js";
 
 import MixerFader from "./mixer-fader.jsx";
 import { OSC_LAYER_KEYS } from "../audio/sound-mixer.js";
-const clampRelease = (value) => Math.max(0, Math.min(1, value));
-const clampReleaseTime = (value) => Math.max(0.001, Math.min(4, value));
+import { releaseControls } from "../osc_synth/release-controls.js";
+import { useSoundParameter } from "../hooks/use-sound-session.js";
 
-const readNumber = (key, fallback, clamp) => {
-  const stored = parseFloat(localStorage.getItem(key) ?? "");
-  return clamp(Number.isFinite(stored) ? stored : fallback);
-};
+function ReleaseFader({ parameter, session }) {
+  const { label, ariaLabel, min, max, step, defaultValue, format, hint } = releaseControls[parameter];
+  const value = useSoundParameter(session, parameter) ?? defaultValue;
+  return <label>
+    {label}
+    <span class="sidebar-input settings-form__range-row">
+      <CustomRangeSlider bindingTarget={parameter} bindingLabel={`SuperCollider ${label}`}
+        ariaLabel={ariaLabel} min={min} max={max} step={step} defaultValue={defaultValue}
+        value={value} onInputValue={next => session.setParameter(parameter, next)}
+        onCommitValue={() => session.flush()} />
+      <span class="settings-form__range-value">{format(value)}</span>
+    </span>
+    {hint && <em class="settings-form__helper-text">{hint}</em>}
+  </label>;
+}
 
 const save = (key, value, onChange) => {
   onChange(key, value);
@@ -54,8 +65,6 @@ const SuperColliderSettings = ({
   soundSession,
   oscBrightness: brightness = 0.2,
   onOscBrightnessChange,
-  onOscQuickReleaseChange,
-  onOscQuickReleaseTimeChange,
   onOscQuickReleaseRasterOnlyChange,
 }) => {
   const [collapsed, setCollapsed] = useState(
@@ -68,27 +77,6 @@ const SuperColliderSettings = ({
     changeBridgeToken(getBridgeToken(bridgeUrl));
     setBridgeError("");
   }, [bridgeUrl]);
-  const [release, setRelease] = useState(() =>
-    readNumber("osc_quick_release", settings.osc_quick_release ?? 0.5, clampRelease),
-  );
-  const [releaseTime, setReleaseTime] = useState(() =>
-    readNumber("osc_quick_release_time", settings.osc_quick_release_time ?? 0.25, clampReleaseTime),
-  );
-
-  useEffect(() => {
-    setRelease(readNumber("osc_quick_release", settings.osc_quick_release ?? 0.5, clampRelease));
-  }, [settings.osc_quick_release]);
-
-  useEffect(() => {
-    setReleaseTime(
-      readNumber(
-        "osc_quick_release_time",
-        settings.osc_quick_release_time ?? 0.25,
-        clampReleaseTime,
-      ),
-    );
-  }, [settings.osc_quick_release_time]);
-
   return (
     <fieldset class="output-routing-fieldset">
       <legend>
@@ -200,33 +188,7 @@ const SuperColliderSettings = ({
           <BrightnessControl brightness={brightness} onInputValue={onOscBrightnessChange} />
 
           {!collapsed && <>
-          <label>
-            Release Envelope
-            <span class="sidebar-input settings-form__range-row">
-              <CustomRangeSlider
-                ariaLabel="Release Override Amount"
-                defaultValue={0.5}
-                min={0}
-                max={1}
-                step={0.01}
-                value={release}
-                onInputValue={(nextValue) => {
-                  const next = clampRelease(parseFloat(nextValue));
-                  setRelease(next);
-                  onOscQuickReleaseChange?.(next);
-                }}
-                onCommitValue={(nextValue) => {
-                  const next = clampRelease(parseFloat(nextValue));
-                  localStorage.setItem("osc_quick_release", String(next));
-                  save("osc_quick_release", next, onChange);
-                }}
-              />
-              <span class="settings-form__range-value">{Math.round(release * 100)}%</span>
-            </span>
-            <em class="settings-form__helper-text">
-              Blend between velocity-based release and Release Time
-            </em>
-          </label>
+          <ReleaseFader parameter="osc_quick_release" session={soundSession} />
 
           <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
             <input
@@ -247,30 +209,7 @@ const SuperColliderSettings = ({
             </span>
           </label>
 
-          <label>
-            Release Time
-            <span class="sidebar-input settings-form__range-row">
-              <CustomRangeSlider
-                ariaLabel="Release Time"
-                defaultValue={0.25}
-                min={0.01}
-                max={4}
-                step={0.005}
-                value={releaseTime}
-                onInputValue={(nextValue) => {
-                  const next = clampReleaseTime(parseFloat(nextValue));
-                  setReleaseTime(next);
-                  onOscQuickReleaseTimeChange?.(next);
-                }}
-                onCommitValue={(nextValue) => {
-                  const next = clampReleaseTime(parseFloat(nextValue));
-                  localStorage.setItem("osc_quick_release_time", String(next));
-                  save("osc_quick_release_time", next, onChange);
-                }}
-              />
-              <span class="settings-form__range-value">{Math.round(releaseTime * 1000)} ms</span>
-            </span>
-          </label>
+          <ReleaseFader parameter="osc_quick_release_time" session={soundSession} />
           </>}
         </>
       )}
@@ -284,8 +223,6 @@ SuperColliderSettings.propTypes = {
   soundSession: PropTypes.object,
   oscBrightness: PropTypes.oneOfType([PropTypes.number, PropTypes.object]),
   onOscBrightnessChange: PropTypes.func,
-  onOscQuickReleaseChange: PropTypes.func,
-  onOscQuickReleaseTimeChange: PropTypes.func,
   onOscQuickReleaseRasterOnlyChange: PropTypes.func,
 };
 

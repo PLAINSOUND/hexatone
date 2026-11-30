@@ -25,8 +25,10 @@ function loadFailures(failures, onReload = false) {
 export default function PrepareSoundfonts({ onRemove, name, onSelectName, request, cache, disabled, canLoadColdBank, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, children }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [unloadingBank, setUnloadingBank] = useState(null);
   const [download, setDownload] = useState(null);
   const beginManual = () => {
+    setUnloadingBank(null);
     setStatus("");
     onManualSelection?.();
   };
@@ -43,6 +45,10 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
   const keyFor = name => soundfontStorageKey(reference(name));
   const state = name && bankState(reference(name));
   const residentNames = names.filter(candidate => bankState(reference(candidate)) === "loaded");
+  const waitingForUnload = unloadingBank && residentNames.includes(unloadingBank);
+  useEffect(() => {
+    if (unloadingBank && !waitingForUnload) setUnloadingBank(null);
+  }, [unloadingBank, waitingForUnload]);
   const deferredBanks = restoreProgress?.unavailable?.filter(({ name }) =>
     references.get(name)?.preload && !residentNames.includes(name)) ?? [];
   const saveCopy = (source, bytes) => {
@@ -92,7 +98,7 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
             },
           }) : bank;
           if (typeof bank !== "string") saveCopy(bank, bank);
-          await loadFluidSynthSoundFont(source, {
+          const result = await loadFluidSynthSoundFont(source, {
             prepareOnly: true, signal, canLoadColdBank,
             onDownloadProgress: ({ loaded, total }) => {
               if (downloading && !signal.aborted)
@@ -117,6 +123,8 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
               }
             },
           });
+          signal.throwIfAborted();
+          if (result?.presets?.length) onRemember([{ name: bankName, url: source.url, presets: result.presets }]);
           loadedNames.push(bankName);
           if (!signal.aborted) onBankAvailableOrDownloading?.();
         } catch (error) {
@@ -181,7 +189,7 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
             beginManual();
             clearPreparedSoundfonts(keyFor(name));
             onRemember([reference(name)], false);
-            setStatus(`${name} will unload when the player is silent.`);
+            setUnloadingBank(name);
           }}>Unload</button>}
         <button type="button" class="preset-action-btn" disabled={disabled || busy}
           onClick={() => localInput.current?.click()}>Import a Local SoundFont</button>
@@ -214,6 +222,9 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
           : `SoundFonts in memory: ${formatMiB(cache?.estimatedBytes ?? 0)} estimated of ${formatMiB(cache?.budgetBytes ?? soundfontCacheBudget())}.`}
       </p>
     </div>
+    {feedbackOwner === "preload" && waitingForUnload && <p role="status" class="settings-form__feedback">
+      {unloadingBank} will unload when the player is silent.
+    </p>}
     {feedbackOwner === "preload" && status && <p role="status" class="settings-form__feedback">{status}
       {download && <> <progress aria-label={`Downloading ${download.name}`} max="100" value={download.percent} />
         {download.percent != null && ` ${download.percent}%`}</>}

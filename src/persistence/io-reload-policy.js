@@ -11,6 +11,7 @@ export const IO_RESTORE_KEY = "hexatone_restore_io_on_reload";
 export const SOUND_RESTORE_KEY = "hexatone_restore_sound_on_reload";
 export const MIDI_RESTORE_KEY = "hexatone_restore_midi_on_reload";
 export const PATCH_REARTICULATION_KEY = "hexatone_rearticulate_patch_changes";
+export const MANUAL_SOUNDFONT_KEY = "hexatone_manual_soundfont";
 export const ACTIVE_SOUND_KEY = "hexatone_active_sound";
 
 // Saved controller profiles remain user preferences, not active connections.
@@ -61,6 +62,13 @@ export function rememberSoundSession(settings) {
       const value = settings?.[key] ?? sessionStorage.getItem(key);
       if (value != null) snapshot[key] = String(value);
     }
+    // Only explicitly selected working banks travel between windows. An engine
+    // can still be playing the previous bank while a patch recall is pending.
+    if (sessionStorage.getItem(MANUAL_SOUNDFONT_KEY) !== snapshot.fluidsynth_last_soundfont_source) {
+      delete snapshot.fluidsynth_last_soundfont_source;
+    } else if (snapshot.fluidsynth_last_soundfont_source) {
+      snapshot.hexatone_manual_soundfont = snapshot.fluidsynth_last_soundfont_source;
+    }
     localStorage.setItem(SOUND_SESSION_KEY, JSON.stringify(snapshot));
   } catch { /* Keep playback usable when browser storage is unavailable. */ }
 }
@@ -69,7 +77,9 @@ export function restoreSoundSession() {
   if (!restoreSoundOnReload() || sessionStorage.getItem(ACTIVE_SOUND_KEY) !== null) return;
   try {
     const snapshot = JSON.parse(localStorage.getItem(SOUND_SESSION_KEY));
-    for (const key of soundSessionKeys) {
+    for (const key of [...soundSessionKeys, MANUAL_SOUNDFONT_KEY]) {
+      if (key === "fluidsynth_last_soundfont_source" &&
+          snapshot?.hexatone_manual_soundfont !== snapshot?.[key]) continue;
       if (typeof snapshot?.[key] === "string" && sessionStorage.getItem(key) === null)
         sessionStorage.setItem(key, snapshot[key]);
     }
@@ -110,6 +120,7 @@ export function applyIOReloadPolicy({
   if (resetSounds) {
     local.removeItem(SOUND_SESSION_KEY);
     session.removeItem(ACTIVE_SOUND_KEY);
+    session.removeItem(MANUAL_SOUNDFONT_KEY);
     // Clear active sound preferences while retaining sound library references.
     for (const key of [
       "synth_volume", "synth_muted", "fluidsynth_internal_volume",

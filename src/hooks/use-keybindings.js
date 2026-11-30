@@ -1,37 +1,71 @@
+import { adjacentRecord, bindingMenuNames, menuTargets } from "../input/workspace-bindings.js";
+import { orderPresetsByName } from "../persistence/preset-name-order.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { createKeybindings, isEngineBinding, midiBindingInput } from "../input/keybindings.js";
-import { isMixerParameter } from "../audio/sound-mixer.js";
-import { BUILTIN_USER_SOUNDS, loadUserSounds } from "../persistence/user-sounds.js";
-import { DSF_DEFAULTS } from "../dsf_synth/controls.js";
+import { BUILTIN_USER_SOUNDS, findSound, restoreSelection, loadUserSounds } from "../persistence/user-sounds.js";
 
-export function useKeybindings(session, settings, midi, midiTick, recall, setEngine) {
+export function useKeybindings(session, settings, midi, midiTick, recall, setEngine, workspace) {
+  const controls = useRef(workspace);
+  controls.current = workspace;
   const engineAction = useRef(setEngine);
   engineAction.current = setEngine;
   const latest = useRef(settings);
   latest.current = settings;
   const [manager] = useState(() => createKeybindings(localStorage, (id, value) => {
+    if (id === "transport:speed" || id === "transport:pitch") return controls.current.set(id, value);
     if (isEngineBinding(id)) return engineAction.current(id, Boolean(value));
     if (!id.startsWith("recall:")) return session.setParameter(id, value);
+    if (id.startsWith("recall:modulation:")) {
+      const [, , slot, direction] = id.split(":");
+      if (/^[1-9]\d*$/.test(slot) && ["prev", "next"].includes(direction))
+        controls.current.stepModulation(Number(slot) - 1, direction === "prev" ? -1 : 1);
+      return;
+    }
+    if (id.startsWith("recall:canvas:")) return controls.current.canvas[id.slice("recall:canvas:".length)]?.();
+    if (id.startsWith("recall:step:sound:")) {
+      const sounds = orderPresetsByName(loadUserSounds());
+      const records = [...BUILTIN_USER_SOUNDS, ...sounds];
+      const current = findSound(restoreSelection(sounds).selection, sounds);
+      return recall.recall(adjacentRecord(records, records.indexOf(current), id.split(":").at(-1)));
+    }
+    if (id.startsWith("recall:step:") || id.startsWith("recall:tuning:")) {
+      const [, action, group, ...rest] = id.split(":");
+      return controls.current.tuning(action, group, rest.join(":"));
+    }
+    if (id.startsWith("recall:position:")) {
+      const [, , field, position] = id.split(":");
+      return controls.current.transport.current?.select(field, position);
+    }
+    if (id.startsWith("recall:transport:")) {
+      const command = id.slice("recall:transport:".length);
+      return controls.current.transport.current?.run(command);
+    }
     const builtIn = id.startsWith("recall:builtin:");
     const name = id.slice(builtIn ? "recall:builtin:".length : "recall:user:".length);
     const record = (builtIn ? BUILTIN_USER_SOUNDS : loadUserSounds()).find(sound => sound.name === name);
     if (record) recall.recall(record);
   }, id =>
-    isEngineBinding(id) ? Number(Boolean(latest.current[id])) : isMixerParameter(id) ? session.readMixer(id) :
-      session.settings(latest.current)[id] ?? (id === "osc_brightness" ? 0.2 : DSF_DEFAULTS[id.slice(4)])));
+    id.startsWith("transport:") ? controls.current.read(id) : isEngineBinding(id) ? Number(Boolean(latest.current[id])) : session.readParameter(id)));
   useEffect(() => {
     const open = e => {
       if (e.type !== "contextmenu" && !(e.altKey && e.button === 0)) return;
-      const slider = e.target.closest?.("[data-binding-target]") ??
+      const slider = e.target.closest?.("[data-binding-target],[data-binding-menu]") ??
         e.target.closest?.("label")?.querySelector("[data-binding-target]");
       if (!slider) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.type === "click") return;
+      if (slider.dataset.bindingMenu) {
+        const choices = menuTargets(slider.dataset.bindingMenu, slider.dataset.bindingSlot ?? slider.value, slider.selectedOptions?.[0]?.text);
+        manager.open(choices[0], "menu", { x: e.clientX, y: e.clientY });
+        manager.edit({ choices, menuLabel: [bindingMenuNames[slider.dataset.bindingMenu], slider.dataset.bindingSlot].filter(Boolean).join(" ") });
+        return;
+      }
+      const trigger = slider.dataset.bindingTarget.startsWith("recall:");
       manager.open({ id: slider.dataset.bindingTarget, label: slider.dataset.bindingLabel || slider.getAttribute("aria-label"),
-        min: Number(slider.getAttribute("aria-valuemin")), max: slider.type === "checkbox" ? 1 : Number(slider.getAttribute("aria-valuemax")),
-        step: slider.type === "checkbox" ? 1 : Number(slider.dataset.bindingStep) }, "menu", { x: e.clientX, y: e.clientY });
+        min: Number(slider.getAttribute("aria-valuemin")), max: trigger || slider.type === "checkbox" ? 1 : Number(slider.getAttribute("aria-valuemax")),
+        step: trigger || slider.type === "checkbox" ? 1 : Number(slider.dataset.bindingStep) }, "menu", { x: e.clientX, y: e.clientY });
     };
     const consumed = new Set();
     const key = e => {
@@ -39,6 +73,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
       if (e.type === "keyup") {
         if (!consumed.delete(e.code)) return;
       } else if (!consumed.has(e.code)) {
+        if (!manager.draft && !manager.bindings.length) return;
         if (e.key === "Escape" && manager.draft) manager.cancel();
         else {
           if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey ||

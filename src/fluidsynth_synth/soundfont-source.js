@@ -1,5 +1,5 @@
 /** Cache-first SoundFont file access, independent of UI and native loading. */
-import { isSlimSoundfont } from "./soundfont-catalog.js";
+import { isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 
 async function readResponseWithProgress(response, onProgress) {
@@ -90,10 +90,8 @@ export function createSoundfontSource({
 }
 
 function recallCandidates(reference) {
-  const fallback = reference.fallback;
-  if (!fallback) return [reference];
-  return isSlimSoundfont(fallback.name) && !isSlimSoundfont(reference.name)
-    ? [fallback, reference] : [reference, fallback];
+  return soundfontVariantsFor(reference).sort((a, b) =>
+    Number(isSlimSoundfont(b.name)) - Number(isSlimSoundfont(a.name)));
 }
 
 // Check every equivalent resident bank before looking at files on disk.

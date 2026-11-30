@@ -1,4 +1,4 @@
-import { HOSTED_SOUNDFONTS, hostedSoundfontUrl } from "./soundfont-catalog.js";
+import { HOSTED_SOUNDFONTS, hostedSoundfontUrl, soundfontVariantsFor } from "./soundfont-catalog.js";
 import { soundfontStorageKey } from "./soundfont-storage.js";
 
 // Both menus address banks by display name. If two references share that
@@ -29,8 +29,7 @@ export function soundfontInventory({ cache, activeSource, storedKeys, localFiles
   }
   for (const name of HOSTED_SOUNDFONTS) add({ name, url: hostedSoundfontUrl(name) });
   for (const sound of sounds) {
-    add(sound.soundfont);
-    add(sound.soundfont?.fallback);
+    soundfontVariantsFor(sound.soundfont).forEach(add);
   }
   const bankState = bank => ["", "available", "loaded"][rank(bank)];
   const bankLabel = bank => {

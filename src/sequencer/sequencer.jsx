@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import SequenceLibrary from "./sequence-library.jsx";
+import { createTransportCommands } from "./transport-commands.js";
 import SequenceControls from "./sequence-controls.jsx";
 import SnapshotSequenceItem from "./snapshot-sequence-item.jsx";
 import BarRow from "./bar-row.jsx";
@@ -89,6 +90,8 @@ import { buildAutoSelectInputProps } from "../ui/input-selection.js";
 
 const Sequencer = ({
   transportTarget = null,
+  transportCommandsRef,
+  controllerOnly = false,
   snapshots,
   runtimeModel = null,
   displaySnapshots,
@@ -1628,10 +1631,11 @@ const Sequencer = ({
   }, [prepareStructuralPositionViewport, structuralScrollKeysAtPosition]);
   const selectSequenceBarWithViewport = useCallback(
     (barIndex) => {
+      transportScrollTargetRef.current = "bar";
       prepareBarViewport(barIndex);
       onSelectSequenceBar?.(barIndex);
     },
-    [onSelectSequenceBar, prepareBarViewport],
+    [onSelectSequenceBar, prepareBarViewport, transportScrollTargetRef],
   );
   const pendingAddedBarPositionRef = useRef(null);
   useLayoutEffect(() => {
@@ -2094,6 +2098,7 @@ const Sequencer = ({
   }
 
   useEffect(() => {
+    if (controllerOnly) return;
     const setTransportField = (field, value) => {
       if (value != null) timedTransportFieldValuesRef.current[field] = String(value);
       const select =
@@ -2124,6 +2129,7 @@ const Sequencer = ({
       presentation.dispose();
     };
   }, [
+    controllerOnly,
     eventRowRefs,
     playbackRowRef,
     scrollVirtualSnapshotRowIntoView,
@@ -3077,6 +3083,32 @@ const Sequencer = ({
     ],
   );
 
+  const [playFromTarget, setPlayFromTarget] = useState(() => Number.isFinite(playhead?.markerIndex) ? "cue" : "snapshot");
+  const commands = createTransportCommands({
+    snapshots, sortedBars, sequenceCueGroups, playhead, playheadIsOff, playheadIsEnd, playingSnapshotId,
+    impliedPendingSnapshotIndex, impliedPendingCueIndex, nextSnapshotIndexFromBar, nextCueIndexFromBar,
+    cueSelectValue: displayedCueSelectValue, terminalSequenceTarget, timedTransportUiState,
+    getTimedTransportDisplay, runTransportAction, onPlaySequence, onStopSnapshot,
+    onJumpSequenceSnapshot: controllerOnly ? onJumpSequenceSnapshot : jumpSequenceSnapshotWithAutoscroll,
+    onJumpSequenceCue: controllerOnly ? onJumpSequenceCue : jumpSequenceCueWithAutoscroll,
+    onStepSequence: controllerOnly ? onStepSequence : stepSequenceWithAutoscroll,
+    onStepSequenceMarker: controllerOnly ? onStepSequenceMarker : stepSequenceMarkerWithAutoscroll,
+    onResetSequencePlayhead: controllerOnly ? onResetSequencePlayhead : resetSequencePlayheadAndScrollTop,
+    onJumpSequenceEnd: controllerOnly ? onJumpSequenceEnd : jumpSequencePlayheadToEndAndScrollBottom,
+    onPlayCue: controllerOnly ? onPlayCue : playManualCueResponsively,
+    onTimedTransportPlayPause: handleTimedTransportPlayPause,
+    onTimedTransportStop: handleTimedTransportStop,
+    armPendingSnapshot: controllerOnly ? index => onCueSequenceSnapshot?.(Number(index)) : armVirtualizedPendingSnapshot,
+    armPendingCue: controllerOnly ? index => onCueSequenceCue?.(Number(index)) : armVirtualizedPendingCue,
+    onSelectSequenceBar: controllerOnly ? onSelectSequenceBar : selectSequenceBarWithViewport,
+  }, playFromTarget, setPlayFromTarget);
+  useLayoutEffect(() => {
+    if (!transportCommandsRef) return;
+    transportCommandsRef.current = commands;
+    return () => { transportCommandsRef.current = null; };
+  }, [commands, transportCommandsRef]);
+  if (controllerOnly) return null;
+
   // Render the Sequencer as a thin view/composition layer over the derived
   // runtime state and controller hooks assembled above.
   return (
@@ -3428,7 +3460,7 @@ const Sequencer = ({
           </button>
         </legend>
 
-        <SequenceControls
+        <SequenceControls commands={commands}
           onRefreshTransportReadout={refreshManualReadout}
           transportTarget={transportTarget}
           editControlsExpanded={editControlsExpanded}
@@ -3484,36 +3516,16 @@ const Sequencer = ({
           selectedBarIndex={selectedBarIndex}
           timedBarSelectValue={timedTransportOwnsReadout ? timedTransportFieldValues.bar : null}
           sortedBars={sortedBars}
-          transportScrollTargetRef={transportScrollTargetRef}
-          onSelectSequenceBar={selectSequenceBarWithViewport}
           snapshotSelectValue={displayedSnapshotSelectValue}
           renderedSnapshots={renderedSnapshots}
           impliedPendingSnapshotIndex={impliedPendingSnapshotIndex}
-          armPendingSnapshot={armVirtualizedPendingSnapshot}
           snapshots={snapshots}
-          playheadIsOff={playheadIsOff}
-          nextSnapshotIndexFromBar={nextSnapshotIndexFromBar}
           playheadIsEnd={playheadIsEnd}
-          runTransportAction={runTransportAction}
-          onJumpSequenceSnapshot={jumpSequenceSnapshotWithAutoscroll}
-          onStepSequence={stepSequenceWithAutoscroll}
           cueSelectValue={displayedCueSelectValue}
           sequenceCueGroups={sequenceCueGroups}
           impliedPendingCueIndex={impliedPendingCueIndex}
-          armPendingCue={armVirtualizedPendingCue}
-          nextCueIndexFromBar={nextCueIndexFromBar}
-          onJumpSequenceCue={jumpSequenceCueWithAutoscroll}
-          onStepSequenceMarker={stepSequenceMarkerWithAutoscroll}
-          onResetSequencePlayhead={resetSequencePlayheadAndScrollTop}
-          onJumpSequenceEnd={jumpSequencePlayheadToEndAndScrollBottom}
-          onPlaySequence={onPlaySequence}
-          onPlayCue={playManualCueResponsively}
-          playingSnapshotId={playingSnapshotId}
-          onStopSnapshot={onStopSnapshot}
           timedTransportUiState={timedTransportUiState}
           getTimedTransportDisplay={getTimedTransportDisplay}
-          onTimedTransportPlayPause={handleTimedTransportPlayPause}
-          onTimedTransportStop={handleTimedTransportStop}
           onPlaybackSelectWheel={redirectPlaybackSelectWheel}
           terminalSequenceTarget={terminalSequenceTarget}
         />

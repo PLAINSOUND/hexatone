@@ -242,7 +242,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
         bentCents: cents,
       };
       mpePrimedBeforeNoteOn = true;
-    } else if (bend14 != null && bend14 !== 8192 && hex.retune) {
+    } else if (!options?.rasterAttack && bend14 != null && bend14 !== 8192 && hex.retune) {
       let norm = (keys._normalizePitchBend14(bend14) - 8192) / 8192;
       if (keys.inputRuntime.bendFlip) norm = -norm;
       const bentCents = cents + norm * scalaToCents(keys.inputRuntime.bendRange ?? "9/8");

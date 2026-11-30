@@ -6,6 +6,8 @@ export function sequenceWorkspaceTransition({ previousPerformanceTab, performanc
   const heldSnapshot = !playhead?.stopped && playhead?.stepIndex >= 0 &&
     playhead?.markerIndex == null && !Number.isFinite(timedClockSeconds);
   if (changedTab && tab !== "sequencer" && heldSnapshot) return "flush-manual-snapshot";
+  if (changedTab && Number.isFinite(timedClockSeconds) && ["hexatone", "bind", "calculator", "manual"].includes(tab))
+    return "stop-sequencer";
   if ((previousPerformanceTab === "sequencer" && performanceTab === "hexatone") ||
     (performanceTab === "sequencer" && changedTab && ["bind", "calculator", "manual"].includes(tab)))
     return "stop-sequencer";

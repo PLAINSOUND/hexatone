@@ -3603,7 +3603,7 @@ describe("Keys MIDI input integration", () => {
     expect(makeHex.mock.calls[0][0]).toEqual(alternate);
   });
 
-  it("bends during per-touch attack suppression then primes the existing raster handoff", () => {
+  it("holds the tuned attack during suppression then resumes discrete raster crossings", () => {
     const keys = createKeys(
       {},
       { target: "scale", mpeInput: true, hakenXGlideMode: "raster_to_notes" },
@@ -3623,14 +3623,14 @@ describe("Keys MIDI input integration", () => {
     const raster = vi.spyOn(keys, "_hakenRasterBend").mockImplementation(() => {});
     const prime = vi.spyOn(keys, "_primeHakenRasterModeEntry").mockImplementation(() => {});
     keys._applyMpePitchBend(entry, 2, 8192);
-    expect(retune).toHaveBeenCalled();
+    expect(retune).not.toHaveBeenCalled();
     expect(raster).not.toHaveBeenCalled();
     entry.hex._rasterAttackSuppressionUntil = Date.now() - 1;
     keys._applyMpePitchBend(entry, 2, 8192);
-    expect(prime).toHaveBeenCalledTimes(1);
+    expect(prime).not.toHaveBeenCalled();
     expect(raster).toHaveBeenCalledTimes(1);
     keys._applyMpePitchBend(entry, 2, 8192);
-    expect(prime).toHaveBeenCalledTimes(1);
+    expect(prime).not.toHaveBeenCalled();
     expect(raster).toHaveBeenCalledTimes(2);
   });
 
@@ -4003,6 +4003,63 @@ describe("Keys MIDI input integration", () => {
     expect(keys.hexOn).toHaveBeenCalledTimes(1);
     expect(keys.hexOn.mock.calls[0][0]).toEqual(new Point(4, 0));
     expect(keys.state.activeMidi.get(60)).toBe(newHex);
+  });
+
+  it.each(["hex_layout", "scale"])("attacks at the tuned raster pitch with the Continuum pedal already down (%s)", target => {
+    const pitches = [];
+    const makeHex = (coords, cents) => ({
+      coords, cents, release: false,
+      retune(value) { this.cents = value; },
+      noteOn() { pitches.push(this.cents); },
+      noteOff: vi.fn(),
+    });
+    const keys = createKeys(
+      { midiin_controller_override: "hakenaudio" },
+      { target, mpeInput: true, hakenXGlideMode: "pitch_bending" },
+      { makeHex },
+    );
+    keys.controller = { id: "hakenaudio" };
+    keys._setHakenPedalGlideFlip(true);
+    const channel = 3;
+    const bend = 8230;
+    keys._mpeInputBendByChannel.set(channel, bend);
+    keys._scaleModePreBend.set(channel, bend);
+    keys.midinoteOn(makeMidiEvent(67, channel));
+    const hex = keys.state.activeMidiByChannel.get(channel).hex;
+    const [rasterCents] = keys.hexCoordsToCents(hex.coords);
+    expect(pitches).toEqual([rasterCents]);
+    expect(hex.cents).toBe(rasterCents);
+    expect(keys._mpeInputBendByChannel.get(channel)).toBe(bend);
+  });
+
+  it.each([false, true])("keeps repeated G attacks a pure fifth above a held C (pedal flip: %s)", flip => {
+    const fifth = 1200 * Math.log2(3 / 2);
+    const scale = [...edo12];
+    scale[7] = fifth;
+    const attacks = [];
+    const keys = createKeys(
+      { midiin_controller_override: "hakenaudio", scale, fundamental: 440 * 2 ** (-9 / 12) },
+      { target: "scale", mpeInput: true, hakenXGlideMode: flip ? "pitch_bending" : "raster_to_notes",
+        hakenRasterAttackSuppressionMs: 80 },
+      { makeHex: (coords, cents) => ({
+        coords, cents, release: false, retune(value) { this.cents = value; },
+        noteOn() { attacks.push(this.cents); }, noteOff() { this.release = true; },
+      }) },
+    );
+    keys.controller = { id: "hakenaudio" };
+    keys.midinoteOn(makeMidiEvent(60, 2));
+    const c = keys.state.activeMidiByChannel.get(2).hex;
+    if (flip) keys._setHakenPedalGlideFlip(true);
+    for (const bend of [8192, 8220, 8164]) {
+      keys._mpeInputBendByChannel.set(3, bend);
+      keys._scaleModePreBend.set(3, bend);
+      keys.midinoteOn(makeMidiEvent(67, 3));
+      const g = keys.state.activeMidiByChannel.get(3);
+      expect(attacks.at(-1) - c.cents).toBeCloseTo(fifth, 8);
+      keys._applyMpePitchBend(g, 3, bend + 12);
+      expect(g.hex.cents - c.cents).toBeCloseTo(fifth, 8);
+      keys.midinoteOff(makeMidiEvent(67, 3));
+    }
   });
 
   it("uses Space for sustain without changing Continuum glide mode or its pedal flip", () => {

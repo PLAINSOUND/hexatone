@@ -69,7 +69,7 @@ export function useWorkingSoundSettings(session, settings, prefix = "") {
   return session?.settings(settings) ?? settings;
 }
 
-export function useMixerValue(session, key) {
+export function useSoundParameter(session, key) {
   const [, redraw] = useState(0);
   useEffect(() => {
     if (!session) return;
@@ -79,5 +79,5 @@ export function useMixerValue(session, key) {
     session.changes.addEventListener("change", update);
     return () => session.changes.removeEventListener("change", update);
   }, [session, key]);
-  return session?.readMixer(key);
+  return session?.readParameter(key);
 }

@@ -348,18 +348,6 @@ export function deriveModulationSummaryText(modulationState, degreeLabel, tuning
   return `${sourceText} → ${targetLabel}`;
 }
 
-export function deriveModulationPaletteTitles(history = [], degreeLabel, tuningWorkspace) {
-  if (!Array.isArray(history)) return [];
-  return history.map((entry) => {
-    const { sourceLabel, targetLabel } = modulationRouteLabelPair(
-      entry,
-      degreeLabel,
-      tuningWorkspace,
-    );
-    return `${sourceLabel} ↔ ${targetLabel}`;
-  });
-}
-
 export function modulationRouteLabelPair(entry, degreeLabel /*, tuningWorkspace */) {
   const sourceLabel = degreeLabel(entry?.sourceDegree);
   const fallbackTargetLabel = degreeLabel(entry?.targetDegree);

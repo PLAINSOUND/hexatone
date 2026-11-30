@@ -557,7 +557,7 @@ const HakenContinuumSettings = ({
         </span>
       </label>
 
-      <label title="After each new touch, temporarily use Rastered Attack + Pitch Bend before entering Rastered Notes. Pressure and timbre remain continuous. Set to 0 ms to disable.">
+      <label title="Hold each new rastered attack on its tuned degree before allowing the next raster crossing. Pressure and timbre remain continuous. Set to 0 ms to disable.">
         Raster Attack Suppression
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
