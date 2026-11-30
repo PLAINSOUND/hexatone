@@ -657,19 +657,12 @@
   transition: background 0.15s ease;
 }
 
-#sidebar input[type="range"]:hover::-webkit-slider-thumb,
-#sidebar input[type="range"]:focus::-webkit-slider-thumb,
-#sidebar input[type="range"]:active::-webkit-slider-thumb,
-#sidebar input[type="range"]:hover::-moz-range-thumb,
-#sidebar input[type="range"]:focus::-moz-range-thumb,
-#sidebar input[type="range"]:active::-moz-range-thumb {
+/* Keep vendor pseudo-elements in separate rules so each browser can parse its own. */
+#sidebar input[type="range"]:is(:hover, :focus, :active)::-webkit-slider-thumb {
   background: var(--color-accent-hot);
 }
 
-#sidebar .settings-form__range-row:hover input[type="range"]::-webkit-slider-thumb,
-#sidebar .settings-form__range-row:focus-within input[type="range"]::-webkit-slider-thumb,
-#sidebar .settings-form__range-row:hover input[type="range"]::-moz-range-thumb,
-#sidebar .settings-form__range-row:focus-within input[type="range"]::-moz-range-thumb {
+#sidebar input[type="range"]:is(:hover, :focus, :active)::-moz-range-thumb {
   background: var(--color-accent-hot);
 }
 
@@ -1483,7 +1476,7 @@ td.scale-color-col .color-input {
 }
 
 .settings-range-slider:hover .settings-range-slider__thumb,
-.settings-range-slider:focus-visible .settings-range-slider__thumb,
+.settings-range-slider:focus .settings-range-slider__thumb,
 .settings-range-slider--active .settings-range-slider__thumb {
   background: var(--bound-control-hover, var(--color-accent-hot));
 }
@@ -2262,7 +2255,7 @@ td.scale-color-col .color-input {
 }
 
 .sequencer-playback-slider:hover .sequencer-playback-slider__thumb,
-.sequencer-playback-slider:focus-visible .sequencer-playback-slider__thumb,
+.sequencer-playback-slider:focus .sequencer-playback-slider__thumb,
 .sequencer-playback-slider--active .sequencer-playback-slider__thumb {
   background: var(--color-accent-hot);
 }

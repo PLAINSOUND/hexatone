@@ -180,6 +180,7 @@ function StickyPlaybackSlider({
       aria-valuemax={safeMax}
       aria-valuenow={clampedValue}
       aria-valuetext={buildSliderText(clampedValue, formatAriaValue)}
+      onClick={event => event.preventDefault()}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointerDrag}

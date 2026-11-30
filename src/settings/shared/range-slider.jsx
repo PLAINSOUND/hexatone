@@ -162,6 +162,7 @@ export default function CustomRangeSlider({
       aria-valuemax={safeMax}
       aria-valuenow={clampedValue}
       class={`settings-range-slider${isActive ? " settings-range-slider--active" : ""}${disabled ? " settings-range-slider--disabled" : ""}`}
+      onClick={event => event.preventDefault()}
       onPointerDown={beginDrag}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
