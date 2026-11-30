@@ -1,4 +1,4 @@
-import { transportButtons } from "../input/workspace-bindings.js";
+import { transportButtons, snapBinding } from "../input/workspace-bindings.js";
 // SequenceControls renders the transport and playback control strips.
 // It owns the PLAY FROM, TIMED PLAYBACK, and SPEED/PITCH row UI, while the
 // sequencer and timed-transport controllers own the actual playback state.
@@ -679,6 +679,7 @@ const SequenceControls = ({
         <span>Snap Sequence to Current Hexatone Tuning</span>
         <input
           type="checkbox"
+          {...snapBinding}
           checked={snapSequenceToCurrentTuning}
           onChange={(e) => onSnapSequenceToCurrentTuningChange?.(e.currentTarget.checked)}
         />

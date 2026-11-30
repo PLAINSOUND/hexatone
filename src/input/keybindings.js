@@ -8,8 +8,8 @@ const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13:
 const storageKey = "hexatone_keybindings_v1";
 const engines = new Set(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
 export const isEngineBinding = id => engines.has(id);
-export const isSwitchBinding = id => isEngineBinding(id) || id === "midiin_bend_bypass";
-const supported = id => typeof id === "string" && (Object.hasOwn(midiSettingBindings, id) || isEngineBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
+export const isSwitchBinding = id => isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap";
+const supported = id => typeof id === "string" && (Object.hasOwn(midiSettingBindings, id) || isSwitchBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
 
 export function midiBindingInput(port, data) {
   if (!data?.length) return;

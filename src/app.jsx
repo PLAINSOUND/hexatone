@@ -3,7 +3,7 @@ import { saveControllerPref as persistMidiControllerPref } from "./input/control
 import { applyMidiBindingSetting } from "./input/midi-setting-bindings.js";
 import { exquisButtonInput } from "./input/exquis-control-bindings.js";
 import { useDisplayTooltips } from "./ui/display-tooltips.js";
-import { adjacentRecord, canvasControls } from "./input/workspace-bindings.js";
+import { adjacentRecord, canvasControls, snapBinding } from "./input/workspace-bindings.js";
 import { orderPresetsByName } from "./persistence/preset-name-order.js";
 import { loadUserTunings } from "./hexatone/user-tunings.js";
 import { handleSidebarMenuClick } from "./ui/sidebar-menu-focus.js";
@@ -4457,6 +4457,7 @@ const App = () => {
     setMidiSetting(id, value) {
       applyMidiBindingSetting(id, value, onChange, exquisLedsRef.current);
     },
+    snap: snapSequenceToCurrentTuning, setSnap: setSnapSequenceToCurrentTuning,
     stepModulation: onStepModulationRoute, canvas, transport: transportCommandsRef,
     read: id => id === "transport:speed" ? Math.log2(sequencePlaybackSpeed) : sequencePlaybackPitchOffset,
     set: (id, value) => id === "transport:speed"
@@ -6044,6 +6045,7 @@ const App = () => {
               >
                 <input
                   type="checkbox"
+                  {...snapBinding}
                   checked={snapSequenceToCurrentTuning}
                   aria-label="Snap palette snapshots to current tuning"
                   onChange={(e) => setSnapSequenceToCurrentTuning(e.currentTarget.checked)}

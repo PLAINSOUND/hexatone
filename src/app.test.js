@@ -1826,27 +1826,38 @@ describe("App workspace tabs", () => {
         { id: "b", midicents: 76, start: 0, end: 1 },
       ] }], bars: [], tempi: [], repeats: [],
     }));
+    localStorage.setItem("hexatone_keybindings_v1", JSON.stringify([{
+      target: { id: "sequencer:snap", label: "Snap to Current Tuning", min: 0, max: 1, step: 1 },
+      source: { type: "Key", code: "KeyQ" }, mode: "toggle", low: 0, high: 1,
+    }]));
+    const pressSnap = () => {
+      fireEvent.keyDown(window, { key: "q", code: "KeyQ" });
+      fireEvent.keyUp(window, { key: "q", code: "KeyQ" });
+    };
     const view = render(<App />);
     try {
       await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
       expect(screen.queryByLabelText("Palette Chord Drift")).toBeNull();
-      fireEvent.click(screen.getByLabelText("Snap palette snapshots to current tuning"));
+      expect(screen.getByLabelText("Snap palette snapshots to current tuning").dataset.bindingTarget).toBe("sequencer:snap");
+      pressSnap();
       expect(screen.getByLabelText("Palette Chord Drift").getAttribute("aria-valuenow")).toBe("33");
       expect(screen.getByLabelText("Palette Chord Drift").classList.contains("settings-range-slider")).toBe(true);
       expect(screen.getByLabelText("Palette Chord Drift").parentElement.lastElementChild.textContent).toBe("33¢");
       fireEvent.keyDown(screen.getByLabelText("Palette Chord Drift"), { key: "End" });
       fireEvent.click(screen.getByRole("tab", { name: "SEQUENCER" }));
       expect((await screen.findByLabelText("Chord Drift")).getAttribute("aria-valuenow")).toBe("66");
+      expect(screen.getByLabelText("Snap Sequence to Current Hexatone Tuning").dataset.bindingTarget).toBe("sequencer:snap");
       fireEvent.keyDown(screen.getByLabelText("Chord Drift"), { key: "Home" });
       fireEvent.click(screen.getByRole("tab", { name: "HEXATONE" }));
       expect(screen.getByLabelText("Palette Chord Drift").getAttribute("aria-valuenow")).toBe("0");
       const workspace = JSON.parse(sessionStorage.getItem(SEQUENCE_WORKSPACE_STORAGE_KEY));
       expect(workspace.snapshots[0].notes.map(note => note.midicents)).toEqual([69, 76]);
-      fireEvent.click(screen.getByLabelText("Snap palette snapshots to current tuning"));
+      pressSnap();
       expect(screen.queryByLabelText("Chord Drift")).toBeNull();
       expect(screen.queryByLabelText("Palette Chord Drift")).toBeNull();
     } finally {
       view.unmount();
+      localStorage.removeItem("hexatone_keybindings_v1");
       localStorage.removeItem("hexatone_persist_on_reload");
       sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
     }

@@ -39,7 +39,7 @@ export function BoundControlColors({ manager }) {
 const destinations = {
   CANVAS: [...Object.keys(canvasControls).map(key => "recall:canvas:" + key), "recall:modulation"],
   HEXATONE: ["recall:tuning:builtin", "recall:step:builtin", "recall:tuning:user", "recall:step:user"],
-  SEQUENCER: ["recall:position", ...Object.keys(transportButtons).map(key => "recall:transport:" + key), "transport:speed", "transport:pitch"],
+  SEQUENCER: ["sequencer:snap", "recall:position", ...Object.keys(transportButtons).map(key => "recall:transport:" + key), "transport:speed", "transport:pitch"],
   MIDI: ["recall:filter:lumatone", "recall:filter:hakenaudio", ...Object.keys(midiSettingBindings)],
   SOUNDS: ["recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
     "partials", "timbre", "timbreAmount", "timbreAttack", "timbreDecay", "timbreSustain", "timbreRelease",

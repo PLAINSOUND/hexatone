@@ -1,3 +1,8 @@
+export const snapBinding = {
+  "data-binding-target": "sequencer:snap",
+  "data-binding-label": "Snap to Current Tuning",
+};
+
 export const canvasControls = {
   "octave-down": "Octave down",
   "octave-state": "Toggle immediate octave transposition",

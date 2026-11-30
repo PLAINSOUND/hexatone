@@ -14,6 +14,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
   const latest = useRef(settings);
   latest.current = settings;
   const [manager] = useState(() => createKeybindings(localStorage, (id, value) => {
+    if (id === "sequencer:snap") return controls.current.setSnap(Boolean(value));
     if (id === "transport:speed" || id === "transport:pitch") return controls.current.set(id, value);
     if (Object.hasOwn(midiSettingBindings, id)) return controls.current.setMidiSetting(id, value);
     if (id.startsWith("recall:filter:")) {
@@ -52,6 +53,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     const record = (builtIn ? BUILTIN_USER_SOUNDS : loadUserSounds()).find(sound => sound.name === name);
     if (record) recall.recall(record);
   }, id =>
+    id === "sequencer:snap" ? Number(controls.current.snap) :
     Object.hasOwn(midiSettingBindings, id) ? readMidiBindingSetting(id, latest.current) :
     id.startsWith("transport:") ? controls.current.read(id) : isEngineBinding(id) ? Number(Boolean(latest.current[id])) : session.readParameter(id)));
   useEffect(() => {
