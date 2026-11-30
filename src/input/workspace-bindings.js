@@ -24,6 +24,8 @@ export const transportButtons = {
 };
 
 export const bindingMenuNames = {
+  lumatone: "Lumatone Colour Filter",
+  hakenaudio: "Continuum Raster Filter",
   octave: "OCT",
   modulation: "Modulation History",
   sound: "User Sounds Menu",
@@ -34,7 +36,15 @@ export const bindingMenuNames = {
 const tuningRecallLabel = (group, name) =>
   `Recall ${group === "builtin" ? "Built-in Tuning" : "User Tuning"} · ${name}`;
 
-export function menuTargets(group, value, soundName) {
+export function menuTargets(group, value, soundName, custom) {
+  if (group === "lumatone" || group === "hakenaudio") {
+    const menu = bindingMenuNames[group];
+    const choices = ["next", "previous"].map(direction => ({
+      id: `recall:filter:${group}:${direction}`, label: `${menu}: ${direction === "next" ? "Next" : "Previous"}`,
+    }));
+    if (value) choices.unshift({ id: `recall:filter:${group}:${custom === undefined ? "select:" + value : "custom:" + custom}`, label: `Recall ${menu} · ${soundName || value}` });
+    return choices.map(choice => ({ ...choice, min: 0, max: 1, step: 1 }));
+  }
   if (group === "modulation") return ["prev", "next"].map(direction => ({
     id: `recall:modulation:${value}:${direction}`,
     label: `Modulation History ${value}: ${direction === "prev" ? "Prev" : "Next"}`,

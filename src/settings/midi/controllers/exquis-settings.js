@@ -1,3 +1,4 @@
+import { applyMidiBindingSetting } from "../../../input/midi-setting-bindings.js";
 /**
  * Exquis MIDI Input panel: LED output, orientation and learned sustain control.
  * Sends setting changes to App/Keys; the Exquis driver owns App Mode and LEDs,
@@ -214,17 +215,12 @@ const ExquisSettings = ({
             LED Brightness
             <span class="sidebar-input settings-form__range-row">
               <CustomRangeSlider
-                ariaLabel="LED Brightness"
+                bindingTarget="exquis_led_luminosity" bindingLabel="Exquis LED Brightness" ariaLabel="LED Brightness"
                 min={0}
                 max={100}
                 step={1}
                 value={settings.exquis_led_luminosity ?? 15}
-                onInputValue={(nextValue) => {
-                  const v = parseInt(nextValue, 10);
-                  onChange("exquis_led_luminosity", v);
-                  localStorage.setItem("exquis_led_luminosity", String(v));
-                  keysRef?.current?.exquisLEDs?.setLuminosity(v);
-                }}
+                onInputValue={value => applyMidiBindingSetting("exquis_led_luminosity", value, onChange, keysRef?.current?.exquisLEDs)}
               />
               <span class="settings-form__range-value settings-form__range-value--short settings-form__exquis-slider-output">
                 {settings.exquis_led_luminosity ?? 15}
@@ -235,17 +231,12 @@ const ExquisSettings = ({
             LED Saturation
             <span class="sidebar-input settings-form__range-row">
               <CustomRangeSlider
-                ariaLabel="LED Saturation"
+                bindingTarget="exquis_led_saturation" bindingLabel="Exquis LED Saturation" ariaLabel="LED Saturation"
                 min={0.75}
                 max={2.5}
                 step={0.01}
                 value={settings.exquis_led_saturation ?? 1.3}
-                onInputValue={(nextValue) => {
-                  const v = parseFloat(nextValue);
-                  onChange("exquis_led_saturation", v);
-                  localStorage.setItem("exquis_led_saturation", String(v));
-                  keysRef?.current?.exquisLEDs?.setSaturation(v);
-                }}
+                onInputValue={value => applyMidiBindingSetting("exquis_led_saturation", value, onChange, keysRef?.current?.exquisLEDs)}
               />
               <span class="settings-form__range-value settings-form__range-value--short settings-form__exquis-slider-output">
                 {(() => {

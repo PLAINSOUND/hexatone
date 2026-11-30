@@ -1,3 +1,4 @@
+import { midiSettingBindings } from "../input/midi-setting-bindings.js";
 import { releaseControls } from "../osc_synth/release-controls.js";
 import { bindingLabel, canvasControls, transportButtons } from "../input/workspace-bindings.js";
 import { Fragment } from "preact";
@@ -6,7 +7,7 @@ import { FLUID_VOLUME_KEY, OSC_LAYER_KEYS } from "../audio/sound-mixer.js";
 import { REVERB_KEY } from "../fluidsynth_synth/reverb.js";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { exportFilename } from "../persistence/export-filename.js";
-import { builtinKeybindings, isEngineBinding, describeSource } from "../input/keybindings.js";
+import { builtinKeybindings, isSwitchBinding, describeSource } from "../input/keybindings.js";
 
 function useChanges(manager) {
   const [, refresh] = useState(0);
@@ -39,6 +40,7 @@ const destinations = {
   CANVAS: [...Object.keys(canvasControls).map(key => "recall:canvas:" + key), "recall:modulation"],
   HEXATONE: ["recall:tuning:builtin", "recall:step:builtin", "recall:tuning:user", "recall:step:user"],
   SEQUENCER: ["recall:position", ...Object.keys(transportButtons).map(key => "recall:transport:" + key), "transport:speed", "transport:pitch"],
+  MIDI: ["recall:filter:lumatone", "recall:filter:hakenaudio", ...Object.keys(midiSettingBindings)],
   SOUNDS: ["recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
     "partials", "timbre", "timbreAmount", "timbreAttack", "timbreDecay", "timbreSustain", "timbreRelease",
     ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressure", "timbreResponse"].map(key => "dsf_" + key),
@@ -123,7 +125,7 @@ export function KeybindingList({ manager, midi }) {
       return <div class="keybinding-list-row" key={JSON.stringify([target.id, source])}>
       <span>{bindingLabel(target)}</span>
       <div>{describeSource(source)}{source.port && !midi?.inputs?.has(source.port) ? " (disconnected)" : ""}</div>
-      <div>{mode === "recall" ? "Trigger" : isEngineBinding(target.id) ? "Off ↔ On" : `${mode} · ${low} → ${high}`}</div>
+      <div>{mode === "recall" ? "Trigger" : isSwitchBinding(target.id) ? "Off ↔ On" : `${mode} · ${low} → ${high}`}</div>
       <div class="keybinding-list-actions">
         <button type="button" onClick={() => manager.open(target, "edit", undefined, binding)}>Edit</button>
         <button type="button" onClick={() => manager.remove(binding)}>Remove</button>
@@ -193,7 +195,7 @@ export function KeybindingDialog({ manager, midi }) {
     {phase === "edit" && <form onSubmit={confirm}>
       <p>{describeSource(source)}</p>
       <button type="button" onClick={listen}>Listen again</button>
-      {mode !== "recall" && !isEngineBinding(target.id) && <>
+      {mode !== "recall" && !isSwitchBinding(target.id) && <>
       <label>Mapping <select value={mode} onChange={e => manager.edit({ mode: e.currentTarget.value })}>
         <option value="linear">Linear</option><option value="reverse">Reverse</option><option value="toggle">Toggle endpoints</option>
       </select></label>

@@ -1,3 +1,6 @@
+import { rememberFilterSelection, resolveFilterBinding } from "./controllers/filter-keybindings.js";
+import { saveControllerPref as persistMidiControllerPref } from "./input/controller-anchor.js";
+import { applyMidiBindingSetting } from "./input/midi-setting-bindings.js";
 import { exquisButtonInput } from "./input/exquis-control-bindings.js";
 import { useDisplayTooltips } from "./ui/display-tooltips.js";
 import { adjacentRecord, canvasControls } from "./input/workspace-bindings.js";
@@ -4438,6 +4441,22 @@ const App = () => {
     };
   }
   const keybindings = useKeybindings(soundSession, settings, midi, midiTick, soundRecall, setBoundEngine, {
+    filter(controller, action, value) {
+      if (inputController?.id !== controller) return;
+      const choice = resolveFilterBinding(controller, action, value, settings, snapshots, tuningRuntime);
+      if (!choice) return;
+      rememberFilterSelection(choice.selectionKey, choice.name);
+      for (const [key, next] of Object.entries(choice.updates))
+        persistMidiControllerPref(inputController, key, next, settings, choice.updates);
+      onAtomicChange(choice.updates);
+      if (controller === "lumatone" && keysRef.current?.settings) {
+        Object.assign(keysRef.current.settings, choice.updates);
+        if (settings.lumatone_led_sync) keysRef.current.syncLumatoneLEDs?.();
+      }
+    },
+    setMidiSetting(id, value) {
+      applyMidiBindingSetting(id, value, onChange, exquisLedsRef.current);
+    },
     stepModulation: onStepModulationRoute, canvas, transport: transportCommandsRef,
     read: id => id === "transport:speed" ? Math.log2(sequencePlaybackSpeed) : sequencePlaybackPitchOffset,
     set: (id, value) => id === "transport:speed"

@@ -1,0 +1,45 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { rememberFilterSelection, resolveFilterBinding } from "./filter-keybindings.js";
+import { writeContinuumRasterFilterLibrary } from "./continuum-raster-filters.js";
+import { writeLumatoneColorFilterLibrary } from "./lumatone-color-filters.js";
+import { applyMidiBindingSetting, readMidiBindingSetting } from "../input/midi-setting-bindings.js";
+import { menuTargets } from "../input/workspace-bindings.js";
+
+beforeEach(() => localStorage.clear());
+
+it.each([
+  ["lumatone", "lumatone_degree_filter", writeLumatoneColorFilterLibrary],
+  ["hakenaudio", "hakenaudio_raster_filter", writeContinuumRasterFilterLibrary],
+])("recalls and steps through %s filters without a mounted menu", (group, prefix, write) => {
+  write([{ name: "Third: fifth", filter: "2,4" }]);
+  const settings = { [prefix + "_snapshots"]: true, fundamental: 440 };
+  const snapshots = [{ notes: [{ frequency: 440 }] }];
+  const tuning = { scale: [0, 700], equivInterval: 1200 };
+  const run = (action, value) => {
+    const choice = resolveFilterBinding(group, action, value, settings, snapshots, tuning);
+    if (choice) {
+      rememberFilterSelection(choice.selectionKey, choice.name);
+      Object.assign(settings, choice.updates);
+    }
+    return choice;
+  };
+  expect(menuTargets(group, "Third: fifth").map(t => t.id)).toEqual([
+    `recall:filter:${group}:select:Third: fifth`, `recall:filter:${group}:next`, `recall:filter:${group}:previous`,
+  ]);
+  expect(run("select", "Third: fifth").updates[prefix]).toBe("2,4");
+  expect(run("next").name).toBe("all");
+  expect(run("previous").name).toBe("Third: fifth");
+  expect(run("previous").name).toBe("Snapshot 1");
+  expect(run("previous").name).toBe(group === "lumatone" ? "dark" : "all");
+  expect(run("custom", "4,2").updates[prefix]).toBe("2,4");
+  expect(run("select", "Missing")).toBeUndefined();
+});
+
+it("uses the slider units for Lumatone LEDs and boolean state for bypass", () => {
+  const onChange = vi.fn();
+  applyMidiBindingSetting("lumatone_led_brightness", 150, onChange);
+  expect(onChange).toHaveBeenCalledWith("lumatone_led_brightness", 1.5);
+  expect(readMidiBindingSetting("lumatone_led_brightness", { lumatone_led_brightness: 1.5 })).toBe(150);
+  applyMidiBindingSetting("midiin_bend_bypass", 1, onChange);
+  expect(onChange).toHaveBeenCalledWith("midiin_bend_bypass", true);
+});

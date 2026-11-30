@@ -1,3 +1,4 @@
+import { midiSettingBindings, readMidiBindingSetting } from "../input/midi-setting-bindings.js";
 import { adjacentRecord, bindingMenuNames, menuTargets } from "../input/workspace-bindings.js";
 import { orderPresetsByName } from "../persistence/preset-name-order.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
@@ -14,6 +15,11 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
   latest.current = settings;
   const [manager] = useState(() => createKeybindings(localStorage, (id, value) => {
     if (id === "transport:speed" || id === "transport:pitch") return controls.current.set(id, value);
+    if (Object.hasOwn(midiSettingBindings, id)) return controls.current.setMidiSetting(id, value);
+    if (id.startsWith("recall:filter:")) {
+      const [, , controller, action, ...value] = id.split(":");
+      return controls.current.filter(controller, action, value.join(":"));
+    }
     if (isEngineBinding(id)) return engineAction.current(id, Boolean(value));
     if (!id.startsWith("recall:")) return session.setParameter(id, value);
     if (id.startsWith("recall:modulation:")) {
@@ -46,6 +52,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     const record = (builtIn ? BUILTIN_USER_SOUNDS : loadUserSounds()).find(sound => sound.name === name);
     if (record) recall.recall(record);
   }, id =>
+    Object.hasOwn(midiSettingBindings, id) ? readMidiBindingSetting(id, latest.current) :
     id.startsWith("transport:") ? controls.current.read(id) : isEngineBinding(id) ? Number(Boolean(latest.current[id])) : session.readParameter(id)));
   useEffect(() => {
     const open = e => {
@@ -57,13 +64,13 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
       e.stopImmediatePropagation();
       if (e.type === "click") return;
       if (slider.dataset.bindingMenu) {
-        const choices = menuTargets(slider.dataset.bindingMenu, slider.dataset.bindingSlot ?? slider.value, slider.selectedOptions?.[0]?.text);
+        const choices = menuTargets(slider.dataset.bindingMenu, slider.dataset.bindingSlot ?? slider.value, slider.selectedOptions?.[0]?.text, slider.dataset.bindingCustom);
         manager.open(choices[0], "menu", { x: e.clientX, y: e.clientY });
         manager.edit({ choices, menuLabel: [bindingMenuNames[slider.dataset.bindingMenu], slider.dataset.bindingSlot].filter(Boolean).join(" ") });
         return;
       }
       const trigger = slider.dataset.bindingTarget.startsWith("recall:");
-      manager.open({ id: slider.dataset.bindingTarget, label: slider.dataset.bindingLabel || slider.getAttribute("aria-label"),
+      manager.open({ id: slider.dataset.bindingTarget, label: slider.dataset.bindingLabel || midiSettingBindings[slider.dataset.bindingTarget]?.label || slider.getAttribute("aria-label"),
         min: Number(slider.getAttribute("aria-valuemin")), max: trigger || slider.type === "checkbox" ? 1 : Number(slider.getAttribute("aria-valuemax")),
         step: trigger || slider.type === "checkbox" ? 1 : Number(slider.dataset.bindingStep) }, "menu", { x: e.clientX, y: e.clientY });
     };
@@ -105,7 +112,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     const subscriptions = new Map();
     const sync = () => {
       for (const port of midi?.inputs?.values() ?? []) {
-        const needed = manager.draft?.phase === "listen" || manager.bindings.some(b => b.source.port === port.id);
+        const needed = manager.draft?.phase === "listen" || manager.bindings.some(b => manager.sourcePort(b.source) === port.id);
         if (needed && !subscriptions.has(port)) {
           const receive = event => {
             const input = midiBindingInput(port, event.data);

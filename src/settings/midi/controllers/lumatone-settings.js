@@ -1,3 +1,5 @@
+import { applyMidiBindingSetting } from "../../../input/midi-setting-bindings.js";
+import { useFilterSelection } from "../../../hooks/use-filter-selection.js";
 /**
  * Lumatone-specific MIDI Input panel: LED routing/filters and wheel/pedal controls.
  * Persists controller preferences and requests live LED updates through Keys;
@@ -51,9 +53,7 @@ const LumatoneSettings = ({
 }) => {
   const fileInputRef = useRef(null);
   const [savedFilters, setSavedFilters] = useState(() => readLumatoneColorFilterLibrary());
-  const [selectedSavedName, setSelectedSavedName] = useState(
-    () => localStorage.getItem(LUMATONE_COLOR_FILTER_SELECTED_KEY) || LUMATONE_COLOR_FILTER_ALL,
-  );
+  const [selectedSavedName, setSelectedSavedName] = useFilterSelection(LUMATONE_COLOR_FILTER_SELECTED_KEY, LUMATONE_COLOR_FILTER_ALL);
   const [draftFilter, setDraftFilter] = useState(settings.lumatone_degree_filter ?? "");
   const [filterError, setFilterError] = useState("");
   const [probeStatus, setProbeStatus] = useState({ state: "idle", message: "" });
@@ -62,9 +62,6 @@ const LumatoneSettings = ({
     setDraftFilter(settings.lumatone_degree_filter ?? "");
   }, [settings.lumatone_degree_filter]);
 
-  useEffect(() => {
-    localStorage.setItem(LUMATONE_COLOR_FILTER_SELECTED_KEY, selectedSavedName);
-  }, [selectedSavedName]);
 
   const selectedSavedFilter = useMemo(
     () => savedFilters.find((entry) => entry.name === selectedSavedName) ?? null,
@@ -342,18 +339,14 @@ const LumatoneSettings = ({
           {label}
           <span class="sidebar-input settings-form__range-row">
             <CustomRangeSlider
-              ariaLabel={label}
+              bindingTarget={key} bindingLabel={`Lumatone ${label}`} ariaLabel={label}
               min={0}
               max={200}
               step={1}
               defaultValue={100}
               value={Math.round((settings[key] ?? 1) * 100)}
               disabled={!hasSysexMidi || !driverReady}
-              onInputValue={percent => {
-                const value = percent / 100;
-                onChange(key, value);
-                localStorage.setItem(key, String(value));
-              }}
+              onInputValue={percent => applyMidiBindingSetting(key, percent, onChange)}
             />
             <span class="settings-form__range-value settings-form__range-value--short">
               {Math.round((settings[key] ?? 1) * 100)}%
@@ -461,7 +454,8 @@ const LumatoneSettings = ({
                     </button>
                   )}
                   <select
-                    aria-label="Lumatone Colour Filter"
+                    data-binding-menu="lumatone" data-binding-custom={selectedValue === "__custom__" ? activeFilter : undefined}
+            aria-label="Lumatone Colour Filter"
                     value={selectedValue}
                     onChange={handleSelectFilter}
                   >

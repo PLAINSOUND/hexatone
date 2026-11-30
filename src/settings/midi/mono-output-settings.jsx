@@ -129,7 +129,7 @@ export default function MonoOutputSettings({ settings, midi, outputs, onSettingC
             Portamento Time
             <span class="sidebar-input settings-form__range-row">
               <CustomRangeSlider
-                ariaLabel="Monophonic MIDI Portamento Time"
+                bindingTarget="mono_portamento_time" ariaLabel="Monophonic MIDI Portamento Time"
                 min={0}
                 max={500}
                 step={1}

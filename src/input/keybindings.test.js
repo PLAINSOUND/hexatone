@@ -180,9 +180,15 @@ it("uses the Exquis defaults on first connection and preserves the working setup
   expect(apply.mock.calls.map(([id]) => id)).toEqual([
     "recall:transport:timed-play", "recall:transport:marker-back", "recall:transport:marker-forward",
   ]);
+  const brightness = (port, status) => midiBindingInput({ id: port }, [status, 44, 64]);
+  expect(manager.input(brightness("first", 0xb0))).toBe(true);
+  expect(apply).toHaveBeenLastCalledWith("osc_brightness", 0.5);
+  expect(manager.input(brightness("other", 0xb0))).toBe(false);
+  expect(manager.input(brightness("first", 0xb1))).toBe(false);
   manager.remove(manager.bindings[0]);
   const restored = make();
   restored.setExquisPort("second");
+  expect(restored.input(brightness("second", 0xb0))).toBe(true);
   expect(restored.dirty).toBe(true);
   expect(restored.input(exquisButtonInput({ id: "second" }, 5))).toBe(false);
   expect(restored.input(exquisButtonInput({ id: "second" }, 8))).toBe(true);

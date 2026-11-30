@@ -1,3 +1,4 @@
+import { useFilterSelection } from "../../../hooks/use-filter-selection.js";
 // This module owns the Haken Continuum-specific MIDI Input controls that only
 // make sense for MPE input modes. It renders the Continuum X Glide mode
 // selector unconditionally when the Haken is active, and keeps the shared
@@ -34,9 +35,7 @@ const HakenContinuumSettings = ({
 }) => {
   const fileInputRef = useRef(null);
   const [savedFilters, setSavedFilters] = useState(() => readContinuumRasterFilterLibrary());
-  const [selectedSavedName, setSelectedSavedName] = useState(
-    () => localStorage.getItem(CONTINUUM_RASTER_FILTER_SELECTED_KEY) || CONTINUUM_RASTER_FILTER_ALL,
-  );
+  const [selectedSavedName, setSelectedSavedName] = useFilterSelection(CONTINUUM_RASTER_FILTER_SELECTED_KEY, CONTINUUM_RASTER_FILTER_ALL);
   const [draftFilter, setDraftFilter] = useState(settings.hakenaudio_raster_filter ?? "");
   const [filterError, setFilterError] = useState("");
   const xGlideMode = settings.hakenaudio_x_glide_mode ?? "pitch_bending";
@@ -78,9 +77,6 @@ const HakenContinuumSettings = ({
     setDraftFilter(settings.hakenaudio_raster_filter ?? "");
   }, [settings.hakenaudio_raster_filter]);
 
-  useEffect(() => {
-    localStorage.setItem(CONTINUUM_RASTER_FILTER_SELECTED_KEY, selectedSavedName);
-  }, [selectedSavedName]);
 
   const selectedSavedFilter = useMemo(
     () => savedFilters.find((entry) => entry.name === selectedSavedName) ?? null,
@@ -355,6 +351,7 @@ const HakenContinuumSettings = ({
             </button>
           )}
           <select
+            data-binding-menu="hakenaudio" data-binding-custom={selectedValue === "__custom__" ? activeFilter : undefined}
             aria-label="Continuum Raster Filter"
             value={selectedValue}
             onChange={handleSelectFilter}

@@ -1,0 +1,23 @@
+// Factors convert the displayed slider units to stored settings (Lumatone uses percentages).
+export const midiSettingBindings = {
+  lumatone_led_brightness: { label: "Lumatone LED Brightness", fallback: 1, factor: 100 },
+  lumatone_led_saturation: { label: "Lumatone LED Saturation", fallback: 1, factor: 100 },
+  exquis_led_luminosity: { label: "Exquis LED Brightness", fallback: 15 },
+  exquis_led_saturation: { label: "Exquis LED Saturation", fallback: 1.3 },
+  wheel_portamento_time: { label: "Pitch Wheel Portamento Time", fallback: 60 },
+  midiin_bend_bypass: { label: "Bypass Bend", fallback: false },
+  mono_portamento_time: { label: "Monophonic MIDI Portamento Time", fallback: 80 },
+};
+
+export function readMidiBindingSetting(key, settings) {
+  const { fallback, factor = 1 } = midiSettingBindings[key];
+  return Number(settings[key] ?? fallback) * factor;
+}
+
+export function applyMidiBindingSetting(key, value, onChange, exquis) {
+  const next = key === "midiin_bend_bypass" ? Boolean(value) : value / (midiSettingBindings[key].factor ?? 1);
+  onChange(key, next);
+  if (key.startsWith("lumatone_led_") || key.startsWith("exquis_led_")) localStorage.setItem(key, String(next));
+  if (key === "exquis_led_luminosity") exquis?.setLuminosity(next);
+  if (key === "exquis_led_saturation") exquis?.setSaturation(next);
+}

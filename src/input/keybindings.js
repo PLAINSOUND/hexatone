@@ -1,3 +1,4 @@
+import { midiSettingBindings } from "./midi-setting-bindings.js";
 import { transportButtons } from "./workspace-bindings.js";
 import { exquisPanelButtons } from "./exquis-control-bindings.js";
 import { createBindingRouter, sourceId } from "./keybinding-router.js";
@@ -7,7 +8,8 @@ const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13:
 const storageKey = "hexatone_keybindings_v1";
 const engines = new Set(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
 export const isEngineBinding = id => engines.has(id);
-const supported = id => typeof id === "string" && (isEngineBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
+export const isSwitchBinding = id => isEngineBinding(id) || id === "midiin_bend_bypass";
+const supported = id => typeof id === "string" && (Object.hasOwn(midiSettingBindings, id) || isEngineBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
 
 export function midiBindingInput(port, data) {
   if (!data?.length) return;
@@ -32,7 +34,8 @@ export function describeSource(source) {
 function validSource(source) {
   if (source?.type === "Key") return typeof source.code === "string" && !!source.code;
   if (source?.type === "Exquis button") return (source.port === undefined || typeof source.port === "string") && exquisPanelButtons.has(source.number);
-  if (!source || typeof source.port !== "string" || !Number.isInteger(source.channel) ||
+  const followsExquis = source?.controller === "exquis" && source.type === "CC" && source.port === undefined;
+  if (!source || (!followsExquis && typeof source.port !== "string") || !Number.isInteger(source.channel) ||
       source.channel < 1 || source.channel > 16 || !Object.values(midiTypes).includes(source.type)) return false;
   if (["Note", "CC", "Poly pressure", "Program"].includes(source.type))
     return Number.isInteger(source.number) && source.number >= 0 && source.number <= 127;
@@ -41,17 +44,21 @@ function validSource(source) {
 
 const valid = b => supported(b?.target?.id) && typeof b.target.label === "string" && validSource(b.source) &&
   [b.low, b.high, b.target.min, b.target.max].every(Number.isFinite) &&
-  (b.target.id.startsWith("recall:") ? b.mode === "recall" : isEngineBinding(b.target.id) ? b.mode === "toggle" : ["linear", "toggle", "reverse"].includes(b.mode)) &&
+  (b.target.id.startsWith("recall:") ? b.mode === "recall" : isSwitchBinding(b.target.id) ? b.mode === "toggle" : ["linear", "toggle", "reverse"].includes(b.mode)) &&
   [b.low, b.high].every(n => n >= b.target.min && n <= b.target.max);
 
 export const builtinKeybindings = [
   { name: "No bindings", description: "An empty setup.", bindings: [] },
-  { name: "Exquis", description: "Play pauses or resumes timed playback. Back and Forward step through cues.",
+  { name: "Exquis", description: "Play pauses or resumes timed playback. Back and Forward step through cues. These sequencer bindings are active only when Exquis is linked to a Hexatone layout in App Mode. CC44 controls SuperSonic brightness.",
     bindings: [[5, "timed-play", transportButtons["timed-play"]], [8, "marker-back", "Previous cue"], [9, "marker-forward", "Next cue"]]
       .map(([number, action, label]) => ({
         target: { id: "recall:transport:" + action, label, min: 0, max: 1, step: 1 },
         source: { type: "Exquis button", device: "Exquis", number }, low: 0, high: 1, mode: "recall",
-      })) },
+      })).concat({
+        target: { id: "osc_brightness", label: "SuperSonic Brightness", min: 0, max: 1, step: 0.01 },
+        source: { controller: "exquis", device: "Exquis", type: "CC", channel: 1, number: 44 },
+        low: 0, high: 1, mode: "linear",
+      }) },
   { name: "Engine switches", description: "F1–F4 toggle DSF, Internal Sounds, FluidSynth and SuperCollider.",
     bindings: [...engines].map((id, index) => ({
       target: { id, label: ["DSF Oscillator", "Internal Sounds", "FluidSynth", "SuperCollider"][index], min: 0, max: 1, step: 1 },
@@ -85,15 +92,20 @@ export function createKeybindings(storage, apply, read) {
     selected = saved?.selected ?? "";
     if (!current()) { selected = ""; builtin = false; }
     metadata = { name: saved?.metadata?.name ?? selected, description: saved?.metadata?.description ?? current()?.description ?? "" };
+    if (builtin && selected === "Exquis" &&
+        metadata.description === "Play pauses or resumes timed playback. Back and Forward step through cues. CC44 controls SuperSonic brightness.")
+      metadata.description = current().description;
   } catch { /* Start with an empty list when local storage is unavailable. */ }
   let draft = null;
   const changes = new EventTarget();
   const publish = () => changes.dispatchEvent(new Event("change"));
   const router = createBindingRouter(apply, read);
+  const sourcePort = source => source.port ?? ((source.type === "Exquis button" || source.controller === "exquis") ? exquisPort : undefined);
   const indexBindings = () => router.index(bindings.flatMap(binding => {
     const { source } = binding;
-    if (source.type !== "Exquis button" || source.port !== undefined) return [binding];
-    return exquisPort ? [{ ...binding, source: { ...source, port: exquisPort } }] : [];
+    const port = sourcePort(source);
+    if (port === source.port) return [binding];
+    return [{ ...binding, source: { ...source, port } }];
   }));
   indexBindings();
   const commit = (next, library = presets, name = selected, isBuiltin = builtin, fields = metadata) => {
@@ -111,14 +123,14 @@ export function createKeybindings(storage, apply, read) {
     publish();
   };
   return {
-    changes, get bindings() { return bindings; }, get draft() { return draft; },
+    changes, sourcePort, get bindings() { return bindings; }, get draft() { return draft; },
     get presets() { return presets; }, get selected() { return selected; },
     get builtin() { return builtin; }, get metadata() { return metadata; },
     setExquisPort(port) {
       if (port === exquisPort) return;
       exquisPort = port;
       if (port && !hasWorkingSetup && !draft) this.selectPreset("Exquis", true);
-      else indexBindings();
+      else { indexBindings(); publish(); }
     },
     editMetadata(update) { commit(bindings, presets, selected, builtin, { ...metadata, ...update }); },
     get dirty() {
@@ -172,7 +184,7 @@ export function createKeybindings(storage, apply, read) {
         if (draft.phase !== "listen") return false;
         draft = { ...draft, source, phase: "edit",
           mode: draft.target.id.startsWith("recall:") ? "recall" :
-            isEngineBinding(draft.target.id) ? "toggle" : draft.source?.type === source.type ? draft.mode : ["Key", "Program", "Exquis button"].includes(source.type) ? "toggle" : "linear" };
+            isSwitchBinding(draft.target.id) ? "toggle" : draft.source?.type === source.type ? draft.mode : ["Key", "Program", "Exquis button"].includes(source.type) ? "toggle" : "linear" };
         publish();
         return true;
       }

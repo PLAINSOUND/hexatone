@@ -1070,7 +1070,7 @@ const MIDIio = (props) => {
                     Portamento Time
                     <span class="sidebar-input settings-form__range-row">
                       <CustomRangeSlider
-                        ariaLabel="Pitch Wheel Portamento Time"
+                        bindingTarget="wheel_portamento_time" ariaLabel="Pitch Wheel Portamento Time"
                         min={0}
                         max={500}
                         step={1}
@@ -1096,7 +1096,7 @@ const MIDIio = (props) => {
           {showPitchBendControls && (
             <label title="Keep tracking incoming bend while bypassing its application. Switching glides between neutral and the latest bend using the portamento time.">
               Bypass Bend
-              <input type="checkbox" checked={!!props.settings.midiin_bend_bypass}
+              <input type="checkbox" data-binding-target="midiin_bend_bypass" data-binding-label="Bypass Bend" checked={!!props.settings.midiin_bend_bypass}
                 onChange={e => props.onChange("midiin_bend_bypass", e.target.checked)} />
             </label>
           )}
