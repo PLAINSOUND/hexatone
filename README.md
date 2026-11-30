@@ -1,8 +1,8 @@
 # Plainsound Hexatone
 
-[Run the keyboard](https://hexatone.plainsound.org)
+[PLAY PLAINSOUND HEXATONE](https://hexatone.plainsound.org)
 
-[Try the dev branch](https://plainsound.github.io/hexatone)
+[Try the development preview](https://plainsound.github.io/hexatone)
 
 [User Manual](./usermanual.md)
 
