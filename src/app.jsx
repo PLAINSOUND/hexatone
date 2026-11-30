@@ -6233,7 +6233,7 @@ const App = () => {
                     data-binding-menu="modulation" data-binding-slot={index + 1}
                     data-binding-target={`recall:modulation:${index + 1}:prev`}
                     title="Step modulation backward"
-                    onPointerDown={(e) => {
+                    onpointerdown={(e) => {
                       if (e.button !== 0) return;
                       e.preventDefault();
                       e.stopPropagation();
@@ -6254,7 +6254,7 @@ const App = () => {
                     data-binding-menu="modulation" data-binding-slot={index + 1}
                     data-binding-target={`recall:modulation:${index + 1}:next`}
                     title="Step modulation forward"
-                    onPointerDown={(e) => {
+                    onpointerdown={(e) => {
                       if (e.button !== 0) return;
                       e.preventDefault();
                       e.stopPropagation();

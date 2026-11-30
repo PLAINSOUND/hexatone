@@ -2530,7 +2530,10 @@ describe("App workspace tabs", () => {
     await user.click(screen.getByRole("tab", { name: "CALC" }));
     expect(document.querySelector("#snapshot-palette")).not.toBeNull();
     expect(document.querySelector("#modulation-palette")).not.toBeNull();
-    fireEvent.pointerDown(screen.getByLabelText("Step modulation forward"));
+    const forward = screen.getByLabelText("Step modulation forward");
+    fireEvent(forward, new MouseEvent("pointerdown", { bubbles: true, button: 2 }));
+    expect(keys.stepModulationRoute).not.toHaveBeenCalled();
+    await user.click(forward);
     expect(keys.stepModulationRoute).toHaveBeenCalledWith(0, 1);
 
     await user.click(screen.getByRole("tab", { name: "MANUAL" }));
@@ -2540,8 +2543,8 @@ describe("App workspace tabs", () => {
     await user.click(screen.getByRole("tab", { name: "SEQUENCER" }));
     expect(document.querySelector("#snapshot-palette")).not.toBeNull();
     expect(document.querySelector("#modulation-palette")).not.toBeNull();
-    fireEvent.pointerDown(screen.getByLabelText("Step modulation forward"));
-    expect(keys.stepModulationRoute).toHaveBeenCalledWith(0, 1);
+    await user.click(screen.getByLabelText("Step modulation forward"));
+    expect(keys.stepModulationRoute).toHaveBeenNthCalledWith(2, 0, 1);
 
     await user.click(screen.getByRole("tab", { name: "HEXATONE" }));
     expect(document.querySelector("#snapshot-palette")).not.toBeNull();
