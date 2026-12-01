@@ -939,7 +939,7 @@ const Sequencer = ({
     selectedBarIndex, sequencePlaybackActive]);
   const {
     timedTransportUiState,
-    getTimedTransportDisplay,
+    getTimedTransportDisplay, getTimedTransportStatus,
     handleTimedTransportPlayPause,
     handleTimedTransportStop,
     previewTimedTransportSpeed,
@@ -3092,7 +3092,7 @@ const Sequencer = ({
     getLiveNavigation, snapshots, sortedBars, sequenceCueGroups, playhead, playheadIsOff, playheadIsEnd, playingSnapshotId,
     impliedPendingSnapshotIndex, impliedPendingCueIndex, nextSnapshotIndexFromBar, nextCueIndexFromBar,
     cueSelectValue: displayedCueSelectValue, terminalSequenceTarget, timedTransportUiState,
-    getTimedTransportDisplay, runTransportAction, onPlaySequence, onStopSnapshot,
+    getTimedTransportDisplay, getTimedTransportStatus, playingSnapshotIds, runTransportAction, onPlaySequence, onStopSnapshot,
     onJumpSequenceSnapshot: controllerOnly ? onJumpSequenceSnapshot : jumpSequenceSnapshotWithAutoscroll,
     onJumpSequenceCue: controllerOnly ? onJumpSequenceCue : jumpSequenceCueWithAutoscroll,
     onStepSequence: controllerOnly ? onStepSequence : stepSequenceWithAutoscroll,

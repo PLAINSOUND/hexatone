@@ -23,7 +23,7 @@ const encoders = [
 const navigation = ["step-back", "step-forward", "marker-back", "marker-forward"];
 const sideButtons = [[106, "octave-up"], [107, "octave-down"], [103, "snap-off"], [102, "snap-on"],
   [118, "snapshot"], [116, "play-snapshot"]];
-const standaloneButtons = [...navigation, "timed-start", "timed-stop", "timed-play", "timed-end"]
+const standaloneButtons = [...navigation, "timed-start", "stop-playback", "timed-play", "timed-end"]
   .map((action, index) => [45 + index, action]);
 
 export function launchControlPreset(daw) {
@@ -50,7 +50,8 @@ export function launchControlPreset(daw) {
       "Buttons 9–10 (blue) — Previous / next snapshot",
       "Buttons 11–12 (amber) — Previous / next cue",
       "Buttons 13 and 16 (white) — Go to start / end",
-      "Buttons 14 and 15 — Stop (red), Play/Pause (green)",
+      "Button 14 — Stop timed playback, cue or snapshot (red)",
+      "Button 15 — Timed Play/Pause",
     ].join("\n"),
     bindings: [
       ...mixer.map(([id, label, min = 0, max = 1, step = 0.01], i) => ({

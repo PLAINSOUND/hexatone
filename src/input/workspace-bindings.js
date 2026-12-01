@@ -27,6 +27,7 @@ export const transportButtons = {
   end: "move sequence playhead to end",
   "timed-start": "move timed transport to start",
   "timed-play": "Timed Playback: Play/Pause",
+  "stop-playback": "Stop timed playback, cue or snapshot",
   "timed-stop": "stop timed transport",
   "timed-end": "move timed transport to end",
 };

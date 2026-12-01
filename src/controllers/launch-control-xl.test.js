@@ -21,7 +21,7 @@ it.each([false, true])("routes all eight faders and transport buttons only on th
     ["dsf_volume", 1], ["synth_volume", 1], ["fluidsynth_internal_volume", 127],
     ...["pluck", "buzz", "formant", "saw"].map(name => ["osc_volume_" + name, 1]), ["master:volume", 12],
     ...["step-back", "step-forward", "marker-back", "marker-forward"].map(name => ["recall:transport:" + name, 1]),
-    ...["timed-start", "timed-stop", "timed-play", "timed-end"].map(id => ["recall:transport:" + id, 1]),
+    ...["timed-start", "stop-playback", "timed-play", "timed-end"].map(id => ["recall:transport:" + id, 1]),
     ...(daw ? ["recall:canvas:octave-up", "recall:canvas:octave-down", "recall:transport:snap-off", "recall:transport:snap-on",
       "recall:canvas:snapshot", "recall:transport:play-snapshot"].map(id => [id, 1]) : []),
   ]);

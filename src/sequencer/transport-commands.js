@@ -29,6 +29,7 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     ...stepAvailability(state),
     start: hasNotes || !playheadIsOff, end: hasNotes || !playheadIsEnd,
     play: hasNotes, "play-snapshot": hasNotes, stop: !!state.playingSnapshotId,
+    "stop-playback": true,
     "timed-play": !!timed?.canPlay, "timed-stop": !!timed?.canStop,
   };
   function step(kind, direction, selection) {
@@ -68,6 +69,14 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     }),
     "timed-play": () => state.onTimedTransportPlayPause?.(),
     "timed-stop": () => onTimedTransportStop?.(),
+    "stop-playback": () => {
+      const status = state.getTimedTransportStatus?.();
+      if (status === "running" || status === "paused" || (status == null && timed?.canStop))
+        return onTimedTransportStop?.();
+      const position = state.getLiveNavigation?.()?.playhead ?? state.playhead;
+      if (position?.stopped === false || state.playingSnapshotId != null || state.playingSnapshotIds?.length)
+        state.runTransportAction(() => state.onStopSnapshot?.(null, { armCurrentPosition: true }));
+    },
   };
   function select(field, value) {
     const length = { bar: state.sortedBars.length, snapshot: snapshots.length, cue: cues.length }[field];

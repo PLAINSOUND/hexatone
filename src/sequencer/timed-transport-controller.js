@@ -863,6 +863,7 @@ export default function useTimedTransportController({
 
   return {
     timedTransportUiState,
+    getTimedTransportStatus: () => timedTransportStateRef.current.status,
     getTimedTransportDisplay,
     handleTimedTransportPlayPause,
     handleTimedTransportStop,
