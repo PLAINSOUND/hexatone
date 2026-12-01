@@ -132,7 +132,7 @@ it("preserves existing bindings and recalls named sets independently of working 
 
 it("can copy a built-in, import an exported setup, and restore working metadata", () => {
   const { manager, make } = setup();
-  manager.selectPreset("Engine switches", true);
+  manager.selectPreset("Engine Switches", true);
   expect(manager.bindings).toHaveLength(4);
   manager.editMetadata({ description: "My switches" });
   manager.savePreset("Live", true);
@@ -193,10 +193,10 @@ it("uses the Exquis defaults on first connection and preserves the working setup
   expect(restored.input(exquisButtonInput({ id: "second" }, 5))).toBe(false);
   expect(restored.input(exquisButtonInput({ id: "second" }, 8))).toBe(true);
   expect(restored.input(exquisButtonInput({ id: "first" }, 8))).toBe(false);
-  restored.selectPreset("No bindings", true);
+  restored.selectPreset("Built-in commands", true);
   const empty = make();
   empty.setExquisPort("first");
-  expect(empty.selected).toBe("No bindings");
+  expect(empty.selected).toBe("Built-in commands");
   expect(empty.bindings).toHaveLength(0);
 });
 
@@ -243,4 +243,13 @@ it("routes F1 through F4 to the four engine switches in the Exquis setup", () =>
   for (const code of ["F1", "F2", "F3", "F4"])
     manager.input({ source: { type: "Key", code }, value: 1 });
   expect(apply.mock.calls.map(([id]) => id)).toEqual(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
+});
+
+it.each(["Built-in only", "No bindings"])("restores %s as Built-in commands", selected => {
+  localStorage.clear();
+  localStorage.setItem("hexatone_keybindings_v1", JSON.stringify({ builtin: true, selected,
+    bindings: [], metadata: { name: selected }, builtinEdited: false }));
+  const manager = createKeybindings(localStorage, vi.fn(), () => 0);
+  expect(manager.selected).toBe("Built-in commands");
+  expect(manager.dirty).toBe(false);
 });

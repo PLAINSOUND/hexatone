@@ -69,7 +69,14 @@ const engineSwitches = [...engines].map((id, index) => ({
 }));
 
 export const builtinKeybindings = [
-  { name: "No bindings", description: "An empty setup.", bindings: [] },
+  { name: "Built-in commands", description: [
+    "On screen, play the canvas by touch or mouse and use OCT, MOD, SUSTAIN, PANIC and Snapshot.",
+    "On the computer keyboard, note keys play the canvas. Hold Space to sustain and use Shift + ↑ or ↓ to change octave.",
+    "PANIC — Shift + Backspace (Shift + Delete ⌫ on Mac). Snapshot — Shift + Enter. MOD — Shift + Backquote (the key left of 1), or Shift + the extra key beside left Shift on ISO keyboards.",
+    "MIDI notes, pitch bend, pressure and pedals follow the selected input’s settings, including controller-specific features such as the Haken Continuum raster pedal.",
+  ].join("\n"), bindings: [] },
+  { name: "Engine Switches", description: "In addition to the built-in commands, F1 toggles the DSF Oscillator, F2 toggles Internal Sounds, F3 toggles FluidSynth, and F4 toggles SuperCollider.",
+    bindings: engineSwitches },
   { name: "Exquis", description: "Play pauses or resumes timed playback. Back and Forward step through cues. These sequencer bindings are active only when Exquis is linked to a Hexatone layout in App Mode. CC41 controls master volume, CC21 toggles mute, and CC44 controls SuperSonic brightness. F1–F4 toggle the four built-in engines.",
     bindings: [[5, "timed-play", transportButtons["timed-play"]], [8, "marker-back", "Previous cue"], [9, "marker-forward", "Next cue"]]
       .map(([number, action, label]) => ({
@@ -82,8 +89,7 @@ export const builtinKeybindings = [
         engineSwitches,
       ) },
   launchControlPreset(false), launchControlPreset(true),
-  { name: "Engine switches", description: "F1–F4 toggle DSF, Internal Sounds, FluidSynth and SuperCollider.",
-    bindings: engineSwitches },
+
 ];
 
 function uniqueName(name, records) {
@@ -110,8 +116,12 @@ export function createKeybindings(storage, apply, read) {
       .map(p => ({ name: p.name, description: typeof p.description === "string" ? p.description : "", bindings: p.bindings.filter(valid).map(migrateBinding) }));
     builtin = saved?.builtin === true;
     selected = saved?.selected ?? "";
+    if (builtin && ["No bindings", "Built-in only"].includes(selected)) selected = "Built-in commands";
+    if (builtin && selected === "Engine switches") selected = "Engine Switches";
     if (!current()) { selected = ""; builtin = false; }
     metadata = { name: saved?.metadata?.name ?? selected, description: saved?.metadata?.description ?? current()?.description ?? "" };
+    if (builtin && selected !== saved.selected && metadata.name === saved.selected) metadata.name = selected;
+    if (builtin && selected === "Built-in commands" && metadata.description === "An empty setup.") metadata.description = current().description;
     if (builtin && current()) {
       // Older versions stored a full copy even when the factory preset was untouched.
       const legacyDescription = "Play pauses or resumes timed playback. Back and Forward step through cues.";
