@@ -77,7 +77,10 @@ export const builtinKeybindings = [
   ].join("\n"), bindings: [] },
   { name: "Engine Switches", description: "In addition to the built-in commands, F1 toggles the DSF Oscillator, F2 toggles Internal Sounds, F3 toggles FluidSynth, and F4 toggles SuperCollider.",
     bindings: engineSwitches },
-  { name: "Exquis", description: "Play pauses or resumes timed playback. Back and Forward step through cues. These sequencer bindings are active only when Exquis is linked to a Hexatone layout in App Mode. CC41 controls master volume, CC21 toggles mute, and CC44 controls SuperSonic brightness. F1–F4 toggle the four built-in engines.",
+  { name: "Exquis", description: [
+    "In App Mode, Exquis follows Hexatone Layout. The single-dot button toggles Pitch Bend Bypass: green is active, red means bypassed. The round-arrows button is a momentary sustain. The four-circle button sets the last played key as the anchor. Held notes keep sounding. Play pauses/resumes timed playback. Back and Forward step through cues.",
+    "Additionally, the uppermost encoder (CC41) controls master volume, a press (CC21) toggles mute state, and the bottom encoder (CC44) controls SuperSonic brightness. F1–F4 toggle the four built-in engines.",
+  ].join("\n"),
     bindings: [[5, "timed-play", transportButtons["timed-play"]], [8, "marker-back", "Previous cue"], [9, "marker-forward", "Next cue"]]
       .map(([number, action, label]) => ({
         target: { id: "recall:transport:" + action, label, min: 0, max: 1, step: 1 },
