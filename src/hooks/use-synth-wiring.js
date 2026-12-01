@@ -1,3 +1,4 @@
+import { createLayerSwitches } from "../audio/layer-switches.js";
 /**
  * src/hooks/use-synth-wiring.js
  *
@@ -170,9 +171,9 @@ export const deriveOscRetriggerBuzzFormant = (settings) =>
     settings.osc_retrigger_buzz_formant ?? REGISTRY_BY_KEY.osc_retrigger_buzz_formant.default,
   );
 
-function readOscRuntimeControls(settings) {
+function readOscRuntimeControls(settings, switches) {
   return {
-    volumes: [...deriveOscVolumes(settings)],
+    volumes: deriveOscVolumes(settings).map(switches.volume),
     quickRelease: deriveOscQuickRelease(settings),
     quickReleaseTime: deriveOscQuickReleaseTime(settings),
     rasterOnly: deriveOscQuickReleaseRasterOnly(settings),
@@ -615,6 +616,8 @@ const useSynthWiring = (
   if (!fluidRequestsRef.current) fluidRequestsRef.current = createOutputCandidateRequests();
   const oscRequestsRef = useRef(null);
   if (!oscRequestsRef.current) oscRequestsRef.current = createOutputCandidateRequests();
+  const oscSwitches = useRef(null);
+  if (!oscSwitches.current) oscSwitches.current = createLayerSwitches();
   const oscRuntimeControlsRef = useRef(null);
   const [oscBrightness] = useState(() => ({
     value: Math.max(0, Math.min(1, localFloat("osc_brightness", 0.2))),
@@ -626,7 +629,7 @@ const useSynthWiring = (
     oscBrightness.changes.dispatchEvent(new Event("change"));
   }, [oscBrightness]);
   if (!oscRuntimeControlsRef.current)
-    oscRuntimeControlsRef.current = readOscRuntimeControls(settings);
+    oscRuntimeControlsRef.current = readOscRuntimeControls(settings, oscSwitches.current);
   const outputPortIdentityRef = useRef(null);
   if (!outputPortIdentityRef.current) outputPortIdentityRef.current = createOutputPortIdentity();
 
@@ -984,9 +987,11 @@ const useSynthWiring = (
     const wantDsf = !!settings.output_dsf;
     if (patch && !patch.prepared) {
       patch.prepared = true;
-      if ((!wantDsf || preservePatch) && dsfSynthRef.current.synth?.hasVoices?.()) retirePatchOutput(dsfSynthRef);
-      dsfControlsRef.current = dsfControlsFromSettings(settings);
-      oscRuntimeControlsRef.current = readOscRuntimeControls(settings);
+      if (!patch.scope && (!wantDsf || preservePatch) && dsfSynthRef.current.synth?.hasVoices?.()) retirePatchOutput(dsfSynthRef);
+      if (!patch.scope) {
+        dsfControlsRef.current = dsfControlsFromSettings(settings);
+        oscRuntimeControlsRef.current = readOscRuntimeControls(settings, oscSwitches.current);
+      }
       if ((preservePatch || !settings.output_sample) && sampleSynthRef.current.synth?.hasVoices?.()) retirePatchOutput(sampleSynthRef);
       if (!settings.output_osc && !settings.osc_server_off && oscSynthRef.current.synth) {
         if (oscSynthRef.current.synth.local) {
@@ -1370,10 +1375,10 @@ const useSynthWiring = (
                 ? traceAudioImport("supersonic-backend", "module:src/supersonic_synth/index.js",
                     () => import("../supersonic_synth/index.js")).then(({ create_supersonic_synth }) =>
                     create_supersonic_synth(
-                      ...oscConfig.args({ ...readOscRuntimeControls(settingsRef.current), signal }),
+                      ...oscConfig.args({ ...readOscRuntimeControls(settingsRef.current, oscSwitches.current), signal }),
                     ),
                   )
-                : create_osc_synth(...oscConfig.args(readOscRuntimeControls(settingsRef.current))),
+                : create_osc_synth(...oscConfig.args(readOscRuntimeControls(settingsRef.current, oscSwitches.current))),
             {
               isCurrent: isCurrentBuild,
               adopt: (s) => {
@@ -1477,7 +1482,7 @@ const useSynthWiring = (
           oscSynthRef.current.synth.setTuningReference?.(playbackSettings.fundamental);
         // Even an entirely failed build publishes an empty composite: logical
         // held notes detach obsolete children instead of retaining a dead graph.
-        if (patch) {
+        if (patch && !patch.scope) {
           const fluid = peekFluidSynthEngine();
           if (patch.bankMix && fluid) {
             fluid.setPatchMix?.(patch.bankMix);
@@ -1502,7 +1507,7 @@ const useSynthWiring = (
         // Reconcile before publishing React state. No await may separate these
         // steps: another build must not interleave with this handoff.
         if (patch) {
-          keysRef.current?.updateLiveOutputState?.(null, s, patch.policy);
+          keysRef.current?.updateLiveOutputState?.(null, s, patch.policy, patch);
           if (patchTransitionRef.current === patch) patchTransitionRef.current = null;
         } else {
           keysRef.current?.updateLiveOutputState?.(null, s);
@@ -1621,7 +1626,7 @@ const useSynthWiring = (
 
   useEffect(() => {
     if (patchUpdate) return;
-    const volumes = [...deriveOscVolumes(settings)];
+    const volumes = deriveOscVolumes(settings).map(oscSwitches.current.volume);
     oscRuntimeControlsRef.current.volumes = volumes;
     volumes.forEach((value, index) => oscSynthRef.current.synth?.setLayerVolume?.(index, value));
     // Articulation changes must not reload defaults over imperative fader values.
@@ -1869,6 +1874,8 @@ const useSynthWiring = (
   }, []);
 
   const onOscLayerVolumeChange = useCallback((index, value) => {
+    value = oscSwitches.current.volume(value, index);
+    if (oscRuntimeControlsRef.current.volumes[index] === value) return;
     oscRuntimeControlsRef.current.volumes[index] = value;
     const oscSynth = oscSynthRef.current.synth;
     // Runtime transport control only: do not write app settings here.
@@ -2097,6 +2104,7 @@ const useSynthWiring = (
     toggleOctaveDeferred,
     onVolumeChange,
     applyDsfControls,
+    oscLayerSwitches: oscSwitches.current,
     onOscLayerVolumeChange,
     oscBrightness,
     onOscBrightnessChange,

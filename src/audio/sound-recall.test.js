@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { ACTIVE_SOUND_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { BUILTIN_USER_SOUNDS } from "../persistence/user-sounds.js";
+import { selectActiveProgram } from "./sound-selector.js";
 import { createSoundRecall } from "./sound-recall.js";
 
 const fluid = vi.hoisted(() => ({ engine: null, load: vi.fn(), stop: vi.fn() }));
@@ -217,3 +218,16 @@ it("restarts a shut-down local SuperSonic server when the selected patch uses it
   await recall.recall(record);
   expect(beginPatch.mock.lastCall[0]).toMatchObject({ output_osc: true, osc_server_off: false });
 });
+
+it.each([[true, "rearticulate"], [false, "preserve"]])(
+  "uses the live patch policy for a manual program change (immediate=%s)", (immediate, policy) => {
+    localStorage.setItem(PATCH_REARTICULATION_KEY, String(immediate));
+    const changeFluidProgram = vi.fn();
+    const recall = createSoundRecall(() => ({ changeFluidProgram }));
+    const engine = { selectPreset: vi.fn() };
+    const preset = { bank: 1, program: 8 };
+    selectActiveProgram(engine, preset, recall, vi.fn(), { output_fluidsynth: true });
+    expect(engine.selectPreset).toHaveBeenCalledWith(preset);
+    expect(changeFluidProgram).toHaveBeenCalledExactlyOnceWith(
+      "1:8", policy);
+  });

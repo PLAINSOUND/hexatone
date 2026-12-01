@@ -441,7 +441,7 @@ const MidiOutputs = (props) => {
                     FluidSynth Volume
                     <span class="sidebar-input settings-form__range-row">
                       <CustomRangeSlider
-                        ariaLabel="FluidSynth Volume"
+                        ariaLabel="FluidSynth Volume" defaultValue={127}
                         min={0}
                         max={127}
                         step={1}

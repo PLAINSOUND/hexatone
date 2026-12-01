@@ -1,17 +1,23 @@
 // Warm local toggles fade to mute in 40 ms, block new attacks and retain old
 // voices for five seconds before their natural release. Rejoining releases
 // retired voices naturally; it never uses a backend-wide clear to cut tails.
+export const PATCH_FADE_MS = 5;
 const fading = new Set();
 const warm = new Set();
 export function stopFadingOutputToggles() {
   for (const synth of [...fading]) synth.shutdown({ panic: true });
   for (const synth of warm) synth.allSoundOff?.();
 }
-export function smoothOutputToggle(synth, { mute, fadeIn, cutOnShutdown = false, reuseWindowMs = 40, keepWarm = false }) {
+export function smoothOutputToggle(synth, { mute, fadeIn, needsFadeIn, cutOnShutdown = false, reuseWindowMs = 40, keepWarm = false }) {
   const makeHex = synth.makeHex.bind(synth);
   const shutdown = synth.shutdown.bind(synth);
   let stopped = false;
   let started = false;
+  let attackReadyAt = 0;
+  function openGate(options) {
+    fadeIn({ ...options, durationMs: PATCH_FADE_MS });
+    attackReadyAt = performance.now() + PATCH_FADE_MS;
+  }
   let pending = null;
   let timer;
   let finish;
@@ -59,18 +65,21 @@ export function smoothOutputToggle(synth, { mute, fadeIn, cutOnShutdown = false,
       warm.delete(synth);
       stopped = false;
       started = true;
-      fadeIn();
+      openGate();
     };
   }
   synth.makeHex = (...args) => {
     const hex = makeHex(...args);
+    let attackDuringFade = args[11]?.patchAttack === true;
     const noteOn = hex.noteOn?.bind(hex);
     const noteOff = hex.noteOff?.bind(hex);
     hex.noteOn = (...values) => {
       if (stopped) return;
-      if (!started && !paused) { started = true; fadeIn(); }
+      if (!started || needsFadeIn?.()) { started = true; openGate(); }
       for (const old of voices.keys()) if (old.release === true) voices.delete(old);
       if (noteOff) voices.set(hex, noteOff);
+      if (!attackDuringFade && performance.now() < attackReadyAt) values[0] = Math.max(values[0] ?? 0, attackReadyAt);
+      attackDuringFade = false;
       return noteOn?.(...values);
     };
     if (noteOff) hex.noteOff = (...values) => {
@@ -129,7 +138,7 @@ export function smoothOutputToggle(synth, { mute, fadeIn, cutOnShutdown = false,
         started = true;
         // The off graph may never have been published: existing voices can
         // still be held, so reverse now rather than waiting for a new attack.
-        fadeIn(options?.engineSwitch ? { delayMs: 0 } : undefined);
+        openGate(options?.engineSwitch ? { delayMs: 0 } : undefined);
         resolve();
       };
       finish = () => {

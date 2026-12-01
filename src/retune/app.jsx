@@ -817,7 +817,7 @@ export default function RetuneApp() {
             }}
           >
             <CustomRangeSlider
-              ariaLabel="Retune zoom"
+              ariaLabel="Retune zoom" defaultValue={0.14}
               min={zoomBounds.min}
               max={zoomBounds.max}
               step={0.0025}

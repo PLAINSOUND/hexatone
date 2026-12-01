@@ -24,7 +24,7 @@ import {
   advanceTimedTransport,
   createTimedTransportState,
   currentTimedTransportElapsedSeconds,
-  findPlaybackStartIndex,
+  resolveTimedPlaybackStart,
   pauseTimedTransport,
   resumeTimedTransport,
   startTimedTransport,
@@ -44,11 +44,7 @@ export default function useTimedTransportController({
   timedTriggerToken = null,
   sequencePlaybackSpeed = 1,
   sequencePlayRepeats = true,
-  pendingTransportSelection = null,
-  playheadMarkerIndex,
-  playheadStepIndex,
-  playheadIsEnd,
-  sequencePlaybackActive = false,
+  getLiveNavigation,
   selectedBarIndex,
   sortedBars,
   formatTransportClock,
@@ -253,38 +249,10 @@ export default function useTimedTransportController({
     onSelectSequenceBar?.(target.index);
   }, [onCueSequenceCue, onCueSequenceSnapshot, onSelectSequenceBar]);
 
-  const resolveTimedTransportStartIndex = useCallback(() => {
-    if (Number.isFinite(pendingTransportSelection?.cueIndex)) {
-      return findPlaybackStartIndex(timedPlaybackBursts, {
-        cueIndex: Number(pendingTransportSelection.cueIndex) + 1,
-      });
-    }
-    if (Number.isFinite(pendingTransportSelection?.snapshotIndex)) {
-      return findPlaybackStartIndex(timedPlaybackBursts, {
-        snapshotIndex: Number(pendingTransportSelection.snapshotIndex),
-      });
-    }
-    if (Number.isFinite(playheadMarkerIndex)) {
-      return findPlaybackStartIndex(timedPlaybackBursts, {
-        cueIndex: Number(playheadMarkerIndex) + 1,
-      });
-    }
-    if (Number.isFinite(playheadStepIndex) && playheadStepIndex >= 0 && !playheadIsEnd) {
-      return findPlaybackStartIndex(timedPlaybackBursts, {
-        snapshotIndex: Number(playheadStepIndex),
-      });
-    }
-    const selectedBarPosition = Number(sortedBars[selectedBarIndex]?.position ?? 1);
-    return findPlaybackStartIndex(timedPlaybackBursts, { sequenceTime: selectedBarPosition });
-  }, [
-    pendingTransportSelection,
-    playheadIsEnd,
-    playheadMarkerIndex,
-    playheadStepIndex,
-    selectedBarIndex,
-    sortedBars,
-    timedPlaybackBursts,
-  ]);
+  const readStart = useCallback(
+    () => resolveTimedPlaybackStart(timedPlaybackBursts, getLiveNavigation(), sortedBars),
+    [getLiveNavigation, sortedBars, timedPlaybackBursts],
+  );
 
   const dispatchTimedCueBurst = useCallback(
     (burst) => {
@@ -714,7 +682,7 @@ export default function useTimedTransportController({
       return;
     }
 
-    const startIndex = resolveTimedTransportStartIndex();
+    const { playbackIndex: startIndex, alreadySounding } = readStart();
     timedTransportDiagnosticsRef.current = resetTimedTransportDiagnostics(
       timedTransportDiagnosticsRef.current,
     );
@@ -722,9 +690,7 @@ export default function useTimedTransportController({
       playbackIndex: startIndex < 0 ? 0 : startIndex,
       clockSeconds: nowSeconds,
       speedMultiplier: sequencePlaybackSpeed,
-      alreadySounding: sequencePlaybackActive &&
-        !Number.isFinite(pendingTransportSelection?.cueIndex) &&
-        !Number.isFinite(pendingTransportSelection?.snapshotIndex),
+      alreadySounding,
     });
     recordTimedTransportDiagnostic({
       type: "start",
@@ -777,9 +743,7 @@ export default function useTimedTransportController({
     recordTimedTransportDiagnostic,
     recordSequenceRuntimeDiagnostic,
     replayPausedTimedTransportCue,
-    resolveTimedTransportStartIndex,
-    sequencePlaybackActive,
-    pendingTransportSelection,
+    readStart,
     sequencePlaybackSpeed,
     timedTriggerToken,
     timedPlaybackBursts,
@@ -858,7 +822,7 @@ export default function useTimedTransportController({
     const runningElapsed = currentTimedTransportElapsedSeconds(currentState, clockSeconds);
     const queuedPlaybackIndex =
       currentState.status === "stopped" || currentState.status === "empty"
-        ? resolveTimedTransportStartIndex()
+        ? readStart().playbackIndex
         : currentState.nextPlaybackIndex >= 0
           ? Math.max(0, currentState.nextPlaybackIndex)
           : Math.max(0, timedPlaybackBurstsRef.current.length - 1);
@@ -891,7 +855,7 @@ export default function useTimedTransportController({
     describeTransportTempo,
     formatTransportBarBeat,
     formatTransportClock,
-    resolveTimedTransportStartIndex,
+    readStart,
     sequencePlaybackSpeed,
     selectedBarIndex,
     sortedBars,

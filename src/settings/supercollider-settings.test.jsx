@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/preact";
+import { createLayerSwitches } from "../audio/layer-switches.js";
+import { act, fireEvent, render, screen } from "@testing-library/preact";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMixerParameter } from "../audio/sound-mixer.js";
 import { useSoundSession } from "../hooks/use-sound-session.js";
@@ -23,6 +24,19 @@ describe("SuperCollider scsynth settings", () => {
     expect(input.type).toBe("password");
     expect(sessionStorage.getItem("hexatone_bridge_token:ws://127.0.0.1:8089")).toBe(token);
     expect(onChange).not.toHaveBeenCalled();
+  });
+  it("shows a layer mute while preserving its editable level", () => {
+    const switches = createLayerSwitches();
+    switches.set(0, false);
+    render(<SuperColliderSettings settings={{ output_osc: true, osc_local: true }}
+      onChange={vi.fn()} oscLayerSwitches={switches} />);
+    const slider = screen.getByRole("slider", { name: "Pluck volume" });
+    expect(screen.getByText("Pluck (muted)")).toBeTruthy();
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(slider.getAttribute("aria-valuetext")).toBe("1.00, muted");
+    act(() => switches.set(0, true));
+    expect(screen.getByText("Pluck")).toBeTruthy();
+    expect(slider.getAttribute("aria-valuenow")).toBe("1");
   });
   it("greys layer labels at zero and restores them immediately above zero", () => {
     render(<SuperColliderSettings

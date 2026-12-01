@@ -1,3 +1,5 @@
+import { soundSelector } from "./audio/sound-selector.js";
+import { useLaunchControlXL } from "./hooks/use-launch-control-xl.js";
 import { rememberFilterSelection, resolveFilterBinding } from "./controllers/filter-keybindings.js";
 import { saveControllerPref as persistMidiControllerPref } from "./input/controller-anchor.js";
 import { applyMidiBindingSetting } from "./input/midi-setting-bindings.js";
@@ -80,7 +82,7 @@ import {
 } from "./persistence/settings-registry.js";
 import { settingsImpactKey, settingsImpactSnapshot } from "./settings/settings-impact-registry.js";
 import useImport from "./hooks/use-import.js";
-import { applyMixerParameter } from "./audio/sound-mixer.js";
+import { applyMixerParameter, OSC_LAYER_KEYS } from "./audio/sound-mixer.js";
 import { useSoundRecall, useSoundSession } from "./hooks/use-sound-session.js";
 import useSettingsChange from "./hooks/use-settings-change.js";
 import sessionDefaults from "./settings/session-defaults.js";
@@ -1127,7 +1129,7 @@ const App = () => {
     toggleOctaveDeferred,
     onVolumeChange,
     applyDsfControls,
-    onOscLayerVolumeChange,
+    oscLayerSwitches, onOscLayerVolumeChange,
     oscBrightness,
     onOscBrightnessChange,
     onOscQuickReleaseChange,
@@ -1337,6 +1339,8 @@ const App = () => {
     sequencePlayheadRef.current = sequencePlayhead;
   }, [sequencePlayhead]);
   const pendingTransportSelectionRef = useRef(clearPendingTransportSelection());
+  const getLiveNavigation = useCallback(() => ({ playhead: sequencePlayheadRef.current,
+    pendingTransportSelection: pendingTransportSelectionRef.current, snapshotCount: snapshots.length }), [snapshots.length]);
   const timedPlaybackUiRef = useRef({
     clockSeconds: -Infinity,
     stepIndex: -1,
@@ -1383,6 +1387,7 @@ const App = () => {
   const snapshotPaletteDragRef = useRef(null);
   const snapshotPaletteUserMovedRef = useRef(false);
   const previousSnapshotPaletteCollapsedRef = useRef(snapshotPaletteCollapsed);
+  const capturedSnapshotToReveal = useRef(null);
   const previousSnapshotPaletteWorkspaceRef = useRef(workspaceTab);
 
   useEffect(() => {
@@ -1412,8 +1417,10 @@ const App = () => {
       ? timedPaletteSnapshotRef.current : null;
     const soundingSnapshotId = liveSnapshotId ?? timedSnapshotId ?? manualPlayingSnapshotIds.at(-1) ?? playingSnapshotId;
     const body = snapshotPaletteBodyRef.current;
-    if (soundingSnapshotId == null || !body) return;
-    revealSnapshotPalette(body, soundingSnapshotId, { center: wasCollapsed && !workspaceChanged });
+    if (!body) return;
+    const revealId = capturedSnapshotToReveal.current ?? soundingSnapshotId;
+    capturedSnapshotToReveal.current = null;
+    revealSnapshotPalette(body, revealId, { center: wasCollapsed && !workspaceChanged });
   }, [manualPlayingSnapshotIds, playingSnapshotId, selectedSnapshotMarker, snapshotPaletteCollapsed, snapshots, workspaceTab]);
 
   const appendSequenceSnapshot = useCallback(
@@ -1446,6 +1453,7 @@ const App = () => {
       });
       snapshotIdRef.current = result.ids.snapshotId;
       sequenceBarIdRef.current = result.ids.barId;
+      capturedSnapshotToReveal.current = result.selectedSnapshotId;
       snapshotsRef.current = result.snapshots;
       sequenceBarsRef.current = result.bars;
       setSnapshots(result.snapshots);
@@ -2443,6 +2451,7 @@ const App = () => {
     setSelectedSnapshotMarker({ snapshotId, time });
   }, []);
 
+  const stopHeldSnapshotRef = useRef(null);
   const playManualSnapshotAtIndex = useCallback(
     (stepIndex, markerIndex = null, options = {}) => {
       const deferUi = options?.deferUi === true;
@@ -2481,6 +2490,12 @@ const App = () => {
         } else {
           applySequencePlayback(stepIndex, safeMarkerIndex, notes);
         }
+        if (options.onReleaseReady && notes.length) {
+          const position = sequencePlayheadRef.current;
+          options.onReleaseReady(() => {
+            if (sequencePlayheadRef.current === position && !Number.isFinite(timedPlaybackUiRef.current.clockSeconds)) stopHeldSnapshotRef.current?.();
+          });
+        }
         return stepIndex;
       }
       if (!notes.length) {
@@ -2504,7 +2519,7 @@ const App = () => {
       });
       const legatoTransitionMs = legatoTransitionDurationMs(safeMarkerIndex, stepIndex);
       const runtime = manualGestureRuntimeRef.current;
-      runtime.start(plan, {
+      const gestureId = runtime.start(plan, {
         onStart: (gestureId) => {
           manualGestureSnapshotsRef.current.set(gestureId, id);
           const gestureIds = manualSnapshotGesturesRef.current.get(id) ?? new Set();
@@ -2538,6 +2553,7 @@ const App = () => {
         onCancel: releaseManualSnapshotGesture,
         onComplete: releaseManualSnapshotGesture,
       });
+      options.onReleaseReady?.(() => runtime.cancel(gestureId));
       const normalizedNotes = Array.isArray(notes) ? notes : [];
       const payload = {
         safeStepIndex: stepIndex,
@@ -2599,7 +2615,7 @@ const App = () => {
       const stoppedPlaybackState =
         id == null && options?.armCurrentPosition === true
           ? resolveManualPlaybackStopTransportState({
-              playhead: sequencePlayhead,
+              playhead: sequencePlayheadRef.current,
               snapshots,
               sequenceCueGroups,
             })
@@ -2610,7 +2626,9 @@ const App = () => {
         return;
       }
       setPlayingSnapshotId(null);
-      setSequencePlayhead((prev) => ({ ...prev, stopped: true }));
+      const stopped = { ...sequencePlayheadRef.current, stopped: true };
+      sequencePlayheadRef.current = stopped;
+      setSequencePlayhead(stopped);
     },
     [
       applyStoppedSequenceTransportState,
@@ -2619,10 +2637,11 @@ const App = () => {
       playingSnapshotId,
       resetTimedPlaybackUi,
       sequenceCueGroups,
-      sequencePlayhead,
       snapshots,
     ],
   );
+
+  stopHeldSnapshotRef.current = onStopSnapshot;
 
   const stopInterruptedManualPlayback = useCallback(() => {
       // Audio recovery releases voices, but does not restart manual snapshots.
@@ -3236,13 +3255,13 @@ const App = () => {
   );
 
   const onJumpSequenceSnapshot = useCallback(
-    (targetIndex) => {
+    (targetIndex, options) => {
       sequenceRepeatPlaybackStateRef.current = {};
       pendingTransportSelectionRef.current = clearPendingTransportSelection();
       const nextIndex = Number(targetIndex);
       if (!Number.isFinite(nextIndex)) return;
       if (nextIndex >= 0 && nextIndex < snapshots.length) {
-        playManualSnapshotAtIndex(nextIndex);
+        playManualSnapshotAtIndex(nextIndex, null, options);
         return;
       }
       playSequencePosition(nextIndex, null);
@@ -3268,7 +3287,7 @@ const App = () => {
     [playSequencePosition, sequenceCueGroups, snapshots.length],
   );
 
-  const onPlaySequence = useCallback(() => {
+  const onPlaySequence = useCallback((options) => {
     if (!snapshots.length) return;
     const pendingSnapshotIndex = pendingTransportSelectionRef.current.snapshotIndex;
     pendingTransportSelectionRef.current = clearPendingTransportSelection();
@@ -3276,7 +3295,7 @@ const App = () => {
         Number.isInteger(pendingSnapshotIndex) && pendingSnapshotIndex >= 0 &&
         pendingSnapshotIndex < snapshots.length) {
       sequenceRepeatPlaybackStateRef.current = {};
-      playManualSnapshotAtIndex(pendingSnapshotIndex);
+      playManualSnapshotAtIndex(pendingSnapshotIndex, null, options);
       return;
     }
     if ((sequencePlayhead.stepIndex ?? -1) < 0) {
@@ -3290,7 +3309,7 @@ const App = () => {
         playSequencePosition(snapshots.length, null);
         return;
       }
-      playManualSnapshotAtIndex(target);
+      playManualSnapshotAtIndex(target, null, options);
       return;
     }
     if ((sequencePlayhead.stepIndex ?? -1) >= snapshots.length) {
@@ -3298,7 +3317,7 @@ const App = () => {
       playSequencePosition(sequencePlayhead.stepIndex ?? -1, null);
       return;
     }
-    playManualSnapshotAtIndex(sequencePlayhead.stepIndex ?? 0, sequencePlayhead.markerIndex);
+    playManualSnapshotAtIndex(sequencePlayhead.stepIndex ?? 0, sequencePlayhead.markerIndex, options);
   }, [
     playManualSnapshotAtIndex,
     playSequencePosition,
@@ -4386,9 +4405,13 @@ const App = () => {
     fluidOutputEnabled: !!settings.output_fluidsynth,
     localServerOff: settings.osc_local && settings.osc_server_off,
     discardEdits: soundSession.discardEdits,
-    beginPatch(updates, policy, bankReady, bankMix, signal) {
+    changeFluidProgram(value, policy) {
+      onAtomicChange({ fluidsynth_preset: value });
+      keysRef.current?.updateLiveOutputState?.(null, synthRef.current, policy, { scope: "fluidsynth" });
+    },
+    beginPatch(updates, policy, bankReady, bankMix, signal, scope) {
       activeSoundfontRestore.abort();
-      patchTransitionRef.current = { policy, bankReady, bankMix, signal };
+      patchTransitionRef.current = { policy, bankReady, bankMix, signal, scope };
       onAtomicChange(updates);
       setPatchRevision(previous => previous + 1);
     },
@@ -4457,6 +4480,12 @@ const App = () => {
     setMidiSetting(id, value) {
       applyMidiBindingSetting(id, value, onChange, exquisLedsRef.current);
     },
+    selectSoundOption: (id, value) => soundSelector(id, settings, soundRecall, onChange, value),
+    layerEnabled: index => oscLayerSwitches.read(index),
+    setLayerEnabled(index, on) {
+      oscLayerSwitches.set(index, on);
+      onOscLayerVolumeChange(index, soundSession.readMixer(OSC_LAYER_KEYS[index]));
+    },
     snap: snapSequenceToCurrentTuning, setSnap: setSnapSequenceToCurrentTuning,
     stepModulation: onStepModulationRoute, canvas, transport: transportCommandsRef,
     read: id => id === "transport:speed" ? Math.log2(sequencePlaybackSpeed) : sequencePlaybackPitchOffset,
@@ -4484,6 +4513,7 @@ const App = () => {
   }, [exquisRawPorts?.input, midi, midiTick]);
   useLayoutEffect(() => keybindings.setExquisPort(exquisBindingPort), [keybindings, exquisBindingPort]);
   const [timedRunning, setTimedRunning] = useState(false);
+  useLaunchControlXL(midi, midiTick, keybindings, timedRunning, settings, oscLayerSwitches, snapSequenceToCurrentTuning);
   const [boundTransport, setBoundTransport] = useState(false);
   useLayoutEffect(() => {
     const sync = () => setBoundTransport(keybindings.bindings.some(({ target }) =>
@@ -5701,6 +5731,7 @@ const App = () => {
         }}
         soundfontRestoreProgress={soundfontRestoreProgress}
         onChange={onChange}
+        oscLayerSwitches={oscLayerSwitches}
         soundSession={soundSession}
         soundRecall={soundRecall}
         midiLearnActive={midiLearnActive}
@@ -6498,6 +6529,7 @@ const App = () => {
                 >
                   <Sequencer
                     transportCommandsRef={transportCommandsRef}
+                    getLiveNavigation={getLiveNavigation}
                     controllerOnly={performanceWorkspaceTab !== "sequencer"}
                     workspaceVisible={workspaceTab === "sequencer" && !activeManualView}
                     transportTarget={["sounds", "midi"].includes(workspaceTab) && snapshots.length > 0 ? ioTransportTargetRef.current : null}

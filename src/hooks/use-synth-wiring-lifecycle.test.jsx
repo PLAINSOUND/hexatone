@@ -181,7 +181,7 @@ it("reclaims local audio from the bridge within its retirement window", async ()
   await waitFor(() => expect(current.synth?.children).toEqual([local]));
   expect(bridge.shutdown).toHaveBeenCalledExactlyOnceWith();
   expect(factories.local).toHaveBeenCalledOnce();
-  expect(fadeIn).toHaveBeenLastCalledWith({ delayMs: 0 });
+  expect(fadeIn).toHaveBeenLastCalledWith({ delayMs: 0, durationMs: 5 });
   view.unmount();
 });
 

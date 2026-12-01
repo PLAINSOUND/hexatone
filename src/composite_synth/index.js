@@ -7,7 +7,7 @@
  *   // then pass synth to Keyboard as normal
  */
 import { stopRetiredSuperSonicOutputs } from "../supersonic_synth/transport.js";
-import { stopFadingOutputToggles } from "../audio/output-toggle.js";
+import { PATCH_FADE_MS, stopFadingOutputToggles } from "../audio/output-toggle.js";
 
 import { outputAttackGroup } from "../midi/output-transaction.js";
 import { expressionToMidi, MIDI_EXPRESSION_14_MAX, readSnapshotExpression, snapshotMidiExpression } from "../sequencer/snapshot-expression.js";
@@ -113,7 +113,7 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
       // child voices in-place so a newly enabled output joins sounding notes.
       // Sample changes replace only sequencer-owned sample children; held input
       // notes keep their old sample until release. Other outputs never reattack.
-      reconcileSynths(nextSynths, timestamp, patchTransition) {
+      reconcileSynths(nextSynths, timestamp, patchTransition, patch) {
         const desired = Array.isArray(nextSynths) ? nextSynths.filter(Boolean) : [];
         // A held input sample keeps its instrument until its musical release.
         // Snapshots adopt the decoded replacement here, without replaying the
@@ -121,12 +121,16 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         // Store the newest graph for a later attack on this same wrapper.
         this._nextSynths = desired;
         const attackPending = Number.isFinite(timestamp) && this._compositeAttackTimestamp > timestamp;
-        if (patchTransition === "preserve" && this._compositeSounding && !attackPending) this._preservePatch = true;
-        if (patchTransition === "rearticulate" || !this._compositeSounding || attackPending) this._preservePatch = false;
-        if (this._preservePatch && this._compositeSounding) return;
+        const scope = this._compositeSounding && patch?.scope;
+        const inScope = synth => !scope || (synth.audioBackend ?? synth.family) === scope;
+        if (scope && patchTransition === "preserve" && !attackPending) return;
+        if (!scope && patchTransition === "preserve" && this._compositeSounding && !attackPending) this._preservePatch = true;
+        if ((!scope && patchTransition === "rearticulate") || !this._compositeSounding || attackPending) this._preservePatch = false;
+        if (!scope && this._preservePatch && this._compositeSounding) return;
         const rearticulate = (patchTransition === "rearticulate" || (patchTransition && attackPending)) &&
           this._compositeSounding;
-        const attackAt = attackPending && patchTransition ? this._compositeAttackTimestamp : timestamp;
+        const attackAt = attackPending && patchTransition ? this._compositeAttackTimestamp
+          : rearticulate ? (timestamp ?? performance.now()) : timestamp;
         if (rearticulate) this._attackGroup = outputAttackGroup();
         const keepSample =
           !rearticulate &&
@@ -136,11 +140,14 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
           hexSynths.some((s) => s.family === "sample") &&
           desired.some((s) => s.family === "sample");
         for (let index = hexSynths.length - 1; index >= 0; index -= 1) {
+          if (!inScope(hexSynths[index])) continue;
           if (desired.includes(hexSynths[index]) && (!rearticulate || isExternalMidi(hexSynths[index]))) continue;
           if (keepSample && hexSynths[index].family === "sample") continue;
           if (this._compositeSounding) {
             if (rearticulate) hexes[index]?.cancelPendingEvents?.();
-            hexes[index]?.noteOff?.(0, timestamp);
+            if (rearticulate && !attackPending && !isExternalMidi(hexSynths[index]))
+              hexes[index]?.noteOff?.(0, timestamp, PATCH_FADE_MS);
+            else hexes[index]?.noteOff?.(0, timestamp);
           }
           hexSynths.splice(index, 1);
           hexPitchReferences.splice(index, 1);
@@ -148,11 +155,16 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         }
 
         for (const nextSynth of desired) {
+          if (!inScope(nextSynth)) continue;
           if (hexSynths.includes(nextSynth) || typeof nextSynth?.makeHex !== "function") continue;
           if (keepSample && nextSynth.family === "sample") continue;
           const nextArgs = [...args];
           nextArgs[1] = this.cents;
           nextArgs[11] = { ...(nextArgs[11] ?? {}), deferNoteOn: true };
+          if (rearticulate && (nextSynth.family === "sample" || nextSynth.audioBackend === "fluidsynth")) {
+            nextArgs[11].patchAttack = true;
+            nextArgs[11].patchSignal = patch?.signal;
+          }
           const childArgs = snapshotArgs(nextSynth, nextArgs, this._snapshotMidicents);
           const child = nextSynth.makeHex(...childArgs);
           if (Number.isFinite(Number(childArgs[1]))) child.retune?.(Number(childArgs[1]), true);
@@ -161,7 +173,8 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
           hexes.push(child);
           if (!this._compositeSounding) continue;
           child._attackGroup = this._attackGroup;
-          child.noteOn?.(attackAt);
+          const delayAttack = rearticulate && !attackPending && !nextArgs[11].patchAttack;
+          child.noteOn?.(delayAttack ? attackAt + PATCH_FADE_MS : attackAt);
           if (this._compositeLastPressure != null || this._compositeLastPressure14 != null) {
             const pressure = this._compositeLastPressure ?? this._compositeLastPressure14 >> 7;
             if (this._compositeNormalizedPressure != null && child.applyNormalizedSnapshotPressure)

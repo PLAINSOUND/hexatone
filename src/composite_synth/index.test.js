@@ -26,10 +26,29 @@ describe("composite_synth controller-state replay", () => {
     note.retune(420);
     note.polyTimbre(92);
     note.reconcileSynths([engine], 200, "rearticulate");
-    expect(oldVoice.noteOff).toHaveBeenCalledExactlyOnceWith(0, 200);
+    expect(oldVoice.noteOff).toHaveBeenCalledExactlyOnceWith(0, 200, 5);
     expect(nextVoice.retune).toHaveBeenCalledExactlyOnceWith(420, true);
-    expect(nextVoice.noteOn).toHaveBeenCalledExactlyOnceWith(200);
+    expect(nextVoice.noteOn).toHaveBeenCalledExactlyOnceWith(205);
     expect(nextVoice.polyTimbre).toHaveBeenCalledExactlyOnceWith(92, null);
+  });
+
+  it.each(["sample", "fluidsynth"])("rearticulates only the selected %s instrument", scope => {
+    const engines = ["sample", "fluidsynth", "dsf", "osc"].map(audioBackend => ({
+      audioBackend, family: audioBackend, makeHex: vi.fn(() => ({ noteOn: vi.fn(), noteOff: vi.fn() })),
+    }));
+    const held = create_composite_synth(engines).makeHex(null, 300);
+    held.noteOn(100);
+    held.reconcileSynths(engines, 200, "rearticulate", { scope });
+    for (const engine of engines) {
+      const first = engine.makeHex.mock.results[0].value;
+      if (engine.audioBackend === scope) {
+        expect(first.noteOff).toHaveBeenCalledWith(0, 200, 5);
+        expect(engine.makeHex.mock.results[1].value.noteOn).toHaveBeenCalledWith(200);
+      } else {
+        expect(first.noteOff).not.toHaveBeenCalled();
+        expect(engine.makeHex).toHaveBeenCalledOnce();
+      }
+    }
   });
 
   it("uses the new patch for a future sequence attack at its original time", () => {

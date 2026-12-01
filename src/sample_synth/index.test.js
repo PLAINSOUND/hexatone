@@ -117,7 +117,7 @@ describe("sample_synth modwheel", () => {
     }
   });
 
-  it("fades in for 40 ms at the first attack, not while preparing samples", async () => {
+  it("opens the gate before starting both samples of a fresh chord", async () => {
     const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
     await synth.prepare();
     const first = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
@@ -127,11 +127,15 @@ describe("sample_synth modwheel", () => {
     const context = synth.getAudioContext();
     const previousTime = context.currentTime;
     context.currentTime = 2;
+    vi.spyOn(performance, "now").mockReturnValue(100);
     first.noteOn();
+    expect(first.source.start).toHaveBeenCalledWith(2.005);
     expect(gate.gain.setValueAtTime).toHaveBeenCalledWith(0, 2);
-    expect(gate.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, 2.04);
+    expect(gate.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, 2.005);
     const second = synth.makeHex(null, 100, 1, 0, 12, null, null, 61, 96, 0, 1);
     second.noteOn();
+    expect(second.source.start).toHaveBeenCalledWith(2.005);
+    vi.mocked(performance.now).mockRestore();
     expect(gate.gain.linearRampToValueAtTime).toHaveBeenCalledOnce();
     synth.allSoundOff();
     context.currentTime = previousTime;
@@ -195,20 +199,49 @@ describe("sample_synth modwheel", () => {
     expect(second.filterNode.frequency.setTargetAtTime).toHaveBeenCalledOnce();
   });
 
+  it("cancels a superseded patch attack before onset and fades a sounding one to zero", async () => {
+    const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
+    await synth.prepare();
+    const context = synth.getAudioContext();
+    const controller = new AbortController();
+    const voice = () => synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1,
+      { patchAttack: true, patchSignal: controller.signal });
+    const immediate = voice();
+    immediate.noteOn();
+    expect(immediate.attackTime).toBe(context.currentTime);
+    const first = voice();
+    first.noteOn(performance.now() + 5);
+    expect(first.patchGate.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, first.attackTime + 0.001);
+    controller.abort();
+    expect(first.source.stop).toHaveBeenCalledExactlyOnceWith(context.currentTime);
+    const latest = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
+    latest.noteOn();
+    const previous = context.currentTime;
+    context.currentTime = latest.attackTime + 0.1;
+    latest.noteOff(0, undefined, 5);
+    expect(latest.patchGate.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, context.currentTime + 0.005);
+    expect(latest.source.stop).toHaveBeenCalledWith(context.currentTime + 0.005);
+    context.currentTime = previous;
+  });
+
   it("hard-stops a sample release tail when PANIC calls allSoundOff", async () => {
     const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
     await synth.prepare();
     const hex = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
     hex.noteOn();
 
+    const context = synth.getAudioContext();
+    const previous = context.currentTime;
+    context.currentTime = hex.attackTime + 0.1;
     hex.noteOff(0);
-    expect(hex.source.stop.mock.calls[0][0]).toBeCloseTo(0.15, 12);
+    expect(hex.source.stop.mock.calls[0][0]).toBeCloseTo(context.currentTime + 0.15, 12);
 
     synth.allSoundOff();
 
-    expect(hex.source.stop).toHaveBeenLastCalledWith(0);
-    expect(hex.gainNode.gain.cancelScheduledValues).toHaveBeenLastCalledWith(0);
-    expect(hex.gainNode.gain.setValueAtTime).toHaveBeenLastCalledWith(0, 0);
+    expect(hex.source.stop).toHaveBeenLastCalledWith(context.currentTime);
+    expect(hex.gainNode.gain.cancelScheduledValues).toHaveBeenLastCalledWith(context.currentTime);
+    expect(hex.gainNode.gain.setValueAtTime).toHaveBeenLastCalledWith(0, context.currentTime);
+    context.currentTime = previous;
   });
 
   it("pitch-tracks the Reed filter around its unchanged 400 Hz reference", async () => {

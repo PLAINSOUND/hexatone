@@ -8,6 +8,7 @@ import {
   createTimedTransportState,
   currentTimedTransportElapsedSeconds,
   findPlaybackStartIndex,
+  resolveTimedPlaybackStart,
   pauseTimedTransport,
   resumeTimedTransport,
   seekTimedTransport,
@@ -17,6 +18,21 @@ import {
 } from "./timed-transport-runtime.js";
 
 describe("timed transport runtime", () => {
+  it("uses the armed target, sounding cue, snapshot or bar in that order", () => {
+    const bursts = [0, 0, 1, 2].map((snapshot, i) => ({
+      sourceCueIndex: i + 1, sourceSnapshotIndexes: [snapshot], sequenceTime: 1 + i,
+    }));
+    const start = (markerIndex, stepIndex, pendingTransportSelection = {}, stopped = false) =>
+      resolveTimedPlaybackStart(bursts, { snapshotCount: 3, pendingTransportSelection,
+        playhead: { markerIndex, stepIndex, stopped, barIndex: 0 } }, [{ position: 4 }]);
+    expect(start(1, 0)).toEqual({ playbackIndex: 1, alreadySounding: true });
+    expect(start(1, 0, {}, true)).toEqual({ playbackIndex: 1, alreadySounding: false });
+    expect(start(1, 0, { cueIndex: 0, snapshotIndex: 1 })).toEqual({ playbackIndex: 0, alreadySounding: false });
+    expect(start(1, 0, { snapshotIndex: 1 })).toEqual({ playbackIndex: 2, alreadySounding: false });
+    expect(start(null, 0)).toEqual({ playbackIndex: 0, alreadySounding: false });
+    expect(start(null, -1)).toEqual({ playbackIndex: 3, alreadySounding: false });
+  });
+
   it("continues an already sounding cue without replaying it or skipping its duration", () => {
     const bursts = [
       { playbackIndex: 0, elapsedSeconds: 0, sourceCueIndex: 1 },

@@ -6789,10 +6789,11 @@ describe("Keys MIDI input integration", () => {
     keys._snapshotHexes = [snapshot, sequence, released];
     keys._soundingSnapshotHexes = new Set([sequence]);
     const children = [{}];
-    keys.updateLiveOutputState(null, { childSynths: () => children }, policy);
+    const signal = new AbortController().signal;
+    keys.updateLiveOutputState(null, { childSynths: () => children }, policy, signal);
     const timestamp = played.reconcileSynths.mock.calls[0][1];
     for (const note of [played, sustained, snapshot, sequence]) {
-      expect(note.reconcileSynths).toHaveBeenCalledExactlyOnceWith(children, timestamp, policy);
+      expect(note.reconcileSynths).toHaveBeenCalledExactlyOnceWith(children, timestamp, policy, signal);
     }
     expect(released.reconcileSynths).not.toHaveBeenCalled();
   });

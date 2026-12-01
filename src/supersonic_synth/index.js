@@ -302,7 +302,7 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
       fadeIn: (options) => {
         if (recoveryMuted) return;
         recoveryGate?.fadeIn({ fromCurrent: true,
-          delayMs: options?.delayMs ?? 0, durationMs: 40 });
+          delayMs: options?.delayMs ?? 0, durationMs: options.durationMs });
       },
       cutOnShutdown: true,
       reuseWindowMs: 5000,

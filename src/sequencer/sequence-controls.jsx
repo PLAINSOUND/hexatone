@@ -6,7 +6,7 @@ import { transportButtons, snapBinding } from "../input/workspace-bindings.js";
 import { releaseFaderFocus } from "../ui/canvas-keyboard-focus.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
-import { deriveStickyCenterValue } from "../settings/shared/sticky-center.js";
+import { deriveStickyCenterValue, resetFaderOnDoubleClick } from "../settings/shared/sticky-center.js";
 import { SNAPSHOT_LABEL_MODES } from "./labels.js";
 import ChordSnapControls from "./chord-snap-controls.jsx";
 import { normalizeSequenceLegatoMode, SEQUENCE_LEGATO_MODES } from "./legato.js";
@@ -15,6 +15,7 @@ import {
   manualArpeggiationDecayFromSlider,
   manualArpeggiationDecaySliderValue,
   MANUAL_ARPEGGIATION_MODES,
+  DEFAULT_MANUAL_ARPEGGIATION,
   normalizeManualArpeggiation,
   SUSTAIN_MANUAL_ARPEGGIATION_DECAY_SLIDER_VALUE,
 } from "./manual-snapshot-arpeggiation.js";
@@ -184,6 +185,7 @@ function StickyPlaybackSlider({
       aria-valuenow={clampedValue}
       aria-valuetext={buildSliderText(clampedValue, formatAriaValue)}
       onClick={event => event.preventDefault()}
+      ondblclick={resetFaderOnDoubleClick(0, onInputValue, onCommitValue)}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointerDrag}
@@ -543,6 +545,8 @@ const SequenceControls = ({
                 max="5000"
                 step="25"
                 aria-label="manual arpeggiation initial spread"
+                ondblclick={resetFaderOnDoubleClick(DEFAULT_MANUAL_ARPEGGIATION.initialSpreadMs, value =>
+                  onManualArpeggiationChange?.({ initialSpreadMs: value }))}
                 value={normalizedManualArpeggiation.initialSpreadMs}
                 onInput={(e) =>
                   onManualArpeggiationChange?.({
@@ -563,6 +567,8 @@ const SequenceControls = ({
                 max="100"
                 step="1"
                 aria-label="manual arpeggiation spread variation"
+                ondblclick={resetFaderOnDoubleClick(DEFAULT_MANUAL_ARPEGGIATION.spreadVariation, value =>
+                  onManualArpeggiationChange?.({ spreadVariation: value }))}
                 value={spreadVariationPercent}
                 onInput={(e) =>
                   onManualArpeggiationChange?.({
@@ -583,6 +589,8 @@ const SequenceControls = ({
                 max="100"
                 step="1"
                 aria-label="manual arpeggiation timing variation"
+                ondblclick={resetFaderOnDoubleClick(DEFAULT_MANUAL_ARPEGGIATION.timingVariation, value =>
+                  onManualArpeggiationChange?.({ timingVariation: value }))}
                 value={timingVariationPercent}
                 onInput={(e) =>
                   onManualArpeggiationChange?.({
@@ -603,6 +611,8 @@ const SequenceControls = ({
                 max={SUSTAIN_MANUAL_ARPEGGIATION_DECAY_SLIDER_VALUE}
                 step="100"
                 aria-label="manual arpeggiation decay"
+                ondblclick={resetFaderOnDoubleClick(DEFAULT_MANUAL_ARPEGGIATION.decayMs, value =>
+                  onManualArpeggiationChange?.({ decayMs: value, decayMode: DEFAULT_MANUAL_ARPEGGIATION.decayMode }))}
                 aria-valuetext={decayDisplayValue}
                 value={decaySliderValue}
                 onInput={(e) => {
@@ -624,6 +634,8 @@ const SequenceControls = ({
                 max="100"
                 step="1"
                 aria-label="manual arpeggiation decay variation"
+                ondblclick={resetFaderOnDoubleClick(DEFAULT_MANUAL_ARPEGGIATION.decayVariation, value =>
+                  onManualArpeggiationChange?.({ decayVariation: value }))}
                 value={decayVariationPercent}
                 onInput={(e) =>
                   onManualArpeggiationChange?.({

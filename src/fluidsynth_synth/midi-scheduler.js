@@ -90,7 +90,7 @@ export function createFluidMidiScheduler(getEngine, ensureAwake) {
       (voice == null || event.voice === voice) &&
       // A stopped generation may still own sounding notes whose releases
       // were already queued. Keep those releases and their channel fences.
-      !(scope != null && event.command?.op === "off");
+      !(scope != null && (event.command?.op === "off" || event.command?.op === "fadeOff"));
     pending = pending.filter(event => !matches(event));
     getEngine()?.node?.port.postMessage({ type: "cancel-owner-events", owner, scope, generation, voice });
   };

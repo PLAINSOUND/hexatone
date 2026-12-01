@@ -45,6 +45,17 @@ it("renders independently releasable voices, with sample-counted attack/release"
   expect(p.voices.has(1)).toBe(false);
   expect(p.voices.get(2).gain).toBe(1);
 });
+it("finishes a patch fade before the replacement voice attacks", () => {
+  const p = new Processor();
+  send(p, { command: "start", id: 1, frequency: 440 });
+  render(p);
+  send(p, { command: "stop", id: 1, fadeMs: 5 });
+  send(p, { command: "start", id: 2, frequency: 660, frame: p.frame + 240 });
+  render(p, 240);
+  expect(p.voices.size).toBe(0);
+  render(p, 1);
+  expect(p.voices.get(2).gain).toBe(1);
+});
 it("allows an immediate zero-millisecond attack at phase zero", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { attack: 0 } });

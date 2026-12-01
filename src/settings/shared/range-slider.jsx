@@ -5,7 +5,7 @@
 import { releaseFaderFocus } from "../../ui/canvas-keyboard-focus.js";
 import { useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
-import { deriveStickyCenterValue } from "./sticky-center.js";
+import { deriveStickyCenterValue, resetFaderOnDoubleClick } from "./sticky-center.js";
 
 function clamp(value, min, max) {
   const numeric = Number(value);
@@ -34,7 +34,7 @@ export default function CustomRangeSlider({
   exponent = 1,
   knee,
   fineDrag = false,
-  shiftStep,
+  coarseStep,
   onInputValue,
   onCommitValue,
 }) {
@@ -83,15 +83,16 @@ export default function CustomRangeSlider({
         ? safeMin + ratio / knee.position * (knee.value - safeMin)
         : knee.value + ((ratio - knee.position) / (1 - knee.position)) ** kneeExponent * (safeMax - knee.value)
       : safeMin + ratio ** safeExponent * (safeMax - safeMin);
-    if (shiftKey && shiftStep) return ratio === 0 ? safeMin : Math.round(raw / shiftStep) * shiftStep;
+    if (coarseStep && shiftKey) return raw;
     if (!Number.isFinite(defaultValue)) return raw;
     const offset = raw - defaultValue;
     const extent = offset < 0 ? defaultValue - safeMin : safeMax - defaultValue;
-    return defaultValue + deriveStickyCenterValue(offset, {
+    const sticky = defaultValue + deriveStickyCenterValue(offset, {
       lockRef, engageThreshold: (safeMax - safeMin) * 0.01,
       releaseThreshold: (safeMax - safeMin) * (52 / 2400),
       maxAbs: extent, outputMaxAbs: extent,
     }).outputValue;
+    return coarseStep && ratio > 0 ? Math.round(sticky / coarseStep) * coarseStep : sticky;
   };
 
   const beginDrag = (event) => {
@@ -140,9 +141,9 @@ export default function CustomRangeSlider({
     else if (event.key === "End") nextValue = safeMax;
     else return;
 
-    if (shiftStep && event.shiftKey && event.key.startsWith("Arrow")) {
-      const current = Number(clampedValue.toFixed(10)) / shiftStep;
-      nextValue = (direction > 0 ? Math.floor(current) + 1 : Math.ceil(current) - 1) * shiftStep;
+    if (coarseStep && !event.shiftKey && event.key.startsWith("Arrow")) {
+      const current = Number(clampedValue.toFixed(10)) / coarseStep;
+      nextValue = (direction > 0 ? Math.floor(current) + 1 : Math.ceil(current) - 1) * coarseStep;
     }
     event.preventDefault();
     commitNumericValue(nextValue, true);
@@ -171,6 +172,7 @@ export default function CustomRangeSlider({
       aria-valuetext={ariaValueText}
       class={`settings-range-slider${isActive ? " settings-range-slider--active" : ""}${disabled ? " settings-range-slider--disabled" : ""}`}
       onClick={event => event.preventDefault()}
+      ondblclick={disabled ? undefined : resetFaderOnDoubleClick(defaultValue, next => commitNumericValue(next, true))}
       onPointerDown={beginDrag}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
@@ -197,7 +199,7 @@ CustomRangeSlider.propTypes = {
   defaultValue: PropTypes.number,
   exponent: PropTypes.number,
   fineDrag: PropTypes.bool,
-  shiftStep: PropTypes.number,
+  coarseStep: PropTypes.number,
   knee: PropTypes.shape({ value: PropTypes.number.isRequired, position: PropTypes.number.isRequired, exponent: PropTypes.number }),
   onInputValue: PropTypes.func,
   onCommitValue: PropTypes.func,

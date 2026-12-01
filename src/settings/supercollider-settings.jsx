@@ -63,6 +63,7 @@ const SuperColliderSettings = ({
   settings,
   onChange,
   soundSession,
+  oscLayerSwitches,
   oscBrightness: brightness = 0.2,
   onOscBrightnessChange,
   onOscQuickReleaseRasterOnlyChange,
@@ -170,7 +171,7 @@ const SuperColliderSettings = ({
 
           {["Pluck", "Buzz", "Formant", "Saw"].map((label, index) =>
             <MixerFader key={label} session={soundSession} parameter={OSC_LAYER_KEYS[index]}
-              label={label} ariaLabel={label + " volume"} layer />)}
+              label={label} ariaLabel={label + " volume"} layerIndex={index} switches={oscLayerSwitches} />)}
 
           <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
             <input
@@ -221,6 +222,7 @@ SuperColliderSettings.propTypes = {
   settings: PropTypes.object.isRequired,
   onChange: PropTypes.func.isRequired,
   soundSession: PropTypes.object,
+  oscLayerSwitches: PropTypes.object,
   oscBrightness: PropTypes.oneOfType([PropTypes.number, PropTypes.object]),
   onOscBrightnessChange: PropTypes.func,
   onOscQuickReleaseRasterOnlyChange: PropTypes.func,

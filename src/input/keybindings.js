@@ -1,3 +1,6 @@
+import { isSoundSelector } from "../audio/sound-selector.js";
+import { layerSwitches } from "../audio/layer-switches.js";
+import { launchControlPreset } from "../controllers/launch-control-xl.js";
 import { masterVolume, masterMute, masterFloor, migrateMasterDb } from "../audio/master-output.js";
 import { midiSettingBindings } from "./midi-setting-bindings.js";
 import { transportButtons } from "./workspace-bindings.js";
@@ -9,8 +12,8 @@ const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13:
 const storageKey = "hexatone_keybindings_v1";
 const engines = new Set(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
 export const isEngineBinding = id => engines.has(id);
-export const isSwitchBinding = id => isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap" || id === masterMute;
-const supported = id => typeof id === "string" && (id === masterVolume || Object.hasOwn(midiSettingBindings, id) || isSwitchBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
+export const isSwitchBinding = id => isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap" || id === masterMute || layerSwitches.includes(id);
+const supported = id => typeof id === "string" && (isSoundSelector(id) || id === masterVolume || Object.hasOwn(midiSettingBindings, id) || isSwitchBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
 
 export function midiBindingInput(port, data) {
   if (!data?.length) return;
@@ -35,8 +38,8 @@ export function describeSource(source) {
 function validSource(source) {
   if (source?.type === "Key") return typeof source.code === "string" && !!source.code;
   if (source?.type === "Exquis button") return (source.port === undefined || typeof source.port === "string") && exquisPanelButtons.has(source.number);
-  const followsExquis = source?.controller === "exquis" && source.type === "CC" && source.port === undefined;
-  if (!source || (!followsExquis && typeof source.port !== "string") || !Number.isInteger(source.channel) ||
+  const followsController = ["exquis", "xl3-midi", "xl3-daw"].includes(source?.controller) && source.type === "CC" && source.port === undefined;
+  if (!source || (!followsController && typeof source.port !== "string") || !Number.isInteger(source.channel) ||
       source.channel < 1 || source.channel > 16 || !Object.values(midiTypes).includes(source.type)) return false;
   if (["Note", "CC", "Poly pressure", "Program"].includes(source.type))
     return Number.isInteger(source.number) && source.number >= 0 && source.number <= 127;
@@ -78,6 +81,7 @@ export const builtinKeybindings = [
         exquisCC(44, "osc_brightness", "SuperSonic Brightness", 0, 1, 0.01),
         engineSwitches,
       ) },
+  launchControlPreset(false), launchControlPreset(true),
   { name: "Engine switches", description: "F1–F4 toggle DSF, Internal Sounds, FluidSynth and SuperCollider.",
     bindings: engineSwitches },
 ];
@@ -90,6 +94,7 @@ function uniqueName(name, records) {
 
 export function createKeybindings(storage, apply, read) {
   let exquisPort;
+  let xlInputs = {};
   let bindings = [];
   let presets = [];
   let selected = "";
@@ -127,7 +132,7 @@ export function createKeybindings(storage, apply, read) {
   const changes = new EventTarget();
   const publish = () => changes.dispatchEvent(new Event("change"));
   const router = createBindingRouter(apply, read);
-  const sourcePort = source => source.port ?? ((source.type === "Exquis button" || source.controller === "exquis") ? exquisPort : undefined);
+  const sourcePort = source => source.port ?? ((source.type === "Exquis button" || source.controller === "exquis") ? exquisPort : xlInputs[source.controller]?.id);
   const indexBindings = () => router.index(bindings.flatMap(binding => {
     const { source } = binding;
     const port = sourcePort(source);
@@ -155,6 +160,12 @@ export function createKeybindings(storage, apply, read) {
     changes, sourcePort, get bindings() { return bindings; }, get draft() { return draft; },
     get presets() { return presets; }, get selected() { return selected; },
     get builtin() { return builtin; }, get metadata() { return metadata; },
+    setXlPorts(inputs) {
+      if (["xl3-midi", "xl3-daw"].every(id => inputs[id]?.id === xlInputs[id]?.id)) return;
+      xlInputs = inputs;
+      indexBindings();
+      publish();
+    },
     setExquisPort(port) {
       if (port === exquisPort) return;
       exquisPort = port;
@@ -203,9 +214,9 @@ export function createKeybindings(storage, apply, read) {
     cancel() { draft = null; publish(); },
     confirm() {
       if (!valid(draft)) return;
-      const { target, source, low, high, mode, softPickup } = draft;
+      const { target, source, low, high, mode, softPickup, curve } = draft;
       commit([...bindings.filter(b => b !== draft.original &&
-        !(b.target.id === target.id && sourceId(b.source) === sourceId(source))), { target, source, low, high, mode, softPickup }]);
+        !(b.target.id === target.id && sourceId(b.source) === sourceId(source))), { target, source, low, high, mode, softPickup, ...(curve ? { curve } : {}) }]);
     },
     remove(binding) { commit(bindings.filter(b => b !== binding)); },
     input({ source, value }) {

@@ -199,3 +199,21 @@ it("external MTS suppresses the post-attack duplicate but keeps changed real-tim
   expect(output.send.mock.calls.at(-1)[0].slice(0, 2)).toEqual([0xf0, 0x7f]);
   expect(output.send).toHaveBeenCalledTimes(3);
 });
+
+it("attacks the new program on a separate channel while fading the old note with channel volume", () => {
+  const output = { send: vi.fn(), sendCommand: vi.fn() };
+  const synth = createInternalVoiceSynth({ outputMode: { output, velocity: 72 },
+    tuningContext: { fundamental: 261.6255653 } });
+  const voice = () => synth.makeHex(null, 0, 0, 0, 12, -100, 100, null, 72, null, 1);
+  const old = voice();
+  old.noteOn(100);
+  old.expression(40);
+  old.noteOff(0, 200, 5);
+  output.attackProgram = { soundfontId: 1, bank: 0, program: 3 };
+  const next = voice();
+  next.noteOn(200);
+  expect(next.channel).not.toBe(old.channel);
+  const commands = output.sendCommand.mock.calls;
+  expect(commands.some(([c, t]) => c.channel === old.channel && c.op === "fadeOff" && t === 200)).toBe(true);
+  expect(commands.some(([c, t]) => c.channel === next.channel && c.patchProgram === output.attackProgram && t === 200)).toBe(true);
+});

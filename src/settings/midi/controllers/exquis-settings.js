@@ -215,7 +215,7 @@ const ExquisSettings = ({
             LED Brightness
             <span class="sidebar-input settings-form__range-row">
               <CustomRangeSlider
-                bindingTarget="exquis_led_luminosity" bindingLabel="Exquis LED Brightness" ariaLabel="LED Brightness"
+                bindingTarget="exquis_led_luminosity" bindingLabel="Exquis LED Brightness" ariaLabel="LED Brightness" defaultValue={15}
                 min={0}
                 max={100}
                 step={1}
@@ -231,7 +231,7 @@ const ExquisSettings = ({
             LED Saturation
             <span class="sidebar-input settings-form__range-row">
               <CustomRangeSlider
-                bindingTarget="exquis_led_saturation" bindingLabel="Exquis LED Saturation" ariaLabel="LED Saturation"
+                bindingTarget="exquis_led_saturation" bindingLabel="Exquis LED Saturation" ariaLabel="LED Saturation" defaultValue={1.3}
                 min={0.75}
                 max={2.5}
                 step={0.01}

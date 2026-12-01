@@ -113,6 +113,8 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       this.leftPointer = this.rightPointer = this.sysexPointer = this.handledPointer = 0;
       this.heldKeys?.clear();
       this.usedChannels?.clear();
+      this.channelFades?.clear();
+      this.channelVolumes = undefined;
       this.port.onmessage = null;
       this.port.postMessage({ type: "processor-disposed", frame: currentFrame,
         memory: { before, afterFree, moduleReferenceReleased: true, soundfontFileRemoved,
@@ -160,10 +162,11 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
         this.midiQueue = this.midiQueue.filter(event => !(event.owner === message.owner &&
           (message.scope == null || (event.scope === message.scope && event.generation === message.generation)) &&
           (message.voice == null || event.voice === message.voice) &&
-          !(message.scope != null && event.command?.op === "off")));
+          !(message.scope != null && (event.command?.op === "off" || event.command?.op === "fadeOff"))));
         return;
       }
       if (message.type === "clear-recovery-events") {
+        this.channelFades?.clear();
         const droppedEvents = this.midiQueue.length;
         this.midiQueue = [];
         this.diagnosticOnsets = [];
@@ -503,10 +506,22 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
   dispatchCommand({ channel, op, a = 0, b = 0, patchProgram }) {
     if (op === "volume") {
       // Include channels in their release tail. New attacks initialize their own CC7.
-      for (const used of this.usedChannels ?? []) this.module._ps_cc(this.synth, used, 7, b);
+      for (const used of this.usedChannels ?? []) {
+        if (!this.channelFades?.has(used)) this.dispatchCommand({ channel: used, op: "cc", a: 7, b });
+      }
       return;
     }
     if (!Number.isInteger(channel) || channel < 0 || channel >= MIDI_CHANNELS) return;
+    if (op === "fadeOff") {
+      this.channelFades ??= new Map();
+      this.channelFades.set(channel, { key: a, volume: this.channelVolumes?.[channel] ?? 100, frame: currentFrame });
+      return;
+    }
+    if (op === "on" || (op === "cc" && a === 120)) this.channelFades?.delete(channel);
+    if (op === "cc" && a === 7) {
+      this.channelVolumes ??= [];
+      this.channelVolumes[channel] = b;
+    }
     if (op === "on" && b > 0) {
       const program = patchProgram ?? (this.selectedProgram && { soundfontId: this.soundfontId, ...this.selectedProgram });
       if (program) {
@@ -588,6 +603,17 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       consumed++;
     }
     if (consumed) this.midiQueue.splice(0, consumed);
+    if (this.channelFades?.size) {
+      for (const [channel, fade] of this.channelFades) {
+        const elapsedMs = Math.floor((currentFrame - fade.frame) * 1000 / sampleRate);
+        const volume = Math.max(0, fade.volume - elapsedMs);
+        this.module._ps_cc(this.synth, channel, 7, volume);
+        if (volume === 0) {
+          this.dispatchCommand({ channel, op: "off", a: fade.key });
+          this.dispatchCommand({ channel, op: "cc", a: 120 });
+        }
+      }
+    }
     const result = this.module._ps_render(this.synth, this.leftPointer, this.rightPointer, frames);
     if (result !== 0) {
       channels.forEach((channel) => channel.fill(0));

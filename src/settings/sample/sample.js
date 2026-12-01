@@ -4,6 +4,7 @@
  * an AudioContext or release sounding voices itself.
  */
 
+import { selectInternalInstrument } from "../../audio/sound-selector.js";
 import MixerFader from "../mixer-fader.jsx";
 import PropTypes from "prop-types";
 
@@ -15,7 +16,7 @@ const Sample = (props) => {
         <Instruments
           value={props.settings.instrument}
           groups={props.instruments}
-          onChange={props.onChange}
+          onChange={instrument => selectInternalInstrument(instrument, props.settings, props.soundRecall, props.onChange)}
         />
       </label>
       <MixerFader session={props.soundSession} parameter="synth_volume" label="Volume" />
@@ -26,6 +27,7 @@ const Sample = (props) => {
 Sample.propTypes = {
   onChange: PropTypes.func.isRequired,
   soundSession: PropTypes.object,
+  soundRecall: PropTypes.object,
   instruments: PropTypes.array,
   settings: PropTypes.shape({
     instrument: PropTypes.string,
@@ -37,10 +39,7 @@ const Instruments = (props) => (
     name="instrument"
     class="sidebar-input"
     value={props.value}
-    onChange={(e) => {
-      props.onChange(e.target.name, e.target.value);
-      sessionStorage.setItem(e.target.name, e.target.value);
-    }}
+    onChange={e => props.onChange(e.currentTarget.value)}
   >
     <option value="OFF">OFF (no sound)</option>
     {props.groups.map((group) => (

@@ -160,7 +160,7 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
             frame: this.attackFrame });
           recordTouchAudio("dsf", context, Number.isFinite(timestamp) ? Math.max(0, timestamp - performance.now()) : 0);
         },
-        noteOff(velocity = 0, timestamp) {
+        noteOff(velocity = 0, timestamp, fadeMs) {
           this.release = true;
           if (this.voiceEpoch !== epoch || !this.sounding) return;
           const frame = frameAt(timestamp);
@@ -168,7 +168,7 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
             post({ command: "cancel", id });
             this.sounding = false;
             active.delete(id);
-          } else post({ command: "stop", id, frame, velocity });
+          } else post({ command: "stop", id, frame, velocity, fadeMs });
         },
         retune(value, _bendOnly, _bend21, timestamp) {
           if (!Number.isFinite(value) || this.release) return;

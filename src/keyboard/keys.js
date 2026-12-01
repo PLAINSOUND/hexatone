@@ -1898,7 +1898,7 @@ class Keys {
     });
   };
 
-  updateLiveOutputState = (nextSettings, synth, patchTransition) => {
+  updateLiveOutputState = (nextSettings, synth, patchTransition, patch) => {
     if (nextSettings) Object.assign(this.settings, nextSettings);
     // Live output/runtime architecture update only. This is the boundary used
     // for output-family toggles and routing changes that should not reconstruct
@@ -1930,14 +1930,14 @@ class Keys {
         ]);
         const timestamp =
           typeof globalThis.performance?.now === "function"
-            ? globalThis.performance.now() + 20
+            ? globalThis.performance.now() + (patchTransition === "rearticulate" ? 0 : 20)
             : undefined;
         // Joining an output is one chord handover, not a run of solo attacks.
         // Mono resolves its recency stack once, after every held voice joins.
         withOutputTransaction(() => {
           for (const hex of activeHexes) {
             if (!hex || hex.release === true) continue;
-            if (patchTransition) hex.reconcileSynths?.(nextChildSynths, timestamp, patchTransition);
+            if (patchTransition) hex.reconcileSynths?.(nextChildSynths, timestamp, patchTransition, patch);
             else hex.reconcileSynths?.(nextChildSynths, timestamp);
           }
         });

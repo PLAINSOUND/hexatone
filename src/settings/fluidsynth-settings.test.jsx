@@ -38,13 +38,15 @@ import { captureUserSound, BUILTIN_USER_SOUNDS, saveUserSounds } from "../persis
 import { readPerformanceBanks, rememberPerformanceBanks } from "../fluidsynth_synth/performance-banks.js";
 
 // Drive the same runtime used by App without mounting the whole workspace.
-function FluidSynthSettings({ soundRecall: reference, ...props }) {
+function FluidSynthSettings({ soundRecall: reference, onPatch, ...props }) {
   const session = useSoundSession(props.settings, () => {}, null, {
     applyMixer: (key, value) => applyMixerParameter(key, value, { recall }),
   });
   const [recall] = useState(() => createSoundRecall(() => ({
     discardEdits: session.discardEdits,
-    beginPatch(_updates, _policy, ready, mix) {
+    changeFluidProgram(value, policy) { onPatch?.({ fluidsynth_preset: value }, policy); },
+    beginPatch(updates, policy, ready, mix) {
+      onPatch?.(updates, policy);
       void ready?.then(loaded => {
         if (loaded) fluidsynthMock.engine?.setVolume?.(mix.volume);
       });
@@ -822,10 +824,12 @@ describe("FluidSynth settings", () => {
       setReverb,
     };
     const onChange = vi.fn();
+    const onPatch = vi.fn();
     render(
       <FluidSynthSettings
         settings={{ output_fluidsynth: true, fluidsynth_preset: "0:0" }}
         onChange={onChange}
+        onPatch={onPatch}
       />,
     );
 
@@ -833,7 +837,7 @@ describe("FluidSynth settings", () => {
     expect(preset.disabled).toBe(false);
     fireEvent.change(preset, { target: { value: "0:1" } });
     expect(selectPreset).toHaveBeenCalledWith({ name: "Principal", bank: 0, program: 1 });
-    expect(onChange).toHaveBeenCalledWith("fluidsynth_preset", "0:1");
+    expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ fluidsynth_preset: "0:1" }), "preserve");
 
     fireEvent.keyDown(screen.getByRole("slider", { name: "FluidSynth volume" }), {
       key: "ArrowRight",

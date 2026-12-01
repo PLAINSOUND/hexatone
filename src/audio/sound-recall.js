@@ -8,6 +8,8 @@ import { BUILTIN_USER_SOUNDS, normalizeUserSound, storeSoundSelection } from "..
 import { REVERB_KEY } from "../fluidsynth_synth/reverb.js";
 import { SMOOTHING_KEY } from "../fluidsynth_synth/smoothing.js";
 
+const patchPolicy = () => localStorage.getItem(PATCH_REARTICULATION_KEY) === "true" ? "rearticulate" : "preserve";
+
 function storeSoundPatch(updates, sound) {
   try {
     for (const [key, value] of Object.entries(updates)) {
@@ -76,7 +78,7 @@ export function createSoundRecall(getBindings) {
       // the current mix at handoff even when the user edits during a cold load.
       bankMix = { ...reference };
       const needsBank = outputs.output_fluidsynth && !!reference.name;
-      const policy = localStorage.getItem(PATCH_REARTICULATION_KEY) === "true" ? "rearticulate" : "preserve";
+      const policy = patchPolicy();
       const enteringFluid = needsBank && bindings.fluidOutputEnabled === false;
       const currentBank = engine => engine && !engine.pendingSoundfont && engine.soundfontId != null &&
         matchSoundfontVariant(reference, engine.soundfontSource?.name);
@@ -213,6 +215,15 @@ export function createSoundRecall(getBindings) {
       if (pending) return;
       revision++;
       publish({ reference, phase: "missing" });
+    },
+    applyActiveProgram(value) {
+      getBindings().changeFluidProgram(value, patchPolicy());
+    },
+    applyInstrumentChange(updates) {
+      cancel({ quiet: true });
+      lastTransition?.abort();
+      lastTransition = new AbortController();
+      getBindings().beginPatch(updates, patchPolicy(), null, null, lastTransition.signal, "sample");
     },
     markManualBankSelection() {
       if (state && !pending) publish({ reference: state.reference, phase: "manual" });

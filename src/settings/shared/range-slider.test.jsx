@@ -164,3 +164,25 @@ it("supports tenfold fine dragging without jumps when Shift changes or the point
   pointer(slider, "pointerup", 510);
   expect(commit).toHaveBeenLastCalledWith(501);
 });
+
+it("snaps master volume near unity and commits exactly zero on double-click", () => {
+  const input = vi.fn(), commit = vi.fn();
+  render(<CustomRangeSlider min={-48.1} max={12} step={0.1} coarseStep={1} fineDrag
+    value={-12} defaultValue={0} onInputValue={input} onCommitValue={commit} />);
+  const slider = screen.getByRole("slider");
+  slider.getBoundingClientRect = () => ({ left: 0, width: 601 });
+  pointer(slider, "pointerdown", 484);
+  expect(input).toHaveBeenLastCalledWith(0);
+  pointer(slider, "pointerup", 601);
+  expect(commit).toHaveBeenLastCalledWith(12);
+  pointer(slider, "pointerdown", 330);
+  expect(Number.isInteger(Number(input.mock.lastCall[0].toFixed(8)))).toBe(true);
+  pointer(slider, "pointerup", 330);
+  pointer(slider, "pointerdown", 330, { shiftKey: true });
+  pointer(slider, "pointermove", 340, { shiftKey: true });
+  expect(input.mock.lastCall[0]).toBeCloseTo(-11.9);
+  pointer(slider, "pointerup", 340, { shiftKey: true });
+  fireEvent.dblClick(slider);
+  expect(input).toHaveBeenLastCalledWith(0);
+  expect(commit).toHaveBeenLastCalledWith(0);
+});

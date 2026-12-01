@@ -14,12 +14,15 @@ export const canvasControls = {
 };
 
 export const transportButtons = {
+  "snap-off": "Snap to Current Tuning: Off",
+  "snap-on": "Snap to Current Tuning: On",
   "step-back": "previous sequence step",
   "step-forward": "next sequence step",
   "marker-back": "previous sequence marker",
   "marker-forward": "next sequence marker",
   start: "move sequence playhead to start",
   play: "play current sequence position",
+  "play-snapshot": "Play current snapshot",
   stop: "stop sequence playback",
   end: "move sequence playhead to end",
   "timed-start": "move timed transport to start",

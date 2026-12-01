@@ -41,6 +41,26 @@ export function findPlaybackStartIndex(playbackBursts = [], selector = {}) {
   return 0;
 }
 
+// Manual navigation owns the cursor until timed playback starts. An armed
+// destination takes precedence. Only the exact sounding cue can donate voices.
+export function resolveTimedPlaybackStart(bursts, { playhead, pendingTransportSelection, snapshotCount }, bars) {
+  const cue = pendingTransportSelection?.cueIndex;
+  const snapshot = pendingTransportSelection?.snapshotIndex;
+  let selector;
+  if (Number.isInteger(cue)) selector = { cueIndex: cue + 1 };
+  else if (Number.isInteger(snapshot)) selector = { snapshotIndex: snapshot };
+  else if (Number.isInteger(playhead.markerIndex)) selector = { cueIndex: playhead.markerIndex + 1 };
+  else if (playhead.stepIndex >= 0 && playhead.stepIndex < snapshotCount)
+    selector = { snapshotIndex: playhead.stepIndex };
+  else selector = { sequenceTime: Number(bars[playhead.barIndex]?.position ?? 1) };
+
+  const playbackIndex = findPlaybackStartIndex(bursts, selector);
+  const alreadySounding = playhead.stopped === false && Number.isInteger(playhead.markerIndex) &&
+    !Number.isInteger(cue) && !Number.isInteger(snapshot) &&
+    bursts[playbackIndex]?.sourceCueIndex === playhead.markerIndex + 1;
+  return { playbackIndex, alreadySounding };
+}
+
 export function createTimedTransportState(playbackBursts = [], { speedMultiplier = 1 } = {}) {
   const hasBursts = Array.isArray(playbackBursts) && playbackBursts.length > 0;
   return {

@@ -165,7 +165,7 @@ const LinnstrumentSettings = ({
           Row Glide Shaping
           <span class="sidebar-input settings-form__range-row">
             <CustomRangeSlider
-              ariaLabel="Row Glide Shaping"
+              ariaLabel="Row Glide Shaping" defaultValue={60}
               min={0}
               max={100}
               step={1}
@@ -193,7 +193,7 @@ const LinnstrumentSettings = ({
           X Spike Reduction
           <span class="sidebar-input settings-form__range-row">
             <CustomRangeSlider
-              ariaLabel="X Spike Reduction"
+              ariaLabel="X Spike Reduction" defaultValue={25}
               min={0}
               max={100}
               step={1}
@@ -221,7 +221,7 @@ const LinnstrumentSettings = ({
           X Input Smoothing
           <span class="sidebar-input settings-form__range-row">
             <CustomRangeSlider
-              ariaLabel="X Input Smoothing"
+              ariaLabel="X Input Smoothing" defaultValue={80}
               min={0}
               max={100}
               step={1}

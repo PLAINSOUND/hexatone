@@ -2,6 +2,16 @@ import { act, render, screen } from "@testing-library/preact";
 import { fireEvent } from "../test-utils/dom-events.js";
 import { expect, it, vi } from "vitest";
 import { PlaybackModifiersRow } from "./sequence-controls.jsx";
+it("resets just the double-clicked transport fader", () => {
+  const pitch = vi.fn(), speed = vi.fn();
+  render(<PlaybackModifiersRow sequencePlaybackSpeed={1.5} sequencePlaybackPitchOffset={300}
+    onSequencePlaybackSpeedChange={speed} onSequencePlaybackPitchOffsetChange={pitch} />);
+  fireEvent.dblClick(screen.getByLabelText("sequence playback speed slider"));
+  expect(speed).toHaveBeenLastCalledWith(1);
+  expect(pitch).not.toHaveBeenCalled();
+  fireEvent.dblClick(screen.getByLabelText("sequence playback pitch slider"));
+  expect(pitch).toHaveBeenLastCalledWith(0);
+});
 it("commits text once on Enter then blur, but accepts a subsequent edit", () => {
   const pitch = vi.fn();
   const speed = vi.fn();

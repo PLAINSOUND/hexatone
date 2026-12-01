@@ -309,8 +309,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
         voice.released = true;
         voice.stage = "release";
         const releaseScale = velocityMultiplier(this.modulation.release, velocityCurve(event.velocity));
-        this.envelope(voice, 0, this.controls.volumeEnvelope === false
-          ? 4 : this.controls.release * releaseScale);
+        this.envelope(voice, 0, event.fadeMs ?? (this.controls.volumeEnvelope === false
+          ? 4 : this.controls.release * releaseScale));
         if (voice.timbreEnvelope) {
           voice.timbreEnvelope.stage = "release";
           this.envelope(voice.timbreEnvelope, 0, this.controls.timbreRelease * releaseScale);

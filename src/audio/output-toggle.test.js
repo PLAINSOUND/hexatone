@@ -167,7 +167,7 @@ it("engine switching retires after five seconds and fades immediately when recla
   await vi.advanceTimersByTimeAsync(4000);
   expect(shutdown).not.toHaveBeenCalled();
   expect(reclaimFadingOutput(ref, "local")).toBe(synth);
-  expect(fadeIn).toHaveBeenLastCalledWith({ delayMs: 0 });
+  expect(fadeIn).toHaveBeenLastCalledWith({ delayMs: 0, durationMs: 5 });
   ref.current = { key: "local", synth };
   clearOutputRef(ref, { engineSwitch: true });
   await vi.advanceTimersByTimeAsync(5000);

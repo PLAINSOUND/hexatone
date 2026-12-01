@@ -261,3 +261,16 @@ it("rejects a bank larger than the entire budget without evicting anything", () 
   expect([...p.soundfontCache.keys()]).toEqual(["Playing", "Prepared"]);
   expect(module._ps_unload_soundfont).not.toHaveBeenCalled();
 });
+
+it("fades just the retiring channel at one volume unit per millisecond", () => {
+  const { p, module, render } = setup();
+  p.usedChannels = new Set([0, 1]);
+  p.dispatchCommand({ channel: 0, op: "cc", a: 7, b: 8 });
+  p.dispatchCommand({ channel: 0, op: "fadeOff", a: 60 });
+  p.dispatchCommand({ op: "volume", b: 99 });
+  for (let i = 0; i < 4; i++) render();
+  const calls = module._ps_cc.mock.calls;
+  expect(calls.filter(([, ch, cc]) => ch === 0 && cc === 7).map(call => call[3])).toEqual([8, 8, 6, 3, 0]);
+  expect(calls.filter(([, ch]) => ch === 1)).toEqual([[1, 1, 7, 99]]);
+  expect(module._ps_note_off).toHaveBeenCalledExactlyOnceWith(1, 0, 60, 0);
+});

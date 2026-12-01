@@ -102,7 +102,7 @@ describe("recoverable SuperSonic engine", () => {
     const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 1, 0, 0, 60, 64, 0, 1);
     hex.noteOn();
     expect(gate.gain.setValueAtTime).toHaveBeenLastCalledWith(1, 0.54);
-    expect(gate.gain.linearRampToValueAtTime.mock.calls.at(-1)[1]).toBeCloseTo(0.58);
+    expect(gate.gain.linearRampToValueAtTime.mock.calls.at(-1)[1]).toBeCloseTo(0.545);
     synth.shutdown({ panic: true });
   });
   it("cancels a blocked initial context and clears its pending diagnostics", async () => {

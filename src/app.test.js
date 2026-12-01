@@ -1430,6 +1430,81 @@ describe("App workspace tabs", () => {
     sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
   });
 
+  it("plays the same FALL chords from bound XL buttons as from the transport arrows", async () => {
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const { default: fall } = await import("./sequencer/preset-sequences/marc-sabat/fall.json");
+    const { launchControlPreset } = await import("./controllers/launch-control-xl.js");
+    const preset = launchControlPreset(false);
+    const port = Object.assign(new EventTarget(), { id: "xl", name: "LCXL3 MIDI" });
+    const previousMidi = synthWiringState.midi;
+    synthWiringState.midi = { inputs: new Map([[port.id, port]]), outputs: new Map() };
+    localStorage.setItem("hexatone_persist_on_reload", "true");
+    localStorage.setItem("hexatone_keybindings_v1", JSON.stringify({ bindings: preset.bindings,
+      selected: preset.name, builtin: true, builtinEdited: false }));
+    sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({
+      ...fall, snapshots: fall.snapshots.slice(0, 5), bars: [], repeats: [],
+    }));
+    const { playSnapshot, stopSnapshot } = await import("./sequencer/snapshots.js");
+    const sounding = new Set();
+    const keys = {
+      settings: { fundamental: 440, reference_degree: 0 },
+      tuning: { equivSteps: 12, degree0toRef_asArray: [0, 1] },
+      synth: { makeHex: () => ({
+        noteOn() { sounding.add(this); },
+        noteOff() { sounding.delete(this); },
+      }) },
+      playSnapshot: vi.fn((notes, options) => {
+        keys._snapshotHexes = playSnapshot(keys, notes, options);
+        expect([...sounding].map(h => h._snapshotMidicents).sort()).toEqual(notes.map(n => n.midicents).sort());
+      }),
+      stopSnapshot() { stopSnapshot(keys._snapshotHexes, keys); keys._snapshotHexes = []; },
+    };
+    const view = render(<App />);
+    try {
+      await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
+      act(() => lastKeyboardProps.onKeysReady(keys));
+      fireEvent.click(screen.getByRole("tab", { name: "SEQUENCER" }));
+      const forward = await screen.findByLabelText("next sequence step");
+      const back = screen.getByLabelText("previous sequence step");
+      const cue = screen.getByLabelText("next sequence marker");
+      const route = [forward, forward, forward, forward, back, forward, back, cue, cue];
+      const pitches = () => keys.playSnapshot.mock.calls.map(([notes]) => notes.map(n => n.midicents));
+      for (const button of route) {
+        await waitFor(() => expect(button.disabled).toBe(false));
+        fireEvent.click(button);
+      }
+      const expected = pitches();
+      expect(expected).toHaveLength(route.length);
+      fireEvent.click(screen.getByLabelText("move timed transport to start"));
+      keys.playSnapshot.mockClear();
+      const press = cc => act(() => {
+        for (const value of [127, 0]) port.dispatchEvent(new MessageEvent("midimessage", {
+          data: new Uint8Array([0xb0, cc, value]),
+        }));
+      });
+      for (const button of route) press(button === forward ? 46 : button === back ? 45 : 48);
+      expect(pitches()).toEqual(expected);
+      const currentCueVoices = [...sounding];
+      press(51); // Timed Play before the manual cue's presentation frame.
+      expect(screen.getByLabelText("pause timed transport")).toBeTruthy();
+      expect(pitches()).toEqual(expected);
+      expect([...sounding]).toEqual(currentCueVoices);
+      fireEvent.click(screen.getByLabelText("move timed transport to start"));
+      expect(sounding.size).toBe(0);
+      press(46); // The full first snapshot includes a note that enters later.
+      expect(sounding.size).toBe(fall.snapshots[0].notes.length);
+      press(51);
+      expect([...sounding].map(h => h._snapshotMidicents).sort()).toEqual(
+        fall.snapshots[0].notes.filter(n => !n.start).map(n => n.midicents).sort());
+    } finally {
+      view.unmount();
+      synthWiringState.midi = previousMidi;
+      localStorage.removeItem("hexatone_keybindings_v1");
+      localStorage.removeItem("hexatone_persist_on_reload");
+      sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
+    }
+  });
+
   it("advances rapid cue and snapshot arrows from the live audio playhead", async () => {
     window.matchMedia = vi.fn().mockReturnValue({
       matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),

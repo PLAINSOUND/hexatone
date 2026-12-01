@@ -91,6 +91,7 @@ import { buildAutoSelectInputProps } from "../ui/input-selection.js";
 const Sequencer = ({
   transportTarget = null,
   transportCommandsRef,
+  getLiveNavigation,
   onTimedRunningChange,
   controllerOnly = false,
   snapshots,
@@ -930,6 +931,12 @@ const Sequencer = ({
 
   const presentTimedCue = timedVisualUpdates.present;
 
+  const readRenderedNavigation = useCallback(() => ({
+    pendingTransportSelection, snapshotCount: snapshots.length,
+    playhead: { stepIndex: playheadStepIndex, markerIndex: playheadMarkerIndex,
+      barIndex: selectedBarIndex, stopped: !sequencePlaybackActive },
+  }), [pendingTransportSelection, snapshots.length, playheadStepIndex, playheadMarkerIndex,
+    selectedBarIndex, sequencePlaybackActive]);
   const {
     timedTransportUiState,
     getTimedTransportDisplay,
@@ -938,18 +945,14 @@ const Sequencer = ({
     previewTimedTransportSpeed,
     recordTimedTransportDiagnostic,
   } = useTimedTransportController({
+    getLiveNavigation: getLiveNavigation ?? readRenderedNavigation,
     timedPlaybackBursts,
     timedCueTriggers,
     timedCueTriggerBySourceIndex,
-    sequencePlaybackActive,
     playbackRuntimeToken,
     timedTriggerToken,
     sequencePlaybackSpeed,
     sequencePlayRepeats,
-    pendingTransportSelection,
-    playheadMarkerIndex,
-    playheadStepIndex,
-    playheadIsEnd,
     selectedBarIndex,
     sortedBars,
     formatTransportClock,
@@ -1920,10 +1923,10 @@ const Sequencer = ({
     ],
   );
   const jumpSequenceSnapshotWithAutoscroll = useCallback(
-    (snapshotIndex) => {
+    (snapshotIndex, ...options) => {
       transportScrollTargetRef.current = "snapshot";
       armNavigationAutoscrollIntent("snapshot", activeSnapshotId);
-      onJumpSequenceSnapshot?.(snapshotIndex);
+      onJumpSequenceSnapshot?.(snapshotIndex, ...options);
     },
     [
       activeSnapshotId,
@@ -3086,7 +3089,7 @@ const Sequencer = ({
 
   const [playFromTarget, setPlayFromTarget] = useState(() => Number.isFinite(playhead?.markerIndex) ? "cue" : "snapshot");
   const commands = createTransportCommands({
-    snapshots, sortedBars, sequenceCueGroups, playhead, playheadIsOff, playheadIsEnd, playingSnapshotId,
+    getLiveNavigation, snapshots, sortedBars, sequenceCueGroups, playhead, playheadIsOff, playheadIsEnd, playingSnapshotId,
     impliedPendingSnapshotIndex, impliedPendingCueIndex, nextSnapshotIndexFromBar, nextCueIndexFromBar,
     cueSelectValue: displayedCueSelectValue, terminalSequenceTarget, timedTransportUiState,
     getTimedTransportDisplay, runTransportAction, onPlaySequence, onStopSnapshot,

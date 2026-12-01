@@ -60,7 +60,7 @@ const normalizeOffVelocity = (value, fallback = 64) => {
   return value <= 1 ? clampMidiValue(value * 127, fallback) : clampMidiValue(value, fallback);
 };
 
-const releaseNode = (socket, port, nodeId, offVel, timestamp) => {
+const releaseNode = (socket, port, nodeId, offVel, timestamp, fadeMs) => {
   debugLog("osc", "releaseNode", { port, nodeId, offVel });
   socket.send(
     "/n_set",
@@ -69,7 +69,7 @@ const releaseNode = (socket, port, nodeId, offVel, timestamp) => {
       { type: "s", value: "off_vel" },
       { type: "f", value: offVel },
       { type: "s", value: "gate" },
-      { type: "i", value: 0 },
+      fadeMs == null ? { type: "i", value: 0 } : { type: "f", value: -1 - fadeMs / 1000 },
     ],
     port,
     timestamp,
@@ -911,7 +911,7 @@ OscHex.prototype.recoverRetainedVoice = function (_note, timestamp) {
   return true;
 };
 
-OscHex.prototype.noteOff = function (release_velocity, timestamp) {
+OscHex.prototype.noteOff = function (release_velocity, timestamp, fadeMs) {
   if (this.release) return;
   this.release = true;
   // Output activation may schedule the attack ahead of a physical key release.
@@ -942,7 +942,7 @@ OscHex.prototype.noteOff = function (release_velocity, timestamp) {
       OSC_LAYER_PORTS[i],
       this._nodeIds[i],
       normalizeOffVelocity(release_velocity, slotState.onVel),
-      timestamp,
+      timestamp, fadeMs,
     );
     slotState.active = false;
     slotState.nodeId = null;

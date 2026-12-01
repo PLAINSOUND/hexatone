@@ -16,7 +16,7 @@ function MasterOutputControls() {
     <label>Master Volume
       <span class="sidebar-input settings-form__range-row">
         <CustomRangeSlider bindingTarget={masterVolume} ariaLabel="Master Volume" ariaValueText={display} min={masterFloor} max={12}
-          step={0.1} shiftStep={1} value={db} onInputValue={v => setMasterOutput(masterVolume, v)} />
+          step={0.1} coarseStep={1} fineDrag defaultValue={0} value={db} onInputValue={v => setMasterOutput(masterVolume, v)} />
         <span class="settings-form__range-value">{display}</span>
       </span>
     </label>

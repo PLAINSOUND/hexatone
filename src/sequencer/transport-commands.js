@@ -1,3 +1,4 @@
+import { deriveTransportSelectionState } from "./transport-selection.js";
 import { createManualTransportActions, stopTimedTransportBefore } from "./transport-actions.js";
 
 // The sequencer owns these commands even when no transport strip is rendered.
@@ -14,29 +15,51 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     onTargetChange(kind);
   };
   const hasNotes = snapshots.length > 0;
-  const canStepBack = hasNotes && !state.playhead?.preStart;
+  function stepAvailability(selection) {
+    const canStepBack = hasNotes && !selection.playhead?.preStart;
+    return {
+      "step-back": canStepBack && (timed?.running || selection.impliedPendingSnapshotIndex !== "0"),
+      "marker-back": canStepBack && (timed?.running || selection.impliedPendingCueIndex !== "0"),
+      "step-forward": hasNotes && !(selection.playheadIsOff &&
+        (selection.nextSnapshotIndexFromBar < 0 || selection.nextSnapshotIndexFromBar >= snapshots.length)),
+      "marker-forward": hasNotes && !(selection.playheadIsOff && selection.nextCueIndexFromBar < 0),
+    };
+  }
   const enabled = {
-    "step-back": canStepBack && (timed?.running || state.impliedPendingSnapshotIndex !== "0"),
-    "marker-back": canStepBack && (timed?.running || state.impliedPendingCueIndex !== "0"),
-    "step-forward": hasNotes && !(playheadIsOff && (state.nextSnapshotIndexFromBar < 0 || state.nextSnapshotIndexFromBar >= snapshots.length)),
-    "marker-forward": hasNotes && !(playheadIsOff && state.nextCueIndexFromBar < 0),
+    ...stepAvailability(state),
     start: hasNotes || !playheadIsOff, end: hasNotes || !playheadIsEnd,
-    play: hasNotes, stop: !!state.playingSnapshotId,
+    play: hasNotes, "play-snapshot": hasNotes, stop: !!state.playingSnapshotId,
     "timed-play": !!timed?.canPlay, "timed-stop": !!timed?.canStop,
   };
-  function step(kind, direction) {
+  function step(kind, direction, selection) {
     setPlayFromTarget(kind);
     const snapshot = kind === "snapshot";
-    if (playheadIsEnd && direction > 0)
+    if (selection.playheadIsEnd && direction > 0)
       return runTransportAction(() => (snapshot ? state.onJumpSequenceSnapshot : state.onJumpSequenceCue)?.(0));
     triggerManualTarget(kind, () => (snapshot ? state.onStepSequence : state.onStepSequenceMarker)?.(direction), direction);
   }
+  const steps = {
+    "step-back": selection => step("snapshot", -1, selection),
+    "step-forward": selection => step("snapshot", 1, selection),
+    "marker-back": selection => step("cue", -1, selection),
+    "marker-forward": selection => step("cue", 1, selection),
+  };
   const actions = {
-    "step-back": () => step("snapshot", -1), "step-forward": () => step("snapshot", 1),
-    "marker-back": () => step("cue", -1), "marker-forward": () => step("cue", 1),
     start: () => runTransportAction(() => state.onResetSequencePlayhead?.()),
     end: () => runTransportAction(() => state.onJumpSequenceEnd?.()),
     stop: () => runTransportAction(() => state.onStopSnapshot?.(null, { armCurrentPosition: true })),
+    "play-snapshot": () => {
+      let held = true;
+      let release;
+      const cue = timed?.running ? cues[state.getTimedTransportDisplay?.()?.activeCueIndex] : null;
+      runTransportAction(() => {
+        if (!held) return;
+        const options = { onReleaseReady: callback => { release = callback; } };
+        if (cue) state.onJumpSequenceSnapshot?.(cue.snapshotIndex, options);
+        else state.onPlaySequence?.(options);
+      });
+      return () => { held = false; release?.(); };
+    },
     play: () => triggerManualTarget(playFromTarget, () => {
       const index = Number(cueValue);
       if (playFromTarget === "cue" && cueValue !== "" && Number.isInteger(index) &&
@@ -63,7 +86,16 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     enabled, select, playFromTarget,
     run(command) {
       const id = command === "timed-start" ? "start" : command === "timed-end" ? "end" : command;
-      if (Object.hasOwn(actions, id) && enabled[id]) actions[id]();
+      if (Object.hasOwn(steps, id)) {
+        // MIDI presses can outrun the frame that publishes the sidebar cursor.
+        const live = state.getLiveNavigation?.();
+        if (live && live.playhead !== state.playhead) {
+          const selection = deriveTransportSelectionState({
+            ...live, snapshots, sortedBars: state.sortedBars, sequenceCueGroups: cues,
+          });
+          if (stepAvailability({ ...selection, playhead: live.playhead })[id]) steps[id](selection);
+        } else if (enabled[id]) steps[id](state);
+      } else if (Object.hasOwn(actions, id) && enabled[id]) return actions[id]();
     },
   };
 }

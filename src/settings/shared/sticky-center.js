@@ -26,3 +26,12 @@ export function deriveStickyCenterValue(rawValue, {
   return { sliderValue: sign * normalized * maximum,
     outputValue: sign * normalized * outputMaximum, locked: false };
 }
+
+export function resetFaderOnDoubleClick(defaultValue, onInput, onCommit) {
+  if (!Number.isFinite(defaultValue)) return undefined;
+  return event => {
+    event.preventDefault();
+    onInput?.(defaultValue);
+    onCommit?.(defaultValue);
+  };
+}

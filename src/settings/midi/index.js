@@ -1070,7 +1070,7 @@ const MIDIio = (props) => {
                     Portamento Time
                     <span class="sidebar-input settings-form__range-row">
                       <CustomRangeSlider
-                        bindingTarget="wheel_portamento_time" ariaLabel="Pitch Wheel Portamento Time"
+                        bindingTarget="wheel_portamento_time" ariaLabel="Pitch Wheel Portamento Time" defaultValue={60}
                         min={0}
                         max={500}
                         step={1}

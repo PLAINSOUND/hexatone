@@ -159,14 +159,20 @@ export function createInternalVoiceSynth({ outputMode, tuningContext, ensureAwak
           voiceSend(this.channel, "bend", 8192, 0, timestamp);
           this.lastBend = 8192;
         },
-        noteOff(_velocity, timestamp) {
+        noteOff(_velocity, timestamp, fadeMs) {
           if (this.release) return;
           if (this.sounding && pool.owners[this.channel] === this) {
             const releaseAt = Number.isFinite(timestamp) ? timestamp : performance.now();
             if (Number.isFinite(this.attackTimestamp) && releaseAt < this.attackTimestamp)
               this.cancelPendingEvents();
-            voiceSend(this.channel, "off", this.steps, 0, timestamp);
-            pool.availableAt[this.channel] = releaseAt;
+            if (fadeMs != null) {
+              voiceSend(this.channel, "fadeOff", this.steps, 0, timestamp);
+              // CC7 can start at 127. Reserve the channel for the longest ramp.
+              pool.availableAt[this.channel] = releaseAt + 128;
+            } else {
+              voiceSend(this.channel, "off", this.steps, 0, timestamp);
+              pool.availableAt[this.channel] = releaseAt;
+            }
             pool.owners[this.channel] = null;
           }
           this.release = true; active.delete(this);

@@ -202,15 +202,22 @@ it("uses the Exquis defaults on first connection and preserves the working setup
 
 it("maps Exquis CC41 to master volume and toggles mute once per CC21 press", () => {
   localStorage.clear();
-  let muted = 0;
-  const apply = vi.fn((id, value) => { if (id === "master:mute") muted = value; });
-  const manager = createKeybindings(localStorage, apply, () => muted);
+  const values = new Map();
+  const apply = vi.fn((id, value) => values.set(id, value));
+  const manager = createKeybindings(localStorage, apply, id => values.get(id) ?? 0);
   manager.setExquisPort("ex");
   const send = (cc, value) => manager.input(midiBindingInput({ id: "ex" }, [0xb0, cc, value]));
   send(41, 0);
   expect(apply).toHaveBeenLastCalledWith("master:volume", -48.1);
+  for (let cc = 1; cc < 127; cc++) {
+    send(41, cc);
+    expect(Number.isInteger(values.get("master:volume"))).toBe(true);
+  }
   send(41, 127);
   expect(apply).toHaveBeenLastCalledWith("master:volume", 12);
+  manager.setFine(true);
+  send(41, 126);
+  expect(apply).toHaveBeenLastCalledWith("master:volume", 11.9);
   apply.mockClear();
   for (const value of [127, 127, 0, 127, 0]) send(21, value);
   expect(apply.mock.calls).toEqual([["master:mute", 1], ["master:mute", 0]]);

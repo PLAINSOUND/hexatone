@@ -37,8 +37,8 @@ export async function createFluidSynth({ outputMode, tuningContext }) {
   smoothOutputToggle(synth, { mute: (...args) => {
     if (ownsEngine()) return muteFluidSynthForRecovery(...args);
   },
-  fadeIn: () => {
-    if (ownsEngine()) return fadeFluidSynthAfterRecovery({ fromCurrent: true, durationMs: 40 });
+  fadeIn: ({ durationMs }) => {
+    if (ownsEngine()) return fadeFluidSynthAfterRecovery({ fromCurrent: true, durationMs });
   }, keepWarm: true });
   // Patch changes can retain this adapter without pausing it so old notes
   // finish. A running worklet can still be routed to the silent recovery sink.

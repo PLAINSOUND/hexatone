@@ -516,7 +516,7 @@ const HakenContinuumSettings = ({
         X Glide Shaping
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
-            ariaLabel="X Glide Shaping"
+            ariaLabel="X Glide Shaping" defaultValue={100}
             min={0}
             max={100}
             step={1}
@@ -537,7 +537,7 @@ const HakenContinuumSettings = ({
         Pressure → Velocity
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
-            ariaLabel="Pressure to Velocity"
+            ariaLabel="Pressure to Velocity" defaultValue={64}
             min={0}
             max={127}
             step={1}
@@ -558,7 +558,7 @@ const HakenContinuumSettings = ({
         Raster Attack Suppression
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
-            ariaLabel="Raster Attack Suppression"
+            ariaLabel="Raster Attack Suppression" defaultValue={80}
             min={0}
             max={200}
             step={1}
@@ -578,7 +578,7 @@ const HakenContinuumSettings = ({
         Minimum Note Duration
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
-            ariaLabel="Minimum Note Duration"
+            ariaLabel="Minimum Note Duration" defaultValue={45}
             min={0}
             max={200}
             step={1}
@@ -599,7 +599,7 @@ const HakenContinuumSettings = ({
         Minimum Retrigger Interval
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
-            ariaLabel="Minimum Retrigger Interval"
+            ariaLabel="Minimum Retrigger Interval" defaultValue={35}
             min={0}
             max={100}
             step={1}
@@ -620,7 +620,7 @@ const HakenContinuumSettings = ({
         Raster Stability
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
-            ariaLabel="Raster Stability"
+            ariaLabel="Raster Stability" defaultValue={50}
             min={0}
             max={100}
             step={1}

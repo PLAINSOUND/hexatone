@@ -27,6 +27,7 @@ const IOSettings = ({
   settings,
   onChange,
   soundSession,
+  oscLayerSwitches,
   soundRecall,
   soundfontRestoreProgress,
   cancelStartupRestore,
@@ -109,7 +110,7 @@ const IOSettings = ({
         {panel === "sounds" && preferences}
       </UserSounds>
       <DsfSettings settings={settings} onChange={onChange} soundSession={soundSession} />
-      <SampleSynth key={`sample-${revision}`}
+      <SampleSynth soundRecall={soundRecall} key={`sample-${revision}`}
         showActivateAudioContext={showActivateAudioContext}
         activateAudioContext={activateAudioContext}
         onChange={onChange}
@@ -123,6 +124,7 @@ const IOSettings = ({
         settings={settings}
         onChange={onChange}
         soundSession={soundSession}
+        oscLayerSwitches={oscLayerSwitches}
         oscBrightness={oscBrightness}
         onOscBrightnessChange={onOscBrightnessChange}
         onOscQuickReleaseRasterOnlyChange={onOscQuickReleaseRasterOnlyChange}

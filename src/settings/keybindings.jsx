@@ -1,3 +1,5 @@
+import { usesSoftPickup } from "../input/keybinding-router.js";
+import { layerSwitches } from "../audio/layer-switches.js";
 import { masterVolume, masterMute } from "../audio/master-output.js";
 import { midiSettingBindings } from "../input/midi-setting-bindings.js";
 import { releaseControls } from "../osc_synth/release-controls.js";
@@ -45,8 +47,8 @@ const destinations = {
   SOUNDS: [masterVolume, masterMute, "recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
     "partials", "timbre", "timbreAmount", "timbreAttack", "timbreDecay", "timbreSustain", "timbreRelease",
     ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressure", "timbreResponse"].map(key => "dsf_" + key),
-    "output_sample", "synth_volume", "output_fluidsynth", FLUID_VOLUME_KEY, REVERB_KEY,
-    "output_osc", ...OSC_LAYER_KEYS, "osc_brightness", ...Object.keys(releaseControls)],
+    "output_sample", "select:instrument", "synth_volume", "output_fluidsynth", "select:fluid-program", FLUID_VOLUME_KEY, REVERB_KEY,
+    "output_osc", ...OSC_LAYER_KEYS, ...layerSwitches, "osc_brightness", ...Object.keys(releaseControls)],
 };
 
 function UserKeybindings({ manager }) {
@@ -78,7 +80,7 @@ function UserKeybindings({ manager }) {
       <select aria-label="User keybindings" value={manager.selected ? (manager.builtin ? "builtin:" : "user:") + manager.selected : ""}
         onChange={e => { const id = e.currentTarget.value; attempt(() => manager.selectPreset(id.slice(id.indexOf(":") + 1), id.startsWith("builtin:"))); }}>
         <option value="" disabled hidden>Choose keybindings…</option>
-        <optgroup label="Built-in">{builtinKeybindings.map(p => <option key={p.name} value={"builtin:" + p.name}>{p.name}</option>)}</optgroup>
+        <optgroup label="Built-in">{builtinKeybindings.map(p => <option key={p.name} value={"builtin:" + p.name}>{p.menuLabel ?? p.name}</option>)}</optgroup>
         {!!manager.presets.length && <optgroup label="User">{manager.presets.map(p => p.name).sort((a, b) => a.localeCompare(b))
           .map(n => <option key={n} value={"user:" + n}>{n}</option>)}</optgroup>}
       </select>
@@ -107,7 +109,7 @@ function UserKeybindings({ manager }) {
     <label><input type="text" aria-label="Keybinding preset name" placeholder="User Keybindings"
       value={manager.dirty && !editing ? name + " *" : name} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
       onInput={e => attempt(() => manager.editMetadata({ name: e.currentTarget.value }))} /></label>
-    <label><textarea aria-label="Keybinding preset description" value={description}
+    <label><textarea rows={Math.min(10, Math.max(2, description.split("\n").length))} aria-label="Keybinding preset description" value={description}
       onInput={e => attempt(() => manager.editMetadata({ description: e.currentTarget.value }))} /></label>
   </fieldset></>;
 }
@@ -200,7 +202,7 @@ export function KeybindingDialog({ manager, midi }) {
       <label>Mapping <select value={mode} onChange={e => manager.edit({ mode: e.currentTarget.value })}>
         <option value="linear">Linear</option><option value="reverse">Reverse</option><option value="toggle">Toggle endpoints</option>
       </select></label>
-      {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">{target.id === masterVolume ? "Hold SHIFT for whole dB steps." : "Hold SHIFT while moving for fine adjustment."}</p>}
+      {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">{target.id === masterVolume ? "Hold SHIFT for 0.1 dB steps." : "Hold SHIFT while moving for fine adjustment."}</p>}
       {[["From", "low", low], ["To", "high", high]].map(([label, field, value]) =>
         <label key={field}>{label} <input required type="text" inputMode="decimal" name={field}
           defaultValue={value} onInput={e => e.currentTarget.setCustomValidity("")}
@@ -212,7 +214,7 @@ export function KeybindingDialog({ manager, midi }) {
           }} /></label>)}
       {source.type === "CC" && mode !== "toggle" && <label class="keybinding-pickup"
         title="After fine adjustment, wait until the controller reaches the adjusted value.">
-        <input type="checkbox" checked={draft.softPickup !== false}
+        <input type="checkbox" checked={usesSoftPickup(draft)}
           onChange={e => manager.edit({ softPickup: e.currentTarget.checked })} /> Soft pickup
       </label>}
       </>}

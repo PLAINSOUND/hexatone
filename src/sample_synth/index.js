@@ -395,12 +395,11 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
 
         if (!masterGain) {
           masterGain = sharedAudioContext.createGain();
-          masterGain.gain.value = 0;
+          masterGain.gain.value = masterVolume;
           recoveryGate?.disconnect();
           recoveryGate = createRecoveryGate(sharedAudioContext, true);
           outputFadePending = true;
           masterGain.connect(recoveryGate.node);
-          masterGain.gain.setTargetAtTime(masterVolume, sharedAudioContext.currentTime, 0.015);
         }
         ensureKeepAliveNode();
         if (decodedBufferCacheContext !== sharedAudioContext) {
@@ -588,6 +587,11 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
         );
         activeHexes.add(hex);
         knownHexes.add(hex);
+        let firstPatchAttack = playbackOptions.patchAttack === true;
+        const patchSignal = playbackOptions.patchSignal;
+        const cancelPendingAttack = () => {
+          if (hex.audioContext.currentTime < hex.attackTime) hex.noteOff(0);
+        };
         const originalNoteOn = hex.noteOn.bind(hex);
         hex.noteOn = (...values) => {
           // Voices may be allocated before decode completes or survive a
@@ -597,26 +601,27 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
           hex.masterGain = masterGain;
           hex._attackAttempted = true;
           if (!decodedBuffers || recoveryMuted || !audioAttackAllowed(sharedAudioContext)) return;
-          // Preparation can finish long before this engine joins a held chord.
-          // Start the output fade at the first attack, not during sample decode.
-          if (outputFadePending && !recoveryMuted) {
-            recoveryGate?.fadeIn({ durationMs: 40 });
-            outputFadePending = false;
-          }
-          return originalNoteOn(...values);
+          const patchAttack = firstPatchAttack;
+          const signal = patchAttack ? patchSignal : undefined;
+          firstPatchAttack = false;
+          if (signal?.aborted) return;
+          originalNoteOn(values[0], patchAttack);
+          if (signal && hex.audioContext.currentTime < hex.attackTime)
+            signal.addEventListener("abort", cancelPendingAttack, { once: true });
         };
         hex._sourceEnded = false;
         hex.needsRetainedVoiceRecovery = () => hex._sourceEnded === true || hex.release === true ||
           (hex._attackAttempted === true && (!hex.source ||
             hex.audioContext !== sharedAudioContext || hex.audioContext?.state === "closed"));
         hex._onSourceEnded = () => {
+          patchSignal?.removeEventListener("abort", cancelPendingAttack);
           hex._sourceEnded = true;
           activeHexes.delete(hex);
           knownHexes.delete(hex);
         };
         const originalNoteOff = hex.noteOff.bind(hex);
-        hex.noteOff = (release_velocity) => {
-          originalNoteOff(release_velocity);
+        hex.noteOff = (...args) => {
+          originalNoteOff(...args);
           activeHexes.delete(hex);
           if (!hex.source) knownHexes.delete(hex);
         };
@@ -636,11 +641,12 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
     synth.shutdown = ({ panic = false } = {}) => panic ? synth.allSoundOff() : synth.releaseAll();
     return smoothOutputToggle(synth, {
       keepWarm: true,
+      needsFadeIn: () => outputFadePending,
       mute: durationMs => recoveryGate?.mute(durationMs),
-      fadeIn: () => {
+      fadeIn: ({ durationMs }) => {
         if (!recoveryMuted) {
           outputFadePending = false;
-          recoveryGate?.fadeIn({ fromCurrent: true, durationMs: 40 });
+          recoveryGate?.fadeIn({ fromCurrent: true, durationMs });
         }
       },
     });
@@ -717,7 +723,7 @@ function filterCutoffForVoice(filterCoeffs, position, playedFrequency, audioCont
   return Math.max(20, Math.min(maximum, baseCutoff * trackingRatio));
 }
 
-ActiveHex.prototype.noteOn = function () {
+ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
   // Guard: prepare() may not have completed yet if the user is very fast
   if (!this.sampleBuffer || !this.audioContext) return;
 
@@ -788,19 +794,32 @@ ActiveHex.prototype.noteOn = function () {
 
   source.connect(gainNode);
   gainNode.connect(filterNode);
-  filterNode.connect(this.masterGain || this.audioContext.destination);
+  // Keep the patch fade downstream of both expression automation and filter ringing.
+  const gate = this.audioContext.createGain();
+  filterNode.connect(gate);
+  gate.connect(this.masterGain || this.audioContext.destination);
+  this.patchGate = gate;
 
   gainNode.gain.value = 0;
-  source.start(0);
+  const start = sampleEventTime(this.audioContext, timestamp);
+  this.patchRiseTime = patchAttack ? 0.001 : 0;
+  gate.gain.value = patchAttack ? 0 : 1;
+  if (patchAttack) {
+    gate.gain.setValueAtTime(0, start);
+    gate.gain.linearRampToValueAtTime(1, start + this.patchRiseTime);
+  }
+  source.start(start);
+  this.attackTime = start;
   recordTouchAudio("samples", this.audioContext);
   this._sourceEnded = false;
   // A late completion from an older source must not invalidate a new attack.
   source.onended = () => {
+    gate.disconnect();
     if (this.source === source) this._onSourceEnded?.();
   };
   gainNode.gain.setTargetAtTime(
     this.sampleGain * vol,
-    this.audioContext.currentTime,
+    start,
     this.sampleAttack,
   );
   this.source = source;
@@ -904,22 +923,41 @@ ActiveHex.prototype.modwheel = function (value) {
 };
 ActiveHex.prototype.expression = function () { };
 
-ActiveHex.prototype.noteOff = function (_release_velocity) {
+function sampleEventTime(context, timestamp) {
+  return context.currentTime + (Number.isFinite(timestamp) ? Math.max(0, timestamp - performance.now()) / 1000 : 0);
+}
+
+ActiveHex.prototype.noteOff = function (_release_velocity, timestamp, fadeMs) {
   // Guard against double noteOff - prevents clicks from duplicate release calls
   if (this._noteOffCalled) return;
   this._noteOffCalled = true;
   this.release = true;
 
   if (this.gainNode && this.audioContext) {
-    const now = this.audioContext.currentTime;
+    const now = sampleEventTime(this.audioContext, timestamp);
+    if (now < this.attackTime) {
+      this.source.stop(now);
+      return;
+    }
+    if (fadeMs != null) {
+      const gain = this.patchGate.gain;
+      const level = this.patchRiseTime ? Math.min(1, (now - this.attackTime) / this.patchRiseTime) : 1;
+      gain.cancelScheduledValues(now);
+      if (level < 1) gain.linearRampToValueAtTime(level, now);
+      else gain.setValueAtTime(1, now);
+      const end = now + fadeMs / 1000;
+      gain.linearRampToValueAtTime(0, end);
+      this.source.stop(end);
+      return;
+    }
     const releaseTime = this.sampleRelease || 4.0;
 
-    // Cancel any scheduled values
-    this.gainNode.gain.cancelScheduledValues(now);
-
-    // CRITICAL: Must set current value explicitly with setValueAtTime
-    // exponentialRampToValueAtTime requires a definite starting point
-    this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
+    if (this.gainNode.gain.cancelAndHoldAtTime) {
+      this.gainNode.gain.cancelAndHoldAtTime(now);
+    } else {
+      this.gainNode.gain.cancelScheduledValues(now);
+      this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
+    }
 
     // Use exponentialRampToValueAtTime for smooth fade to silence
     // Must use a value > 0 (0.0001) because exponential ramp can't reach 0
