@@ -196,8 +196,8 @@ it.each([
     expect(nodes[1].port.postMessage).toHaveBeenCalledWith({
       type: "set-smoothing", pressureMs: 120, expressionMs: 60, minimumMs: 0,
     });
-    expect(gains[2].gain.value).toBe(0);
-    expect(gains[2].connect).not.toHaveBeenCalledWith(context.destination);
+    expect(gains[3].gain.value).toBe(0);
+    expect(gains[3].connect).not.toHaveBeenCalledWith(context.destination);
     expect(engine.node).toBe(nodes[1]);
     expect(nodes[0].disconnect).toHaveBeenCalledOnce();
     expect(nodes[0].port.close).toHaveBeenCalledOnce();

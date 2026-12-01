@@ -199,3 +199,41 @@ it("uses the Exquis defaults on first connection and preserves the working setup
   expect(empty.selected).toBe("No bindings");
   expect(empty.bindings).toHaveLength(0);
 });
+
+it("maps Exquis CC41 to master volume and toggles mute once per CC21 press", () => {
+  localStorage.clear();
+  let muted = 0;
+  const apply = vi.fn((id, value) => { if (id === "master:mute") muted = value; });
+  const manager = createKeybindings(localStorage, apply, () => muted);
+  manager.setExquisPort("ex");
+  const send = (cc, value) => manager.input(midiBindingInput({ id: "ex" }, [0xb0, cc, value]));
+  send(41, 0);
+  expect(apply).toHaveBeenLastCalledWith("master:volume", -48.1);
+  send(41, 127);
+  expect(apply).toHaveBeenLastCalledWith("master:volume", 12);
+  apply.mockClear();
+  for (const value of [127, 127, 0, 127, 0]) send(21, value);
+  expect(apply.mock.calls).toEqual([["master:mute", 1], ["master:mute", 0]]);
+});
+
+it("loads Exquis over an empty workspace but retains a chosen user setup", () => {
+  const { make } = setup();
+  localStorage.setItem("hexatone_keybindings_v1", JSON.stringify({ bindings: [], presets: [] }));
+  const manager = make();
+  manager.setExquisPort("connected");
+  expect(manager.selected).toBe("Exquis");
+  manager.savePreset("My keys", true);
+  manager.remove(manager.bindings[0]);
+  const restored = make();
+  restored.setExquisPort("reconnected");
+  expect(restored.selected).toBe("My keys");
+  expect(restored.dirty).toBe(true);
+});
+
+it("routes F1 through F4 to the four engine switches in the Exquis setup", () => {
+  const { manager, apply } = setup();
+  manager.setExquisPort("ex");
+  for (const code of ["F1", "F2", "F3", "F4"])
+    manager.input({ source: { type: "Key", code }, value: 1 });
+  expect(apply.mock.calls.map(([id]) => id)).toEqual(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
+});

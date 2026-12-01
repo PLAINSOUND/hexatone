@@ -22,6 +22,7 @@ function snapToStep(value, min, step) {
 
 export default function CustomRangeSlider({
   ariaLabel,
+  ariaValueText,
   bindingTarget,
   bindingLabel,
   min,
@@ -33,6 +34,7 @@ export default function CustomRangeSlider({
   exponent = 1,
   knee,
   fineDrag = false,
+  shiftStep,
   onInputValue,
   onCommitValue,
 }) {
@@ -81,6 +83,7 @@ export default function CustomRangeSlider({
         ? safeMin + ratio / knee.position * (knee.value - safeMin)
         : knee.value + ((ratio - knee.position) / (1 - knee.position)) ** kneeExponent * (safeMax - knee.value)
       : safeMin + ratio ** safeExponent * (safeMax - safeMin);
+    if (shiftKey && shiftStep) return ratio === 0 ? safeMin : Math.round(raw / shiftStep) * shiftStep;
     if (!Number.isFinite(defaultValue)) return raw;
     const offset = raw - defaultValue;
     const extent = offset < 0 ? defaultValue - safeMin : safeMax - defaultValue;
@@ -137,6 +140,10 @@ export default function CustomRangeSlider({
     else if (event.key === "End") nextValue = safeMax;
     else return;
 
+    if (shiftStep && event.shiftKey && event.key.startsWith("Arrow")) {
+      const current = Number(clampedValue.toFixed(10)) / shiftStep;
+      nextValue = (direction > 0 ? Math.floor(current) + 1 : Math.ceil(current) - 1) * shiftStep;
+    }
     event.preventDefault();
     commitNumericValue(nextValue, true);
   };
@@ -161,6 +168,7 @@ export default function CustomRangeSlider({
       aria-valuemin={safeMin}
       aria-valuemax={safeMax}
       aria-valuenow={clampedValue}
+      aria-valuetext={ariaValueText}
       class={`settings-range-slider${isActive ? " settings-range-slider--active" : ""}${disabled ? " settings-range-slider--disabled" : ""}`}
       onClick={event => event.preventDefault()}
       onPointerDown={beginDrag}
@@ -189,6 +197,7 @@ CustomRangeSlider.propTypes = {
   defaultValue: PropTypes.number,
   exponent: PropTypes.number,
   fineDrag: PropTypes.bool,
+  shiftStep: PropTypes.number,
   knee: PropTypes.shape({ value: PropTypes.number.isRequired, position: PropTypes.number.isRequired, exponent: PropTypes.number }),
   onInputValue: PropTypes.func,
   onCommitValue: PropTypes.func,

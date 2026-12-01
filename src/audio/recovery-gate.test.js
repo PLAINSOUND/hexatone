@@ -14,7 +14,7 @@ it("mutes and ramps a separate output gain without changing musical volume", () 
   const context = {
     currentTime: 5,
     destination: {},
-    createGain: vi.fn().mockReturnValueOnce(node).mockReturnValueOnce(silentSink),
+    createGain: vi.fn().mockReturnValueOnce(node).mockReturnValueOnce(silentSink).mockReturnValue({ gain: {}, connect: vi.fn(), disconnect: vi.fn() }),
   };
   const gate = createRecoveryGate(context, true);
   expect(gain.value).toBe(0);
@@ -23,7 +23,7 @@ it("mutes and ramps a separate output gain without changing musical volume", () 
   gate.mute();
   expect(node.disconnect).toHaveBeenCalledOnce();
   gate.fadeIn();
-  expect(node.connect).toHaveBeenLastCalledWith(context.destination);
+  expect(node.connect).toHaveBeenLastCalledWith(context.createGain.mock.results[2].value);
   expect(node.disconnect).toHaveBeenCalledTimes(2);
   expect(gain.setValueAtTime).toHaveBeenCalledWith(0, 5);
   expect(gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, 5.08);
@@ -38,7 +38,7 @@ it("reverses a toggle fade from its current level without a gain discontinuity",
   const node = { gain, connect: vi.fn(), disconnect: vi.fn() };
   const sink = { gain: { value: 0 }, connect: vi.fn(), disconnect: vi.fn() };
   const context = { state: "running", currentTime: 5, destination: {},
-    createGain: vi.fn().mockReturnValueOnce(node).mockReturnValueOnce(sink) };
+    createGain: vi.fn().mockReturnValueOnce(node).mockReturnValueOnce(sink).mockReturnValue({ gain: {}, connect: vi.fn(), disconnect: vi.fn() }) };
   const gate = createRecoveryGate(context);
   gate.mute(30);
   context.currentTime = 5.015;

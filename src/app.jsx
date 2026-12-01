@@ -4475,7 +4475,13 @@ const App = () => {
     },
   });
 
-  const exquisBindingPort = exquisRawPorts?.input?.id;
+  const exquisBindingPort = useMemo(() => {
+    if (exquisRawPorts?.input) return exquisRawPorts.input.id;
+    for (const input of midi?.inputs?.values() ?? []) {
+      if (input.state !== "disconnected" && detectController(input.name?.toLowerCase() ?? "")?.id === "exquis") return input.id;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Web MIDI mutates the input map in place on hot-plug.
+  }, [exquisRawPorts?.input, midi, midiTick]);
   useLayoutEffect(() => keybindings.setExquisPort(exquisBindingPort), [keybindings, exquisBindingPort]);
   const [timedRunning, setTimedRunning] = useState(false);
   const [boundTransport, setBoundTransport] = useState(false);

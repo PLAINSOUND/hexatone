@@ -1,3 +1,4 @@
+import { masterVolume, masterMute, masterFloor, migrateMasterDb } from "../audio/master-output.js";
 import { midiSettingBindings } from "./midi-setting-bindings.js";
 import { transportButtons } from "./workspace-bindings.js";
 import { exquisPanelButtons } from "./exquis-control-bindings.js";
@@ -8,8 +9,8 @@ const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13:
 const storageKey = "hexatone_keybindings_v1";
 const engines = new Set(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
 export const isEngineBinding = id => engines.has(id);
-export const isSwitchBinding = id => isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap";
-const supported = id => typeof id === "string" && (Object.hasOwn(midiSettingBindings, id) || isSwitchBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
+export const isSwitchBinding = id => isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap" || id === masterMute;
+const supported = id => typeof id === "string" && (id === masterVolume || Object.hasOwn(midiSettingBindings, id) || isSwitchBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
 
 export function midiBindingInput(port, data) {
   if (!data?.length) return;
@@ -47,23 +48,38 @@ const valid = b => supported(b?.target?.id) && typeof b.target.label === "string
   (b.target.id.startsWith("recall:") ? b.mode === "recall" : isSwitchBinding(b.target.id) ? b.mode === "toggle" : ["linear", "toggle", "reverse"].includes(b.mode)) &&
   [b.low, b.high].every(n => n >= b.target.min && n <= b.target.max);
 
+function migrateBinding(binding) {
+  if (binding.target.id !== masterVolume || binding.target.min !== -61) return binding;
+  return { ...binding, target: { ...binding.target, min: masterFloor, step: 0.1 },
+    low: migrateMasterDb(binding.low), high: migrateMasterDb(binding.high) };
+}
+
+function exquisCC(number, id, label, min, max, step, mode = "linear") {
+  return { target: { id, label, min, max, step },
+    source: { controller: "exquis", device: "Exquis", type: "CC", channel: 1, number },
+    low: min, high: max, mode };
+}
+
+const engineSwitches = [...engines].map((id, index) => ({
+  target: { id, label: ["DSF Oscillator", "Internal Sounds", "FluidSynth", "SuperCollider"][index], min: 0, max: 1, step: 1 },
+  source: { type: "Key", code: "F" + (index + 1) }, low: 0, high: 1, mode: "toggle",
+}));
+
 export const builtinKeybindings = [
   { name: "No bindings", description: "An empty setup.", bindings: [] },
-  { name: "Exquis", description: "Play pauses or resumes timed playback. Back and Forward step through cues. These sequencer bindings are active only when Exquis is linked to a Hexatone layout in App Mode. CC44 controls SuperSonic brightness.",
+  { name: "Exquis", description: "Play pauses or resumes timed playback. Back and Forward step through cues. These sequencer bindings are active only when Exquis is linked to a Hexatone layout in App Mode. CC41 controls master volume, CC21 toggles mute, and CC44 controls SuperSonic brightness. F1–F4 toggle the four built-in engines.",
     bindings: [[5, "timed-play", transportButtons["timed-play"]], [8, "marker-back", "Previous cue"], [9, "marker-forward", "Next cue"]]
       .map(([number, action, label]) => ({
         target: { id: "recall:transport:" + action, label, min: 0, max: 1, step: 1 },
         source: { type: "Exquis button", device: "Exquis", number }, low: 0, high: 1, mode: "recall",
-      })).concat({
-        target: { id: "osc_brightness", label: "SuperSonic Brightness", min: 0, max: 1, step: 0.01 },
-        source: { controller: "exquis", device: "Exquis", type: "CC", channel: 1, number: 44 },
-        low: 0, high: 1, mode: "linear",
-      }) },
+      })).concat(
+        exquisCC(41, masterVolume, "Master Volume", masterFloor, 12, 0.1),
+        exquisCC(21, masterMute, "Master Mute", 0, 1, 1, "toggle"),
+        exquisCC(44, "osc_brightness", "SuperSonic Brightness", 0, 1, 0.01),
+        engineSwitches,
+      ) },
   { name: "Engine switches", description: "F1–F4 toggle DSF, Internal Sounds, FluidSynth and SuperCollider.",
-    bindings: [...engines].map((id, index) => ({
-      target: { id, label: ["DSF Oscillator", "Internal Sounds", "FluidSynth", "SuperCollider"][index], min: 0, max: 1, step: 1 },
-      source: { type: "Key", code: "F" + (index + 1) }, low: 0, high: 1, mode: "toggle",
-    })) },
+    bindings: engineSwitches },
 ];
 
 function uniqueName(name, records) {
@@ -73,7 +89,6 @@ function uniqueName(name, records) {
 }
 
 export function createKeybindings(storage, apply, read) {
-  let hasWorkingSetup = false;
   let exquisPort;
   let bindings = [];
   let presets = [];
@@ -84,17 +99,29 @@ export function createKeybindings(storage, apply, read) {
   try {
     const saved = JSON.parse(storage.getItem(storageKey));
     const working = Array.isArray(saved) ? saved : saved?.bindings;
-    if (Array.isArray(working)) { bindings = working.filter(valid); hasWorkingSetup = true; }
+    if (Array.isArray(working)) bindings = working.filter(valid).map(migrateBinding);
     if (Array.isArray(saved?.presets)) presets = saved.presets
       .filter(p => typeof p?.name === "string" && Array.isArray(p.bindings))
-      .map(p => ({ name: p.name, description: typeof p.description === "string" ? p.description : "", bindings: p.bindings.filter(valid) }));
+      .map(p => ({ name: p.name, description: typeof p.description === "string" ? p.description : "", bindings: p.bindings.filter(valid).map(migrateBinding) }));
     builtin = saved?.builtin === true;
     selected = saved?.selected ?? "";
     if (!current()) { selected = ""; builtin = false; }
     metadata = { name: saved?.metadata?.name ?? selected, description: saved?.metadata?.description ?? current()?.description ?? "" };
-    if (builtin && selected === "Exquis" &&
-        metadata.description === "Play pauses or resumes timed playback. Back and Forward step through cues. CC44 controls SuperSonic brightness.")
-      metadata.description = current().description;
+    if (builtin && current()) {
+      // Older versions stored a full copy even when the factory preset was untouched.
+      const legacyDescription = "Play pauses or resumes timed playback. Back and Forward step through cues.";
+      const previousDescriptions = [legacyDescription, legacyDescription + " CC44 controls SuperSonic brightness.",
+        legacyDescription + " These sequencer bindings are active only when Exquis is linked to a Hexatone layout in App Mode. CC44 controls SuperSonic brightness."];
+      const legacyDefault = saved?.builtinEdited == null && selected === "Exquis" && metadata.name === selected &&
+        previousDescriptions.includes(metadata.description) && JSON.stringify(bindings) === JSON.stringify(
+          current().bindings.filter(b => b.source.type === "Exquis button" || (b.source.number === 44 && metadata.description.includes("CC44")))
+            .map(b => b.source.number === 5 && bindings[0]?.target?.label === "Play or pause timed playback"
+              ? { ...b, target: { ...b.target, label: "Play or pause timed playback" } } : b));
+      if (saved?.builtinEdited === false || legacyDefault) {
+        bindings = current().bindings;
+        metadata = { name: selected, description: current().description };
+      }
+    }
   } catch { /* Start with an empty list when local storage is unavailable. */ }
   let draft = null;
   const changes = new EventTarget();
@@ -109,8 +136,10 @@ export function createKeybindings(storage, apply, read) {
   }));
   indexBindings();
   const commit = (next, library = presets, name = selected, isBuiltin = builtin, fields = metadata) => {
-    storage.setItem(storageKey, JSON.stringify({ bindings: next, presets: library, selected: name, builtin: isBuiltin, metadata: fields }));
-    hasWorkingSetup = true;
+    const factory = isBuiltin && builtinKeybindings.find(record => record.name === name);
+    const builtinEdited = !!factory && (fields.name !== name || fields.description !== factory.description ||
+      (next !== factory.bindings && JSON.stringify(next) !== JSON.stringify(factory.bindings)));
+    storage.setItem(storageKey, JSON.stringify({ bindings: next, presets: library, selected: name, builtin: isBuiltin, builtinEdited, metadata: fields }));
     metadata = fields;
     builtin = isBuiltin;
     presets = library;
@@ -129,7 +158,7 @@ export function createKeybindings(storage, apply, read) {
     setExquisPort(port) {
       if (port === exquisPort) return;
       exquisPort = port;
-      if (port && !hasWorkingSetup && !draft) this.selectPreset("Exquis", true);
+      if (port && !selected && !bindings.length && !metadata.name && !metadata.description && !draft) this.selectPreset("Exquis", true);
       else { indexBindings(); publish(); }
     },
     editMetadata(update) { commit(bindings, presets, selected, builtin, { ...metadata, ...update }); },
@@ -157,7 +186,7 @@ export function createKeybindings(storage, apply, read) {
         if (typeof record?.name !== "string" || !record.name.trim() || !Array.isArray(record.bindings) ||
             !record.bindings.every(valid))
           throw new Error("Invalid keybinding preset.");
-        next.push({ name: uniqueName(record.name.trim(), next), description: typeof record.description === "string" ? record.description : "", bindings: record.bindings });
+        next.push({ name: uniqueName(record.name.trim(), next), description: typeof record.description === "string" ? record.description : "", bindings: record.bindings.map(migrateBinding) });
       }
       commit(bindings, next);
     },

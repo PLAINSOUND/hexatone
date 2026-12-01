@@ -1,3 +1,4 @@
+import { masterVolume, masterFloor } from "../audio/master-output.js";
 import { dsfEnvelopeStep } from "../dsf_synth/controls.js";
 
 export const sourceId = s => s.type === "Key" ? `key:${s.code}` : `midi:${s.port}:${s.channel ?? ""}:${s.type}:${s.number ?? ""}`;
@@ -56,7 +57,9 @@ export function createBindingRouter(apply, read) {
         let raw = low + (high - low) * ratio;
         if (source.type === "CC" && (mode === "linear" || mode === "reverse")) {
           const span = (high - low) * (mode === "reverse" ? -1 : 1);
-          if (fine) {
+          if (fine && target.id === masterVolume) {
+            raw = raw <= masterFloor ? masterFloor : Math.max(Math.min(low, high), Math.min(Math.max(low, high), Math.round(raw)));
+          } else if (fine) {
             const start = fineValues.get(binding) ?? read(target.id);
             const delta = (value - (previous ?? value)) * (centered ? 1.27 : 1);
             raw = Math.max(Math.min(low, high), Math.min(Math.max(low, high), start + delta * span / 10));

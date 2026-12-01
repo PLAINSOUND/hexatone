@@ -1,9 +1,31 @@
+import { masterFloor, masterVolume, masterMute, readMasterOutput, setMasterOutput, subscribeMasterOutput } from "../audio/master-output.js";
+import CustomRangeSlider from "./shared/range-slider.jsx";
 import { countAudioTestEvent } from "../audio/runtime-diagnostics.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, restoreSelection, storeSoundSelection, availableUserSoundName, captureUserSound, loadUserSounds, parseUserSounds, saveUserSounds, sameSoundSettings, userSoundHasChanges } from "../persistence/user-sounds.js";
 import { orderPresetsByName } from "../persistence/preset-name-order.js";
 import { exportFilename } from "../persistence/export-filename.js";
 import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "../fluidsynth_synth/index.js";
+
+function MasterOutputControls() {
+  const [, refresh] = useState(0);
+  useLayoutEffect(() => subscribeMasterOutput(() => refresh(n => n + 1)), []);
+  const db = readMasterOutput(masterVolume);
+  const display = (db === masterFloor ? "−∞" : (db > 0 ? "+" : "") + db.toFixed(1)) + " dB";
+  return <>
+    <label>Master Volume
+      <span class="sidebar-input settings-form__range-row">
+        <CustomRangeSlider bindingTarget={masterVolume} ariaLabel="Master Volume" ariaValueText={display} min={masterFloor} max={12}
+          step={0.1} shiftStep={1} value={db} onInputValue={v => setMasterOutput(masterVolume, v)} />
+        <span class="settings-form__range-value">{display}</span>
+      </span>
+    </label>
+    <label>Mute
+      <input type="checkbox" data-binding-target={masterMute} data-binding-label="Master Mute"
+        checked={!!readMasterOutput(masterMute)} onChange={e => setMasterOutput(masterMute, e.currentTarget.checked)} />
+    </label>
+  </>;
+}
 
 function SoundName({ name, onInput, selectedSound, capture, soundSession, workingSoundChanges, visible }) {
   const [editing, setEditing] = useState(false);
@@ -181,6 +203,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
         })}>Export .json</button>
     </div>
     {error && <p class="preset-error" role="alert">{error}</p>}
+    <MasterOutputControls />
     {children}
   </fieldset>
   <fieldset>

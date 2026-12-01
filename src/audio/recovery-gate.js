@@ -1,3 +1,5 @@
+import { acquireMasterOutput, releaseMasterOutput } from "./master-output.js";
+
 // Separate from musical volume: recovery must not overwrite a user's fader.
 export function createRecoveryGate(context, muted = false) {
   const node = context.createGain();
@@ -7,9 +9,11 @@ export function createRecoveryGate(context, muted = false) {
   const silentSink = context.createGain();
   silentSink.gain.value = 0;
   silentSink.connect(context.destination);
+  const output = acquireMasterOutput(context);
+  let released = false;
   let disconnected = muted;
   node.gain.value = muted ? 0 : 1;
-  node.connect(muted ? silentSink : context.destination);
+  node.connect(muted ? silentSink : output);
   let fadeTimer;
   let ramp = null;
   const levelAt = now => ramp
@@ -47,7 +51,7 @@ export function createRecoveryGate(context, muted = false) {
       node.gain.value = level;
       if (disconnected) {
         node.disconnect();
-        node.connect(context.destination);
+        node.connect(output);
         disconnected = false;
       }
       const start = now + delayMs / 1000;
@@ -62,6 +66,8 @@ export function createRecoveryGate(context, muted = false) {
       clearTimeout(fadeTimer);
       node.disconnect();
       silentSink.disconnect();
+      if (!released) releaseMasterOutput(context);
+      released = true;
     },
   };
 }

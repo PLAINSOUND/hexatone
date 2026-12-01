@@ -1,3 +1,4 @@
+import { masterVolume, masterMute } from "../audio/master-output.js";
 import { midiSettingBindings } from "../input/midi-setting-bindings.js";
 import { releaseControls } from "../osc_synth/release-controls.js";
 import { bindingLabel, canvasControls, transportButtons } from "../input/workspace-bindings.js";
@@ -41,7 +42,7 @@ const destinations = {
   HEXATONE: ["recall:tuning:builtin", "recall:step:builtin", "recall:tuning:user", "recall:step:user"],
   SEQUENCER: ["sequencer:snap", "recall:position", ...Object.keys(transportButtons).map(key => "recall:transport:" + key), "transport:speed", "transport:pitch"],
   MIDI: ["recall:filter:lumatone", "recall:filter:hakenaudio", ...Object.keys(midiSettingBindings)],
-  SOUNDS: ["recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
+  SOUNDS: [masterVolume, masterMute, "recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
     "partials", "timbre", "timbreAmount", "timbreAttack", "timbreDecay", "timbreSustain", "timbreRelease",
     ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressure", "timbreResponse"].map(key => "dsf_" + key),
     "output_sample", "synth_volume", "output_fluidsynth", FLUID_VOLUME_KEY, REVERB_KEY,
@@ -199,7 +200,7 @@ export function KeybindingDialog({ manager, midi }) {
       <label>Mapping <select value={mode} onChange={e => manager.edit({ mode: e.currentTarget.value })}>
         <option value="linear">Linear</option><option value="reverse">Reverse</option><option value="toggle">Toggle endpoints</option>
       </select></label>
-      {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">Hold SHIFT while moving for fine adjustment.</p>}
+      {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">{target.id === masterVolume ? "Hold SHIFT for whole dB steps." : "Hold SHIFT while moving for fine adjustment."}</p>}
       {[["From", "low", low], ["To", "high", high]].map(([label, field, value]) =>
         <label key={field}>{label} <input required type="text" inputMode="decimal" name={field}
           defaultValue={value} onInput={e => e.currentTarget.setCustomValidity("")}
