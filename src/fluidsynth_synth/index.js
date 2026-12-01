@@ -667,15 +667,24 @@ export async function waitForColdBankGap(canLoad, signal, onWaiting) {
 export async function loadFluidSynthSoundFont(file, options = {}) {
   const { canLoadColdBank, signal, onWaitingForSilence } = options;
   if (!file) throw new Error("Choose a SoundFont file first");
-  recordAudioRuntime("fluidsynth-soundfont-load-start");
-  // A suspended context cannot render the block that commits a waiting bank.
-  if (engine?.context.state && engine.context.state !== "running") {
-    if (!await ensureFluidSynthEngineAwake()) {
-      throw new Error("Audio is suspended. Activate audio before loading SoundFonts.");
+  const detail = { bank: file.name, operation: options.prepareOnly ? "preload" : "select" };
+  recordAudioRuntime("fluidsynth-soundfont-load-start", detail);
+  try {
+    // A suspended context cannot render the block that commits a waiting bank.
+    if (engine?.context.state && engine.context.state !== "running") {
+      if (!await ensureFluidSynthEngineAwake()) {
+        throw new Error("Audio is suspended. Activate audio before loading SoundFonts.");
+      }
     }
+    const active = await getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence });
+    const result = await loadBankIntoEngine(active, file, options);
+    recordAudioRuntime("fluidsynth-soundfont-load-complete", { ...detail, currentBank: active.soundfontSource?.name });
+    return result;
+  } catch (error) {
+    recordAudioRuntime(signal?.aborted ? "fluidsynth-soundfont-load-cancelled" : "fluidsynth-soundfont-load-failed",
+      { ...detail, error: String(error.message ?? error), currentBank: engine?.soundfontSource?.name });
+    throw error;
   }
-  const active = await getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence });
-  return loadBankIntoEngine(active, file, options);
 }
 
 async function loadBankIntoEngine(active, file, {

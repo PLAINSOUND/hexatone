@@ -104,8 +104,10 @@ describe("FluidSynth settings", () => {
       fluidsynthMock.engine.soundfontSource = source;
       return { presets };
     });
-    render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
+    const cancelRestore = vi.fn();
+    render(<FluidSynthSettings settings={{ output_fluidsynth: true }} cancelStartupRestore={cancelRestore} onChange={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Current SoundFont"), { target: { value: to } });
+    expect(cancelRestore).toHaveBeenCalledOnce();
     const expected = "0:" + program;
     await vi.waitFor(() => expect(screen.getByLabelText("FluidSynth preset").value).toBe(expected));
     expect(fluidsynthMock.load).toHaveBeenCalledWith(expect.objectContaining({ name: to }),
@@ -215,7 +217,7 @@ describe("FluidSynth settings", () => {
       const menu = within(screen.getByLabelText(label));
       for (const name of names) expect(await menu.findByRole("option", { name: name + " (available)" })).toBeTruthy();
     }
-    expect(screen.getAllByText(/Preload memory full/)).toHaveLength(1);
+    expect(screen.getAllByText(/browser could not allocate memory/)).toHaveLength(1);
     expect(screen.queryByText(/RangeError/)).toBeNull();
   });
 
@@ -312,7 +314,7 @@ describe("FluidSynth settings", () => {
     fluidsynthMock.load.mockRejectedValueOnce(new Error(reason));
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
       restoreProgress={{ phase: "complete", unavailable: [{ name, reason }] }} />);
-    const message = /Preload memory full/;
+    const message = /browser could not allocate memory/;
     expect(screen.getAllByText(message)).toHaveLength(1);
     fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), {
       target: { files: [new File(["bank"], name)] },

@@ -152,7 +152,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
   const availableProgram = availableBank && (readSavedPreset(soundfontStorageKey(currentBank)) ??
     matchSoundfontVariant(requiredBank, currentName)?.preset);
   const availablePreset = availableBank && menuPresets.find(preset => `${preset.bank}:${preset.program}` === availableProgram);
-  const canShutdown = activeEngine || busy || selectedBankName || preparationRequest.current || settings.output_fluidsynth;
+  const canShutdown = activeEngine || busy || status || selectedBankName || preparationRequest.current || settings.output_fluidsynth;
   const storageActionsReady = loaded && !!source && !activeEngine?.pendingSoundfont;
   const waitingForSilence = loadingProgress?.phase === "Waiting for silence to load";
   const canCancelLoad = recalled?.phase === "waiting" ||
@@ -375,6 +375,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
   const selectSoundfont = (name, requestedPreset) => {
     const bank = playbackBanks.get(name);
     if (!bank) return;
+    cancelStartupRestore?.();
     setFeedbackOwner("current");
     setStatus("");
     soundRecall?.cancel({ quiet: true });
@@ -501,7 +502,7 @@ const FluidSynthSettings = ({ settings, onChange, soundSession, soundRecall, onW
 
       {!settings.output_fluidsynth && currentMessage && <p role="status" class="settings-form__feedback">{currentMessage}</p>}
 
-      <PrepareSoundfonts onRemove={removeBank} name={libraryBankName} onSelectName={setLibraryBankName} feedbackOwner={feedbackOwner} onManualSelection={() => { setFeedbackOwner("preload"); setStatus(""); setStorageStatus(""); }} request={preparationRequest} onBanksLoaded={selectPreparedSoundBank} onBankAvailableOrDownloading={dismissBankNotice} cache={cache} disabled={busy || recallPending} canLoadColdBank={canLoadColdBank}
+      <PrepareSoundfonts onLoadStart={cancelStartupRestore} onRemove={removeBank} name={libraryBankName} onSelectName={setLibraryBankName} feedbackOwner={feedbackOwner} onManualSelection={() => { setFeedbackOwner("preload"); setStatus(""); setStorageStatus(""); }} request={preparationRequest} onBanksLoaded={selectPreparedSoundBank} onBankAvailableOrDownloading={dismissBankNotice} cache={cache} disabled={busy || recallPending} canLoadColdBank={canLoadColdBank}
         onReplaceForMemory={replaceForMemory} localFiles={localFiles.current} bankState={bankState} playbackBanks={playbackBanks} bankLabel={bankLabel} banks={banks} onRemember={rememberBanks} restoreProgress={restoreProgress}>
       {storageActionsReady ? (
         <div class="fluidsynth-settings__load-row">

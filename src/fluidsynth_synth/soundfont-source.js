@@ -1,4 +1,5 @@
 /** Cache-first SoundFont file access, independent of UI and native loading. */
+import { isSoundfontAllocationError } from "./load-error.js";
 import { isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 
@@ -70,7 +71,7 @@ export function createSoundfontSource({
           return bytes;
         }
       } catch (error) {
-        if (error.name === "AbortError") throw error;
+        if (error.name === "AbortError" || isSoundfontAllocationError(error)) throw error;
         if (!allowDownload)
           throw new Error(
             "Stored copy unavailable. Add the bank again in Load SoundFonts.",

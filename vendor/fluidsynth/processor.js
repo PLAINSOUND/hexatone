@@ -338,7 +338,8 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       inputBytes: message.bytes.byteLength, memory: this.memorySizes() });
     let soundfontId;
     try {
-      this.module.FS.writeFile(path, new Uint8Array(message.bytes));
+      // The sender transferred this bank buffer. MEMFS can retain it directly.
+      this.module.FS.writeFile(path, new Uint8Array(message.bytes), { canOwn: true });
       this.soundfontFileBytes = previousBytes + message.bytes.byteLength;
       const fileReadyAt = Date.now();
       const pathPointer = this.module.stringToNewUTF8(path);

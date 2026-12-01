@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { soundfontAdmission, soundfontCacheBudget } from "../fluidsynth_synth/cache-budget.js";
-import { soundfontErrorDetail } from "../fluidsynth_synth/load-error.js";
+import { isSoundfontAllocationError, soundfontErrorDetail } from "../fluidsynth_synth/load-error.js";
 import { HOSTED_SOUNDFONTS } from "../fluidsynth_synth/soundfont-catalog.js";
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "../fluidsynth_synth/index.js";
 import { createSoundfontSource } from "../fluidsynth_synth/soundfont-source.js";
@@ -11,9 +11,10 @@ const formatMiB = bytes => `${Math.ceil(bytes / (1024 * 1024)).toLocaleString()}
 function loadFailures(failures, onReload = false) {
   const messages = new Set();
   for (const { name, reason } of failures) {
-    if (/memory budget exceeded|out of memory|allocation failed/i.test(reason)) {
+    if (/memory budget exceeded/i.test(reason)) {
       messages.add(onReload ? "Preload memory full. Additional SoundFonts remain available." : 'Preload memory full. Please select the desired soundfont manually in "Current SoundFont".');
     }
+    else if (isSoundfontAllocationError(reason)) messages.add(soundfontErrorDetail(reason));
     else {
       const detail = soundfontErrorDetail(reason);
       messages.add(onReload ? `Could not load on reload. ${name} (${detail})` : `Could not load ${name}: ${detail}`);
@@ -22,7 +23,7 @@ function loadFailures(failures, onReload = false) {
   return [...messages].join(" · ");
 }
 
-export default function PrepareSoundfonts({ onRemove, name, onSelectName, request, cache, disabled, canLoadColdBank, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, children }) {
+export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelectName, request, cache, disabled, canLoadColdBank, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, children }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [unloadingBank, setUnloadingBank] = useState(null);
@@ -60,6 +61,7 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
   };
   const prepare = async (banks) => {
     if (request.current) return;
+    onLoadStart?.();
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
@@ -129,7 +131,7 @@ export default function PrepareSoundfonts({ onRemove, name, onSelectName, reques
           if (!signal.aborted) onBankAvailableOrDownloading?.();
         } catch (error) {
           signal.throwIfAborted();
-          if (/memory budget exceeded|out of memory|allocation failed/i.test(error.message) &&
+          if (/memory budget exceeded/i.test(error.message) &&
               memory?.estimatedBytes > 0 && admission?.fitsAlone) {
             await copySaved;
             signal.throwIfAborted();

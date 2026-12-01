@@ -112,3 +112,10 @@ it("reuses a resident full bank before reading a slim bank from disk", async () 
   expect(result).toMatchObject({ candidate: preset.fallback, source: { url } });
   expect(storage.read).not.toHaveBeenCalled();
 });
+
+it("reports an allocation failure reading a browser copy without downloading it again", async () => {
+  const error = new RangeError("Array buffer allocation failed");
+  storage.read.mockResolvedValue({ blob: { arrayBuffer: async () => { throw error; } } });
+  await expect(make({ allowDownload: true }).arrayBuffer()).rejects.toBe(error);
+  expect(fetch).not.toHaveBeenCalled();
+});
