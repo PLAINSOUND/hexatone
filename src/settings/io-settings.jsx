@@ -41,7 +41,7 @@ const IOSettings = ({
   keysRef,
   oscBrightness,
   onOscBrightnessChange,
-  onOscQuickReleaseRasterOnlyChange,
+  onOscReleaseRasterOnlyChange,
   midiLearnActive,
   hakenPedalLearnActive,
   lumatoneRawPorts,
@@ -127,7 +127,7 @@ const IOSettings = ({
         oscLayerSwitches={oscLayerSwitches}
         oscBrightness={oscBrightness}
         onOscBrightnessChange={onOscBrightnessChange}
-        onOscQuickReleaseRasterOnlyChange={onOscQuickReleaseRasterOnlyChange}
+        onOscReleaseRasterOnlyChange={onOscReleaseRasterOnlyChange}
       />
       </div>
       <div hidden={panel !== "midi"}>

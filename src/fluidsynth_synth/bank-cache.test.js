@@ -252,6 +252,20 @@ it("evicts only the oldest sufficient bank and retains smaller and newer banks",
   expect(module._ps_unload_soundfont).toHaveBeenCalledExactlyOnceWith(1, 2);
 });
 
+it("releases a resident bank before receiving replacement bytes, once voices finish", () => {
+  const { p, load, render, setVoices } = setup(400);
+  load("Srutibox", { bytes: new ArrayBuffer(150) });
+  setVoices(1);
+  p.handleMessage({ type: "make-soundfont-room", fileBytes: 120, requestId: 7 });
+  render();
+  expect(p.soundfontCache.has("Srutibox")).toBe(true);
+  setVoices(0);
+  render(); // Render the last release block.
+  render();
+  expect(p.soundfontCache.size).toBe(0);
+  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "soundfont-room-result", requestId: 7, fits: true });
+});
+
 it("rejects a bank larger than the entire budget without evicting anything", () => {
   const { p, load, render, module } = setup(400);
   load("Playing");

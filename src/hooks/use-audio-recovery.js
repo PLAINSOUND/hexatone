@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { createAudioRecovery, saveAudioReport } from "../audio/recovery.js";
 import { getPendingSuperSonicDiagnostics } from "../supersonic_synth/startup-diagnostics.js";
-import { audioRuntimeReport, recordAudioRuntime, captureInputTiming, recordEventLoopGap,
+import { createOutputOnsetMonitor } from "../audio/output-onset.js";
+import { setOutputOnsetMonitor, recordTouchRender, audioRuntimeReport, recordAudioRuntime, captureInputTiming, recordEventLoopGap,
   getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "../audio/runtime-diagnostics.js";
 import { blockAudioAttacks, allowAudioAttacks } from "../audio/attack-gate.js";
 import { needsMobileBackgroundRecovery } from "../audio/background-policy.js";
@@ -64,7 +65,11 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     };
     let heartbeat;
     let taskObserver;
+    let onsetMonitor;
     const stopLatency = () => {
+      onsetMonitor?.close();
+      onsetMonitor = null;
+      setOutputOnsetMonitor(null);
       clearInterval(heartbeat);
       heartbeat = undefined;
       for (const type of inputTypes) window.removeEventListener(type, capture, true);
@@ -74,6 +79,9 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     const updateLatency = () => {
       stopLatency();
       if (!getLatencyMeasurementEnabled()) return;
+      onsetMonitor = createOutputOnsetMonitor(() => synthRef.current, recordTouchRender);
+      setOutputOnsetMonitor(onsetMonitor);
+      onsetMonitor.refresh();
       heartbeatAt = performance.now();
       for (const type of inputTypes) window.addEventListener(type, capture, { capture: true, passive: true });
       heartbeat = setInterval(heartbeatTick, 25);
@@ -125,6 +133,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         previous = new Map();
         return;
       }
+      onsetMonitor?.refresh();
       const outputs = log.snapshot(synthRef.current);
       if (engineLifecycleRef?.current?.loading) {
         log.record("engines-loading", { outputs, pending: getPendingSuperSonicDiagnostics(),
@@ -203,7 +212,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       window.removeEventListener("pageshow", lifecycle);
     };
   }, [synthRef, initialiseRef, engineLifecycleRef, startupFailed]);
-  const restore = useCallback(async ({ forceRecreate = false } = {}) => {
+  const restore = useCallback(async ({ forceRecreate = false, cycleOnStart = false } = {}) => {
     if (busy.current) {
       // Serialize retries: concurrent context/worklet replacements can orphan
       // voices. Repeated taps coalesce into one fresh attempt, not a no-op.
@@ -218,8 +227,13 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     try {
       keysRef.current?.recoverCanvas?.();
       let startupErrors = [];
-      if (initialiseRef?.current &&
-          (!recorder.current.snapshot(synthRef.current).length || initialiseRef.current.needed?.())) {
+      const graph = synthRef.current;
+      const missingFluidOutput = settingsRef.current.output_fluidsynth &&
+        !(graph?.childSynths?.() ?? [graph]).some(output => output?.audioBackend === "fluidsynth") &&
+        needsInitialAudioStart(graph, { output_fluidsynth: true });
+      const needsPreparation = cycleOnStart ? needsInitialAudioStart(synthRef.current, settingsRef.current)
+        : !recorder.current.snapshot(graph).length || starting || missingFluidOutput;
+      if (initialiseRef?.current && needsPreparation) {
         recorder.current.record("audio-initialisation-start");
         let timer;
         const controller = new AbortController();
@@ -244,12 +258,13 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       }
       // Initial preparation already wakes/builds the enabled outputs. Do not
       // immediately cycle those fresh contexts as though they had interrupted.
-      const results = starting ? [] : await recorder.current.restore(synthRef.current, {
+      const cycleOrRecover = !starting || cycleOnStart;
+      const results = !cycleOrRecover ? [] : await recorder.current.restore(synthRef.current, {
         releaseNotes: () => keysRef.current?.releaseActiveBrowserNotes?.(),
-        forceRecreate,
+        forceRecreate, restartOnly: cycleOnStart,
       });
       const failed = results.filter((result) => !result.ok);
-      const recoveredBackends = starting
+      const recoveredBackends = !cycleOrRecover
         ? recorder.current.snapshot(synthRef.current).filter(output =>
           output.audioContext?.state === "running").map(output => output.backend)
         : results.filter(result => result.ok).map(result => result.backend);
@@ -261,6 +276,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           ? `Could not restore ${failed.map((result) => result.backend).join(", ")}. Retry?`
           : "Audio engines restored. Try a note; if silent, save a diagnostic report.",
       );
+      return !startupErrors.length && !failed.length;
     } catch (error) {
       recorder.current.record("recovery-error", { error: String(error.message ?? error) });
       setStatus(`Audio recovery failed: ${error.message ?? error}. Retry?`);

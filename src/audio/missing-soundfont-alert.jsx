@@ -1,4 +1,5 @@
 import { useSoundfontCopyKeys } from "../hooks/use-soundfont-copy-keys.js";
+import { readPerformanceBanks } from "../fluidsynth_synth/performance-banks.js";
 import { soundfontVariantsFor } from "../fluidsynth_synth/soundfont-catalog.js";
 import { soundfontStorageKey } from "../fluidsynth_synth/soundfont-storage.js";
 import { useEffect, useMemo, useState } from "preact/hooks";
@@ -24,10 +25,16 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, l
     : engine?.soundfontId != null;
   const storedKeys = useSoundfontCopyKeys();
   const hasCopy = soundfontVariantsFor(reference).some(bank => storedKeys.includes(soundfontStorageKey(bank)));
-  const missing = !hasCopy && !available && !engine?.pendingSoundfont && (state?.phase === "missing" ||
+  const extractedBanks = useMemo(() => readPerformanceBanks().filter(({ extractedFrom }) =>
+    extractedFrom && soundfontVariantsFor(reference).some(bank =>
+      bank.name === extractedFrom.name && bank.preset === extractedFrom.preset)), [reference, storedKeys, engine?.soundfontSource]);
+  const hasPreset = extractedBanks.some(bank => storedKeys.includes(soundfontStorageKey(bank)) ||
+    (engine?.soundfontId != null && engine.soundfontSource?.name === bank.name &&
+      bank.extractedFrom.preset === engine.selectedPreset?.bank + ":" + engine.selectedPreset?.program));
+  const missing = !hasCopy && !hasPreset && !available && !engine?.pendingSoundfont && (state?.phase === "missing" ||
     ((lookupComplete || state?.phase === "complete") && (!state || state.phase === "complete")));
   const revision = state?.revision ?? 0;
-  const overBudget = state?.phase === "over-budget" && !available;
+  const overBudget = state?.phase === "over-budget" && !available && !hasPreset;
   const manual = useSoundRecallState(recall, () => recall.manualProgress);
   const pending = manual ?? state;
   const progress = pending?.phase === "waiting" ? "Waiting for all notes to be released..." :

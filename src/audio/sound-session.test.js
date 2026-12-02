@@ -84,14 +84,14 @@ it("routes both release CCs headlessly, skips repeated values and saves one sett
   vi.useFakeTimers();
   try {
     localStorage.clear();
-    const settings = { osc_quick_release: 0.5, osc_quick_release_time: 0.25 };
-    const releaseHandlers = { osc_quick_release: vi.fn(), osc_quick_release_time: vi.fn() };
+    const settings = { osc_releaseEnvelope: 0.5, osc_releaseTime: 0.25 };
+    const releaseHandlers = { osc_releaseEnvelope: vi.fn(), osc_releaseTime: vi.fn() };
     const commit = vi.fn();
     const session = createSoundSession(() => ({ settings, releaseHandlers, commit }));
     const manager = createKeybindings(localStorage, session.setParameter, session.readParameter);
     for (const [id, number, min, max, step] of [
-      ["osc_quick_release", 70, 0, 1, 0.01],
-      ["osc_quick_release_time", 71, 0.01, 4, 0.005],
+      ["osc_releaseEnvelope", 70, 0, 1, 0.01],
+      ["osc_releaseTime", 71, 0.01, 4, 0.005],
     ]) {
       const source = { port: "knobs", type: "CC", channel: 1, number };
       manager.open({ id, label: id, min, max, step }, "listen");
@@ -104,9 +104,9 @@ it("routes both release CCs headlessly, skips repeated values and saves one sett
     }
     expect(commit).not.toHaveBeenCalled();
     expect(captureUserSound("Edited", session.settings(settings)).settings)
-      .toMatchObject({ osc_quick_release: 1, osc_quick_release_time: 4 });
+      .toMatchObject({ osc_releaseEnvelope: 1, osc_releaseTime: 4 });
     vi.advanceTimersByTime(200);
-    expect(commit).toHaveBeenCalledExactlyOnceWith({ osc_quick_release: 1, osc_quick_release_time: 4 });
+    expect(commit).toHaveBeenCalledExactlyOnceWith({ osc_releaseEnvelope: 1, osc_releaseTime: 4 });
   } finally {
     vi.useRealTimers();
   }

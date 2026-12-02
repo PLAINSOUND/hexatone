@@ -13,14 +13,15 @@ export function readPerformanceBanks() {
 export function rememberPerformanceBanks(previous, sources, preload) {
   const banks = new Map(previous.map(bank => [soundfontStorageKey(bank), bank]));
   let changed = false;
-  for (const { name, url = "", presets } of sources) {
+  for (const { name, url = "", presets, extractedFrom, deviceCopy } of sources) {
     const key = soundfontStorageKey({ name, url });
     const existing = banks.get(key);
     const nextPreload = preload ?? existing?.preload ?? false;
     const programs = presets?.length ? presets : existing?.presets;
-    if (existing && existing.preload === nextPreload && existing.presets === programs &&
+    if (existing && (!deviceCopy || existing.deviceCopy) && existing.preload === nextPreload && existing.presets === programs && (!extractedFrom || existing.extractedFrom === extractedFrom) &&
         (preload === undefined || existing.url === url)) continue;
-    banks.set(key, { name, url, preload: nextPreload, ...(programs && { presets: programs }) });
+    const origin = extractedFrom ?? existing?.extractedFrom;
+    banks.set(key, { name, url, ...((deviceCopy || existing?.deviceCopy) && { deviceCopy: true }), ...(origin && { extractedFrom: origin }), preload: nextPreload, ...(programs && { presets: programs }) });
     changed = true;
   }
   if (!changed) return previous;

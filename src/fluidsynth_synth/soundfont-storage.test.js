@@ -90,6 +90,20 @@ it("keeps browser copies across reloads with Restore enabled", async () => {
   expect(close).toHaveBeenCalled();
 });
 
+it("preserves a committed download across an interrupted load with restore disabled", async () => {
+  mockDatabase();
+  const file = { name: "Register.sf2" };
+  const key = storage.soundfontStorageKey(file);
+  storage.markSoundfontDownload(key);
+  try {
+    await storage.storeSoundfontCopy(file, new Uint8Array([1, 2]));
+    localStorage.setItem(SOUND_RESTORE_KEY, "false");
+    await loadStorage();
+    await storage.initializeSoundfontStorage();
+    expect((await storage.readWorkingSoundfont(key)).blob.size).toBe(2);
+  } finally { storage.markSoundfontDownload(null); }
+});
+
 it("discards previous browser copies on startup with Restore disabled", async () => {
   const { banks } = mockDatabase();
   const previous = { name: "organ.sf2" };

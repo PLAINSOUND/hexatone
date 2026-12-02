@@ -5,6 +5,8 @@ const latency = [];
 const stages = [];
 const measurementClocks = new WeakMap();
 let currentStage = null;
+let onsetMonitor;
+export function setOutputOnsetMonitor(monitor) { onsetMonitor = monitor; }
 let fluidSynthLifecycleProvider = null;
 export function registerFluidSynthLifecycleDiagnostics(provider) {
   fluidSynthLifecycleProvider = provider;
@@ -137,6 +139,7 @@ export function recordTouchAudio(backend, context, scheduledDelayMs = 0) {
     playbackTimestampAgeMs: playbackClock.timestampAgeMs ?? null,
     estimatedOutputMs: context?.state === "running" && outputLatencyMs != null
       ? dispatchMs + Math.max(0, scheduledDelayMs) + (baseLatencyMs ?? 0) + outputLatencyMs : null };
+  measurement.outputProbeStatus = onsetMonitor?.arm(backend, context, measurement.id, measurement.scheduledDelayMs) ?? "unavailable";
   latency.push(measurement);
   measurementClocks.set(measurement, { handlerAt: touch.at,
     handlerEpochMs: Date.now() - dispatchMs });
@@ -152,12 +155,16 @@ export function recordTouchRender(id, detail) {
   const measurement = latency.find(entry => entry.id === id);
   if (!measurement) return;
   Object.assign(measurement, detail);
+  if (Number.isFinite(detail.outputAttackLevelAudioTime) && Number.isFinite(measurement.outputFirstSignalAudioTime))
+    measurement.outputAttackRiseMs = 1000 * (detail.outputAttackLevelAudioTime - measurement.outputFirstSignalAudioTime);
   const clock = measurementClocks.get(measurement);
   if (!clock) return;
   // Confirmation arrival includes the message trip back to the main thread.
-  measurement.inputToRenderConfirmationMs ??= measurement.inputAgeMs == null ? null
+  if (!detail.outputProbeStatus) measurement.inputToRenderConfirmationMs ??= measurement.inputAgeMs == null ? null
     : measurement.inputAgeMs + performance.now() - clock.handlerAt;
   for (const [timestamp, field] of [[detail.renderedAtEpochMs, "inputToRenderMs"],
+    [detail.outputFirstSignalEpochMs, "inputToOutputFirstSignalMs"],
+    [detail.outputAttackLevelEpochMs, "inputToOutputAttackLevelMs"],
     [detail.firstSignalAtEpochMs, "inputToFirstSignalRenderMs"]]) {
     if (!Number.isFinite(timestamp)) continue;
     const elapsed = timestamp - clock.handlerEpochMs;
@@ -176,7 +183,7 @@ export function audioRuntimeReport() {
     "inputAgeMs", "dispatchMs", "baseLatencyMs", "outputLatencyMs",
     "renderQueueLateMs", "nodeStartAcknowledgementMs",
     "inputToRenderMs", "handlerToRenderMs", "renderReplyDelayMs",
-    "inputToFirstSignalRenderMs", "inputToRenderConfirmationMs",
+    "inputToOutputFirstSignalMs", "inputToOutputAttackLevelMs", "outputAttackRiseMs", "inputToFirstSignalRenderMs", "inputToRenderConfirmationMs",
     "reportedRenderAheadMs", "playbackTimestampAgeMs",
   ].map(key => {
     const values = rows.map(row => row[key]).filter(Number.isFinite).sort((a, b) => a - b);
@@ -192,5 +199,5 @@ export function audioRuntimeReport() {
     events: [...events], pendingImports: [...imports].map(({ backend, url, started }) =>
     ({ backend, url, elapsedMs: performance.now() - started })), touchLatency: [...latency],
     eventLoopGaps: [...eventLoopGaps],
-  latencyMeaning: "inputAgeMs is event timestamp to the browser note handler (mouse, keyboard or touch). eventToCaptureMs ends at window capture; captureToHandlerMs measures propagation to the canvas handler. handlerPreparationMs is included in dispatchMs (handler entry to backend submission). recentEventLoopDelayMs is the largest 25ms timer delay observed in the preceding second, contextual evidence only, not an additive latency. Pre-capture delay cannot distinguish OS/browser input processing from main-thread waiting. inputToRenderMs measures event to FluidSynth rendered attack block using millisecond wall clocks; handlerToRenderMs excludes input age, and renderReplyDelayMs measures the return-message delay. inputToFirstSignalRenderMs observes the first non-silent mixed-output block after an attack from silence; it includes the sound envelope but excludes browser/device output buffering. These wall-clock measurements are approximate and clock jumps invalidate them. inputToRenderConfirmationMs includes the return-message trip and main-thread waiting. estimatedOutputMs adds scheduling and browser latency estimates; it excludes envelopes, engine queues and speaker measurement. Missing output latency is unknown, not zero. Async attacks are not attributed." };
+  latencyMeaning: "Across engines, inputToOutputFirstSignalMs and inputToOutputAttackLevelMs measure time to rendering the first sample crossing 0.00001 and 0.01 full scale respectively at the individual engine output before master gain. These need 20 ms of preceding silence and exclude device buffering. outputProbeStatus explains unavailable or incomplete measurements. inputAgeMs is event timestamp to the browser note handler (mouse, keyboard or touch). eventToCaptureMs ends at window capture; captureToHandlerMs measures propagation to the canvas handler. handlerPreparationMs is included in dispatchMs (handler entry to backend submission). recentEventLoopDelayMs is the largest 25ms timer delay observed in the preceding second, contextual evidence only, not an additive latency. Pre-capture delay cannot distinguish OS/browser input processing from main-thread waiting. inputToRenderMs measures event to FluidSynth rendered attack block using millisecond wall clocks; handlerToRenderMs excludes input age, and renderReplyDelayMs measures the return-message delay. inputToFirstSignalRenderMs observes the first non-silent mixed-output block after an attack from silence; it includes the sound envelope but excludes browser/device output buffering. These wall-clock measurements are approximate and clock jumps invalidate them. inputToRenderConfirmationMs includes the return-message trip and main-thread waiting. estimatedOutputMs adds scheduling and browser latency estimates; it excludes envelopes, engine queues and speaker measurement. Missing output latency is unknown, not zero. Async attacks are not attributed." };
 }

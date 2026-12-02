@@ -15,10 +15,10 @@ const encoders = [
   [15, "select:fluid-program", "FluidSynth Preset", 0, 127, 1],
   [23, "fluidsynth_internal_reverb", "FluidSynth Reverb", 0, 127, 1],
   [24, "osc_brightness", "SuperSonic Brightness", 0, 1, 0.01],
-  [17, "osc_quick_release", "Release Envelope", 0, 1, 0.01],
+  [17, "osc_releaseEnvelope", "Release Envelope", 0, 1, 0.01],
   [20, "transport:speed", "Speed", -1, 1, 0.001],
   [28, "transport:pitch", "Pitch", -1200, 1200, 1],
-  [25, "osc_quick_release_time", "Release Time", 0.01, 4, 0.005],
+  [25, "osc_releaseTime", "Release Time", 0.01, 4, 0.005],
 ];
 const navigation = ["step-back", "step-forward", "marker-back", "marker-forward"];
 const sideButtons = [[106, "octave-up"], [107, "octave-down"], [103, "snap-off"], [102, "snap-on"],

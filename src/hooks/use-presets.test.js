@@ -958,7 +958,6 @@ describe("usePresets refresh ordering", () => {
     });
 
     expect(lastHook?.activePresetName).toBeNull();
-    expect(lastHook?.pendingRestoredPreset).toBeNull();
   });
 
   it("treats a restored non-built-in scale as an active user workspace when the preset source key is missing", async () => {
@@ -1043,7 +1042,6 @@ describe("usePresets refresh ordering", () => {
     });
 
     expect(lastHook?.activePresetName).toBeNull();
-    expect(lastHook?.pendingRestoredPreset).toBeNull();
   });
 
   it("keeps a freshly loaded user tuning clean until the user actually edits it", async () => {

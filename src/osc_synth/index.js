@@ -306,8 +306,8 @@ const buildSNewArgs = (
   mod,
   filter,
   vol,
-  quickRelease,
-  quickReleaseTime,
+  releaseEnvelope,
+  releaseTime,
   retriggerBuzzFormant,
 ) => {
   const args = [
@@ -328,9 +328,9 @@ const buildSNewArgs = (
     { type: "s", value: "vol" },
     { type: "f", value: vol },
     { type: "s", value: "quick_release" },
-    { type: "f", value: synthName === "tone" ? 0 : quickRelease },
+    { type: "f", value: synthName === "tone" ? 0 : releaseEnvelope },
     { type: "s", value: "quick_release_time" },
-    { type: "f", value: synthName === "tone" ? 0.1 : quickReleaseTime },
+    { type: "f", value: synthName === "tone" ? 0.1 : releaseTime },
     { type: "s", value: "gate" },
     { type: "i", value: 1 },
   ];
@@ -356,9 +356,9 @@ export const create_osc_synth = async (
   wsUrl = WS_URL_DEFAULT,
   synthNames = ["pluck", "string", "formant", "tone"],
   volumes = [0.5, 0.5, 0.5, 0.5],
-  quickRelease = 0,
-  quickReleaseTime = 0.1,
-  quickReleaseRasterOnly = false,
+  releaseEnvelope = 0,
+  releaseTime = 0.1,
+  releaseRasterOnly = false,
   fundamental = 440,
   _reference_degree = 0,
   _scale = [0],
@@ -372,10 +372,10 @@ export const create_osc_synth = async (
   const sendJitter = createOscJitterTracker(socket);
   const _volumes = [...volumes];
   const _mod = { value: 1.0 };
-  const _quickRelease = { value: Math.max(0, Math.min(1, quickRelease)) };
-  socket.setTailPruning?.(_quickRelease.value);
-  const _quickReleaseTime = { value: Math.max(0.001, Math.min(4, quickReleaseTime)) };
-  const _quickReleaseRasterOnly = { value: quickReleaseRasterOnly === true };
+  const _releaseEnvelope = { value: Math.max(0, Math.min(1, releaseEnvelope)) };
+  socket.setTailPruning?.(_releaseEnvelope.value);
+  const _releaseTime = { value: Math.max(0.001, Math.min(4, releaseTime)) };
+  const _releaseRasterOnly = { value: releaseRasterOnly === true };
   const _retriggerBuzzFormant = { value: performanceOptions.retriggerBuzzFormant === true };
   const _pool = new VoicePool(Array.from({ length: MAX_NOTE_SLOTS }, (_, i) => i));
   const _knownNodeIds = new Set();
@@ -387,16 +387,16 @@ export const create_osc_synth = async (
       active: false,
       onVel: 64,
       nodeId: null,
-      quickReleaseEnabled: false,
+      releaseEnvelopeEnabled: false,
     })),
   );
 
-  const slotQuickReleaseValue = (slot) =>
-    _quickReleaseRasterOnly.value
-      ? slot?.quickReleaseEnabled
-        ? _quickRelease.value
+  const slotReleaseEnvelopeValue = (slot) =>
+    _releaseRasterOnly.value
+      ? slot?.releaseEnvelopeEnabled
+        ? _releaseEnvelope.value
         : 0
-      : _quickRelease.value;
+      : _releaseEnvelope.value;
 
   const setLayerVolume = (index, value) => {
     if (index < 0 || index >= _volumes.length) return;
@@ -452,9 +452,9 @@ export const create_osc_synth = async (
     );
   };
 
-  const setQuickRelease = (value) => {
+  const setReleaseEnvelope = (value) => {
     const next = Math.max(0, Math.min(1, value));
-    _quickRelease.value = next;
+    _releaseEnvelope.value = next;
     socket.setTailPruning?.(next);
     for (let i = 0; i < _slotState.length; i++) {
       if (synthNames[i] === "tone") continue; // Saw keeps its natural release.
@@ -465,7 +465,7 @@ export const create_osc_synth = async (
           [
             { type: "i", value: slot.nodeId },
             { type: "s", value: "quick_release" },
-            { type: "f", value: slotQuickReleaseValue(slot) },
+            { type: "f", value: slotReleaseEnvelopeValue(slot) },
           ],
           OSC_LAYER_PORTS[i],
         );
@@ -473,9 +473,9 @@ export const create_osc_synth = async (
     }
   };
 
-  const setQuickReleaseTime = (value) => {
+  const setReleaseTime = (value) => {
     const next = Math.max(0.001, Math.min(4, value));
-    _quickReleaseTime.value = next;
+    _releaseTime.value = next;
     for (let i = 0; i < _slotState.length; i++) {
       if (synthNames[i] === "tone") continue;
       for (const slot of _slotState[i]) {
@@ -493,8 +493,8 @@ export const create_osc_synth = async (
     }
   };
 
-  const setQuickReleaseRasterOnly = (value) => {
-    _quickReleaseRasterOnly.value = value === true;
+  const setReleaseRasterOnly = (value) => {
+    _releaseRasterOnly.value = value === true;
     for (let i = 0; i < _slotState.length; i++) {
       if (synthNames[i] === "tone") continue;
       for (const slot of _slotState[i]) {
@@ -504,7 +504,7 @@ export const create_osc_synth = async (
           [
             { type: "i", value: slot.nodeId },
             { type: "s", value: "quick_release" },
-            { type: "f", value: slotQuickReleaseValue(slot) },
+            { type: "f", value: slotReleaseEnvelopeValue(slot) },
           ],
           OSC_LAYER_PORTS[i],
         );
@@ -603,9 +603,9 @@ export const create_osc_synth = async (
         degree0toRef_ratio ?? 1,
         _mod,
         sendJitter,
-        _quickRelease,
-        _quickReleaseTime,
-        _quickReleaseRasterOnly,
+        _releaseEnvelope,
+        _releaseTime,
+        _releaseRasterOnly,
         _retriggerBuzzFormant,
         _pool,
         _slotState,
@@ -661,22 +661,22 @@ export const create_osc_synth = async (
 
     hasVoices: () => _heldVoices.size > 0 || socket.hasVoices?.() === true,
 
-    setPatchControls({ volumes, quickRelease, quickReleaseTime, rasterOnly, retrigger, brightness }) {
+    setPatchControls({ volumes, releaseEnvelope, releaseTime, rasterOnly, retrigger, brightness }) {
       // Keep the already-created nodes as they were. A live fader still
       // uses setLayerVolume and can explicitly manipulate those nodes.
       for (const voice of _heldVoices.values()) {
         if (voice._volumes !== _volumes) continue;
         voice._volumes = [..._volumes];
         voice._modRef = { ..._mod };
-        voice._quickReleaseRef = { ..._quickRelease };
-        voice._quickReleaseTimeRef = { ..._quickReleaseTime };
-        voice._quickReleaseRasterOnlyRef = { ..._quickReleaseRasterOnly };
+        voice._releaseEnvelopeRef = { ..._releaseEnvelope };
+        voice._releaseTimeRef = { ..._releaseTime };
+        voice._releaseRasterOnlyRef = { ..._releaseRasterOnly };
         voice._retriggerBuzzFormantRef = { ..._retriggerBuzzFormant };
       }
       volumes.forEach((value, index) => { _volumes[index] = value; });
-      _quickRelease.value = quickRelease;
-      _quickReleaseTime.value = quickReleaseTime;
-      _quickReleaseRasterOnly.value = rasterOnly;
+      _releaseEnvelope.value = releaseEnvelope;
+      _releaseTime.value = releaseTime;
+      _releaseRasterOnly.value = rasterOnly;
       _retriggerBuzzFormant.value = retrigger;
       if (Number.isFinite(brightness)) _mod.value = midiCcToScParam(brightness);
     },
@@ -685,16 +685,16 @@ export const create_osc_synth = async (
       setLayerVolume(index, value);
     },
 
-    setQuickRelease(value) {
-      setQuickRelease(value);
+    setReleaseEnvelope(value) {
+      setReleaseEnvelope(value);
     },
 
-    setQuickReleaseTime(value) {
-      setQuickReleaseTime(value);
+    setReleaseTime(value) {
+      setReleaseTime(value);
     },
 
-    setQuickReleaseRasterOnly(value) {
-      setQuickReleaseRasterOnly(value);
+    setReleaseRasterOnly(value) {
+      setReleaseRasterOnly(value);
     },
 
     setRetriggerBuzzFormant(value) {
@@ -763,9 +763,9 @@ function OscHex(
   degree0toRef_ratio,
   modRef,
   sendJitter,
-  quickReleaseRef,
-  quickReleaseTimeRef,
-  quickReleaseRasterOnlyRef,
+  releaseEnvelopeRef,
+  releaseTimeRef,
+  releaseRasterOnlyRef,
   retriggerBuzzFormantRef,
   pool,
   slotState,
@@ -786,9 +786,9 @@ function OscHex(
   this._degree0toRef = degree0toRef_ratio;
   this._modRef = modRef;
   this._sendJitter = sendJitter;
-  this._quickReleaseRef = quickReleaseRef;
-  this._quickReleaseTimeRef = quickReleaseTimeRef;
-  this._quickReleaseRasterOnlyRef = quickReleaseRasterOnlyRef;
+  this._releaseEnvelopeRef = releaseEnvelopeRef;
+  this._releaseTimeRef = releaseTimeRef;
+  this._releaseRasterOnlyRef = releaseRasterOnlyRef;
   this._retriggerBuzzFormantRef = retriggerBuzzFormantRef;
   this._pool = pool;
   this._heldVoices = heldVoices;
@@ -860,7 +860,7 @@ OscHex.prototype._startLayer = function (i, timestamp) {
     slotState.onVel = this._onVel;
     slotState.nodeId = this._nodeIds[i];
     slotState.attackTimestamp = Number.isFinite(timestamp) ? timestamp : null;
-    slotState.quickReleaseEnabled = this._quickReleaseRasterOnlyRef.value
+    slotState.releaseEnvelopeEnabled = this._releaseRasterOnlyRef.value
       ? this._rasterGenerated === true
       : true;
     this._knownNodeIds.add(this._nodeIds[i]);
@@ -878,8 +878,8 @@ OscHex.prototype._startLayer = function (i, timestamp) {
         this._modRef.value,
         this._filter,
         this._volumes[i],
-        slotState.quickReleaseEnabled ? this._quickReleaseRef.value : 0,
-        this._quickReleaseTimeRef.value,
+        slotState.releaseEnvelopeEnabled ? this._releaseEnvelopeRef.value : 0,
+        this._releaseTimeRef.value,
         this._retriggerBuzzFormantRef.value,
       ),
       OSC_LAYER_PORTS[i],
@@ -946,7 +946,7 @@ OscHex.prototype.noteOff = function (release_velocity, timestamp, fadeMs) {
     );
     slotState.active = false;
     slotState.nodeId = null;
-    slotState.quickReleaseEnabled = false;
+    slotState.releaseEnvelopeEnabled = false;
     this._knownNodeIds.delete(this._nodeIds[i]);
   }
 };
@@ -975,7 +975,7 @@ OscHex.prototype.forceFree = function () {
       const slotState = this._slotState[i][slot];
       slotState.active = false;
       slotState.nodeId = null;
-      slotState.quickReleaseEnabled = false;
+      slotState.releaseEnvelopeEnabled = false;
     }
   }
 };

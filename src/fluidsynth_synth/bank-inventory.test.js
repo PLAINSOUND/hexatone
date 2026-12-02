@@ -10,3 +10,11 @@ it("shows one entry for a filename and selects its resident source over an avail
   expect(library.bankLabel(library.playbackBanks.get(name))).toBe("Organ.sf2 (loaded)");
   expect(library.bankState(undefined)).toBe("");
 });
+
+it("keeps the loaded Lute register immediately after Blanchet II", () => {
+  const name = "PlainsoundHarpsichordLute.sf2";
+  const { playbackBanks } = soundfontInventory({ banks: [{ name }], activeSource: { name },
+    storedKeys: [], localFiles: new Map(), sounds: [], remembered: [] });
+  const names = [...playbackBanks.keys()];
+  expect(names[names.indexOf(name) - 1]).toBe("PlainsoundHarpsichordBlanchet_II.sf2");
+});

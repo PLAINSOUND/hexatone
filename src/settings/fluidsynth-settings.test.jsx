@@ -1,6 +1,8 @@
+import { Blob as FileBlob, Buffer } from "node:buffer";
+import { sineSoundfont } from "../../tools/fluidsynth/sine-soundfont.mjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MissingSoundfontAlert from "../audio/missing-soundfont-alert.jsx";
-import { soundfontCopiesChanged, workingSoundfontKeys } from "../fluidsynth_synth/soundfont-storage.js";
+import { importedSoundfonts, soundfontCopiesChanged, workingSoundfontKeys } from "../fluidsynth_synth/soundfont-storage.js";
 import { act, fireEvent, render, screen, within } from "@testing-library/preact";
 
 const fluidsynthMock = vi.hoisted(() => ({ engine: null, load: vi.fn(), stop: vi.fn(async () => {}), listeners: new Set() }));
@@ -62,7 +64,7 @@ function FluidSynthSettings({ soundRecall: reference, onPatch, ...props }) {
 }
 
 describe("FluidSynth settings", () => {
-  it.each(["Download SoundFont", "local file"])("selects Default's newly resident bank and program after %s", async action => {
+  it.each(["Download to Hexatone", "local file"])("selects Default's newly resident bank and program after %s", async action => {
     const name = "PlainsoundOrganGedackt.sf2";
     const engine = { soundfontCache: { keys: [], preparedKeys: [] } };
     fluidsynthMock.engine = engine;
@@ -76,9 +78,9 @@ describe("FluidSynth settings", () => {
       return { presets: [preset], selectedPreset: preset };
     });
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
-    if (action === "Download SoundFont") {
+    if (action === "Download to Hexatone") {
       fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: name } });
-      fireEvent.click(screen.getByRole("button", { name: "Download SoundFont" }));
+      fireEvent.click(screen.getByRole("button", { name: "Download to Hexatone" }));
     } else {
       fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), {
         target: { files: [new File(["bank"], name)] },
@@ -143,7 +145,7 @@ describe("FluidSynth settings", () => {
     const picker = screen.getByLabelText("Local SoundFonts to load");
     expect(picker.multiple).toBe(true);
     fireEvent.change(picker, { target: { files: { ...files, length: files.length } } });
-    await vi.waitFor(() => expect(fluidsynthMock.load).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(fluidsynthMock.load).toHaveBeenCalledTimes(4));
     act(() => {
       fluidsynthMock.engine = { soundfontCache: {
         preparedKeys: files.map(file => `https://soundfonts.plainsound.org/${file.name}`),
@@ -156,7 +158,8 @@ describe("FluidSynth settings", () => {
     expect(screen.getByLabelText("Load SoundFonts").value).toBe(files.at(-1).name);
     expect(screen.getByText("SoundFonts in memory: 15 MiB estimated of 512 MiB.")).toBeTruthy();
     expect(screen.queryByText(/Selected files:|ready for patch changes/)).toBeNull();
-    expect(fluidsynthMock.load.mock.calls.map(([file]) => file)).toEqual(files);
+    expect(fluidsynthMock.load.mock.calls.filter(([, options]) => options.prepareOnly).map(([file]) => file)).toEqual(files);
+    expect(fluidsynthMock.load.mock.lastCall[0].name).toBe("PlainsoundOrgan.sf2");
     expect(storageMock.store).toHaveBeenCalledTimes(3);
     expect(fetch).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
@@ -175,7 +178,7 @@ describe("FluidSynth settings", () => {
     });
     expect(screen.getByText("SoundFonts in memory: 200 MiB estimated of 384 MiB.")).toBeTruthy();
     expect(screen.queryByText(/WASM heap capacity/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Download SoundFont" }).closest(".fluidsynth-settings__load-row")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download to Hexatone" }).closest(".fluidsynth-settings__load-row")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Prepare Organ, Harpsichord and Srutibox" })).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -203,7 +206,7 @@ describe("FluidSynth settings", () => {
     expect(within(menu).getByRole("option", { name: "Organ.sf2 (loaded)" })).toBeTruthy();
     expect(within(loadMenu).getByRole("option", { name: "Organ.sf2 (loaded)" })).toBeTruthy();
     expect(screen.getByText("Loaded: Organ.sf2")).toBeTruthy();
-    expect(screen.getByText(/Missing.sf2 \(No saved browser copy\)/)).toBeTruthy();
+    expect(screen.getByText("Could not reload: Missing.sf2")).toBeTruthy();
   });
 
   it("discovers an unlisted browser copy and consolidates phone allocation failures across both menus", async () => {
@@ -217,11 +220,11 @@ describe("FluidSynth settings", () => {
       const menu = within(screen.getByLabelText(label));
       for (const name of names) expect(await menu.findByRole("option", { name: name + " (available)" })).toBeTruthy();
     }
-    expect(screen.getAllByText(/browser could not allocate memory/)).toHaveLength(1);
+    expect(screen.getByText("Could not reload: " + names.slice(0, 4).join(", "))).toBeTruthy();
     expect(screen.queryByText(/RangeError/)).toBeNull();
   });
 
-  it("can prepare a bank with the default collapsed player settings without changing the active patch", async () => {
+  it("activates a newly downloaded bank even with the player settings collapsed", async () => {
     sessionStorage.removeItem("hexatone_fluidsynth_collapsed");
     fluidsynthMock.engine = { soundfontSource: { name: "PlainsoundOrgan.sf2" }, soundfontId: 1,
       presets: [], soundfontCache: { preparedKeys: [] } };
@@ -232,12 +235,12 @@ describe("FluidSynth settings", () => {
     fireEvent.change(screen.getByLabelText("Load SoundFonts"), {
       target: { value: "PlainsoundHarpsichord.sf2" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Download SoundFont" }));
-    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Download SoundFont" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Download to Hexatone" }));
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Download to Hexatone" })).toBeTruthy());
     expect(fluidsynthMock.load).toHaveBeenCalledWith(expect.objectContaining({ name: "PlainsoundHarpsichord.sf2" }),
       expect.objectContaining({ prepareOnly: true }));
-    expect(screen.getByLabelText("Current SoundFont").value).toBe("PlainsoundOrgan.sf2");
-    expect(onChange).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(screen.getByLabelText("Current SoundFont").value).toBe("PlainsoundHarpsichord.sf2"));
+    expect(fluidsynthMock.load.mock.lastCall[1].prepareOnly).toBeUndefined();
   });
 
   it("lists the same banks and labels in both menus and switches to a resident bank directly", async () => {
@@ -261,6 +264,115 @@ describe("FluidSynth settings", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("hands full-size phone downloads to the browser without starting FluidSynth", async () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone" });
+    fetch.mockResolvedValue(new Response(null, { headers: { "content-length": "123456789" } }));
+    const name = "PlainsoundHarpsichord16.sf2";
+    render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
+    const options = within(screen.getByLabelText("Load SoundFonts"));
+    expect(options.queryByRole("option", { name: "PlainsoundHarpsichord.sf2" })).toBeNull();
+    for (const suffix of ["_I", "_II"]) {
+      expect(options.getByRole("option", { name: "PlainsoundHarpsichordBlanchet" + suffix + ".sf2" })).toBeTruthy();
+    }
+    fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: name } });
+    const button = screen.getByRole("button", { name: "Download to Device" });
+    let link;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { link = this; });
+    fireEvent.click(button);
+    click.mockRestore();
+    expect(link.href).toBe("https://soundfonts.plainsound.org/" + name);
+    expect(link.target).toBe("_blank");
+    expect(screen.queryByRole("button", { name: "Download to Hexatone" })).toBeNull();
+    expect(await screen.findByText("Download size: 123.5 MB")).toBeTruthy();
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(link.href, expect.objectContaining({ method: "HEAD" }));
+    expect(fluidsynthMock.load).not.toHaveBeenCalled();
+  });
+
+  it("also offers a direct device download for single registers on phone", () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone" });
+    const name = "PlainsoundHarpsichordBlanchet_II.sf2";
+    render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: name } });
+    expect(screen.getByText("Download size: about 100.8 MB")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download to Device" }).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Download to Hexatone" }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Download to Device" }));
+    expect(readPerformanceBanks().find(bank => bank.name === name)?.deviceCopy).toBe(true);
+    fireEvent.change(screen.getByLabelText("Current SoundFont"), { target: { value: name } });
+    act(() => {
+      fluidsynthMock.engine = { soundfontId: 1, soundfontSource: { name }, presets: [{ bank: 0, program: 0 }] };
+      fluidsynthMock.listeners.forEach(listener => listener(fluidsynthMock.engine));
+    });
+    expect(screen.queryByRole("button", { name: "Save Current SoundFont" })).toBeNull();
+  });
+
+  it("keeps an oversized SF2 browsable while loading a single preset and after allocation fails", async () => {
+    const name = "PlainsoundHarpsichord.sf2";
+    const url = "https://soundfonts.plainsound.org/" + name;
+    const fixture = sineSoundfont();
+    const padding = Buffer.alloc(65536);
+    padding.write("JUNK");
+    padding.writeUInt32LE(padding.length - 8, 4);
+    fixture.writeUInt32LE(fixture.length + padding.length - 8, 4);
+    const blob = new FileBlob([fixture, padding]);
+    const readWholeBank = vi.spyOn(blob, "arrayBuffer");
+    storageMock.read.mockResolvedValue({ blob });
+    workingSoundfontKeys.mockResolvedValue([url]);
+    fluidsynthMock.engine = { soundfontCache: { budgetBytes: 24000, keys: [], estimatedBytes: 0 } };
+    let rejectLoad;
+    fluidsynthMock.load.mockImplementation(async (source, options) => {
+      if (options.prepareOnly) await source.arrayBuffer();
+      await options.onBytesReady(source, new ArrayBuffer(4));
+      return new Promise((resolve, reject) => { rejectLoad = reject; });
+    });
+    render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: name } });
+    fireEvent.click(await screen.findByRole("button", { name: "Load" }));
+    const menu = screen.getByLabelText("FluidSynth preset");
+    await within(menu).findByRole("option", { name: "Sine (bank 0, program 0)" });
+    act(() => fluidsynthMock.listeners.forEach(notify => notify(fluidsynthMock.engine)));
+    expect(screen.getByLabelText("Current SoundFont").value).toBe(name);
+    fireEvent.change(menu, { target: { value: "0:0" } });
+    await vi.waitFor(() => expect(fluidsynthMock.load.mock.lastCall[0]).toBeInstanceOf(File));
+    const [selected, options] = fluidsynthMock.load.mock.lastCall;
+    expect(selected.size * 2).toBeLessThan(24000);
+    expect(options.preferredPreset).toBe("0:0");
+    for (const label of ["Load SoundFonts", "Current SoundFont"]) {
+      const bankMenu = screen.getByLabelText(label);
+      expect(bankMenu.value).toBe(name);
+      expect(within(bankMenu).queryByRole("option", { name: / – Sine/ })).toBeNull();
+      expect(within(bankMenu).getByRole("option", { name: name + " (available)" })).toBeTruthy();
+    }
+    expect(within(menu).getByRole("option", { name: "Sine (bank 0, program 0)" })).toBeTruthy();
+    expect(menu.disabled).toBe(false);
+    expect(storageMock.store).not.toHaveBeenCalled();
+    await act(async () => rejectLoad(new RangeError("Out of memory")));
+    expect(menu.disabled).toBe(false);
+    expect(screen.getByLabelText("Current SoundFont").value).toBe(name);
+    expect(readWholeBank).not.toHaveBeenCalled();
+  });
+
+  it("keeps an oversized hosted bank available to save without loading it into the player", async () => {
+    const name = "PlainsoundHarpsichord.sf2";
+    const url = "https://soundfonts.plainsound.org/" + name;
+    fluidsynthMock.engine = { soundfontCache: { budgetBytes: 4, estimatedBytes: 0 } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))));
+    storageMock.store.mockImplementationOnce(async (_source, blob) => {
+      storageMock.read.mockResolvedValue({ blob });
+      workingSoundfontKeys.mockResolvedValue([url]);
+      soundfontCopiesChanged.dispatchEvent(new Event("change"));
+    });
+    const nativeLoad = vi.fn();
+    fluidsynthMock.load.mockImplementation(async source => nativeLoad(await source.arrayBuffer()));
+    render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: name } });
+    fireEvent.click(screen.getByRole("button", { name: "Download to Hexatone" }));
+    await screen.findByText(/The player limit is/);
+    expect(nativeLoad).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save Selected SoundFont" }));
+    await vi.waitFor(() => expect(storageMock.save).toHaveBeenCalledWith(name, expect.objectContaining({ size: 3 })));
+  });
+
   it("shows Lute download progress and only its own budget warning after a failed Principal restore", async () => {
     const principal = "PlainsoundOrganPrincipal.sf2";
     const lute = "PlainsoundHarpsichordLute.sf2";
@@ -268,17 +380,13 @@ describe("FluidSynth settings", () => {
     rememberPerformanceBanks([], [{ name: principal }], true);
     let finish;
     const release = new Promise(resolve => { finish = resolve; });
-    vi.stubGlobal("fetch", vi.fn(async () => ({
-      ok: true, headers: { get: () => "4" },
-      body: { getReader: () => {
-        let first = true;
-        return { releaseLock() {}, async read() {
-          if (first) { first = false; return { value: new Uint8Array(2) }; }
-          await release;
-          return { done: true };
-        } };
-      } },
-    })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new ReadableStream({
+      async start(controller) {
+        controller.enqueue(new Uint8Array(2));
+        await release;
+        controller.close();
+      },
+    }), { headers: { "content-length": "4" } })));
     fluidsynthMock.load.mockImplementation(async (source, options) => {
       await source.arrayBuffer(options.onDownloadProgress).catch(() => {});
       throw new Error(reason);
@@ -286,8 +394,9 @@ describe("FluidSynth settings", () => {
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
       restoreProgress={{ phase: "complete", unavailable: [{ name: principal, reason }] }} />);
     fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: lute } });
-    fireEvent.click(screen.getByRole("button", { name: "Download SoundFont" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download to Hexatone" }));
     await vi.waitFor(() => expect(screen.getByRole("progressbar").value).toBe(50));
+    expect(screen.getByRole("button", { name: "Cancel Download" }).disabled).toBe(false);
     expect(screen.queryByText(/Principal.sf2 exceeds/)).toBeNull();
     finish();
     await screen.findByText(/Preload memory full/);
@@ -302,7 +411,7 @@ describe("FluidSynth settings", () => {
       soundRecall={{ name: principal, preset: "0:3" }} />);
     await screen.findByText(`Add ${principal} in Load SoundFonts.`);
     fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: lute } });
-    fireEvent.click(screen.getByRole("button", { name: "Download SoundFont" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download to Hexatone" }));
     await screen.findByText(/Preload memory full/);
     expect(screen.queryByText(`Add ${principal} in Load SoundFonts.`)).toBeNull();
   });
@@ -315,7 +424,7 @@ describe("FluidSynth settings", () => {
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
       restoreProgress={{ phase: "complete", unavailable: [{ name, reason }] }} />);
     const message = /browser could not allocate memory/;
-    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(screen.getByText("Could not reload: " + name)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), {
       target: { files: [new File(["bank"], name)] },
     });
@@ -455,12 +564,12 @@ describe("FluidSynth settings", () => {
     fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), { target: { files: [file] } });
     expect(await screen.findByText('Preload memory full. Please select the desired soundfont manually in "Current SoundFont".')).toBeTruthy();
     expect(storageMock.store).toHaveBeenCalledWith(file, file);
-    expect(readPerformanceBanks()).toEqual([{ name, url: "", preload: true }]);
+    expect(readPerformanceBanks()).toEqual([{ name, url: "", preload: true, deviceCopy: true }]);
     expect(onChange).not.toHaveBeenCalled();
     view.unmount();
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={onChange} />);
     const playback = screen.getByLabelText("Current SoundFont");
-    expect(within(playback).getByRole("option", { name: `${name}` })).toBeTruthy();
+    expect(within(playback).getByRole("option", { name: `${name} (available)` })).toBeTruthy();
     fireEvent.change(playback, { target: { value: name } });
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith("fluidsynth_preset", "0:2"));
     expect(fluidsynthMock.load.mock.lastCall[0].url).toBe(`local:${name}`);
@@ -473,9 +582,10 @@ describe("FluidSynth settings", () => {
     workingSoundfontKeys.mockResolvedValueOnce([url]);
     fluidsynthMock.engine = { soundfontCache: { estimatedBytes: 80, budgetBytes: 100 } };
     fluidsynthMock.load.mockImplementation(async (source, options) => {
-      if (options.prepareOnly) await options.onBytesReady(source, new ArrayBuffer(20));
+      await source.arrayBuffer();
       return { presets: [{ bank: 0, program: 0 }] };
     });
+    storageMock.read.mockResolvedValue({ blob: new FileBlob([new Uint8Array(20)]) });
     let idle = false;
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
       keysRef={{ current: { isSoundInteractionIdle: () => idle } }} />);
@@ -483,7 +593,7 @@ describe("FluidSynth settings", () => {
     await within(menu).findByRole("option", { name: name + " (available)" });
     fireEvent.change(menu, { target: { value: name } });
     fireEvent.click(screen.getByRole("button", { name: "Load" }));
-    await vi.waitFor(() => expect(storageMock.store).toHaveBeenCalled());
+    await vi.waitFor(() => expect(storageMock.read).toHaveBeenCalledWith(url));
     expect(fluidsynthMock.stop).not.toHaveBeenCalled();
     idle = true;
     await vi.waitFor(() => expect(screen.getByLabelText("Current SoundFont").value).toBe(name));
@@ -645,6 +755,10 @@ describe("FluidSynth settings", () => {
       render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={onChange}
         soundRecall={sound.soundfont} />);
       expect(await screen.findByText(/Add PlainsoundHarpsichord.sf2 or PlainsoundHarpsichordLute.sf2/)).toBeTruthy();
+      const library = screen.getByLabelText("Load SoundFonts");
+      expect(library.value).toBe("PlainsoundHarpsichordLute.sf2");
+      fireEvent.change(library, { target: { value: name } });
+      expect(library.value).toBe(name);
       fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), {
         target: { files: [new File(["soundfont"], name)] },
       });
@@ -765,6 +879,7 @@ describe("FluidSynth settings", () => {
     expect(screen.getByText("Built-in SoundFont Player").closest("fieldset").classList.contains("output-routing-fieldset")).toBe(true);
   });
   beforeEach(() => {
+    importedSoundfonts.clear();
     fluidsynthMock.stop.mockReset().mockResolvedValue(undefined);
     vi.stubGlobal("fetch", vi.fn((_url, options) => new Promise((_resolve, reject) => {
       options?.signal?.addEventListener("abort", () => reject(new DOMException("Cancelled", "AbortError")));

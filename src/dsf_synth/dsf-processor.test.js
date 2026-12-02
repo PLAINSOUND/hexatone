@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 let Processor;
 const neutral = { partials: 1024, timbre: 0, attack: 0, decay: 0, sustain: 1, release: 80, volume: 0.2,
-  timbreAmount: 0, timbreSustain: 0, velocity: false, releaseVelocity: false, pressure: false, timbreResponse: false, iso226: false };
+  timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureZ: false, expressionY: false, iso226: false };
 beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal("sampleRate", 48000);
@@ -361,7 +361,7 @@ it("keeps volume and envelope controls out of spectral and compensation updates"
 });
 it("does not restart pressure ramps on timbre updates or repeated expression values", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { pressure: true, timbreResponse: true } });
+  send(p, { command: "controls", controls: { pressureZ: true, expressionY: true } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 1);
   send(p, { command: "expression", id: 1, pressure: .8 });
@@ -378,7 +378,7 @@ it("does not restart pressure ramps on timbre updates or repeated expression val
 });
 it("reuses the crossfade oscillator and evaluates ISO only for pitch or ISO changes", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { iso226: 1, timbreResponse: true, timbre: .25 } });
+  send(p, { command: "controls", controls: { iso226: 1, expressionY: true, timbre: .25 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 1);
   const voice = p.voices.get(1), compensation = vi.spyOn(p, "compensationFor");
@@ -399,7 +399,7 @@ it("reuses the crossfade oscillator and evaluates ISO only for pitch or ISO chan
 });
 it("cancels a superseded pending spectral change when expression returns to the current target", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbreResponse: true, timbre: .25 } });
+  send(p, { command: "controls", controls: { expressionY: true, timbre: .25 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 1);
   send(p, { command: "expression", id: 1, timbre: 64 / 127 });
@@ -416,8 +416,8 @@ it("cancels a superseded pending spectral change when expression returns to the 
 });
 it("runs timbre ADSR independently of volume and releases from its current value", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbreAmount: .5, timbreAttack: 10,
-    timbreDecay: 20, timbreSustain: .25, timbreRelease: 10, release: 80 } });
+  send(p, { command: "controls", controls: { timbrePeakOffset: .5, timbreAttack: 10,
+    timbreDecay: 20, timbreSustainOffset: .25, timbreRelease: 10, release: 80 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 480);
   const voice = p.voices.get(1), env = voice.timbreEnvelope;
@@ -441,8 +441,8 @@ it("runs timbre ADSR independently of volume and releases from its current value
 it.each([[.25, .5, .625], [.25, -.5, .125], [.75, .5, .875], [.75, -.5, .375], [.25, -1, 0], [.25, 1, 1]])(
   "maps base timbre %f and signed offset %f to %f", (base, amount, expected) => {
     const p = new Processor();
-    send(p, { command: "controls", controls: { timbre: base, timbreAmount: amount,
-      timbreAttack: 0, timbreDecay: 0, timbreSustain: amount } });
+    send(p, { command: "controls", controls: { timbre: base, timbrePeakOffset: amount,
+      timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: amount } });
     send(p, { command: "start", id: 1, frequency: 440 });
     expect([...render(p, 1)].every(Number.isFinite)).toBe(true);
     const voice = p.voices.get(1);
@@ -453,20 +453,20 @@ it.each([[.25, .5, .625], [.25, -.5, .125], [.75, .5, .875], [.75, -.5, .375], [
 );
 it("leaves disabled timbre envelopes inert and smooths enabling/disabling on held notes", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbreAmount: 0 } });
+  send(p, { command: "controls", controls: { timbrePeakOffset: 0 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 480);
   const voice = p.voices.get(1), transition = vi.spyOn(p, "transition");
   expect(voice.timbreEnvelope).toBeUndefined();
   render(p, 1000);
   expect(transition).not.toHaveBeenCalled();
-  send(p, { command: "controls", controls: { timbreAmount: .5, timbreAttack: 0,
-    timbreDecay: 0, timbreSustain: .5 } });
+  send(p, { command: "controls", controls: { timbrePeakOffset: .5, timbreAttack: 0,
+    timbreDecay: 0, timbreSustainOffset: .5 } });
   expect(voice.timbreEnvelope.gain).toBe(.5);
   expect(voice.transitionRemaining).toBe(480);
   render(p, 480);
   expect(voice.osc.timbre).toBe(.5);
-  send(p, { command: "controls", controls: { timbreAmount: 0 } });
+  send(p, { command: "controls", controls: { timbrePeakOffset: 0 } });
   expect(voice.timbreEnvelope).toBeNull();
   render(p, 480);
   expect(voice.osc.timbre).toBe(0);
@@ -474,8 +474,8 @@ it("leaves disabled timbre envelopes inert and smooths enabling/disabling on hel
 });
 it("samples timbre targets at a bounded rate without touching ISO or pressure ramps", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbreAmount: .5, timbreAttack: 100,
-    timbreDecay: 100, timbreSustain: 0 } });
+  send(p, { command: "controls", controls: { timbrePeakOffset: .5, timbreAttack: 100,
+    timbreDecay: 100, timbreSustainOffset: 0 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 1);
   const voice = p.voices.get(1), compensation = vi.spyOn(p, "compensationFor");
@@ -490,8 +490,8 @@ it("samples timbre targets at a bounded rate without touching ISO or pressure ra
 });
 it("updates timbre sustain without restarting volume or affecting other notes' envelope clocks", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbreAmount: .5, timbreAttack: 10,
-    timbreDecay: 20, timbreSustain: 1 } });
+  send(p, { command: "controls", controls: { timbrePeakOffset: .5, timbreAttack: 10,
+    timbreDecay: 20, timbreSustainOffset: 1 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 1440);
   const first = p.voices.get(1);
@@ -499,7 +499,7 @@ it("updates timbre sustain without restarting volume or affecting other notes' e
   render(p, 240);
   const second = p.voices.get(2);
   expect(second.timbreEnvelope.gain).toBeCloseTo(.375, 10);
-  send(p, { command: "controls", controls: { ...p.controls, timbreSustain: .5 } });
+  send(p, { command: "controls", controls: { ...p.controls, timbreSustainOffset: .5 } });
   expect(second.timbreEnvelope.remaining).toBe(240);
   expect(first.gain).toBe(1);
   render(p, 480);
@@ -508,8 +508,8 @@ it("updates timbre sustain without restarting volume or affecting other notes' e
 });
 it("cleans up a voice at the volume endpoint even with a longer timbre release", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbreAmount: .5, timbreAttack: 0,
-    timbreDecay: 0, timbreSustain: 1, timbreRelease: 4000, release: 0 } });
+  send(p, { command: "controls", controls: { timbrePeakOffset: .5, timbreAttack: 0,
+    timbreDecay: 0, timbreSustainOffset: 1, timbreRelease: 4000, release: 0 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 1);
   send(p, { command: "stop", id: 1 });
@@ -520,7 +520,7 @@ it("cleans up a voice at the volume endpoint even with a longer timbre release",
 it("bypasses volume ADSR without losing its saved settings or disabling timbre ADSR", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { volumeEnvelope: false, attack: 2000,
-    decay: 4000, sustain: 0, release: 4000, timbreAmount: .5, timbreAttack: 10 } });
+    decay: 4000, sustain: 0, release: 4000, timbrePeakOffset: .5, timbreAttack: 10 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 24);
   const voice = p.voices.get(1);
@@ -556,8 +556,8 @@ it("smoothly bypasses volume ADSR on a held note and restores it from the curren
 });
 it("bypasses timbre ADSR while preserving its amount and the volume envelope", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbreEnvelope: false, timbreAmount: .75,
-    timbreAttack: 0, timbreDecay: 0, timbreSustain: .75, attack: 10 } });
+  send(p, { command: "controls", controls: { timbreEnvelope: false, timbrePeakOffset: .75,
+    timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: .75, attack: 10 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 240);
   const voice = p.voices.get(1);
@@ -570,13 +570,13 @@ it("bypasses timbre ADSR while preserving its amount and the volume envelope", (
   send(p, { command: "controls", controls: { ...p.controls, timbreEnvelope: false } });
   render(p, 480);
   expect(voice.osc.timbre).toBe(0);
-  expect(p.controls.timbreAmount).toBe(.75);
+  expect(p.controls.timbrePeakOffset).toBe(.75);
 });
 it.each([[0, 19200], [64, 4800], [127, 1200]])(
   "scales timbre release with release velocity %i to %i samples", (velocity, samples) => {
     const p = new Processor();
     send(p, { command: "controls", controls: { velocity: true, releaseVelocity: true, release: 4000,
-      timbreAmount: .5, timbreAttack: 0, timbreDecay: 0, timbreSustain: 1, timbreRelease: 100 } });
+      timbrePeakOffset: .5, timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: 1, timbreRelease: 100 } });
     send(p, { command: "start", id: 1, frequency: 440, velocity: 64 });
     render(p, 1);
     const voice = p.voices.get(1), env = voice.timbreEnvelope;
@@ -594,7 +594,7 @@ it.each([[0, 19200], [64, 4800], [127, 1200]])(
 it("keeps timbre release independent of release velocity when velocity response is off", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { velocity: false,
-    timbreAmount: .5, timbreAttack: 0, timbreDecay: 0, timbreSustain: 1, timbreRelease: 100 } });
+    timbrePeakOffset: .5, timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: 1, timbreRelease: 100 } });
   for (const [id, velocity] of [[1, 0], [2, 127]]) {
     send(p, { command: "start", id, frequency: 440 });
     render(p, 1);
@@ -604,9 +604,9 @@ it("keeps timbre release independent of release velocity when velocity response 
 });
 it("allows release velocity with note-on velocity disabled", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbreAmount: 0, timbreSustain: 0, velocity: false, releaseVelocity: true,
-    attack: 10, release: 100, timbreRelease: 100, timbreAmount: .5,
-    timbreAttack: 0, timbreDecay: 0, timbreSustain: 1 } });
+  send(p, { command: "controls", controls: { timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: true,
+    attack: 10, release: 100, timbreRelease: 100, timbrePeakOffset: .5,
+    timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: 1 } });
   send(p, { command: "start", id: 1, frequency: 440, velocity: 0 });
   render(p, 480);
   const voice = p.voices.get(1);
@@ -618,8 +618,8 @@ it("allows release velocity with note-on velocity disabled", () => {
 it("allows note-on velocity with release velocity disabled", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { velocity: true, releaseVelocity: false,
-    attack: 0, release: 100, timbreRelease: 100, timbreAmount: .5,
-    timbreAttack: 0, timbreDecay: 0, timbreSustain: 1 } });
+    attack: 0, release: 100, timbreRelease: 100, timbrePeakOffset: .5,
+    timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: 1 } });
   send(p, { command: "start", id: 1, frequency: 440, velocity: 127 });
   render(p, 1);
   const voice = p.voices.get(1);
@@ -631,7 +631,7 @@ it("allows note-on velocity with release velocity disabled", () => {
 
 it("scales velocity volume and timbre independently and updates held voices", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { velocityVolume: 1, velocityTimbre: 0 } });
+  send(p, { command: "controls", controls: { velocityToVolume: 1, velocityToTimbre: 0 } });
   expect(p.attackLevel({ velocity: 0 })).toBeCloseTo(.25, 12);
   expect(p.attackLevel({ velocity: 64 })).toBe(1);
   expect(p.attackLevel({ velocity: 127 })).toBe(4);
@@ -641,25 +641,25 @@ it("scales velocity volume and timbre independently and updates held voices", ()
   expect(voice.gain).toBe(4);
   expect(voice.osc.timbre).toBe(0);
   const configure = vi.spyOn(voice.osc, "configure");
-  send(p, { command: "controls", controls: { velocityVolume: .5, velocityTimbre: 0 } });
+  send(p, { command: "controls", controls: { velocityToVolume: .5, velocityToTimbre: 0 } });
   render(p, 480);
   expect(voice.gain).toBe(2.5);
   expect(configure).not.toHaveBeenCalled();
-  send(p, { command: "controls", controls: { velocityVolume: 0, velocityTimbre: .5 } });
+  send(p, { command: "controls", controls: { velocityToVolume: 0, velocityToTimbre: .5 } });
   render(p, 480);
   expect(voice.gain).toBe(1);
   expect(voice.osc.timbre).toBe(.125);
-  send(p, { command: "controls", controls: { velocityVolume: 0, velocityTimbre: 1 } });
+  send(p, { command: "controls", controls: { velocityToVolume: 0, velocityToTimbre: 1 } });
   render(p, 480);
   expect(voice.osc.timbre).toBe(.25);
 });
 
 it("centres velocity timbre at MIDI 64 and scales both signed endpoints", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: .5, velocityVolume: 0, velocityTimbre: 1 } });
+  send(p, { command: "controls", controls: { timbre: .5, velocityToVolume: 0, velocityToTimbre: 1 } });
   for (const [velocity, expected] of [[0, .25], [32, .40625], [64, .5], [95.5, .59375], [127, .75]])
     expect(p.timbreFor({ velocity, pressure: 0, timbre: .5 })).toBeCloseTo(expected, 12);
-  send(p, { command: "controls", controls: { timbre: .5, velocityVolume: 0, velocityTimbre: .5 } });
+  send(p, { command: "controls", controls: { timbre: .5, velocityToVolume: 0, velocityToTimbre: .5 } });
   expect(p.timbreFor({ velocity: 0, pressure: 0, timbre: .5 })).toBeCloseTo(.375, 12);
   expect(p.timbreFor({ velocity: 127, pressure: 0, timbre: .5 })).toBeCloseTo(.625, 12);
 });
@@ -667,8 +667,8 @@ it("centres velocity timbre at MIDI 64 and scales both signed endpoints", () => 
 it.each([[0, 1, 4], [64, 1, 1], [127, 1, .25], [0, .5, 2.5], [127, .5, .625], [0, 0, 1], [127, 0, 1]])(
   "scales both enabled ADSR attacks at velocity %i and amount %f by %f", (velocity, amount, factor) => {
     const p = new Processor();
-    send(p, { command: "controls", controls: { velocityVolume: 0, velocityTimbre: 0,
-      velocityAttack: amount, attack: 10, timbreAttack: 20, timbreAmount: .5 } });
+    send(p, { command: "controls", controls: { velocityToVolume: 0, velocityToTimbre: 0,
+      velocityToAttack: amount, attack: 10, timbreAttack: 20, timbrePeakOffset: .5 } });
     send(p, { command: "start", id: 1, frequency: 440, velocity });
     render(p, 1);
     const voice = p.voices.get(1);
@@ -679,13 +679,13 @@ it.each([[0, 1, 4], [64, 1, 1], [127, 1, .25], [0, .5, 2.5], [127, .5, .625], [0
 );
 it("keeps zero attacks immediate and envelope bypass attacks fixed with velocity attack enabled", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { velocityAttack: 1, attack: 0,
-    timbreAttack: 0, timbreDecay: 0, timbreSustain: 1, timbreAmount: .5 } });
+  send(p, { command: "controls", controls: { velocityToAttack: 1, attack: 0,
+    timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: 1, timbrePeakOffset: .5 } });
   send(p, { command: "start", id: 1, frequency: 440, velocity: 0 });
   render(p, 1);
   expect(p.voices.get(1).stage).toBe("sustain");
   expect(p.voices.get(1).timbreEnvelope.stage).toBe("sustain");
-  send(p, { command: "controls", controls: { velocityAttack: 1, volumeEnvelope: false,
+  send(p, { command: "controls", controls: { velocityToAttack: 1, volumeEnvelope: false,
     timbreEnvelope: false } });
   send(p, { command: "start", id: 2, frequency: 440, velocity: 0 });
   render(p, 1);
@@ -697,9 +697,9 @@ it.each([[0, 1, 4, 4], [64, 1, 1, 1], [127, 1, .25, .25],
   [0, .5, 2.5, 2.5], [127, .5, .625, .625], [0, 0, 1, 1], [127, 0, 1, 1]])(
   "scales both releases at velocity %i and amount %f", (velocity, amount, volumeFactor, timbreFactor) => {
     const p = new Processor();
-    send(p, { command: "controls", controls: { releaseVelocityRelease: amount,
+    send(p, { command: "controls", controls: { releaseVelocityToRelease: amount,
       release: 100, timbreRelease: 100, timbreAttack: 0, timbreDecay: 0,
-      timbreSustain: 1, timbreAmount: .5 } });
+      timbreSustainOffset: 1, timbrePeakOffset: .5 } });
     send(p, { command: "start", id: 1, frequency: 440 });
     render(p, 1);
     p.apply({ command: "stop", id: 1, velocity, frame: p.frame });
@@ -712,8 +712,8 @@ it.each([[0, 1, 4, 4], [64, 1, 1, 1], [127, 1, .25, .25],
 it.each([[-1, 1, 0, 1], [1, -1, 1, 0], [-.5, .5, .125, .625]])(
   "runs signed timbre peak %f and independent sustain %f back to base", (peak, sustain, peakTimbre, sustainTimbre) => {
     const p = new Processor();
-    send(p, { command: "controls", controls: { timbre: .25, timbreAmount: peak,
-      timbreSustain: sustain, timbreAttack: 10, timbreDecay: 20, timbreRelease: 10, release: 100 } });
+    send(p, { command: "controls", controls: { timbre: .25, timbrePeakOffset: peak,
+      timbreSustainOffset: sustain, timbreAttack: 10, timbreDecay: 20, timbreRelease: 10, release: 100 } });
     send(p, { command: "start", id: 1, frequency: 440 });
     render(p, 1);
     const voice = p.voices.get(1);
@@ -734,13 +734,13 @@ it.each([[-1, 1, 0, 1], [1, -1, 1, 0], [-.5, .5, .125, .625]])(
 );
 it("allows sustain movement with a zero peak and enabling it on a held note", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: .25, timbreAmount: 0, timbreSustain: 0 } });
+  send(p, { command: "controls", controls: { timbre: .25, timbrePeakOffset: 0, timbreSustainOffset: 0 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 1);
   const voice = p.voices.get(1);
   expect(voice.timbreEnvelope).toBeUndefined();
-  send(p, { command: "controls", controls: { timbre: .25, timbreAmount: 0,
-    timbreSustain: -1, timbreAttack: 0, timbreDecay: 10 } });
+  send(p, { command: "controls", controls: { timbre: .25, timbrePeakOffset: 0,
+    timbreSustainOffset: -1, timbreAttack: 0, timbreDecay: 10 } });
   expect(voice.timbreEnvelope).toBeTruthy();
   render(p, 480);
   expect(voice.timbreEnvelope.gain).toBe(-1);
@@ -750,14 +750,14 @@ it("allows sustain movement with a zero peak and enabling it on a held note", ()
 
 it("keeps time-route amount changes independent of active envelope and spectrum clocks", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { velocityVolume: 0, velocityTimbre: 0,
-    velocityAttack: 0, releaseVelocityRelease: 0, attack: 100, timbreAttack: 100, timbreAmount: .5 } });
+  send(p, { command: "controls", controls: { velocityToVolume: 0, velocityToTimbre: 0,
+    velocityToAttack: 0, releaseVelocityToRelease: 0, attack: 100, timbreAttack: 100, timbrePeakOffset: .5 } });
   send(p, { command: "start", id: 1, frequency: 440, velocity: 127 });
   render(p, 128);
   const voice = p.voices.get(1), volumeRemaining = voice.remaining;
   const timbreRemaining = voice.timbreEnvelope.remaining;
   const envelope = vi.spyOn(p, "envelope"), configure = vi.spyOn(voice.osc, "configure");
-  send(p, { command: "controls", controls: { ...p.controls, velocityAttack: 1, releaseVelocityRelease: 1 } });
+  send(p, { command: "controls", controls: { ...p.controls, velocityToAttack: 1, releaseVelocityToRelease: 1 } });
   expect(voice.remaining).toBe(volumeRemaining);
   expect(voice.timbreEnvelope.remaining).toBe(timbreRemaining);
   expect(envelope).not.toHaveBeenCalled();

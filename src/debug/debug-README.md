@@ -8,18 +8,20 @@ Vite-managed imports use a `module:` source identifier rather than pretending
 it is the generated chunk URL; recent resource timings accompany import failures.
 Installed engine health checks continue while another engine is loading.
 
-I/O → Audio Diagnostics → Measure audio latency is off by default and resets on
+SOUNDS → Audio Diagnostics → Measure audio latency is off by default and resets on
 reload. While off, timing hooks return immediately and input capture listeners,
 the 25 ms timer probe, and the long-task observer are absent. Switching the toggle
 clears latency history. Recovery history remains capped at 180 events, runtime
 engine events at 120, and enabled latency/timer histories at 180/120 respectively.
 
-`runtime.touchLatency` records synchronous canvas touch attacks for Samples,
+`runtime.touchLatency` records synchronous canvas touch attacks for DSF, Samples,
 FluidSynth and SuperSonic, once per backend per gesture. `inputAgeMs` estimates
 event delivery age; `dispatchMs` measures handler entry to backend submission.
 `estimatedOutputMs` adds scheduled delay and browser-reported base/output latency;
 it is null when output latency is unavailable or the context is not running.
 It is not a speaker measurement and excludes envelopes and unmeasured engine queues.
+All four engines report input-to-output first signal and 1% full-scale attack level
+from quiet, before master gain and device buffering. A missing crossing has no numeric latency.
 FluidSynth additionally reports render-block queue lateness; SuperSonic reports
 node-start acknowledgement delay (including return-message delivery).
 Deferred attacks and sequence playback are not attributed to a recent touch.

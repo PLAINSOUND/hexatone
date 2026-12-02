@@ -9,11 +9,9 @@ vi.mock("../hexatone/preset-tunings/index.js", () => ({
 vi.mock("../hexatone/tuning-library.jsx", () => ({
   default: (props) => (
     <div>
-      {props.showActivateAudioContext &&
-      (props.activateAudioContext || props.activatePendingPreset) ? (
-        <button
+      {props.showActivateAudioContext && props.activateAudioContext ? (
+        <button onClick={props.activateAudioContext}
           type="button"
-          onClick={() => void (props.activateAudioContext || props.activatePendingPreset)()}
         >
           Activate Audio Context
         </button>
@@ -77,8 +75,6 @@ const baseProps = {
   setPersistOnReload: () => {},
   showActivateAudioContext: false,
   activateAudioContext: null,
-  pendingRestoredPreset: null,
-  activatePendingPreset: () => {},
   onRevertBuiltin: () => {},
   onRevertUser: () => {},
   midi: null,
@@ -177,21 +173,18 @@ describe("Settings MIDI Setup fieldset", () => {
 
   it("shows an activate-audio-context button when restored audio needs activation", () => {
     const activateAudioContext = vi.fn();
-    const activatePendingPreset = vi.fn();
     const setPersistOnReload = vi.fn();
     render(
       <Settings
         {...baseProps}
         showActivateAudioContext={true}
         activateAudioContext={activateAudioContext}
-        activatePendingPreset={activatePendingPreset}
         setPersistOnReload={setPersistOnReload}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Activate Audio Context" }));
     expect(activateAudioContext).toHaveBeenCalledTimes(1);
-    expect(activatePendingPreset).not.toHaveBeenCalled();
     expect(setPersistOnReload).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Restore Tuning and Sequence on reload")).toBeNull();
   });

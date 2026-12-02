@@ -163,7 +163,7 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
   expect(onApply.mock.calls[0][0].settings).toMatchObject({
     output_dsf: true, output_sample: false, output_fluidsynth: false, output_osc: false,
     dsf_volume: 0.5, dsf_timbre: 0, dsf_volumeEnvelope: false, dsf_timbreEnvelope: false,
-    dsf_velocityVolume: 0, dsf_velocityTimbre: 0, dsf_pressure: 0, dsf_timbreResponse: 0,
+    dsf_velocityToVolume: 0, dsf_velocityToTimbre: 0, dsf_pressureZ: 0, dsf_expressionY: 0,
   });
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   fireEvent.change(menu, { target: { value: builtinValue("Default") } });

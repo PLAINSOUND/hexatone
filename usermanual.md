@@ -493,6 +493,8 @@ Choose **Default**, **Reed Organ**, **Hammond**, **Baroque Organ**, **Harpsichor
 - An **asterisk** after the sound name marks unsaved edits. **⟳** restores the selected sound's saved settings.
 - **Open File(s)** imports sound JSON; **Export .json** saves the current named sound.
 
+Sound JSON uses the same units as the controls. In version 2, `dsf_timbrePeakOffsetPercent` and `dsf_timbreSustainOffsetPercent` range from −100 to 100. A peak offset of `50` moves halfway from the base Timbre to its maximum during attack. `dsf_expressionYPercent` independently sets Expression (Y/Mod/Foot) depth from 0 to 100. DSF volume-envelope sustain ranges from 0 to 200 percent. Fields ending in `Ms` use milliseconds, including SuperCollider Release Time (10–4000). Existing version 1 sound files still import.
+
 SoundFont files are stored separately. Recall uses an available browser copy or asks you to provide the bank. Baroque Organ prefers the full Organ bank on desktop and the smaller Principal bank on phones and tablets. Sound recall does not change tuning or MIDI connections.
 
 `Restore SOUND settings on reload` and `Restore MIDI settings on reload` work independently. Turning either off resets on the next reload, while keeping named sound presets and controller profiles. Browser copies of SoundFonts follow the SOUND restore preference. MIDI permissions must still be granted and the selected ports must be available.
@@ -520,7 +522,7 @@ Enable the sample engine, choose an `Instrument`, and set its `Volume`. The libr
 
 | Menu label | What you can do |
 |---|---|
-| Bank name | Choose **Download SoundFont** or **Import a Local SoundFont** to load any local `.sf2` or `.sf3` file(s). |
+| Bank name | Choose **Download to Hexatone** or **Import a Local SoundFont** to load any local `.sf2` or `.sf3` file(s). |
 | **(available)** | The browser has a copy of the SoundFont. Choose **Load** to prepare it for smooth switching during live performance, or select it in **Current SoundFont** to play it. |
 | **(loaded)** | The bank is in player memory. **Unload** releases it when safe. **Remove** also removes the browser copy. **Save Current SoundFont** saves the playing bank to your device. |
 

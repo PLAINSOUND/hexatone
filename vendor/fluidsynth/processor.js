@@ -210,6 +210,10 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
             selectedPreset: this.selectedProgram } : {}) });
         return;
       }
+      if (message.type === "make-soundfont-room") {
+        this.pendingSoundfont = message;
+        return;
+      }
       if (message.type === "load-soundfont" || message.type === "replace-soundfont") {
         const residentId = message.reuseAllowed ? this.soundfontCache?.get(message.cacheKey) : null;
         const resident = this.soundfontFiles?.get(residentId);
@@ -279,7 +283,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     }
     this.port?.postMessage({ type: "soundfont-cache", keys, preparedKeys, restartEntries, estimatedBytes, preparedBytes,
       budgetBytes: this.soundfontCacheBudget ?? SOUNDFONT_CACHE_BUDGET,
-      stagedBytes: this.pendingSoundfont?.bytes.byteLength ?? 0, ...this.memorySizes() });
+      supportsBankReservation: true, stagedBytes: this.pendingSoundfont?.bytes?.byteLength ?? 0, ...this.memorySizes() });
   }
 
   activateBank(id, bank, message) {
@@ -301,6 +305,14 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     if (!message) return;
     this.pendingSoundfont = null;
     try {
+      if (message.type === "make-soundfont-room") {
+        const extra = message.fileBytes * 2;
+        const budget = this.soundfontCacheBudget ?? SOUNDFONT_CACHE_BUDGET;
+        if (extra <= budget) this.collectRetiredSoundfonts(true, extra, true);
+        this.port.postMessage({ type: "soundfont-room-result", requestId: message.requestId,
+          fits: (this.soundfontFileBytes ?? 0) * 2 + extra <= budget });
+        return;
+      }
       this.port.postMessage({ type: "soundfont-loading", requestId: message.requestId });
       this.loadSoundfont({ ...message, deferredCommit: true });
       this.collectRetiredSoundfonts(true);

@@ -7,7 +7,7 @@ import SuperColliderSettingsView from "./supercollider-settings.jsx";
 
 function SuperColliderSettings(props) {
   const session = useSoundSession(props.settings, props.onChange, null, {
-    releaseHandlers: { osc_quick_release: props.onOscQuickReleaseChange, osc_quick_release_time: props.onOscQuickReleaseTimeChange },
+    releaseHandlers: { osc_releaseEnvelope: props.onOscReleaseEnvelopeChange, osc_releaseTime: props.onOscReleaseTimeChange },
     applyMixer: (key, value) => applyMixerParameter(key, value, { layer: props.onOscLayerVolumeChange }),
   });
   return <SuperColliderSettingsView {...props} soundSession={session} />;
@@ -60,7 +60,7 @@ describe("SuperCollider scsynth settings", () => {
     const view = render(<SuperColliderSettings {...props} oscBrightness={64 / 127} />);
     const sliders = screen.getAllByRole("slider");
     const brightness = screen.getByRole("slider", { name: "Brightness" });
-    expect(sliders.indexOf(brightness)).toBeLessThan(sliders.indexOf(screen.getByLabelText("Release Override Amount")));
+    expect(sliders.indexOf(brightness)).toBeLessThan(sliders.indexOf(screen.getByLabelText("Release Envelope")));
     expect(Number(brightness.getAttribute("aria-valuenow"))).toBeCloseTo(64 / 127);
     fireEvent.keyDown(brightness, { key: "End" });
     expect(onOscBrightnessChange).toHaveBeenCalledWith(1);
@@ -160,16 +160,16 @@ describe("SuperCollider scsynth settings", () => {
   it("collapses release settings without changing audio and remembers the choice", () => {
     sessionStorage.removeItem("hexatone_scsynth_collapsed");
     const onChange = vi.fn();
-    const onOscQuickReleaseChange = vi.fn();
+    const onOscReleaseEnvelopeChange = vi.fn();
     const props = {
-      settings: { output_osc: true, osc_local: true, osc_quick_release: 0.7, osc_quick_release_time: 0.6 },
-      onChange, onOscQuickReleaseChange,
+      settings: { output_osc: true, osc_local: true, osc_releaseEnvelope: 0.7, osc_releaseTime: 0.6 },
+      onChange, onOscReleaseEnvelopeChange,
     };
     const view = render(<SuperColliderSettings {...props} />);
     const toggle = screen.getByRole("button", { name: "Show scsynth settings" });
     expect(toggle.classList.contains("section-collapse-toggle")).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByLabelText("Release Override Amount")).toBeNull();
+    expect(screen.queryByLabelText("Release Envelope")).toBeNull();
     expect(screen.queryByLabelText("Release Time")).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "Apply release envelope to Rastered Glissando only" })).toBeNull();
     for (const name of ["Pluck volume", "Buzz volume", "Formant volume", "Saw volume", "Brightness"]) {
@@ -178,7 +178,7 @@ describe("SuperCollider scsynth settings", () => {
     expect(screen.getByLabelText("scsynth Server")).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Retrigger Buzz + Formant while held" })).toBeTruthy();
     fireEvent.click(toggle);
-    expect(Number(screen.getByLabelText("Release Override Amount").getAttribute("aria-valuenow"))).toBeCloseTo(0.7);
+    expect(Number(screen.getByLabelText("Release Envelope").getAttribute("aria-valuenow"))).toBeCloseTo(0.7);
     expect(Number(screen.getByLabelText("Release Time").getAttribute("aria-valuenow"))).toBeCloseTo(0.6);
     expect(sessionStorage.getItem("hexatone_scsynth_collapsed")).toBe("false");
     view.unmount();
@@ -186,7 +186,7 @@ describe("SuperCollider scsynth settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide scsynth settings" }));
     expect(screen.queryByLabelText("Release Time")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
-    expect(onOscQuickReleaseChange).not.toHaveBeenCalled();
+    expect(onOscReleaseEnvelopeChange).not.toHaveBeenCalled();
   });
 
   it("preserves the release controls", () => {
@@ -195,17 +195,17 @@ describe("SuperCollider scsynth settings", () => {
         settings={{
           output_osc: true,
           osc_local: true,
-          osc_quick_release: 0.5,
-          osc_quick_release_time: 0.25,
+          osc_releaseEnvelope: 0.5,
+          osc_releaseTime: 0.25,
         }}
         onChange={vi.fn()}
       />,
     );
 
-    expect(screen.getByLabelText("Release Time").dataset.bindingTarget).toBe("osc_quick_release_time");
-    expect(screen.getByLabelText("Release Override Amount").dataset.bindingTarget).toBe("osc_quick_release");
+    expect(screen.getByLabelText("Release Time").dataset.bindingTarget).toBe("osc_releaseTime");
+    expect(screen.getByLabelText("Release Envelope").dataset.bindingTarget).toBe("osc_releaseEnvelope");
     expect(screen.getByLabelText("Release Time").getAttribute("aria-valuemax")).toBe("4");
-    expect(screen.getByLabelText("Release Override Amount")).toBeTruthy();
+    expect(screen.getByLabelText("Release Envelope")).toBeTruthy();
     expect(screen.getByText("50%")).toBeTruthy();
     expect(screen.getByText("Blend between velocity-based release and Release Time")).toBeTruthy();
   });

@@ -1,4 +1,5 @@
-import { releaseControls } from "../osc_synth/release-controls.js";
+import { readSoundFileSettings } from "./user-sound-format.js";
+import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
 import { SETTINGS_REGISTRY } from "./settings-registry.js";
@@ -15,10 +16,10 @@ const normalizeSoundName = name => name.trim().slice(0, MAX_SOUND_NAME_LENGTH).t
 const entries = SETTINGS_REGISTRY.filter(({ key }) =>
   key.startsWith("osc_volume_") ||
   ["output_dsf", "output_sample", "output_fluidsynth", "output_osc", "instrument",
-    "osc_brightness", "osc_quick_release", "osc_quick_release_time",
-    "osc_quick_release_raster_only", "osc_retrigger_buzz_formant"].includes(key));
+    "osc_brightness", "osc_releaseEnvelope", "osc_releaseTime",
+    "osc_releaseRasterOnly", "osc_retrigger_buzz_formant"].includes(key));
 const captureKeys = [...entries.map(entry => entry.key), ...Object.keys(DSF_DEFAULTS).map(key => "dsf_" + key),
-  "dsf_velocity", "fluidsynth_preset", "fluidsynth_runtime_revision"];
+  "fluidsynth_preset", "fluidsynth_runtime_revision"];
 
 export function sameSoundSettings(previous, next) {
   return previous === next || captureKeys.every(key => previous[key] === next[key]);
@@ -34,17 +35,18 @@ const matchesSoundfontReference = (current, reference) =>
   !!reference && current.name === reference.name && current.preset === reference.preset;
 
 export function normalizeUserSound(record) {
-  if (record?.format !== "hexatone-user-sound" || record.version !== 1 ||
+  if (record?.format !== "hexatone-user-sound" || ![1, 2].includes(record.version) ||
       typeof record.name !== "string" || !record.name.trim() || !record.settings ||
       typeof record.settings !== "object") throw new Error("Not a supported Hexatone User Sound.");
+  const input = record.version === 2 ? readSoundFileSettings(record.settings) : record.settings;
   const settings = {};
   for (const entry of entries) {
-    const value = record.settings[entry.key] ?? entry.default;
+    const value = input[entry.key] ?? entry.default;
     settings[entry.key] = entry.type === "bool" ? value === true
       : entry.type === "string" ? (typeof value === "string" ? value : entry.default)
-      : bounded(value, entry.default, 0, entry.key === "osc_quick_release_time" ? 4 : 1);
+      : bounded(value, entry.default, releaseControls[entry.key]?.min ?? 0, releaseControls[entry.key]?.max ?? 1);
   }
-  const dsf = dsfControlsFromSettings(record.settings);
+  const dsf = dsfControlsFromSettings(input);
   for (const [key, value] of Object.entries(dsf)) settings[`dsf_${key}`] = value;
   const fluid = record.soundfont ?? {};
   return {
@@ -146,7 +148,7 @@ export function saveUserSounds(records) {
 }
 
 export const BUILTIN_USER_SOUNDS = builtinSoundDefinitions().map(record =>
-  normalizeUserSound({ format: "hexatone-user-sound", version: 1, ...record }));
+  normalizeUserSound({ format: "hexatone-user-sound", version: 2, ...record }));
 
 export const defaultSound = BUILTIN_USER_SOUNDS.find(sound => sound.name === "Default");
 export const defaultSelection = `builtin:${BUILTIN_USER_SOUNDS.indexOf(defaultSound)}`;

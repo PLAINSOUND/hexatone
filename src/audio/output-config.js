@@ -50,8 +50,8 @@ export function oscOutputConfig(settings, tuning) {
     args: (controls) => [
       ...connection,
       controls.volumes,
-      controls.quickRelease,
-      controls.quickReleaseTime,
+      controls.releaseEnvelope,
+      controls.releaseTime,
       controls.rasterOnly,
       ...pitch,
       1,

@@ -93,6 +93,7 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
   const synth = {
     family: "dsf", audioBackend: "dsf", usesSharedAudioContext: true,
     getAudioContext: () => context,
+    getDiagnosticOutput: () => gate?.node,
     currentTime: () => context?.currentTime,
     async prepare() {
       if (closed || stopping) throw new Error("DSF output is closed");

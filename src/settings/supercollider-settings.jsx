@@ -10,17 +10,17 @@ import { getBridgeToken, setBridgeToken } from "../osc_synth/bridge-auth.js";
 
 import MixerFader from "./mixer-fader.jsx";
 import { OSC_LAYER_KEYS } from "../audio/sound-mixer.js";
-import { releaseControls } from "../osc_synth/release-controls.js";
+import { releaseControls } from "../audio/supercollider-release-controls.js";
 import { useSoundParameter } from "../hooks/use-sound-session.js";
 
 function ReleaseFader({ parameter, session }) {
-  const { label, ariaLabel, min, max, step, defaultValue, format, hint } = releaseControls[parameter];
+  const { label, min, max, step, defaultValue, format, hint } = releaseControls[parameter];
   const value = useSoundParameter(session, parameter) ?? defaultValue;
   return <label>
     {label}
     <span class="sidebar-input settings-form__range-row">
       <CustomRangeSlider bindingTarget={parameter} bindingLabel={`SuperCollider ${label}`}
-        ariaLabel={ariaLabel} min={min} max={max} step={step} defaultValue={defaultValue}
+        ariaLabel={label} min={min} max={max} step={step} defaultValue={defaultValue}
         value={value} onInputValue={next => session.setParameter(parameter, next)}
         onCommitValue={() => session.flush()} />
       <span class="settings-form__range-value">{format(value)}</span>
@@ -66,7 +66,7 @@ const SuperColliderSettings = ({
   oscLayerSwitches,
   oscBrightness: brightness = 0.2,
   onOscBrightnessChange,
-  onOscQuickReleaseRasterOnlyChange,
+  onOscReleaseRasterOnlyChange,
 }) => {
   const [collapsed, setCollapsed] = useState(
     () => sessionStorage.getItem("hexatone_scsynth_collapsed") !== "false"
@@ -189,20 +189,20 @@ const SuperColliderSettings = ({
           <BrightnessControl brightness={brightness} onInputValue={onOscBrightnessChange} />
 
           {!collapsed && <>
-          <ReleaseFader parameter="osc_quick_release" session={soundSession} />
+          <ReleaseFader parameter="osc_releaseEnvelope" session={soundSession} />
 
           <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
             <input
               type="checkbox"
-              checked={!!settings.osc_quick_release_raster_only}
+              checked={!!settings.osc_releaseRasterOnly}
               onChange={(event) => {
-                localStorage.setItem("osc_quick_release_raster_only", String(event.target.checked));
+                localStorage.setItem("osc_releaseRasterOnly", String(event.target.checked));
                 sessionStorage.setItem(
-                  "osc_quick_release_raster_only",
+                  "osc_releaseRasterOnly",
                   String(event.target.checked),
                 );
-                onOscQuickReleaseRasterOnlyChange?.(event.target.checked);
-                onChange("osc_quick_release_raster_only", event.target.checked);
+                onOscReleaseRasterOnlyChange?.(event.target.checked);
+                onChange("osc_releaseRasterOnly", event.target.checked);
               }}
             />
             <span class="settings-form__checkbox-label">
@@ -210,7 +210,7 @@ const SuperColliderSettings = ({
             </span>
           </label>
 
-          <ReleaseFader parameter="osc_quick_release_time" session={soundSession} />
+          <ReleaseFader parameter="osc_releaseTime" session={soundSession} />
           </>}
         </>
       )}
@@ -225,7 +225,7 @@ SuperColliderSettings.propTypes = {
   oscLayerSwitches: PropTypes.object,
   oscBrightness: PropTypes.oneOfType([PropTypes.number, PropTypes.object]),
   onOscBrightnessChange: PropTypes.func,
-  onOscQuickReleaseRasterOnlyChange: PropTypes.func,
+  onOscReleaseRasterOnlyChange: PropTypes.func,
 };
 
 export default SuperColliderSettings;

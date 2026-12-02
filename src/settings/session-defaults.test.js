@@ -148,7 +148,7 @@ describe("session-defaults fallback when key absent", () => {
     expect(sessionDefaults.midi_velocity).toBe(72);
   });
 });
-it.each(["dsf_iso226", "dsf_pressure", "dsf_timbreResponse"].flatMap(key =>
+it.each(["dsf_iso226", "dsf_pressureZ", "dsf_expressionY"].flatMap(key =>
   [["true", 1], ["false", 0], ["0", 0], ["0.37", .37], ["1", 1]].map(([raw, expected]) => [key, raw, expected])))(
   "restores %s from saved %s", async (key, raw, expected) => {
     const previous = localStorage.getItem(key);
@@ -184,24 +184,24 @@ it.each([["false", null, false], ["true", null, true], ["false", "true", true], 
 );
 
 it("migrates the old velocity switch and restores independent amounts", async () => {
-  const keys = ["dsf_velocity", "dsf_velocityVolume", "dsf_velocityTimbre", "dsf_velocityAttack"];
+  const keys = ["dsf_velocity", "dsf_velocityToVolume", "dsf_velocityToTimbre", "dsf_velocityToAttack"];
   const previous = keys.map(key => localStorage.getItem(key));
   try {
     localStorage.setItem("dsf_velocity", "false");
-    localStorage.removeItem("dsf_velocityVolume");
-    localStorage.removeItem("dsf_velocityTimbre");
-    localStorage.removeItem("dsf_velocityAttack");
+    localStorage.removeItem("dsf_velocityToVolume");
+    localStorage.removeItem("dsf_velocityToTimbre");
+    localStorage.removeItem("dsf_velocityToAttack");
     vi.resetModules();
     let defaults = (await import("./session-defaults.js")).default;
-    expect(defaults.dsf_velocityVolume).toBe(0);
-    expect(defaults.dsf_velocityTimbre).toBe(0);
-    expect(defaults.dsf_velocityAttack).toBe(0);
-    localStorage.setItem("dsf_velocityVolume", "0.35");
-    localStorage.setItem("dsf_velocityTimbre", "1");
+    expect(defaults.dsf_velocityToVolume).toBe(0);
+    expect(defaults.dsf_velocityToTimbre).toBe(0);
+    expect(defaults.dsf_velocityToAttack).toBe(0);
+    localStorage.setItem("dsf_velocityToVolume", "0.35");
+    localStorage.setItem("dsf_velocityToTimbre", "1");
     vi.resetModules();
     defaults = (await import("./session-defaults.js")).default;
-    expect(defaults.dsf_velocityVolume).toBe(.35);
-    expect(defaults.dsf_velocityTimbre).toBe(1);
+    expect(defaults.dsf_velocityToVolume).toBe(.35);
+    expect(defaults.dsf_velocityToTimbre).toBe(1);
   } finally {
     keys.forEach((key, i) => previous[i] === null ? localStorage.removeItem(key) : localStorage.setItem(key, previous[i]));
   }

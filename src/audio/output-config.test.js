@@ -76,8 +76,8 @@ describe("output construction plans", () => {
     const plan = oscOutputConfig(settings, tuning);
     const controls = {
       volumes: [1, 0, 0, 1],
-      quickRelease: 0.5,
-      quickReleaseTime: 0.1,
+      releaseEnvelope: 0.5,
+      releaseTime: 0.1,
       rasterOnly: true,
       retrigger: false,
     };
@@ -94,7 +94,7 @@ describe("output construction plans", () => {
       1,
       { retriggerBuzzFormant: false },
     ]);
-    expect(oscOutputConfig({ ...settings, osc_quick_release: 1 }, tuning).key).toBe(plan.key);
+    expect(oscOutputConfig({ ...settings, osc_releaseEnvelope: 1 }, tuning).key).toBe(plan.key);
     expect(oscOutputConfig({ ...settings, osc_bridge_url: "ws://other" }, tuning).key).not.toBe(
       plan.key,
     );

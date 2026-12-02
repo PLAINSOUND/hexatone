@@ -7,6 +7,7 @@ import { exquisButtonInput } from "./input/exquis-control-bindings.js";
 import { useDisplayTooltips } from "./ui/display-tooltips.js";
 import { adjacentRecord, canvasControls, snapBinding } from "./input/workspace-bindings.js";
 import { orderPresetsByName } from "./persistence/preset-name-order.js";
+import { builtinTunings } from "./hexatone/preset-tunings/index.js";
 import { loadUserTunings } from "./hexatone/user-tunings.js";
 import { handleSidebarMenuClick } from "./ui/sidebar-menu-focus.js";
 import { useBoundEngineSwitches } from "./hooks/use-bound-engine-switches.js";
@@ -32,6 +33,7 @@ import { rememberSoundSession, restoreSoundOnReload } from "./persistence/io-rel
 import Keyboard from "./keyboard";
 import { createExquisAppModeLifecycle, releaseExpiredExquisInput } from "./controllers/exquis-app-mode-lifecycle.js";
 import { sendLumatoneBlankLayout } from "./keyboard/keys-controller-leds.js";
+import { peekSharedAudioContext, resumeSharedAudioFromGesture } from "./audio/shared-context.js";
 import { primeSharedSampleAudio } from "./sample_synth/prime-shared-audio.js";
 import { bringPaletteToFront } from "./ui/palette-stacking.js";
 import { retainPalettePosition, watchPaletteLayout } from "./ui/palette-layout.js";
@@ -806,34 +808,6 @@ const App = () => {
     },
     [activeManualView],
   );
-  const primeAudioFromUserInteraction = useCallback(async () => {
-    const needsInitialPrepare = !userHasInteracted;
-    const needsHardRefresh = audioNeedsHardRefreshRef.current;
-    if (audioWakePromiseRef.current) {
-      await audioWakePromiseRef.current;
-      return;
-    }
-    if (!needsInitialPrepare && !needsHardRefresh) return;
-    if (!userHasInteracted) {
-      setUserHasInteracted(true);
-    }
-    const wakePromise = (async () => {
-      if (isIOS) {
-        await primeSharedSampleAudio();
-      }
-      if (typeof synthRef.current?.ensureAwake === "function") {
-        await synthRef.current.ensureAwake();
-      } else if (typeof synthRef.current?.prepare === "function") {
-        await synthRef.current.prepare();
-      }
-      audioNeedsHardRefreshRef.current = false;
-    })().finally(() => {
-      audioWakePromiseRef.current = null;
-    });
-    audioWakePromiseRef.current = wakePromise;
-    await wakePromise;
-  }, [userHasInteracted]);
-
   useEffect(() => {
     if (typeof document === "undefined" || typeof window === "undefined") return undefined;
 
@@ -1029,6 +1003,40 @@ const App = () => {
   }, [noteRotationEvent]);
 
   const [settings, setSettings] = useQuery(APP_QUERY_SPEC, APP_SETTINGS_DEFAULTS, [], PRESET_SKIP_KEYS);
+  const usesSharedAudio = !!(settings.output_dsf || settings.output_sample || settings.output_fluidsynth);
+  const primeAudioFromUserInteraction = useCallback(async () => {
+    // A previous wake may still be pending, or the engine may still be importing.
+    // Issue resume before either wait, while Safari recognizes this gesture.
+    if (usesSharedAudio) {
+      void resumeSharedAudioFromGesture().catch(() => { /* Retry on the next gesture. */ });
+    }
+    const needsInitialPrepare = !userHasInteracted;
+    const needsHardRefresh = audioNeedsHardRefreshRef.current;
+    if (audioWakePromiseRef.current) {
+      await audioWakePromiseRef.current;
+      return;
+    }
+    if (!needsInitialPrepare && !needsHardRefresh) return;
+    if (!userHasInteracted) {
+      setUserHasInteracted(true);
+    }
+    const wakePromise = (async () => {
+      if (isIOS) {
+        await primeSharedSampleAudio();
+      }
+      if (typeof synthRef.current?.ensureAwake === "function") {
+        await synthRef.current.ensureAwake();
+      } else if (typeof synthRef.current?.prepare === "function") {
+        await synthRef.current.prepare();
+      }
+      audioNeedsHardRefreshRef.current = false;
+    })().finally(() => {
+      audioWakePromiseRef.current = null;
+    });
+    audioWakePromiseRef.current = wakePromise;
+    await wakePromise;
+  }, [userHasInteracted, usesSharedAudio]);
+
   const soundSettingsAtClose = useRef(settings);
   soundSettingsAtClose.current = settings;
   useEffect(() => {
@@ -1050,13 +1058,14 @@ const App = () => {
   const audioRecovery = useAudioRecovery(synthRef, keysRef, settings, initialiseAudioRef, engineLifecycleRef);
   const stopInterruptedManualPlaybackRef = useRef(null);
   const restoreAudioEngines = audioRecovery.restore;
-  const restoreBuiltInAudio = useCallback(() => {
+  const restoreBuiltInAudio = useCallback((options) => {
     stopInterruptedManualPlaybackRef.current?.();
     // A recent heartbeat send does not confirm the hardware is still in App
     // Mode. Retry also restores its routing/map/colours, without cycling ports.
     exquisLedsRef.current?.recoverIfHeartbeatStale?.({ force: true });
-    return restoreAudioEngines();
+    return restoreAudioEngines(options);
   }, [restoreAudioEngines]);
+  const [safariAudioStarted, setSafariAudioStarted] = useState(false);
   const [initialAudioPromptDismissed, setInitialAudioPromptDismissed] = useState(false);
   const [modulationArmed, setModulationArmed] = useState(false);
   const [modulationMode, setModulationMode] = useState("idle");
@@ -1073,11 +1082,9 @@ const App = () => {
     activeSource,
     activePresetName,
     restoredOnMount,
-    pendingRestoredPreset,
     isPresetDirty,
     persistOnReload,
     setPersistOnReload,
-    activatePendingPreset,
     onLoadBuiltinPreset,
     onLoadCustomPreset,
     onSaveCustomPreset,
@@ -1132,9 +1139,9 @@ const App = () => {
     oscLayerSwitches, onOscLayerVolumeChange,
     oscBrightness,
     onOscBrightnessChange,
-    onOscQuickReleaseChange,
-    onOscQuickReleaseTimeChange,
-    onOscQuickReleaseRasterOnlyChange,
+    onOscReleaseEnvelopeChange,
+    onOscReleaseTimeChange,
+    onOscReleaseRasterOnlyChange,
     onAnchorLearn,
     onHakenPedalLearn,
     lumatoneRawPorts,
@@ -1211,9 +1218,11 @@ const App = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, userHasInteracted]);
   useEffect(() => {
-    if (!ready || userHasInteracted || !restoreSoundOnReload() || !readPerformanceBanks().some(bank => bank.preload)) return;
+    if (!ready || (!usesSharedAudio && (userHasInteracted || !restoreSoundOnReload() ||
+        !readPerformanceBanks().some(bank => bank.preload)))) return;
     const wake = event => {
-      if (event.isTrusted) void primeAudioFromUserInteraction();
+      if (event.isTrusted && (!userHasInteracted || (usesSharedAudio && peekSharedAudioContext()?.state !== "running")))
+        void primeAudioFromUserInteraction();
     };
     window.addEventListener("click", wake, true);
     window.addEventListener("keydown", wake, true);
@@ -1221,16 +1230,14 @@ const App = () => {
       window.removeEventListener("click", wake, true);
       window.removeEventListener("keydown", wake, true);
     };
-  }, [ready, userHasInteracted, primeAudioFromUserInteraction]);
+  }, [ready, userHasInteracted, usesSharedAudio, primeAudioFromUserInteraction]);
   initialiseAudioRef.current = async (signal) => {
     // Begin shared-context activation on the original Restore gesture.
-    const activation = primeAudioFromUserInteraction();
-    if (pendingRestoredPreset) await activatePendingPreset();
-    await activation;
+    await primeAudioFromUserInteraction();
     await restoreRememberedSoundfont();
     return retryAudioOutputs(signal);
   };
-  initialiseAudioRef.current.needed = () => !!pendingRestoredPreset || !userHasInteracted ||
+  initialiseAudioRef.current.needed = () => !userHasInteracted ||
     (audioRecovery.needsStart() && (enginesLoading || engineStartupErrors.length > 0));
 
   const { panic: guardianPanic } = useMidiGuardian(midi, settings);
@@ -4174,11 +4181,6 @@ const App = () => {
       keysRef.current.resizeHandler();
       keysRef.current.scheduleImmediateGridRedraw();
     }
-    if (pendingRestoredPreset) {
-      await activatePendingPreset();
-      if (keysRef.current) keysRef.current.scheduleImmediateGridRedraw();
-      return;
-    }
     if (!userHasInteracted) {
       await primeAudioFromUserInteraction();
       if (keysRef.current) keysRef.current.scheduleImmediateGridRedraw();
@@ -4191,8 +4193,6 @@ const App = () => {
     audioNeedsHardRefreshRef.current = false;
     if (keysRef.current) keysRef.current.scheduleImmediateGridRedraw();
   }, [
-    activatePendingPreset,
-    pendingRestoredPreset,
     primeAudioFromUserInteraction,
     userHasInteracted,
     restoreBuiltInAudio,
@@ -4392,7 +4392,7 @@ const App = () => {
   }, [onOscBrightnessChange, applySequenceModWheelChange]);
   const soundSession = useSoundSession(settings, onAtomicChange, applyDsfControls, {
     oscBrightness, applyBrightness,
-    releaseHandlers: { osc_quick_release: onOscQuickReleaseChange, osc_quick_release_time: onOscQuickReleaseTimeChange },
+    releaseHandlers: { osc_releaseEnvelope: onOscReleaseEnvelopeChange, osc_releaseTime: onOscReleaseTimeChange },
     applyMixer: (key, value) => applyMixerParameter(key, value, {
       sample: onVolumeChange, layer: onOscLayerVolumeChange, recall: soundRecall,
     }),
@@ -4492,10 +4492,10 @@ const App = () => {
     set: (id, value) => id === "transport:speed"
       ? setSequencePlaybackSpeed(clampSequencePlaybackSpeed(2 ** value))
       : commitSequencePlaybackPitchOffset(value),
-    async tuning(action, group, value) {
+    tuning(action, group, value) {
       const builtin = group === "builtin";
       const records = builtin
-        ? (await import("./hexatone/preset-tunings/index.js")).presetTuningGroups.flatMap(category => category.settings)
+        ? builtinTunings
         : orderPresetsByName(loadUserTunings());
       const index = group === activeSource ? records.findIndex(record => record.name === activePresetName) : -1;
       const target = action === "step" ? adjacentRecord(records, index, value) : records.find(record => record.name === value);
@@ -5646,7 +5646,6 @@ const App = () => {
   }, [settings.lumatone_led_sync, lumatoneAutoSyncEligible]);
 
   useEffect(() => {
-    if (pendingRestoredPreset) return;
     const keys = keysRef.current;
     const leds = lumatoneLedsRef.current;
     if (!settings.lumatone_led_sync) {
@@ -5691,7 +5690,6 @@ const App = () => {
     lumatoneOutId,
     lumatoneAutoSyncEligible,
     lumatoneDriverReady,
-    pendingRestoredPreset,
     settings.fundamental,
     settings.note_colors,
     settings.key_labels,
@@ -5738,7 +5736,7 @@ const App = () => {
         hakenPedalLearnActive={hakenPedalLearnActive}
         oscBrightness={oscBrightness}
         onOscBrightnessChange={editBrightness}
-        onOscQuickReleaseRasterOnlyChange={onOscQuickReleaseRasterOnlyChange}
+        onOscReleaseRasterOnlyChange={onOscReleaseRasterOnlyChange}
         settings={settings}
         midi={midi}
         midiAccess={midiAccess}
@@ -5774,13 +5772,21 @@ const App = () => {
     />
   );
 
-  const recoveryAlert = ((ready && !initialAudioPromptDismissed &&
+  const safariStartPrompt = ready && isSafariOnly && !isIOS && /Macintosh|MacIntel/.test(ua) &&
+    !safariAudioStarted && !initialAudioPromptDismissed &&
+    (settings.output_dsf || (settings.output_sample && settings.instrument !== "OFF"));
+  const recoveryAlert = (safariStartPrompt || (ready && !initialAudioPromptDismissed &&
           audioRecovery.needsStart()) ||
         (audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored"))) && (
     <AudioRecoveryAlert
           message={audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored")
-            ? audioRecovery.status : "Audio is not ready. Tap Retry to prepare built-in sounds."}
-          onActivate={() => { void restoreBuiltInAudio(); }}
+            ? audioRecovery.status : safariStartPrompt ? "Start audio to play the built-in sounds." : "Audio is not ready. Tap Retry to prepare built-in sounds."}
+          activateLabel={safariStartPrompt ? "Start Audio" : "Retry"}
+          onActivate={async () => {
+            if (safariStartPrompt) {
+              if (!audioRecovery.restoring && await restoreBuiltInAudio({ cycleOnStart: true })) setSafariAudioStarted(true);
+            } else void restoreBuiltInAudio();
+          }}
           onSave={audioRecovery.save}
           onDismiss={() => {
             setInitialAudioPromptDismissed(true);
@@ -5797,13 +5803,13 @@ const App = () => {
     >
       <BoundControlColors manager={keybindings} />
       <KeybindingDialog manager={keybindings} midi={midi} />
-      <MissingSoundfontAlert startingAudio={startingPatchAudio} enabled={settings.output_fluidsynth} lookupComplete={soundfontLookupComplete} recall={soundRecall}
+      {safariStartPrompt ? recoveryAlert : <MissingSoundfontAlert startingAudio={startingPatchAudio} enabled={settings.output_fluidsynth} lookupComplete={soundfontLookupComplete} recall={soundRecall}
         onReleaseSustain={latch ? () => {
           const keys = keysRef.current;
           if (keys?.state.latch) keys.latchToggle();
         } : undefined}>
         {recoveryAlert}
-      </MissingSoundfontAlert>
+      </MissingSoundfontAlert>}
       {ready && (isValid || sequenceOnlyPlaybackSurface) && (
         <Keyboard
           synth={synth || nullSynth}
@@ -6656,7 +6662,6 @@ const App = () => {
                   onClearUserPresets={onClearUserPresets}
                   activeSource={activeSource}
                   activePresetName={activePresetName}
-                  pendingRestoredPreset={pendingRestoredPreset}
                   isPresetDirty={isPresetDirty}
                   currentModulationLibrary={modulationState?.history ?? presetModulationLibrary}
                   canCommitModulation={hasCommittableModulation}
@@ -6665,7 +6670,6 @@ const App = () => {
                   keepScreenAwake={keepScreenAwake}
                   setKeepScreenAwake={setKeepScreenAwake}
                   setPersistOnReload={setPersistOnReload}
-                  activatePendingPreset={activatePendingPreset}
                   onRevertBuiltin={onRevertBuiltin}
                   onRevertUser={onRevertUser}
                   settings={settings}

@@ -33,7 +33,7 @@ export function createRecoveryGate(context, muted = false) {
         fadeTimer = setTimeout(() => this.mute(), durationMs);
         return { directOutputConnected: true, fadeOutMs: durationMs };
       }
-      node.disconnect();
+      node.disconnect(disconnected ? silentSink : output);
       node.connect(silentSink);
       disconnected = true;
       const now = context.currentTime;
@@ -50,7 +50,7 @@ export function createRecoveryGate(context, muted = false) {
       node.gain.setValueAtTime(level, now);
       node.gain.value = level;
       if (disconnected) {
-        node.disconnect();
+        node.disconnect(silentSink);
         node.connect(output);
         disconnected = false;
       }

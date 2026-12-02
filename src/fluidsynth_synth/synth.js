@@ -6,6 +6,7 @@ import {
   forceFluidSynthEngineRebuild,
   getFluidSynthAudioDiagnostics,
   getFluidSynthAudioContext,
+  getFluidSynthDiagnosticOutput,
   resumeFluidSynthAfterAudioRestart,
   muteFluidSynthForRecovery,
   fadeFluidSynthAfterRecovery,
@@ -25,6 +26,7 @@ export async function createFluidSynth({ outputMode, tuningContext }) {
   synth.audioBackend = "fluidsynth";
   synth.usesSharedAudioContext = true;
   synth.getAudioContext = getFluidSynthAudioContext;
+  synth.getDiagnosticOutput = getFluidSynthDiagnosticOutput;
   synth.resumeAfterAudioRestart = resumeFluidSynthAfterAudioRestart;
   synth.muteForRecovery = muteFluidSynthForRecovery;
   synth.fadeAfterRecovery = (...args) => {

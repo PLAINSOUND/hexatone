@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 let Processor;
 const neutral = { partials: 1024, timbre: 0, attack: 0, decay: 0, sustain: 1, release: 80, volume: 0.2,
-  timbreAmount: 0, timbreSustain: 0, velocity: false, releaseVelocity: false, pressure: false, timbreResponse: false, iso226: false };
+  timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureZ: false, expressionY: false, iso226: false };
 beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal("sampleRate", 48000);
@@ -20,7 +20,7 @@ function send(p, event) { p.message(event.command === "controls"
 function render(p, length = 1000) { p.process([], [[new Float32Array(length)]]); }
 it("skips disabled expression work, remembers positions and applies live amounts smoothly", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { pressure: 0, timbreResponse: 0, timbre: .25 } });
+  send(p, { command: "controls", controls: { pressureZ: 0, expressionY: 0, timbre: .25 } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p);
   const transition = vi.spyOn(p, "transition"), gain = vi.spyOn(p, "expressiveGain");
@@ -31,18 +31,18 @@ it("skips disabled expression work, remembers positions and applies live amounts
   expect(gain).not.toHaveBeenCalled();
   expect(voice.expressionGain).toBe(1);
   expect(voice.osc.timbre).toBe(.25);
-  send(p, { command: "controls", controls: { pressure: .5, timbreResponse: .5, timbre: .25 } });
+  send(p, { command: "controls", controls: { pressureZ: .5, expressionY: .5, timbre: .25 } });
   render(p);
   expect(voice.expressionGain).toBe(2.5);
   expect(voice.osc.timbre).toBeCloseTo(.53125, 12);
-  send(p, { command: "controls", controls: { pressure: 0, timbreResponse: 0, timbre: .25 } });
+  send(p, { command: "controls", controls: { pressureZ: 0, expressionY: 0, timbre: .25 } });
   render(p);
   expect(voice.expressionGain).toBe(1);
   expect(voice.osc.timbre).toBe(.25);
 });
 it("adds a light-pressure bite that fades quickly and returns on falling pressure", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: 0.25, pressure: true } });
+  send(p, { command: "controls", controls: { timbre: 0.25, pressureZ: true } });
   send(p, { command: "start", id: 1, frequency: 440, pressure: 0.04 });
   render(p);
   expect(p.voices.get(1).osc.timbre).toBeCloseTo(0.31);
@@ -65,7 +65,7 @@ it("adds a light-pressure bite that fades quickly and returns on falling pressur
 });
 it("reserves pressure boost for the end of the gesture at onset and during a held note", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { pressure: true } });
+  send(p, { command: "controls", controls: { pressureZ: true } });
   send(p, { command: "start", id: 1, frequency: 440, pressure: 0.25 });
   render(p);
   expect(p.voices.get(1).expressionGain).toBeCloseTo(1.046875);
@@ -81,7 +81,7 @@ it("reserves pressure boost for the end of the gesture at onset and during a hel
 });
 it("adds pressure gain and a small timbre boost independently per voice", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: 0.4, pressure: true, timbreResponse: true } });
+  send(p, { command: "controls", controls: { timbre: 0.4, pressureZ: true, expressionY: true } });
   send(p, { command: "start", id: 1, frequency: 220 });
   send(p, { command: "start", id: 2, frequency: 440 });
   render(p);
@@ -103,7 +103,7 @@ it("remembers expression while disabled and scales only the remaining brightness
   render(p);
   expect(p.voices.get(1).expressionGain).toBe(1);
   expect(p.voices.get(1).osc.timbre).toBe(0.95);
-  send(p, { command: "controls", controls: { timbre: 0.95, pressure: true, timbreResponse: true } });
+  send(p, { command: "controls", controls: { timbre: 0.95, pressureZ: true, expressionY: true } });
   render(p);
   expect(p.voices.get(1).expressionGain).toBe(4);
   expect(p.voices.get(1).osc.timbre).toBeCloseTo(.9875, 12);
@@ -152,7 +152,7 @@ it("curves velocity effects toward the extremes while retaining the central enve
 it.each([[0, .125], [32 / 127, .1875], [64 / 127, .25], [95.5 / 127, .53125], [1, .8125]])(
   "maps Expression Y %f to timbre %f around a quarter-scale base", (timbre, expected) => {
     const p = new Processor();
-    send(p, { command: "controls", controls: { timbre: .25, timbreResponse: true } });
+    send(p, { command: "controls", controls: { timbre: .25, expressionY: true } });
     send(p, { command: "start", id: 1, frequency: 440, timbre });
     render(p);
     expect(p.voices.get(1).osc.timbre).toBeCloseTo(expected, 12);
@@ -160,8 +160,8 @@ it.each([[0, .125], [32 / 127, .1875], [64 / 127, .25], [95.5 / 127, .53125], [1
 );
 it("uses Expression's adjusted base for the envelope and releases back to it", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: .25, timbreResponse: 1,
-    timbreAmount: -.5, timbreAttack: 0, timbreDecay: 0, timbreSustain: -.5, timbreRelease: 10 } });
+  send(p, { command: "controls", controls: { timbre: .25, expressionY: 1,
+    timbrePeakOffset: -.5, timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: -.5, timbreRelease: 10 } });
   send(p, { command: "start", id: 1, frequency: 440, timbre: 1 });
   render(p);
   const voice = p.voices.get(1);
@@ -175,7 +175,7 @@ it("uses Expression's adjusted base for the envelope and releases back to it", (
 });
 it.each([0, 1])("keeps relative Expression and envelope offsets bounded at base %f", base => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: base, timbreResponse: 1 } });
+  send(p, { command: "controls", controls: { timbre: base, expressionY: 1 } });
   const voice = { velocity: 64, pressure: 0, timbre: 0 };
   expect(p.timbreFor(voice)).toBeCloseTo(base * .5, 12);
   voice.timbre = 1;
@@ -188,8 +188,8 @@ it.each([0, 1])("keeps relative Expression and envelope offsets bounded at base 
 it.each([[0, .31], [.3, .535], [.6, .76], [-.1, .285]])(
   "retains full pressure bite during a held timbre envelope of amount %f", (amount, expected) => {
     const p = new Processor();
-    send(p, { command: "controls", controls: { timbre: .25, pressure: true,
-      timbreAmount: amount, timbreAttack: 0, timbreDecay: 0, timbreSustain: amount } });
+    send(p, { command: "controls", controls: { timbre: .25, pressureZ: true,
+      timbrePeakOffset: amount, timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: amount } });
     send(p, { command: "start", id: 1, frequency: 440, pressure: .04 });
     render(p);
     expect(p.voices.get(1).osc.timbre).toBeCloseTo(expected, 12);
@@ -198,8 +198,8 @@ it.each([[0, .31], [.3, .535], [.6, .76], [-.1, .285]])(
 );
 it("retains the pressure bite as the held timbre envelope decays to zero", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: .25, pressure: true,
-    timbreAmount: .6, timbreAttack: 0, timbreDecay: 100, timbreSustain: 0 } });
+  send(p, { command: "controls", controls: { timbre: .25, pressureZ: true,
+    timbrePeakOffset: .6, timbreAttack: 0, timbreDecay: 100, timbreSustainOffset: 0 } });
   send(p, { command: "start", id: 1, frequency: 440, pressure: .04 });
   render(p, 1);
   expect(p.voices.get(1).osc.timbre).toBeCloseTo(.76, 12);
@@ -209,8 +209,8 @@ it("retains the pressure bite as the held timbre envelope decays to zero", () =>
 });
 it.each([-.2, .2])("retains additive pressure bite at release with timbre envelope amount %f", amount => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: .5, pressure: true, release: 300,
-    timbreAmount: amount, timbreAttack: 0, timbreDecay: 0, timbreSustain: amount, timbreRelease: 100 } });
+  send(p, { command: "controls", controls: { timbre: .5, pressureZ: true, release: 300,
+    timbrePeakOffset: amount, timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: amount, timbreRelease: 100 } });
   send(p, { command: "start", id: 1, frequency: 440, pressure: .04 });
   render(p, 1);
   const voice = p.voices.get(1), pressureGain = voice.expressionGain;
@@ -226,8 +226,8 @@ it.each([-.2, .2])("retains additive pressure bite at release with timbre envelo
 });
 it("keeps release pressure bite available when timbre ADSR is bypassed", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { timbre: .5, pressure: true,
-    timbreAmount: -.2, timbreEnvelope: false, release: 300 } });
+  send(p, { command: "controls", controls: { timbre: .5, pressureZ: true,
+    timbrePeakOffset: -.2, timbreEnvelope: false, release: 300 } });
   send(p, { command: "start", id: 1, frequency: 440, pressure: .04 });
   render(p, 1);
   send(p, { command: "stop", id: 1 });

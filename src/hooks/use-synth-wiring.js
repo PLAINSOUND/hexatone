@@ -20,7 +20,7 @@ import create_mpe_synth from "../mpe_synth";
 import { createMonoSynth } from "../mono_synth/index.js";
 import { create_composite_synth } from "../composite_synth";
 import { create_osc_synth } from "../osc_synth";
-import { peekFluidSynthEngine } from "../fluidsynth_synth/index.js";
+import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "../fluidsynth_synth/index.js";
 import { traceAudioImport } from "../audio/runtime-diagnostics.js";
 import { dsfControlsFromSettings } from "../dsf_synth/controls.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
@@ -138,31 +138,31 @@ export const deriveOscVolumes = (settings) => {
   ];
 };
 
-export const deriveOscQuickRelease = (settings) =>
+export const deriveOscReleaseEnvelope = (settings) =>
   Math.max(
     0,
     Math.min(
       1,
-      localFloat(REGISTRY_BY_KEY.osc_quick_release.key, settings.osc_quick_release ?? 0.5),
+      localFloat(REGISTRY_BY_KEY.osc_releaseEnvelope.key, settings.osc_releaseEnvelope ?? 0.5),
     ),
   );
 
-export const deriveOscQuickReleaseTime = (settings) =>
+export const deriveOscReleaseTime = (settings) =>
   Math.max(
     0.001,
     Math.min(
       4,
       localFloat(
-        REGISTRY_BY_KEY.osc_quick_release_time.key,
-        settings.osc_quick_release_time ?? 0.25,
+        REGISTRY_BY_KEY.osc_releaseTime.key,
+        settings.osc_releaseTime ?? 0.25,
       ),
     ),
   );
 
-export const deriveOscQuickReleaseRasterOnly = (settings) =>
+export const deriveOscReleaseRasterOnly = (settings) =>
   localBool(
-    REGISTRY_BY_KEY.osc_quick_release_raster_only.key,
-    settings.osc_quick_release_raster_only ?? REGISTRY_BY_KEY.osc_quick_release_raster_only.default,
+    REGISTRY_BY_KEY.osc_releaseRasterOnly.key,
+    settings.osc_releaseRasterOnly ?? REGISTRY_BY_KEY.osc_releaseRasterOnly.default,
   );
 
 export const deriveOscRetriggerBuzzFormant = (settings) =>
@@ -174,18 +174,18 @@ export const deriveOscRetriggerBuzzFormant = (settings) =>
 function readOscRuntimeControls(settings, switches) {
   return {
     volumes: deriveOscVolumes(settings).map(switches.volume),
-    quickRelease: deriveOscQuickRelease(settings),
-    quickReleaseTime: deriveOscQuickReleaseTime(settings),
-    rasterOnly: deriveOscQuickReleaseRasterOnly(settings),
+    releaseEnvelope: deriveOscReleaseEnvelope(settings),
+    releaseTime: deriveOscReleaseTime(settings),
+    rasterOnly: deriveOscReleaseRasterOnly(settings),
     retrigger: deriveOscRetriggerBuzzFormant(settings),
   };
 }
 
 function applyOscRuntimeControls(synth, controls) {
   controls.volumes.forEach((value, index) => synth?.setLayerVolume?.(index, value));
-  synth?.setQuickRelease?.(controls.quickRelease);
-  synth?.setQuickReleaseTime?.(controls.quickReleaseTime);
-  synth?.setQuickReleaseRasterOnly?.(controls.rasterOnly);
+  synth?.setReleaseEnvelope?.(controls.releaseEnvelope);
+  synth?.setReleaseTime?.(controls.releaseTime);
+  synth?.setReleaseRasterOnly?.(controls.rasterOnly);
   synth?.setRetriggerBuzzFormant?.(controls.retrigger);
 }
 
@@ -504,6 +504,13 @@ const useSynthWiring = (
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+  const [fluidOutput, setFluidOutput] = useState(null);
+  useEffect(() => {
+    if (!settings.output_fluidsynth) { setFluidOutput(null); return; }
+    const sync = engine => setFluidOutput(engine?.soundfontId != null ? engine.output : null);
+    sync(peekFluidSynthEngine());
+    return subscribeFluidSynthEngine(sync);
+  }, [settings.output_fluidsynth]);
   const [synth, setSynth] = useState(null);
   const [readySampleInstrument, setReadySampleInstrument] = useState(null);
   const [midi, setMidi] = useState(null);
@@ -569,8 +576,8 @@ const useSynthWiring = (
   }, [
     settings.dsf_partials, settings.dsf_timbre, settings.dsf_attack, settings.dsf_decay, settings.dsf_sustain, settings.dsf_release,
     settings.dsf_volumeEnvelope, settings.dsf_timbreEnvelope,
-    settings.dsf_timbreAmount, settings.dsf_timbreAttack, settings.dsf_timbreDecay, settings.dsf_timbreSustain, settings.dsf_timbreRelease,
-    settings.dsf_volume, settings.dsf_velocity, settings.dsf_velocityVolume, settings.dsf_velocityTimbre, settings.dsf_velocityAttack, settings.dsf_releaseVelocity, settings.dsf_releaseVelocityRelease, settings.dsf_iso226, settings.dsf_pressure, settings.dsf_timbreResponse,
+    settings.dsf_timbrePeakOffset, settings.dsf_timbreAttack, settings.dsf_timbreDecay, settings.dsf_timbreSustainOffset, settings.dsf_timbreRelease,
+    settings.dsf_volume, settings.dsf_velocity, settings.dsf_velocityToVolume, settings.dsf_velocityToTimbre, settings.dsf_velocityToAttack, settings.dsf_releaseVelocity, settings.dsf_releaseVelocityToRelease, settings.dsf_iso226, settings.dsf_pressureZ, settings.dsf_expressionY,
   ]);
   const sampleSynthRef = useRef({ key: null, synth: null });
   const retiringSampleSynthsRef = useRef(new Set());
@@ -1565,6 +1572,7 @@ const useSynthWiring = (
     settings.output_sample,
     settings.output_fluidsynth,
     settings.fluidsynth_runtime_revision,
+    fluidOutput,
     settings.output_mts,
     settings.output_mpe,
     settings.output_mono,
@@ -1641,27 +1649,27 @@ const useSynthWiring = (
 
   useEffect(() => {
     if (patchUpdate) return;
-    const value = deriveOscQuickRelease(settings);
-    if (oscRuntimeControlsRef.current.quickRelease === value) return;
-    oscRuntimeControlsRef.current.quickRelease = value;
-    oscSynthRef.current.synth?.setQuickRelease?.(value);
+    const value = deriveOscReleaseEnvelope(settings);
+    if (oscRuntimeControlsRef.current.releaseEnvelope === value) return;
+    oscRuntimeControlsRef.current.releaseEnvelope = value;
+    oscSynthRef.current.synth?.setReleaseEnvelope?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this control only
-  }, [settings.osc_quick_release]);
+  }, [settings.osc_releaseEnvelope]);
   useEffect(() => {
     if (patchUpdate) return;
-    const value = deriveOscQuickReleaseTime(settings);
-    if (oscRuntimeControlsRef.current.quickReleaseTime === value) return;
-    oscRuntimeControlsRef.current.quickReleaseTime = value;
-    oscSynthRef.current.synth?.setQuickReleaseTime?.(value);
+    const value = deriveOscReleaseTime(settings);
+    if (oscRuntimeControlsRef.current.releaseTime === value) return;
+    oscRuntimeControlsRef.current.releaseTime = value;
+    oscSynthRef.current.synth?.setReleaseTime?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this control only
-  }, [settings.osc_quick_release_time]);
+  }, [settings.osc_releaseTime]);
   useEffect(() => {
     if (patchUpdate) return;
-    const value = deriveOscQuickReleaseRasterOnly(settings);
+    const value = deriveOscReleaseRasterOnly(settings);
     oscRuntimeControlsRef.current.rasterOnly = value;
-    oscSynthRef.current.synth?.setQuickReleaseRasterOnly?.(value);
+    oscSynthRef.current.synth?.setReleaseRasterOnly?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this control only
-  }, [settings.osc_quick_release_raster_only]);
+  }, [settings.osc_releaseRasterOnly]);
   useEffect(() => {
     if (patchUpdate) return;
     const value = deriveOscRetriggerBuzzFormant(settings);
@@ -1891,22 +1899,22 @@ const useSynthWiring = (
     updateOscBrightnessDisplay(brightness);
   }, [updateOscBrightnessDisplay]);
 
-  const onOscQuickReleaseChange = useCallback((value) => {
-    oscRuntimeControlsRef.current.quickRelease = value;
+  const onOscReleaseEnvelopeChange = useCallback((value) => {
+    oscRuntimeControlsRef.current.releaseEnvelope = value;
     const oscSynth = oscSynthRef.current.synth;
-    if (oscSynth?.setQuickRelease) oscSynth.setQuickRelease(value);
+    if (oscSynth?.setReleaseEnvelope) oscSynth.setReleaseEnvelope(value);
   }, []);
 
-  const onOscQuickReleaseTimeChange = useCallback((value) => {
-    oscRuntimeControlsRef.current.quickReleaseTime = value;
+  const onOscReleaseTimeChange = useCallback((value) => {
+    oscRuntimeControlsRef.current.releaseTime = value;
     const oscSynth = oscSynthRef.current.synth;
-    if (oscSynth?.setQuickReleaseTime) oscSynth.setQuickReleaseTime(value);
+    if (oscSynth?.setReleaseTime) oscSynth.setReleaseTime(value);
   }, []);
 
-  const onOscQuickReleaseRasterOnlyChange = useCallback((value) => {
+  const onOscReleaseRasterOnlyChange = useCallback((value) => {
     oscRuntimeControlsRef.current.rasterOnly = value;
     const oscSynth = oscSynthRef.current.synth;
-    if (oscSynth?.setQuickReleaseRasterOnly) oscSynth.setQuickReleaseRasterOnly(value);
+    if (oscSynth?.setReleaseRasterOnly) oscSynth.setReleaseRasterOnly(value);
   }, []);
 
   // Called by keys.js when the user presses a key during MIDI-learn mode.
@@ -2108,9 +2116,9 @@ const useSynthWiring = (
     onOscLayerVolumeChange,
     oscBrightness,
     onOscBrightnessChange,
-    onOscQuickReleaseChange,
-    onOscQuickReleaseTimeChange,
-    onOscQuickReleaseRasterOnlyChange,
+    onOscReleaseEnvelopeChange,
+    onOscReleaseTimeChange,
+    onOscReleaseRasterOnlyChange,
     onAnchorLearn,
     onHakenPedalLearn,
     lumatoneRawPorts,

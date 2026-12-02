@@ -71,6 +71,8 @@ const createSharedAudioContext = () => {
 export const primeSharedSampleAudio = async () => {
   if (!sharedAudioContext || sharedAudioContext.state === "closed") {
     createSharedAudioContext();
+  } else if (isIOS && !removeAudioGestureRecovery) {
+    setupIOSAudioHandler();
   }
   if (
     sharedAudioContext &&
@@ -432,6 +434,7 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
       family: "sample",
       usesSharedAudioContext: true,
       getAudioContext: () => sharedAudioContext,
+      getDiagnosticOutput: () => recoveryGate?.node,
       muteForRecovery: (durationMs) => { recoveryMuted = true; return recoveryGate?.mute(durationMs); },
       fadeAfterRecovery: () => {
         recoveryMuted = false;
@@ -810,7 +813,7 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
   }
   source.start(start);
   this.attackTime = start;
-  recordTouchAudio("samples", this.audioContext);
+  recordTouchAudio("samples", this.audioContext, (start - this.audioContext.currentTime) * 1000);
   this._sourceEnded = false;
   // A late completion from an older source must not invalidate a new attack.
   source.onended = () => {

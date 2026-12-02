@@ -58,3 +58,17 @@ it("does not let a stale caller discard a replacement", () => {
   expect(audio.discardSharedAudioContext(previous)).toBe(false);
   expect(audio.peekSharedAudioContext()).toBe(replacement);
 });
+
+it("retries resume in a new gesture even while the previous resume is pending", () => {
+  const context = audio.ensureSharedAudioContext();
+  context.state = "suspended";
+  context.resume = vi.fn(() => new Promise(() => {}));
+  audio.resumeSharedAudioFromGesture();
+  expect(context.resume).toHaveBeenCalledTimes(1);
+  audio.resumeSharedAudioFromGesture();
+  expect(context.resume).toHaveBeenCalledTimes(2);
+  context.state = "running";
+  audio.resumeSharedAudioFromGesture();
+  expect(context.resume).toHaveBeenCalledTimes(2);
+  expect(Context).toHaveBeenCalledTimes(1);
+});

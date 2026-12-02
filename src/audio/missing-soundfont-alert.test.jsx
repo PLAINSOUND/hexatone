@@ -1,5 +1,6 @@
+import { importedSoundfonts, rememberImportedSoundfont } from "../fluidsynth_synth/soundfont-storage.js";
 import { ACTIVE_SOUND_KEY } from "../persistence/io-reload-policy.js";
-import { act, fireEvent, render, screen } from "@testing-library/preact";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import MissingSoundfontAlert from "./missing-soundfont-alert.jsx";
 
 const bank = vi.hoisted(() => ({ engine: null, update: null }));
@@ -60,4 +61,18 @@ it("shows engine startup while FluidSynth output is off and clears on completion
   expect(screen.getByRole("status").textContent).toBe("Starting Audio...");
   view.rerender(<MissingSoundfontAlert recall={recall} enabled={false} startingAudio={false} />);
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("dismisses a missing bank notice when the required file becomes available without loading the engine", async () => {
+  bank.engine = null;
+  const name = "Wanted.sf2";
+  const recall = { state: { phase: "missing", reference: { name } }, changes: new EventTarget() };
+  try {
+    render(<MissingSoundfontAlert recall={recall} />);
+    expect(screen.getByRole("status").textContent).toContain("A Hexatone SoundFont");
+    act(() => rememberImportedSoundfont(new File([], name)));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  } finally {
+    importedSoundfonts.delete(name);
+  }
 });

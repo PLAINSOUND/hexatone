@@ -124,8 +124,10 @@ export function findPresetTuningByName(name) {
   return null;
 }
 
+export const builtinTunings = presetTuningGroups.flatMap(group => group.settings);
+
 export const defaultTuningRecord =
-  presetTuningGroups.flatMap((group) => group.settings)[0] ??
+  builtinTunings[0] ??
   normalizeTuningRecord(
     {
       name: "Untitled Tuning",

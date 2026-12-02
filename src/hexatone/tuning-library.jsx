@@ -55,7 +55,6 @@ const TuningLibrary = ({
   setKeepScreenAwake,
   showActivateAudioContext,
   activateAudioContext,
-  activatePendingPreset,
   onLoadBuiltinTuning,
   onLoadUserTuning,
   onSaveUserTuning,
@@ -433,7 +432,7 @@ const TuningLibrary = ({
           <b>Built-in Tunings</b>
         </legend>
         <label class="preset-selector-row">
-          <select data-binding-menu="builtin" aria-label="Built-in tunings" value={builtInValue} onChange={handleBuiltInSelect}>
+          <select autoComplete="off" data-binding-menu="builtin" aria-label="Built-in tunings" value={builtInValue} onChange={handleBuiltInSelect}>
             <option value="">Choose a built-in tuning:</option>
             {presetGroups.map((group) => (
               <optgroup key={group.name} label={group.name}>
@@ -452,11 +451,11 @@ const TuningLibrary = ({
           )}
         </label>
         <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
-          {showActivateAudioContext && (activateAudioContext || activatePendingPreset) ? (
+          {showActivateAudioContext && activateAudioContext ? (
             <button
               type="button"
               class="preset-action-btn settings-form__activate-audio-btn"
-              onClick={() => void (activateAudioContext || activatePendingPreset)()}
+              onClick={() => void activateAudioContext()}
             >
               Activate Audio Context
             </button>
@@ -524,7 +523,7 @@ const TuningLibrary = ({
 
         {userTunings.length > 0 && (
           <label class="preset-selector-row">
-            <select data-binding-menu="user" aria-label="User tunings" value={userValue} onChange={handleUserSelect}>
+            <select autoComplete="off" data-binding-menu="user" aria-label="User tunings" value={userValue} onChange={handleUserSelect}>
               <option value="">Choose a user tuning:</option>
               {orderedUserTunings.map(entry => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
             </select>
@@ -641,7 +640,6 @@ TuningLibrary.propTypes = {
   setKeepScreenAwake: PropTypes.func,
   showActivateAudioContext: PropTypes.bool,
   activateAudioContext: PropTypes.func,
-  activatePendingPreset: PropTypes.func,
   onLoadBuiltinTuning: PropTypes.func.isRequired,
   onLoadUserTuning: PropTypes.func.isRequired,
   onClearWorkspace: PropTypes.func,

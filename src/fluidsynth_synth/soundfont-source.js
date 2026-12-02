@@ -1,46 +1,40 @@
 /** Cache-first SoundFont file access, independent of UI and native loading. */
 import { isSoundfontAllocationError } from "./load-error.js";
-import { isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
+import { catalogDownloadMB, hostedSoundfontUrl, isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 
-async function readResponseWithProgress(response, onProgress) {
-  const reader = response.body?.getReader?.();
-  if (!reader) return response.arrayBuffer();
+function responseFileSize(response) {
+  const size = Number(response.headers.get("content-length"));
+  return !response.headers.get("content-encoding") && Number.isSafeInteger(size) && size > 0 ? size : null;
+}
 
-  const contentLength = Number(response.headers.get("content-length"));
-  const total = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null;
-  const target = total ? new Uint8Array(total) : null;
-  const chunks = target ? null : [];
-  let loaded = 0;
+export async function remoteSoundfontSize(url, signal) {
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (target) target.set(value, loaded);
-      else chunks.push(value);
-      loaded += value.byteLength;
+    const headers = await fetch(url, { method: "HEAD", mode: "cors", signal });
+    return headers.ok ? responseFileSize(headers) : null;
+  } catch {
+    signal?.throwIfAborted();
+    return null;
+  }
+}
+
+async function readResponseWithProgress(response, onProgress) {
+  if (!response.body) return response.blob();
+  const total = responseFileSize(response);
+  let loaded = 0;
+  // Let the browser back the Blob with temporary storage. Avoid building a
+  // second bank-sized JS buffer just to make a downloadable copy.
+  const stream = response.body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      loaded += chunk.byteLength;
       onProgress?.({ loaded, total });
-    }
-  } finally {
-    reader.releaseLock?.();
-  }
-
-  if (target) {
-    if (loaded !== target.byteLength) {
-      throw new Error(
-        `SoundFont download was incomplete (${loaded} of ${target.byteLength} bytes)`,
-      );
-    }
-    return target.buffer;
-  }
-
-  const combined = new Uint8Array(loaded);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return combined.buffer;
+      controller.enqueue(chunk);
+    },
+  }));
+  const blob = await new Response(stream).blob();
+  if (total && loaded !== total)
+    throw new Error(`SoundFont download was incomplete (${loaded} of ${total} bytes)`);
+  return blob;
 }
 
 export function createSoundfontSource({
@@ -51,25 +45,19 @@ export function createSoundfontSource({
   signal,
   onPhase,
   onCacheError,
+  onFileReady,
 }) {
   const source = {
     name,
     url,
-    async arrayBuffer(onProgress) {
+    size: cachedBank?.blob?.size,
+    async arrayBuffer(onProgress, beforeRead) {
       signal?.throwIfAborted();
       source.cachedBankKey = null;
+      let cached;
       try {
-        const cached = cachedBank ?? (await readWorkingSoundfont(url));
+        cached = cachedBank ?? (await readWorkingSoundfont(url));
         signal?.throwIfAborted();
-        if (cached?.blob) {
-          onPhase?.("Loading offline copy");
-          onProgress?.({ loaded: cached.blob.size, total: cached.blob.size });
-          const bytes = await cached.blob.arrayBuffer();
-          signal?.throwIfAborted();
-          source.cachedBankKey = url;
-          source.offline = cached.offline !== false;
-          return bytes;
-        }
       } catch (error) {
         if (error.name === "AbortError" || isSoundfontAllocationError(error)) throw error;
         if (!allowDownload)
@@ -79,18 +67,47 @@ export function createSoundfontSource({
           );
         onCacheError?.();
       }
+      if (cached?.blob) {
+        await beforeRead?.(cached.blob.size);
+        onPhase?.("Loading offline copy");
+        onProgress?.({ loaded: cached.blob.size, total: cached.blob.size });
+        await onFileReady?.(source, cached.blob, false);
+        const bytes = await cached.blob.arrayBuffer();
+        signal?.throwIfAborted();
+        source.cachedBankKey = url;
+        source.offline = cached.offline !== false;
+        return bytes;
+      }
       if (!allowDownload)
         throw new Error("No stored copy. Add the bank again in Load SoundFonts.");
+      let checkedSize;
+      if (beforeRead) {
+        checkedSize = await remoteSoundfontSize(url, signal);
+        const estimateMB = url === hostedSoundfontUrl(name) && catalogDownloadMB(name);
+        // Use the upper edge of Finder's rounded size for admission.
+        if (!checkedSize && estimateMB) checkedSize = Math.ceil((estimateMB + 0.05) * 1e6);
+        if (checkedSize) await beforeRead(checkedSize);
+      }
+      signal?.throwIfAborted();
       onPhase?.("Downloading");
       const response = await fetch(url, { mode: "cors", signal });
       if (!response.ok) throw new Error(`SoundFont download failed (${response.status})`);
-      return readResponseWithProgress(response, onProgress);
+      const actualSize = responseFileSize(response);
+      if (beforeRead && actualSize && actualSize !== checkedSize) {
+        try { await beforeRead(actualSize); }
+        catch (error) { await response.body?.cancel().catch(() => {}); throw error; }
+      }
+      const blob = await readResponseWithProgress(response, onProgress);
+      signal?.throwIfAborted();
+      await onFileReady?.(source, blob, true);
+      signal?.throwIfAborted();
+      return blob.arrayBuffer();
     },
   };
   return source;
 }
 
-function recallCandidates(reference) {
+export function recallCandidates(reference) {
   return soundfontVariantsFor(reference).sort((a, b) =>
     Number(isSlimSoundfont(b.name)) - Number(isSlimSoundfont(a.name)));
 }

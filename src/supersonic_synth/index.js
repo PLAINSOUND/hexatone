@@ -258,6 +258,7 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
     const synth = await create_osc_synth(...args);
     synth.audioBackend = "supersonic";
     synth.getAudioContext = () => context;
+    synth.getDiagnosticOutput = () => recoveryGate?.node;
     synth.muteForRecovery = (durationMs) => { recoveryMuted = true; return recoveryGate?.mute(durationMs); };
     synth.fadeAfterRecovery = () => {
       recoveryMuted = false;

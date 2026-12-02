@@ -1,4 +1,4 @@
-import { HOSTED_SOUNDFONTS, hostedSoundfontUrl, soundfontVariantsFor } from "./soundfont-catalog.js";
+import { HOSTED_SOUNDFONTS, offeredSoundfonts, hostedSoundfontUrl, soundfontVariantsFor } from "./soundfont-catalog.js";
 import { soundfontStorageKey } from "./soundfont-storage.js";
 
 // Both menus address banks by display name. If two references share that
@@ -12,9 +12,13 @@ export function soundfontInventory({ cache, activeSource, storedKeys, localFiles
     const key = soundfontStorageKey(bank);
     return resident.has(key) ? 2 : available.has(key) ? 1 : 0;
   };
-  const playbackBanks = new Map();
+  const presetOrigins = new Map(banks.filter(bank => bank.extractedFrom).map(bank => [bank.name, bank.extractedFrom]));
+  const offered = offeredSoundfonts();
+  // Reserve catalog positions before merging imported and resident sources.
+  const playbackBanks = new Map(offered.map(name => [name, undefined]));
   const add = bank => {
-    if (!bank?.name) return;
+    if (!bank?.name || presetOrigins.has(bank.name)) return;
+    if (HOSTED_SOUNDFONTS.includes(bank.name) && !offered.includes(bank.name) && !rank(bank)) return;
     const previous = playbackBanks.get(bank.name);
     if (!previous || rank(bank) > rank(previous)) playbackBanks.set(bank.name, bank);
   };
@@ -27,7 +31,7 @@ export function soundfontInventory({ cache, activeSource, storedKeys, localFiles
     else { try { name = decodeURIComponent(name); } catch { /* Keep the original filename. */ } }
     add({ name, url: key });
   }
-  for (const name of HOSTED_SOUNDFONTS) add({ name, url: hostedSoundfontUrl(name) });
+  for (const name of offered) add({ name, url: hostedSoundfontUrl(name) });
   for (const sound of sounds) {
     soundfontVariantsFor(sound.soundfont).forEach(add);
   }
@@ -36,5 +40,5 @@ export function soundfontInventory({ cache, activeSource, storedKeys, localFiles
     const state = bankState(bank);
     return state ? bank.name + " (" + state + ")" : bank.name;
   };
-  return { playbackBanks, bankState, bankLabel };
+  return { playbackBanks, bankState, bankLabel, presetOrigins };
 }

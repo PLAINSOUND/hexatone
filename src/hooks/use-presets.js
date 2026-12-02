@@ -25,12 +25,7 @@ import { CONTROLLER_PRESET_ANCHOR_CONFIGS, CONTROLLER_PRESET_ANCHOR_FIELDS,
   applyControllerPresetAnchor } from "../controllers/preset-anchors.js";
 import { loadSavedAnchor, loadSavedAnchorChannel } from "../input/controller-anchor.js";
 import { deriveKeyColorFlags } from "../settings/scale/key-colors-mode.js";
-import { primeSharedSampleAudio } from "../sample_synth/prime-shared-audio.js";
-
 export { PRESET_SKIP_KEYS };
-const isIOS =
-  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 // Scale-related keys to clear on reset (keeps output settings)
 export const SCALE_KEYS_TO_CLEAR = [
@@ -378,24 +373,28 @@ function buildRestorablePresetPayload(source, appliedSettings, savedLibrary = []
 function writeRestorablePresetPayload(source, appliedSettings, savedLibrary = []) {
   const payload = buildRestorablePresetPayload(source, appliedSettings, savedLibrary);
   if (!payload) {
-    sessionStorage.removeItem(RESTORED_PRESET_PAYLOAD_KEY);
+    clearRestorablePresetPayload();
     return;
   }
-  sessionStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, JSON.stringify(payload));
+  const raw = JSON.stringify(payload);
+  sessionStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, raw);
+  if (localStorage.getItem(PERSIST_ON_RELOAD_KEY) === "true")
+    localStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, raw);
 }
 
-function readRestorablePresetPayload() {
-  const raw = sessionStorage.getItem(RESTORED_PRESET_PAYLOAD_KEY);
+function readRestorablePresetPayload(storage) {
+  const raw = storage.getItem(RESTORED_PRESET_PAYLOAD_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw);
   } catch {
-    sessionStorage.removeItem(RESTORED_PRESET_PAYLOAD_KEY);
+    storage.removeItem(RESTORED_PRESET_PAYLOAD_KEY);
     return null;
   }
 }
 
 function clearRestorablePresetPayload() {
+  localStorage.removeItem(RESTORED_PRESET_PAYLOAD_KEY);
   sessionStorage.removeItem(RESTORED_PRESET_PAYLOAD_KEY);
 }
 
@@ -444,7 +443,6 @@ const usePresets = (
   const [activeSource, setActiveSource] = useState(null);
   const [activePresetName, setActivePresetName] = useState(null);
   const [restoredOnMount, setRestoredOnMount] = useState(false);
-  const [pendingRestoredPreset, setPendingRestoredPreset] = useState(null);
   // Snapshot stored in state so updating it triggers a re-render and
   // isPresetDirty recalculates correctly.
   const [savedPresetSnapshot, setSavedPresetSnapshot] = useState(null);
@@ -455,17 +453,27 @@ const usePresets = (
 
   const setPersistOnReload = (value) => {
     localStorage.setItem(PERSIST_ON_RELOAD_KEY, String(value));
+    const selected = value && readRestorablePresetPayload(sessionStorage);
+    if (selected && selected.source === activeSource && selected.name === activePresetName)
+      localStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, JSON.stringify(selected));
+    else localStorage.removeItem(RESTORED_PRESET_PAYLOAD_KEY);
     setPersistOnReloadState(value);
   };
 
-  // On mount: restore the previously active preset from sessionStorage,
-  // unless the user has opted into a clean start on every reload.
+  // Prefer this tab on reload. A newly launched tab can recover the same
+  // selection and workspace from the opt-in persistent copy.
   useEffect(() => {
     if (!persistOnReload) return;
 
-    const savedSource = sessionStorage.getItem("hexatone_preset_source");
-    const savedName = sessionStorage.getItem("hexatone_preset_name");
-    const savedPayload = readRestorablePresetPayload();
+    const sessionSource = sessionStorage.getItem("hexatone_preset_source");
+    const savedPayload = readRestorablePresetPayload(sessionSource ? sessionStorage : localStorage);
+    const savedSource = sessionSource ?? savedPayload?.source;
+    const savedName = sessionSource ? sessionStorage.getItem("hexatone_preset_name") : savedPayload?.name;
+    if (!sessionSource && savedSource && savedName) {
+      sessionStorage.setItem("hexatone_preset_source", savedSource);
+      sessionStorage.setItem("hexatone_preset_name", savedName);
+      sessionStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, JSON.stringify(savedPayload));
+    }
 
     if (!savedSource) {
       const currentScale = settings?.scale;
@@ -485,172 +493,38 @@ const usePresets = (
     }
     if (!savedName) return;
 
-    if (isIOS) {
-      const payloadPreset =
-        savedPayload?.source === savedSource && savedPayload?.name === savedName
-          ? savedPayload.preset
-          : null;
-      setActiveSource(savedSource);
-      setActivePresetName(savedName);
-      if (payloadPreset) {
-        const savedLibrary = normalizeModulationHistory(payloadPreset.modulation_library, {
-          zeroCounts: true,
-        });
-        setPresetModulationLibrary(savedLibrary);
-        onPresetModulationLibraryLoaded?.(savedLibrary);
-        setPendingRestoredPreset({ source: savedSource, name: savedName, preset: payloadPreset });
-        return;
-      }
-      if (savedSource === "builtin") {
-        const presetData = findPreset(savedName);
-        if (presetData) {
-          const savedLibrary = normalizeModulationHistory(presetData.modulation_library, {
-            zeroCounts: true,
-          });
-          setPresetModulationLibrary(savedLibrary);
-          onPresetModulationLibraryLoaded?.(savedLibrary);
-        }
-      } else if (savedSource === "user") {
-        const preset = loadUserTunings().find((p) => p.name === savedName);
-        if (preset) {
-          const savedLibrary = normalizeModulationHistory(preset.modulation_library, {
-            zeroCounts: true,
-          });
-          setPresetModulationLibrary(savedLibrary);
-          onPresetModulationLibraryLoaded?.(savedLibrary);
-        } else if (hasRestorableWorkspace(settings)) {
-          setActiveSource("user");
-          setActivePresetName(null);
-          setSavedPresetSnapshot(null);
-          return;
-        }
-      }
-      setPendingRestoredPreset({ source: savedSource, name: savedName, preset: null });
+    const libraryPreset = savedSource === "builtin" ? findPresetTuningByName(savedName)
+      : savedSource === "user" ? loadUserTunings().find(preset => preset.name === savedName) : null;
+    const payload = savedPayload?.source === savedSource && savedPayload.name === savedName
+      ? savedPayload.preset : null;
+    const preset = payload ?? (savedSource === "builtin" && libraryPreset ? findPreset(savedName) : libraryPreset);
+    if (!preset) {
+      if (hasRestorableWorkspace(settings)) setActiveSource("user");
       return;
     }
 
-    if (
-      savedPayload?.source === savedSource &&
-      savedPayload?.name === savedName &&
-      savedPayload?.preset
-    ) {
-      setRestoredOnMount(true);
-      setActiveSource(savedSource);
-      setActivePresetName(savedName);
-      const adjustedPreset = adjustPresetForRestore(savedPayload.preset);
-      const merged = mergeRestoredPresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
-      const savedLibrary = normalizeModulationHistory(savedPayload.preset.modulation_library, {
-        zeroCounts: true,
-      });
-      setPresetModulationLibrary(savedLibrary);
-      onPresetModulationLibraryLoaded?.(savedLibrary);
-      setSavedPresetSnapshot(snapshotOf(merged, savedLibrary, persistenceControllerId));
-      bumpImportCount?.();
-      setSettings(() => merged, { updateUrl: false });
-      schedulePresetRuntimeReset(bumpPresetRuntimeReset);
-    } else if (savedSource === "builtin") {
-      setRestoredOnMount(true);
-      setActiveSource("builtin");
-      setActivePresetName(savedName);
-      const presetData = findPreset(savedName);
-      if (presetData) {
-        const adjustedPreset = adjustPresetForRestore(presetData);
-        const merged = mergeRestoredPresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
-        const savedLibrary = normalizeModulationHistory(presetData.modulation_library, {
-          zeroCounts: true,
-        });
-        setPresetModulationLibrary(savedLibrary);
-        onPresetModulationLibraryLoaded?.(savedLibrary);
-        setSavedPresetSnapshot(snapshotOf(merged, savedLibrary, persistenceControllerId));
-        bumpImportCount?.();
-        setSettings(() => merged, { updateUrl: false });
-        schedulePresetRuntimeReset(bumpPresetRuntimeReset);
-      }
-    } else if (savedSource === "user") {
-      setRestoredOnMount(true);
-      const customPresets = loadUserTunings();
-      const preset = customPresets.find((p) => p.name === savedName);
-      if (preset) {
-        setActiveSource("user");
-        setActivePresetName(preset.name);
-        const adjustedPreset = adjustPresetForRestore(preset);
-        const merged = mergeRestoredPresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
-        const savedLibrary = normalizeModulationHistory(preset.modulation_library, {
-          zeroCounts: true,
-        });
-        setPresetModulationLibrary(savedLibrary);
-        onPresetModulationLibraryLoaded?.(savedLibrary);
-        setSavedPresetSnapshot(snapshotOf(merged, savedLibrary, persistenceControllerId));
-        bumpImportCount?.();
-        setSettings(() => merged, { updateUrl: false });
-        schedulePresetRuntimeReset(bumpPresetRuntimeReset);
-      } else if (hasRestorableWorkspace(settings)) {
-        setActiveSource("user");
-        setActivePresetName(null);
-        setSavedPresetSnapshot(null);
-        setRestoredOnMount(false);
-      }
-    }
+    // Restore the workspace and its library identity together. Audio activation
+    // has its own gesture gate and must never replay an older tuning selection.
+    setRestoredOnMount(true);
+    setActiveSource(libraryPreset ? savedSource : "user");
+    setActivePresetName(libraryPreset ? savedName : null);
+    const merged = mergeRestoredPresetIntoSettings(settings, adjustPresetForRestore(preset), getActiveControllerId?.());
+    const savedLibrary = normalizeModulationHistory(preset.modulation_library, { zeroCounts: true });
+    if (sessionSource && libraryPreset && !localStorage.getItem(RESTORED_PRESET_PAYLOAD_KEY))
+      writeRestorablePresetPayload(savedSource, merged, savedLibrary);
+    setPresetModulationLibrary(savedLibrary);
+    onPresetModulationLibraryLoaded?.(savedLibrary);
+    setSavedPresetSnapshot(libraryPreset ? snapshotOf(merged, savedLibrary, persistenceControllerId) : null);
+    bumpImportCount?.();
+    setSettings(() => merged, { updateUrl: false });
+    schedulePresetRuntimeReset(bumpPresetRuntimeReset);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Mount-only: restores session preset on initial load; re-running on settings change would override user edits
-
-  const activatePendingPreset = async () => {
-    if (!pendingRestoredPreset) return false;
-    const { source, name, preset: pendingPreset } = pendingRestoredPreset;
-    if (isIOS) {
-      await primeSharedSampleAudio();
-    }
-    await onUserInteraction?.();
-    if (pendingPreset) {
-      const adjustedPreset = adjustPresetForRestore(pendingPreset);
-      const merged = mergeRestoredPresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
-      bumpImportCount?.();
-      const savedLibrary = normalizeModulationHistory(pendingPreset.modulation_library, {
-        zeroCounts: true,
-      });
-      setPresetModulationLibrary(savedLibrary);
-      onPresetModulationLibraryLoaded?.(savedLibrary);
-      setSavedPresetSnapshot(snapshotOf(merged, savedLibrary, persistenceControllerId));
-      setSettings(() => merged);
-    } else if (source === "builtin") {
-      const presetData = findPreset(name);
-      if (!presetData) return false;
-      const adjustedPreset = adjustPresetForRestore(presetData);
-      const merged = mergeRestoredPresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
-      bumpImportCount?.();
-      const savedLibrary = normalizeModulationHistory(presetData.modulation_library, {
-        zeroCounts: true,
-      });
-      setPresetModulationLibrary(savedLibrary);
-      onPresetModulationLibraryLoaded?.(savedLibrary);
-      setSavedPresetSnapshot(snapshotOf(merged, savedLibrary, persistenceControllerId));
-      setSettings(() => merged);
-    } else if (source === "user") {
-      const preset = loadUserTunings().find((p) => p.name === name);
-      if (!preset) return false;
-      const adjustedPreset = adjustPresetForRestore(preset);
-      const merged = mergeRestoredPresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
-      bumpImportCount?.();
-      const savedLibrary = normalizeModulationHistory(preset.modulation_library, {
-        zeroCounts: true,
-      });
-      setPresetModulationLibrary(savedLibrary);
-      onPresetModulationLibraryLoaded?.(savedLibrary);
-      setSavedPresetSnapshot(snapshotOf(merged, savedLibrary, persistenceControllerId));
-      setSettings(() => merged);
-    } else {
-      return false;
-    }
-    setPendingRestoredPreset(null);
-    setRestoredOnMount(false);
-    return true;
-  };
 
   const applyBuiltinPreset = (presetData) => {
     if (!presetData) return;
     const presetName = presetData.name;
     setRestoredOnMount(false);
-    setPendingRestoredPreset(null);
     setActiveSource("builtin");
     setActivePresetName(presetName);
     sessionStorage.setItem("hexatone_preset_source", "builtin");
@@ -696,7 +570,6 @@ const usePresets = (
     setActiveSource("user");
     setActivePresetName(preset.name);
     setRestoredOnMount(false);
-    setPendingRestoredPreset(null);
     sessionStorage.setItem("hexatone_preset_source", "user");
     sessionStorage.setItem("hexatone_preset_name", preset.name);
     setSavedPresetSnapshot(snapshotOf(savedSettings, currentModulationLibrary, persistenceControllerId));
@@ -711,7 +584,6 @@ const usePresets = (
   const onLoadCustomPreset = (preset) => {
     onUserInteraction();
     setRestoredOnMount(false);
-    setPendingRestoredPreset(null);
     setActiveSource("user");
     setActivePresetName(preset.name || null);
     sessionStorage.setItem("hexatone_preset_source", "user");
@@ -738,7 +610,6 @@ const usePresets = (
     const remaining = loadUserTunings();
     setActiveSource(null);
     setActivePresetName(null);
-    setPendingRestoredPreset(null);
     setPresetModulationLibrary([]);
     onPresetModulationLibraryLoaded?.([]);
     sessionStorage.removeItem("hexatone_preset_source");
@@ -778,7 +649,6 @@ const usePresets = (
   const onRevertBuiltin = () => {
     onUserInteraction();
     setRestoredOnMount(false);
-    setPendingRestoredPreset(null);
     if (activePresetName) {
       const presetData = findPreset(activePresetName);
       const adjustedPreset = {
@@ -801,7 +671,6 @@ const usePresets = (
   const onRevertUser = () => {
     onUserInteraction();
     setRestoredOnMount(false);
-    setPendingRestoredPreset(null);
     if (activePresetName) {
       const saved = loadUserTunings().find((p) => p.name === activePresetName);
       if (saved) {
@@ -824,9 +693,9 @@ const usePresets = (
   // Called by useSettingsChange when scale_divide fires — the user has
   // generated a new scale that is no longer tied to any loaded preset.
   const onUserScaleEdit = (name) => {
+    clearRestorablePresetPayload();
     setActiveSource("user");
     setRestoredOnMount(false);
-    setPendingRestoredPreset(null);
     setActivePresetName(name || null);
     sessionStorage.setItem("hexatone_preset_source", "user");
     if (name) {
@@ -846,11 +715,9 @@ const usePresets = (
     activeSource,
     activePresetName,
     restoredOnMount,
-    pendingRestoredPreset,
     isPresetDirty,
     persistOnReload,
     setPersistOnReload,
-    activatePendingPreset,
     presetChanged,
     onLoadBuiltinPreset,
     onLoadCustomPreset,

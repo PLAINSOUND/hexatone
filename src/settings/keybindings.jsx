@@ -2,7 +2,7 @@ import { usesSoftPickup } from "../input/keybinding-router.js";
 import { layerSwitches } from "../audio/layer-switches.js";
 import { masterVolume, masterMute } from "../audio/master-output.js";
 import { midiSettingBindings } from "../input/midi-setting-bindings.js";
-import { releaseControls } from "../osc_synth/release-controls.js";
+import { releaseControls } from "../audio/supercollider-release-controls.js";
 import { bindingLabel, canvasControls, transportButtons } from "../input/workspace-bindings.js";
 import { Fragment } from "preact";
 import { DSF_AMOUNT_ROUTES } from "../dsf_synth/modulation.js";
@@ -45,8 +45,8 @@ const destinations = {
   SEQUENCER: ["sequencer:snap", "recall:position", ...Object.keys(transportButtons).map(key => "recall:transport:" + key), "transport:speed", "transport:pitch"],
   MIDI: ["recall:filter:lumatone", "recall:filter:hakenaudio", ...Object.keys(midiSettingBindings)],
   SOUNDS: [masterVolume, masterMute, "recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
-    "partials", "timbre", "timbreAmount", "timbreAttack", "timbreDecay", "timbreSustain", "timbreRelease",
-    ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressure", "timbreResponse"].map(key => "dsf_" + key),
+    "partials", "timbre", "timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease",
+    ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressureZ", "expressionY"].map(key => "dsf_" + key),
     "output_sample", "select:instrument", "synth_volume", "output_fluidsynth", "select:fluid-program", FLUID_VOLUME_KEY, REVERB_KEY,
     "output_osc", ...OSC_LAYER_KEYS, ...layerSwitches, "osc_brightness", ...Object.keys(releaseControls)],
 };

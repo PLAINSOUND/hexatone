@@ -1,29 +1,30 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { soundfontAdmission, soundfontCacheBudget } from "../fluidsynth_synth/cache-budget.js";
 import { isSoundfontAllocationError, soundfontErrorDetail } from "../fluidsynth_synth/load-error.js";
-import { HOSTED_SOUNDFONTS } from "../fluidsynth_synth/soundfont-catalog.js";
+import { isMobileDevice } from "../ui/device.js";
+import { catalogDownloadMB, HOSTED_SOUNDFONTS, hostedSoundfontUrl, isLargeHostedSoundfont } from "../fluidsynth_synth/soundfont-catalog.js";
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "../fluidsynth_synth/index.js";
-import { createSoundfontSource } from "../fluidsynth_synth/soundfont-source.js";
-import { soundfontStorageKey, storeSoundfontCopy } from "../fluidsynth_synth/soundfont-storage.js";
+import { createSoundfontSource, remoteSoundfontSize } from "../fluidsynth_synth/soundfont-source.js";
+import { markSoundfontDownload, readWorkingSoundfont, saveSoundfontFile, soundfontStorageKey, storeSoundfontCopy } from "../fluidsynth_synth/soundfont-storage.js";
 
 const formatMiB = bytes => `${Math.ceil(bytes / (1024 * 1024)).toLocaleString()} MiB`;
 
-function loadFailures(failures, onReload = false) {
+function loadFailures(failures) {
   const messages = new Set();
   for (const { name, reason } of failures) {
     if (/memory budget exceeded/i.test(reason)) {
-      messages.add(onReload ? "Preload memory full. Additional SoundFonts remain available." : 'Preload memory full. Please select the desired soundfont manually in "Current SoundFont".');
+      messages.add('Preload memory full. Please select the desired soundfont manually in "Current SoundFont".');
     }
     else if (isSoundfontAllocationError(reason)) messages.add(soundfontErrorDetail(reason));
     else {
       const detail = soundfontErrorDetail(reason);
-      messages.add(onReload ? `Could not load on reload. ${name} (${detail})` : `Could not load ${name}: ${detail}`);
+      messages.add(`Could not load ${name}: ${detail}`);
     }
   }
   return [...messages].join(" · ");
 }
 
-export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelectName, request, cache, disabled, canLoadColdBank, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, children }) {
+export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelectName, request, cache, disabled, canLoadColdBank, onBrowsePresets, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, children }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [unloadingBank, setUnloadingBank] = useState(null);
@@ -45,6 +46,22 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
   const reference = name => playbackBanks.get(name);
   const keyFor = name => soundfontStorageKey(reference(name));
   const state = name && bankState(reference(name));
+  const downloadable = !state && HOSTED_SOUNDFONTS.includes(name);
+  const catalogMB = catalogDownloadMB(name);
+  const [sizeResult, setSizeResult] = useState(null);
+  useEffect(() => {
+    if (!downloadable || catalogMB) return;
+    const controller = new AbortController();
+    remoteSoundfontSize(hostedSoundfontUrl(name), controller.signal).then(bytes => {
+      if (!controller.signal.aborted) setSizeResult({ name, bytes });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [name, downloadable, catalogMB]);
+  const sizeText = catalogMB ? `about ${catalogMB} MB` :
+    sizeResult?.name !== name ? "checking…" : sizeResult.bytes ? `${(sizeResult.bytes / 1e6).toFixed(1)} MB` : "unavailable";
+  const mobile = isMobileDevice();
+  const directDownload = !state && !busy && HOSTED_SOUNDFONTS.includes(name) && (mobile || isLargeHostedSoundfont(name));
+  const deviceDownloadOnly = mobile && directDownload && isLargeHostedSoundfont(name);
   const residentNames = names.filter(candidate => bankState(reference(candidate)) === "loaded");
   const waitingForUnload = unloadingBank && residentNames.includes(unloadingBank);
   useEffect(() => {
@@ -55,8 +72,10 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
   const saveCopy = (source, bytes) => {
     return storeSoundfontCopy(source, bytes).then(() => {
       if (mounted.current) setUnsavedCopies(names => names.filter(name => name !== source.name));
+      return true;
     }, () => {
       if (mounted.current) setUnsavedCopies(names => [...new Set([...names, source.name])]);
+      return false;
     });
   };
   const prepare = async (banks) => {
@@ -82,26 +101,49 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
         const prefix = banks.length > 1 ? `${index + 1} of ${banks.length} · ` : "";
         const hosted = typeof bank === "string" && HOSTED_SOUNDFONTS.includes(bankName);
         show(`${prefix}Loading ${bankName}…`);
-        let copySaved;
+
         let source;
+        let retainedBlob;
         let admission;
         let memory;
+        const checkAdmission = size => {
+          memory = peekFluidSynthEngine()?.soundfontCache ?? cache;
+          admission = soundfontAdmission(size, memory);
+          if (!admission.fitsAlongside) throw new Error("SoundFont memory budget exceeded");
+        };
         try {
           source = typeof bank === "string" ? createSoundfontSource({
-            name: bankName, url: keyFor(bankName), allowDownload: hosted, signal, cachedBank: localFiles.has(bankName) ? { blob: localFiles.get(bankName) } : undefined,
+            name: bankName, url: keyFor(bankName), allowDownload: hosted && !(isMobileDevice() && isLargeHostedSoundfont(bankName)), signal, cachedBank: localFiles.has(bankName) ? { blob: localFiles.get(bankName) } : undefined,
+            onFileReady: async (file, blob, downloaded) => {
+              if (downloaded) {
+                downloading = false;
+                setDownload(null);
+              }
+              retainedBlob = blob;
+              if (downloaded) markSoundfontDownload(soundfontStorageKey(file));
+              if (downloaded && !await saveCopy(file, blob))
+                throw new Error("Save the downloaded SoundFont to your device before loading it.");
+              signal.throwIfAborted();
+              checkAdmission(blob.size);
+            },
             onPhase: phase => {
               if (signal.aborted) return;
               downloading = phase === "Downloading";
               if (downloading) {
                 setDownload({ name: bankName });
-                onBankAvailableOrDownloading?.();
+                onBankAvailableOrDownloading?.(bankName);
               }
               show(`${prefix}${phase} ${bankName}…`);
             },
           }) : bank;
-          if (typeof bank !== "string") saveCopy(bank, bank);
+          if (typeof bank !== "string") {
+            if (soundfontAdmission(bank.size, cache).fitsAlone) void saveCopy(bank, bank);
+            // The engine reserves room for a local File before reading its bytes.
+            if (!peekFluidSynthEngine()?.soundfontCache?.supportsBankReservation ||
+                !soundfontAdmission(bank.size, cache).fitsAlone) checkAdmission(bank.size);
+          }
           const result = await loadFluidSynthSoundFont(source, {
-            prepareOnly: true, signal, canLoadColdBank,
+            prepareOnly: true, reserveForPreload: true, signal, canLoadColdBank,
             onDownloadProgress: ({ loaded, total }) => {
               if (downloading && !signal.aborted)
                 setDownload({ name: bankName, percent: total ? Math.min(100, Math.floor(100 * loaded / total)) : undefined });
@@ -112,34 +154,25 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
               show(`${prefix}Loading ${bankName}…`);
             },
             onWaitingForSilence: () => show(`${prefix}Waiting for silence to load ${bankName}…`),
-            onBytesReady: (file, bytes) => {
-              memory = peekFluidSynthEngine()?.soundfontCache ?? cache;
-              admission = soundfontAdmission(bytes.byteLength, memory);
-              // Offline storage may be slow or blocked. The worklet only
-              // needs the ArrayBuffer, so don't await an IndexedDB write.
-              if (typeof bank === "string" && !file.cachedBankKey) {
-                copySaved = saveCopy(file, bytes);
-              }
-              if (admission.fitsAlone && !admission.fitsAlongside) {
-                throw new Error("SoundFont memory budget exceeded");
-              }
-            },
           });
           signal.throwIfAborted();
           if (result?.presets?.length) onRemember([{ name: bankName, url: source.url, presets: result.presets }]);
           loadedNames.push(bankName);
-          if (!signal.aborted) onBankAvailableOrDownloading?.();
+          if (!signal.aborted) onBankAvailableOrDownloading?.(bankName);
         } catch (error) {
           signal.throwIfAborted();
           if (/memory budget exceeded/i.test(error.message) &&
               memory?.estimatedBytes > 0 && admission?.fitsAlone) {
-            await copySaved;
             signal.throwIfAborted();
-            await onReplaceForMemory(source, signal);
+            const replacement = retainedBlob ? createSoundfontSource({
+              name: bankName, url: keyFor(bankName), cachedBank: { blob: retainedBlob }, signal,
+            }) : source;
+            await onReplaceForMemory(replacement, signal);
             continue;
           }
+          if (admission?.fitsAlone === false || isSoundfontAllocationError(error)) onBrowsePresets(bankName);
           errors.push({ name: bankName, reason: admission?.fitsAlone === false
-            ? `This bank needs ${formatMiB(admission.estimate)} estimated. The player limit is ${formatMiB(admission.budget)}.`
+            ? `This bank needs ${formatMiB(admission.estimate)} estimated. The player limit is ${formatMiB(admission.budget)}. Choose an individual preset in Current SoundFont.`
             : error.message });
         }
       }
@@ -151,6 +184,7 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
       show(error.name === "AbortError" ? "Loading cancelled." : error.message);
     } finally {
       if (request.current === controller) {
+        markSoundfontDownload(null);
         request.current = null;
         setBusy(false);
         setDownload(null);
@@ -168,6 +202,7 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
         </option>)}
       </select>
     </label>
+    {downloadable && <p class="settings-form__feedback">Download size: {sizeText}</p>}
     <div class="fluidsynth-settings__load-row">
       <div class="preset-actions preset-actions--end fluidsynth-settings__prepare-actions">
         {name && (state || (!HOSTED_SOUNDFONTS.includes(name) && references.has(name))) &&
@@ -181,10 +216,19 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
               } catch (error) { setStatus(`Could not remove ${name}: ${soundfontErrorDetail(error)}`); }
               finally { setBusy(false); }
             }}>Remove</button>}
-        {(busy || state !== "loaded") && <button type="button" class="preset-action-btn"
+        {directDownload && <button type="button" class="preset-action-btn" onClick={() => {
+          const link = document.createElement("a");
+          link.href = hostedSoundfontUrl(name);
+          link.download = name;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.click();
+          onRemember([{ ...reference(name), deviceCopy: true }]);
+        }}>Download to Device</button>}
+        {!deviceDownloadOnly && (busy || state !== "loaded") && <button type="button" class="preset-action-btn"
           disabled={!busy && (disabled || !name || (!state && !HOSTED_SOUNDFONTS.includes(name)))}
           onClick={() => busy ? request.current?.abort() : void prepare([name])}>
-          {busy ? "Cancel Load" : state === "available" ? "Load" : "Download SoundFont"}
+          {busy ? (download ? "Cancel Download" : "Cancel Load") : state === "available" ? "Load" : "Download to Hexatone"}
         </button>}
         {state === "loaded" &&
           <button type="button" class="preset-action-btn" disabled={disabled || busy} onClick={() => {
@@ -214,7 +258,7 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
           `${restoreProgress.phase === "waiting" ? "Waiting for silence to load" : "Loading"} ${restoreProgress.name} (${restoreProgress.index} of ${restoreProgress.total})…`}
       </p>}
     {feedbackOwner === "restore" && !!deferredBanks.length && <p class="settings-form__feedback">
-      {loadFailures(deferredBanks, true)}
+      Could not reload: {[...new Set(deferredBanks.map(bank => bank.name))].join(", ")}
     </p>}
     <div class="fluidsynth-settings__bank-summary">
       <p class="settings-form__feedback">Loaded: {residentNames.join(", ") || "None"}</p>
@@ -234,6 +278,16 @@ export default function PrepareSoundfonts({ onLoadStart, onRemove, name, onSelec
     {!!unsavedCopies.length && <p class="settings-form__feedback">
       Could not save browser copies of {unsavedCopies.join(", ")}. These files may need to be added again after reload.
     </p>}
+    {state === "available" && !references.get(name)?.deviceCopy && <div class="preset-actions preset-actions--end">
+      <button type="button" class="preset-action-btn" onClick={async () => {
+        try {
+          const blob = localFiles.get(name) ?? (await readWorkingSoundfont(keyFor(name)))?.blob;
+          if (!blob) throw new Error("The browser copy is unavailable.");
+          saveSoundfontFile(name, blob);
+          onRemember([{ ...reference(name), deviceCopy: true }]);
+        } catch (error) { beginManual(); setStatus(`File save failed: ${error.message}`); }
+      }}>Save Selected SoundFont</button>
+    </div>}
     {children}
   </>;
 }

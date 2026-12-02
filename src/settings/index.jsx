@@ -36,7 +36,6 @@ const Settings = ({
   setKeepScreenAwake,
   showActivateAudioContext,
   activateAudioContext,
-  activatePendingPreset,
   onRevertBuiltin,
   onRevertUser,
   keysRef,
@@ -101,7 +100,6 @@ const Settings = ({
         setKeepScreenAwake={setKeepScreenAwake}
         showActivateAudioContext={showActivateAudioContext}
         activateAudioContext={activateAudioContext}
-        activatePendingPreset={activatePendingPreset}
         onRevertBuiltin={onRevertBuiltin}
         onRevertUser={onRevertUser}
         canCommitModulation={canCommitModulation}

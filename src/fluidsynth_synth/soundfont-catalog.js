@@ -1,15 +1,61 @@
+import { isMobileDevice } from "../ui/device.js";
 import { MANUAL_SOUNDFONT_KEY } from "../persistence/io-reload-policy.js";
+
+const sixteenBitEditions = new Map([
+  ["PlainsoundOrgan.sf2", "PlainsoundOrgan16.sf2"],
+  ["PlainsoundHarpsichord.sf2", "PlainsoundHarpsichord16.sf2"],
+]);
+
+function prefers16BitBanks(device) {
+  const ua = device?.userAgent ?? "";
+  // Blink desktops also advertise AppleWebKit for compatibility.
+  return isMobileDevice(device) || (/AppleWebKit\//i.test(ua) && /Safari\/|Macintosh/i.test(ua) && !/(?:Chrome|Chromium)\//i.test(ua));
+}
+
+export function fullBankEdition(name, device = globalThis.navigator) {
+  return prefers16BitBanks(device) ? sixteenBitEditions.get(name) ?? name : name;
+}
+
+export function offeredSoundfonts(device = globalThis.navigator) {
+  const alternate = prefers16BitBanks(device) ? sixteenBitEditions.keys() : sixteenBitEditions.values();
+  const excluded = new Set(alternate);
+  return HOSTED_SOUNDFONTS.filter(name => !excluded.has(name));
+}
 
 export const HOSTED_SOUNDFONTS = Object.freeze([
   "PlainsoundOrgan.sf2",
+  "PlainsoundOrgan16.sf2",
   "PlainsoundOrganGedackt.sf2",
   "PlainsoundOrganSpielFl.sf2",
   "PlainsoundOrganPrincipal.sf2",
   "PlainsoundOrganTrommeten.sf2",
   "PlainsoundHarpsichord.sf2",
+  "PlainsoundHarpsichord16.sf2",
+  "PlainsoundHarpsichordBlanchet_I.sf2",
+  "PlainsoundHarpsichordBlanchet_II.sf2",
   "PlainsoundHarpsichordLute.sf2",
   "PlainsoundSrutibox.sf2",
 ]);
+
+// Finder reports decimal MB rounded to one decimal place.
+const downloadMB = {
+  "PlainsoundHarpsichord.sf2": 426.2,
+  "PlainsoundHarpsichordBlanchet_I.sf2": 102.5,
+  "PlainsoundHarpsichordBlanchet_II.sf2": 100.8,
+  "PlainsoundHarpsichordLute.sf2": 121.3,
+  "PlainsoundOrgan.sf2": 449.8,
+  "PlainsoundOrganGedackt.sf2": 86.5,
+  "PlainsoundOrganPrincipal.sf2": 98.7,
+  "PlainsoundOrganSpielFl.sf2": 90.3,
+  "PlainsoundOrganTrommeten.sf2": 81.7,
+  "PlainsoundSrutibox.sf2": 83.1,
+};
+
+export const catalogDownloadMB = name => downloadMB[name];
+
+// These full editions are roughly 400 MB each, before FluidSynth allocations.
+export const isLargeHostedSoundfont = name =>
+  sixteenBitEditions.has(name) || [...sixteenBitEditions.values()].includes(name);
 
 // User Sounds declare a primary bank and an optional equivalent bank. Each
 // entry carries its own bank:program, even when both provide the same timbre.

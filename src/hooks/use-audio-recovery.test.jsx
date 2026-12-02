@@ -91,11 +91,11 @@ function harness() {
     tick: () => act(async () => { await vi.advanceTimersByTimeAsync(2000); }) };
 }
 
-it("cycles loaded audio without invoking startup, preparation or rebuild callbacks", async () => {
+it.each(["diagnostics", "Start Audio"])("cycles loaded audio from %s without rebuilding", async action => {
   vi.useFakeTimers();
   const context = { state: "running", get currentTime() { return Date.now() / 1000; },
     suspend: vi.fn(async () => {}), resume: vi.fn(async () => {}) };
-  const synth = { audioBackend: "fluidsynth", usesSharedAudioContext: true,
+  const synth = { audioBackend: "dsf", usesSharedAudioContext: true,
     getAudioContext: () => context, ensureAwake: vi.fn(), forceAudioRebuild: vi.fn(),
     clearRecoveryEvents: vi.fn(async () => {}), muteForRecovery: vi.fn(), fadeAfterRecovery: vi.fn() };
   const synthRef = { current: synth };
@@ -104,12 +104,12 @@ it("cycles loaded audio without invoking startup, preparation or rebuild callbac
   const initialiseRef = { current: initialise };
   let recovery;
   function Harness() {
-    recovery = useAudioRecovery(synthRef, keysRef, {}, initialiseRef);
+    recovery = useAudioRecovery(synthRef, keysRef, { output_dsf: true }, initialiseRef);
     return <span data-testid="cycle-status">{recovery.status}</span>;
   }
   render(<Harness />);
   let work;
-  act(() => { work = recovery.cycleContexts(); });
+  act(() => { work = action === "Start Audio" ? recovery.restore({ cycleOnStart: true }) : recovery.cycleContexts(); });
   expect(context.suspend).toHaveBeenCalledOnce();
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); await work; });
   expect(context.resume).toHaveBeenCalledOnce();
@@ -117,8 +117,8 @@ it("cycles loaded audio without invoking startup, preparation or rebuild callbac
   expect(synth.ensureAwake).not.toHaveBeenCalled();
   expect(synth.forceAudioRebuild).not.toHaveBeenCalled();
   expect(keysRef.current.releaseActiveBrowserNotes).toHaveBeenCalledOnce();
-  expect(keysRef.current.rejoinRecoveredAudio).toHaveBeenCalledWith(["fluidsynth"]);
-  expect(screen.getByTestId("cycle-status").textContent).toContain("restored by suspend/resume");
+  expect(keysRef.current.rejoinRecoveredAudio).toHaveBeenCalledWith(["dsf"]);
+  expect(screen.getByTestId("cycle-status").textContent).toContain("restored");
 });
 
 it.each([false, true])("only preemptively mutes mobile audio when hidden (mobile=$mobile)", async (mobile) => {

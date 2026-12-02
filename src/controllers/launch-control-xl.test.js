@@ -105,7 +105,7 @@ it("maps standalone encoder rows, reserves Width and adjusts one partial per fin
   send(21, 64);
   expect(current).toBe(0.5);
   for (const [cc, id] of [[21, "dsf_timbre"], [14, "select:instrument"], [15, "select:fluid-program"],
-    [23, "fluidsynth_internal_reverb"], [24, "osc_brightness"], [17, "osc_quick_release"], [25, "osc_quick_release_time"], [20, "transport:speed"], [28, "transport:pitch"]]) {
+    [23, "fluidsynth_internal_reverb"], [24, "osc_brightness"], [17, "osc_releaseEnvelope"], [25, "osc_releaseTime"], [20, "transport:speed"], [28, "transport:pitch"]]) {
     if (id.startsWith("transport:")) {
       current = 0;
       send(cc, 64);

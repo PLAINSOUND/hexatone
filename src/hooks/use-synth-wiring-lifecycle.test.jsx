@@ -7,7 +7,7 @@ import { WebMidi } from "webmidi";
 
 const factories = vi.hoisted(() => ({ sample: vi.fn(), osc: vi.fn(), local: vi.fn(), mpe: vi.fn(), mts: vi.fn(), fluid: vi.fn() }));
 const fluid = vi.hoisted(() => ({ engine: null }));
-vi.mock("../fluidsynth_synth/index.js", () => ({ peekFluidSynthEngine: () => fluid.engine }));
+vi.mock("../fluidsynth_synth/index.js", () => ({ peekFluidSynthEngine: () => fluid.engine, subscribeFluidSynthEngine: listener => { fluid.notify = listener; return () => { fluid.notify = null; }; } }));
 vi.mock("../fluidsynth_synth/synth.js", () => ({ createFluidSynth: factories.fluid }));
 vi.mock("../supersonic_synth/index.js", () => ({ create_supersonic_synth: factories.local }));
 vi.mock("../sample_synth", () => ({ create_sample_synth: factories.sample }));
@@ -270,6 +270,20 @@ it("reconnects a retained FluidSynth output before publishing the patch after Ha
   expect(factories.fluid).toHaveBeenCalledTimes(1);
 });
 
+it("attaches a first downloaded bank alongside an already playing SuperSonic output", async () => {
+  const local = { ...engine(), local: true };
+  const internal = { ...engine(), audioBackend: "fluidsynth" };
+  factories.local.mockResolvedValue(local);
+  factories.fluid.mockResolvedValue(internal);
+  render(<Harness settings={{ ...base, output_sample: false, output_osc: true, osc_local: true, output_fluidsynth: true }} />);
+  await waitFor(() => expect(current.synth?.children).toEqual([local]));
+  act(() => {
+    fluid.engine = { soundfontId: 1, output: { id: "internal-fluid" } };
+    fluid.notify(fluid.engine);
+  });
+  await waitFor(() => expect(current.synth?.children).toEqual(expect.arrayContaining([internal, local])));
+});
+
 it("keeps built-in FluidSynth when MIDI access closes and releases both maps on unmount", async () => {
   WebMidi.enabled = true;
   const output = { id: "port" };
@@ -496,23 +510,23 @@ it("shares pending OSC creation and applies live controls before installing it",
   await waitFor(() => expect(factories.osc).toHaveBeenCalledOnce());
   act(() => {
     current.onOscLayerVolumeChange(1, 0.17);
-    current.onOscQuickReleaseChange(0.8);
-    current.onOscQuickReleaseTimeChange(0.12);
-    current.onOscQuickReleaseRasterOnlyChange(false);
+    current.onOscReleaseEnvelopeChange(0.8);
+    current.onOscReleaseTimeChange(0.12);
+    current.onOscReleaseRasterOnlyChange(false);
   });
   view.rerender(<Harness settings={{ ...settings, instrument: "B" }} />);
   await act(async () => {});
-  const selected = { ...engine(), setLayerVolume: vi.fn(), setQuickRelease: vi.fn(),
-    setQuickReleaseTime: vi.fn(), setQuickReleaseRasterOnly: vi.fn() };
+  const selected = { ...engine(), setLayerVolume: vi.fn(), setReleaseEnvelope: vi.fn(),
+    setReleaseTime: vi.fn(), setReleaseRasterOnly: vi.fn() };
   keysRef.current.updateLiveOutputState.mockImplementationOnce(() => {
     expect(selected.setLayerVolume).toHaveBeenCalledWith(1, 0.17);
-    expect(selected.setQuickRelease).toHaveBeenLastCalledWith(0.8);
+    expect(selected.setReleaseEnvelope).toHaveBeenLastCalledWith(0.8);
   });
   await act(async () => pending.resolve(selected));
   await waitFor(() => expect(current.synth?.children).toEqual([selected]));
   expect(factories.osc).toHaveBeenCalledOnce();
-  expect(selected.setQuickReleaseTime).toHaveBeenLastCalledWith(0.12);
-  expect(selected.setQuickReleaseRasterOnly).toHaveBeenLastCalledWith(false);
+  expect(selected.setReleaseTime).toHaveBeenLastCalledWith(0.12);
+  expect(selected.setReleaseRasterOnly).toHaveBeenLastCalledWith(false);
   expect(selected.shutdown).not.toHaveBeenCalled();
 });
 

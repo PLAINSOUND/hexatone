@@ -18,7 +18,7 @@ import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.j
 import { HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, rememberBankPreset } from "./soundfont-catalog.js";
 import { createSoundfontSource } from "./soundfont-source.js";
 import { readRecoverySoundfont } from "./recovery-source.js";
-import { soundfontCacheBudget } from "./cache-budget.js";
+import { soundfontAdmission, soundfontCacheBudget } from "./cache-budget.js";
 import { recordAudioRuntime, registerFluidSynthLifecycleDiagnostics } from "../audio/runtime-diagnostics.js";
 import { getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "../audio/runtime-diagnostics.js";
 
@@ -489,6 +489,8 @@ export function panicFluidSynth() {
   engine?.output?.panic?.();
 }
 
+export const getFluidSynthDiagnosticOutput = () => recoveryGates.get(engine?.node)?.node;
+
 export function getFluidSynthAudioContext() {
   return engine?.context ?? null;
 }
@@ -689,7 +691,7 @@ export async function loadFluidSynthSoundFont(file, options = {}) {
 
 async function loadBankIntoEngine(active, file, {
   onDownloadProgress, onDownloadComplete, onBytesReady, preferredPreset, signal, retainSoundingVoices = false,
-  onWaitingForSilence, onLoadingBank, canLoadColdBank, prepareOnly = false, pinned = prepareOnly,
+  onWaitingForSilence, onLoadingBank, canLoadColdBank, prepareOnly = false, pinned = prepareOnly, reserveForPreload = false,
 }) {
   signal?.throwIfAborted();
   if (failedNodes.has(active.node)) throw new Error("FluidSynth stopped. Shut down FluidSynth and enable it again.");
@@ -731,7 +733,26 @@ async function loadBankIntoEngine(active, file, {
       await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
       onLoadingBank();
     }
-    const bytes = await source.arrayBuffer(onDownloadProgress);
+    const beforeRead = async fileBytes => {
+      const admission = soundfontAdmission(fileBytes, active.soundfontCache);
+      if (!admission.fitsAlone || admission.fitsAlongside) return;
+      await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
+      const node = active.node;
+      const room = waitForMessage(node, data => data.type === "soundfont-room-result" &&
+        data.requestId === requestId, true, Infinity, { signal, observe: data => {
+          if (data.type === "soundfont-waiting" && data.requestId === requestId) onWaitingForSilence?.();
+        } });
+      node.port.postMessage({ type: "make-soundfont-room", fileBytes, requestId });
+      try {
+        if (!(await room).fits) throw new Error("SoundFont memory budget exceeded.");
+      } finally {
+        if (signal?.aborted) node.port.postMessage({ type: "cancel-pending-soundfont", requestId });
+      }
+    };
+    const checkRoom = (!prepareOnly || reserveForPreload) && active.soundfontCache?.supportsBankReservation &&
+      active.soundfontCache.estimatedBytes > 0;
+    if (checkRoom && source.size) await beforeRead(source.size);
+    const bytes = await source.arrayBuffer(onDownloadProgress, checkRoom && !source.size ? beforeRead : undefined);
     recordAudioRuntime("fluidsynth-soundfont-bytes-ready", { inputBytes: bytes.byteLength });
     signal?.throwIfAborted();
     onDownloadComplete?.();

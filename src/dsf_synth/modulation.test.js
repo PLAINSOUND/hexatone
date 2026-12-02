@@ -5,8 +5,8 @@ import { DSF_RESPONSE_PROFILE, DSF_MODULATION_ROUTES, compileDsfModulation,
   expressionYTimbre, pressureGain, pressureBite } from "./modulation.js";
 
 it.each([0, .25, .5, 1])("preserves the musical response curves at amount %f", amount => {
-  const c = compileDsfModulation(normalizeDsfControls({ velocityVolume: amount,
-    velocityTimbre: amount, velocityAttack: amount, releaseVelocityRelease: amount }));
+  const c = compileDsfModulation(normalizeDsfControls({ velocityToVolume: amount,
+    velocityToTimbre: amount, velocityToAttack: amount, releaseVelocityToRelease: amount }));
   for (let velocity = 0; velocity <= 127; velocity++) {
     const offset = (velocity - 64) / (velocity < 64 ? 64 : 63);
     const curve = offset ** 3;
@@ -21,9 +21,9 @@ it.each([0, .25, .5, 1])("preserves the musical response curves at amount %f", a
 });
 
 it("keeps disabled routes neutral while other sources remain active", () => {
-  const c = compileDsfModulation(normalizeDsfControls({ velocityVolume: 0,
-    velocityTimbre: 0, velocityAttack: 0, releaseVelocityRelease: 0,
-    pressure: false, timbreResponse: false }));
+  const c = compileDsfModulation(normalizeDsfControls({ velocityToVolume: 0,
+    velocityToTimbre: 0, velocityToAttack: 0, releaseVelocityToRelease: 0,
+    pressureZ: false, expressionY: false }));
   for (const velocity of [0, 64, 127]) {
     expect(velocityMultiplier(c.volume, velocityCurve(velocity))).toBe(1);
     expect(velocityMultiplier(c.attack, velocityCurve(velocity))).toBe(1);
@@ -38,7 +38,7 @@ it("keeps disabled routes neutral while other sources remain active", () => {
 });
 
 it("retains the pressure range and increases the Expression Y range and pressure bite shoulders", () => {
-  const c = compileDsfModulation(normalizeDsfControls({ pressure: 1, timbreResponse: 1 }));
+  const c = compileDsfModulation(normalizeDsfControls({ pressureZ: 1, expressionY: 1 }));
   for (let i = 0; i <= 100; i++) {
     const p = i / 100;
     expect(pressureGain(c, p)).toBeCloseTo(1 + 3 * p ** 3, 14);
@@ -58,7 +58,7 @@ it("keeps relative envelope offsets within the base timbre's available range", (
   }
 });
 it.each([0, .25, .5, 1])("scales Y/Z contributions independently at amount %f", amount => {
-  const c = compileDsfModulation(normalizeDsfControls({ pressure: amount, timbreResponse: amount }));
+  const c = compileDsfModulation(normalizeDsfControls({ pressureZ: amount, expressionY: amount }));
   expect(pressureGain(c, 1)).toBe(1 + 3 * amount);
   expect(pressureBite(c, .04)).toBeCloseTo(.06 * amount, 14);
   expect(expressionYTimbre(c, 0)).toBeCloseTo(-.5 * amount, 14);
@@ -67,15 +67,15 @@ it.each([0, .25, .5, 1])("scales Y/Z contributions independently at amount %f", 
 });
 
 it("allows a different response profile without changing source or renderer code", () => {
-  const profile = { ...DSF_RESPONSE_PROFILE, velocityVolume: { low: .5, high: 2 },
-    velocityTimbre: { depth: .1, linearWeight: 1 }, velocityAttack: { low: 2, high: .5 } };
-  const c = compileDsfModulation(normalizeDsfControls({ velocityVolume: 1, velocityTimbre: 1, velocityAttack: 1 }), profile);
+  const profile = { ...DSF_RESPONSE_PROFILE, velocityToVolume: { low: .5, high: 2 },
+    velocityToTimbre: { depth: .1, linearWeight: 1 }, velocityToAttack: { low: 2, high: .5 } };
+  const c = compileDsfModulation(normalizeDsfControls({ velocityToVolume: 1, velocityToTimbre: 1, velocityToAttack: 1 }), profile);
   expect(velocityMultiplier(c.volume, velocityCurve(0))).toBe(.5);
   expect(velocityMultiplier(c.volume, velocityCurve(127))).toBe(2);
   expect(velocityMultiplier(c.attack, velocityCurve(0))).toBe(2);
   expect(velocityMultiplier(c.attack, velocityCurve(127))).toBe(.5);
   expect(c.timbreDepth * gentleVelocityCurve(32, c.timbreLinearWeight)).toBe(-.05);
-  expect(DSF_RESPONSE_PROFILE.velocityVolume.high).toBe(4);
+  expect(DSF_RESPONSE_PROFILE.velocityToVolume.high).toBe(4);
 });
 
 it("identifies each route's source, destinations, operation and update timing", () => {
@@ -86,6 +86,6 @@ it("identifies each route's source, destinations, operation and update timing", 
     expect(route.curve).toBeTruthy();
     expect(route.timing).toBeTruthy();
   }
-  expect(DSF_MODULATION_ROUTES.find(route => route.control === "velocityAttack").destinations)
+  expect(DSF_MODULATION_ROUTES.find(route => route.control === "velocityToAttack").destinations)
     .toEqual(["volumeAttack", "timbreAttack"]);
 });

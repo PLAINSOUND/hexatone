@@ -1,3 +1,4 @@
+import { toUserSoundFile } from "../persistence/user-sound-format.js";
 import { masterFloor, masterVolume, masterMute, readMasterOutput, setMasterOutput, subscribeMasterOutput } from "../audio/master-output.js";
 import CustomRangeSlider from "./shared/range-slider.jsx";
 import { countAudioTestEvent } from "../audio/runtime-diagnostics.js";
@@ -196,7 +197,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
       <button type="button" class="preset-utility-btn settings-form__utility-btn--export" disabled={!name.trim()}
         onClick={() => attempt(() => {
           const record = capture();
-          const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }));
+          const url = URL.createObjectURL(new Blob([JSON.stringify(toUserSoundFile(record), null, 2)], { type: "application/json" }));
           const link = document.createElement("a"); link.href = url;
           link.download = `${exportFilename(record.name, "sound")}.json`; link.click();
           setTimeout(() => URL.revokeObjectURL(url), 0);

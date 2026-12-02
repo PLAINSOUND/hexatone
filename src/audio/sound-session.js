@@ -1,4 +1,4 @@
-import { releaseControls } from "../osc_synth/release-controls.js";
+import { releaseControls } from "./supercollider-release-controls.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings } from "../dsf_synth/controls.js";
 import { isMixerParameter, mixerValue, readMixerValue } from "./sound-mixer.js";
 import { countAudioTestEvent } from "./runtime-diagnostics.js";

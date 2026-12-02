@@ -10,6 +10,7 @@ import { createSoundfontSource, resolveSoundfontRecall } from "./soundfont-sourc
 const url = "https://soundfonts.plainsound.org/PlainsoundOrgan.sf2";
 const make = (options) => createSoundfontSource({ name: "PlainsoundOrgan.sf2", url, ...options });
 beforeEach(() => {
+  vi.stubGlobal("Blob", Blob);
   storage.read.mockReset();
   vi.stubGlobal("fetch", vi.fn());
 });
@@ -118,4 +119,26 @@ it("reports an allocation failure reading a browser copy without downloading it 
   storage.read.mockResolvedValue({ blob: { arrayBuffer: async () => { throw error; } } });
   await expect(make({ allowDownload: true }).arrayBuffer()).rejects.toBe(error);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("waits for memory admission using HEAD before downloading the first byte", async () => {
+  let release;
+  const beforeRead = vi.fn(() => new Promise(resolve => { release = resolve; }));
+  fetch.mockResolvedValueOnce(new Response(null, { headers: { "content-length": "3" } }))
+    .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { headers: { "content-length": "3" } }));
+  const reading = make({ allowDownload: true }).arrayBuffer(undefined, beforeRead);
+  await vi.waitFor(() => expect(beforeRead).toHaveBeenCalledWith(3));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][1].method).toBe("HEAD");
+  release();
+  expect((await reading).byteLength).toBe(3);
+  expect(beforeRead).toHaveBeenCalledTimes(1);
+});
+
+it("checks GET headers before consuming the body when HEAD is unavailable", async () => {
+  fetch.mockResolvedValueOnce(new Response(null, { status: 405 }))
+    .mockResolvedValueOnce(new Response(new Uint8Array(4), { headers: { "content-length": "4" } }));
+  const beforeRead = vi.fn();
+  expect((await make({ allowDownload: true }).arrayBuffer(undefined, beforeRead)).byteLength).toBe(4);
+  expect(beforeRead).toHaveBeenCalledWith(4);
 });

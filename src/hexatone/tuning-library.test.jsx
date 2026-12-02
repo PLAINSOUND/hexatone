@@ -50,7 +50,6 @@ function TuningLibraryHarness({
       setPersistOnReload={() => {}}
       showActivateAudioContext={false}
       activateAudioContext={null}
-      activatePendingPreset={null}
       onLoadBuiltinTuning={(record) => {
         onLoadSpy(record, { source: "builtin" });
         setActiveSource("builtin");

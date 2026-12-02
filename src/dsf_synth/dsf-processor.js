@@ -55,15 +55,15 @@ export class DsfProcessor extends AudioWorkletProcessor {
     if (data.command === "controls") {
       const controls = normalizeDsfControls(data.controls);
       const sustainChanged = this.controls.sustain !== controls.sustain;
-      const velocityChanged = this.controls.velocityVolume !== controls.velocityVolume;
+      const velocityChanged = this.controls.velocityToVolume !== controls.velocityToVolume;
       const volumeEnvelopeChanged = this.controls.volumeEnvelope !== controls.volumeEnvelope;
-      const timbreAmountChanged = this.controls.timbreAmount !== controls.timbreAmount ||
+      const timbrePeakOffsetChanged = this.controls.timbrePeakOffset !== controls.timbrePeakOffset ||
         this.controls.timbreEnvelope !== controls.timbreEnvelope;
-      const timbreSustainChanged = this.controls.timbreSustain !== controls.timbreSustain;
-      const spectrumChanged = this.controls.velocityTimbre !== controls.velocityTimbre || timbreAmountChanged || timbreSustainChanged ||
+      const timbreSustainOffsetChanged = this.controls.timbreSustainOffset !== controls.timbreSustainOffset;
+      const spectrumChanged = this.controls.velocityToTimbre !== controls.velocityToTimbre || timbrePeakOffsetChanged || timbreSustainOffsetChanged ||
         this.controls.timbre !== controls.timbre || this.controls.partials !== controls.partials ||
-        this.controls.pressure !== controls.pressure || this.controls.timbreResponse !== controls.timbreResponse;
-      const pressureChanged = this.controls.pressure !== controls.pressure;
+        this.controls.pressureZ !== controls.pressureZ || this.controls.expressionY !== controls.expressionY;
+      const pressureChanged = this.controls.pressureZ !== controls.pressureZ;
       const compensationChanged = this.controls.iso226 !== controls.iso226;
       const volumeChanged = this.controls.volume !== controls.volume;
       this.controls = controls;
@@ -74,16 +74,16 @@ export class DsfProcessor extends AudioWorkletProcessor {
       }
       if (!spectrumChanged && !pressureChanged && !compensationChanged && !sustainChanged && !volumeEnvelopeChanged && !velocityChanged) return;
       for (const voice of this.voices.values()) {
-        if (timbreAmountChanged || timbreSustainChanged) {
-          if (!controls.timbreEnvelope || (controls.timbreAmount === 0 && controls.timbreSustain === 0)) voice.timbreEnvelope = null;
+        if (timbrePeakOffsetChanged || timbreSustainOffsetChanged) {
+          if (!controls.timbreEnvelope || (controls.timbrePeakOffset === 0 && controls.timbreSustainOffset === 0)) voice.timbreEnvelope = null;
           else if (!voice.timbreEnvelope && !voice.released) this.initTimbreEnvelope(voice);
         }
         const timbreEnvelope = voice.timbreEnvelope;
-        if (timbreAmountChanged && timbreEnvelope && !voice.released && timbreEnvelope.stage === "attack")
-          this.envelope(timbreEnvelope, controls.timbreAmount,
+        if (timbrePeakOffsetChanged && timbreEnvelope && !voice.released && timbreEnvelope.stage === "attack")
+          this.envelope(timbreEnvelope, controls.timbrePeakOffset,
             timbreEnvelope.remaining * 1000 / sampleRate);
-        if (timbreSustainChanged && timbreEnvelope && !voice.released && timbreEnvelope.stage !== "attack")
-          this.envelope(timbreEnvelope, controls.timbreSustain,
+        if (timbreSustainOffsetChanged && timbreEnvelope && !voice.released && timbreEnvelope.stage !== "attack")
+          this.envelope(timbreEnvelope, controls.timbreSustainOffset,
             timbreEnvelope.remaining > 0 ? timbreEnvelope.remaining * 1000 / sampleRate : TRANSITION_SECONDS * 1000);
         if (spectrumChanged) this.transition(voice, voice.frequency);
         if (pressureChanged) this.expressiveGain(voice);
@@ -128,7 +128,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
   }
 
   timbreFor(voice) {
-    const base = this.controls.timbreResponse > 0
+    const base = this.controls.expressionY > 0
       ? this.controls.timbre + relativeTimbreOffset(this.controls.timbre, expressionYTimbre(this.modulation, voice.timbre))
       : this.controls.timbre;
     const envelopeTimbre = this.controls.timbreEnvelope && voice.timbreEnvelope
@@ -138,7 +138,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     const envelopeOffset = relativeTimbreOffset(base, envelopeTimbre);
     return Math.max(0, Math.min(1, base +
       envelopeOffset +
-      (this.controls.pressure > 0 ? pressureBite(this.modulation, voice.pressure) : 0) +
+      (this.controls.pressureZ > 0 ? pressureBite(this.modulation, voice.pressure) : 0) +
       (this.modulation.timbreDepth ? this.modulation.timbreDepth *
         gentleVelocityCurve(voice.velocity, this.modulation.timbreLinearWeight) : 0)));
   }
@@ -147,15 +147,15 @@ export class DsfProcessor extends AudioWorkletProcessor {
     const c = this.controls;
     this.modulation = compileDsfModulation(c);
     this.timbreEnvelopeControls = { attack: c.timbreAttack, decay: c.timbreDecay,
-      sustainTarget: c.timbreSustain, release: c.timbreRelease };
+      sustainTarget: c.timbreSustainOffset, release: c.timbreRelease };
   }
 
   initTimbreEnvelope(voice) {
-    if (!this.controls.timbreEnvelope || (!this.controls.timbreAmount && !this.controls.timbreSustain)) return;
+    if (!this.controls.timbreEnvelope || (!this.controls.timbrePeakOffset && !this.controls.timbreSustainOffset)) return;
     // Here gain is a signed relative offset, not an amplitude multiplier.
     const state = { gain: 0, stage: "attack" };
-    this.envelope(state, this.controls.timbreAmount, this.envelopeTime(this.controls.timbreAttack, voice.velocity, voice.velocityCurve));
-    this.advanceEnvelopeStage(state, this.timbreEnvelopeControls, this.controls.timbreAmount);
+    this.envelope(state, this.controls.timbrePeakOffset, this.envelopeTime(this.controls.timbreAttack, voice.velocity, voice.velocityCurve));
+    this.advanceEnvelopeStage(state, this.timbreEnvelopeControls, this.controls.timbrePeakOffset);
     voice.timbreEnvelope = state;
     voice.nextTimbreFrame = this.frame + Math.max(1, Math.round(sampleRate * 0.002));
   }
@@ -301,9 +301,9 @@ export class DsfProcessor extends AudioWorkletProcessor {
         // or oscillator work for sources whose amount is zero.
         voice.pressure = pressure;
         voice.timbre = timbre;
-        if (pressureChanged && this.controls.pressure > 0) this.expressiveGain(voice);
-        if ((pressureChanged && this.controls.pressure > 0) ||
-            (timbreChanged && this.controls.timbreResponse > 0)) this.transition(voice, voice.frequency);
+        if (pressureChanged && this.controls.pressureZ > 0) this.expressiveGain(voice);
+        if ((pressureChanged && this.controls.pressureZ > 0) ||
+            (timbreChanged && this.controls.expressionY > 0)) this.transition(voice, voice.frequency);
       }
       if (event.command === "stop" && !voice.released) {
         voice.released = true;
@@ -333,7 +333,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     if (timbreEnvelope) {
       const stage = timbreEnvelope.stage;
       const moving = timbreEnvelope.remaining > 0;
-      this.advanceEnvelope(timbreEnvelope, this.timbreEnvelopeControls, this.controls.timbreAmount);
+      this.advanceEnvelope(timbreEnvelope, this.timbreEnvelopeControls, this.controls.timbrePeakOffset);
       if (moving && (this.frame >= voice.nextTimbreFrame || stage !== timbreEnvelope.stage || timbreEnvelope.remaining === 0)) {
         voice.nextTimbreFrame = this.frame + Math.max(1, Math.round(sampleRate * 0.002));
         this.transition(voice, voice.frequency);

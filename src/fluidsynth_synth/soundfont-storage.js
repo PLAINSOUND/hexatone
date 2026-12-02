@@ -22,6 +22,12 @@ async function changeCopy(key, operation) {
   }
 }
 export const soundfontCopiesChanged = new EventTarget();
+// Imported files are available for this page even when too large to persist or preload.
+export const importedSoundfonts = new Map();
+export function rememberImportedSoundfont(file) {
+  importedSoundfonts.set(file.name, file);
+  soundfontCopiesChanged.dispatchEvent(new Event("change"));
+}
 
 async function withDatabase(operation) {
   if (!globalThis.indexedDB) throw new Error("Offline storage is unavailable in this browser.");
@@ -36,9 +42,20 @@ async function withDatabase(operation) {
   finally { db.close(); }
 }
 
+const pendingDownloadKey = "hexatone_pending_download_bank";
+
+export function markSoundfontDownload(key) {
+  try {
+    if (key) sessionStorage.setItem(pendingDownloadKey, key);
+    else sessionStorage.removeItem(pendingDownloadKey);
+  } catch { /* Session storage may be unavailable in private browsing. */ }
+}
+
 function cleanUpCopies(db) {
   cleanupPromise ??= new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE, "readwrite");
+    let interrupted;
+    try { interrupted = sessionStorage.getItem(pendingDownloadKey); } catch { /* Optional recovery. */ }
     const request = transaction.objectStore(STORE).openCursor();
     request.onsuccess = () => {
       const cursor = request.result;
@@ -46,7 +63,8 @@ function cleanUpCopies(db) {
       const bank = cursor.value;
       // Old versions allowed individually removing an offline copy. Keep those
       // temporary records out of future sessions until this cleanup removes them.
-      if (bank.sessionId !== sessionId && (discardPreviousCopies || bank.offline === false)) cursor.delete();
+      if (bank.sessionId !== sessionId && (discardPreviousCopies || bank.offline === false) &&
+          soundfontStorageKey(bank) !== interrupted) cursor.delete();
       cursor.continue();
     };
     transaction.oncomplete = resolve;
@@ -83,6 +101,7 @@ export async function workingSoundfontKeys() {
   let keys = [];
   try { keys = await access("readonly", store => store.getAllKeys()); }
   catch { /* Storage can be disabled; the session fallback still works. */ }
+  for (const file of importedSoundfonts.values()) keys.push(soundfontStorageKey(file));
   if (memoryBank) keys.push(memoryBank.key);
   return [...new Set(keys.map(canonicalSoundfontKey))];
 }
@@ -109,6 +128,8 @@ export async function readOfflineSoundfont(key) {
 }
 export async function readWorkingSoundfont(key) {
   key = canonicalSoundfontKey(key);
+  for (const file of importedSoundfonts.values())
+    if (soundfontStorageKey(file) === key) return { name: file.name, blob: file };
   await pendingChanges.get(key)?.catch(() => {});
   let bank;
   try { bank = await readBank(key); }
@@ -120,7 +141,7 @@ export async function readWorkingSoundfont(key) {
   return bank && (bank.offline !== false || bank.sessionId === sessionId) ? bank : undefined;
 }
 export async function storeSoundfontCopy(source, bytes) {
-  const bank = { name: source.name, url: source.url || "", blob: new Blob([bytes]),
+  const bank = { name: source.name, url: source.url || "", blob: bytes instanceof Blob ? bytes : new Blob([bytes]),
     offline: true, sessionId };
   const key = soundfontStorageKey(source);
   return changeCopy(key, async () => {
@@ -144,8 +165,10 @@ export function removeSoundfontCopy(key) {
       });
     }
     catch (error) {
-      if (memoryBank?.key !== key) throw error;
+      if (memoryBank?.key !== key && ![...importedSoundfonts.values()].some(file => soundfontStorageKey(file) === key)) throw error;
     }
+    for (const [name, file] of importedSoundfonts)
+      if (soundfontStorageKey(file) === key) importedSoundfonts.delete(name);
     if (memoryBank?.key === key) memoryBank = undefined;
   });
 }

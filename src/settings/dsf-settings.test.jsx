@@ -21,7 +21,7 @@ it("replaces the ISO checkbox with a persisted percentage fader", () => {
   fireEvent.keyDown(slider, { key: "End" });
   expect(onChange).toHaveBeenLastCalledWith("dsf_iso226", 1);
 });
-it.each([["Pressure (Z)", "pressure"], ["Expression (Y/Mod/Foot)", "timbreResponse"]])(
+it.each([["Pressure (Z)", "pressureZ"], ["Expression (Y/Mod/Foot)", "expressionY"]])(
   "replaces %s with a persisted amount fader", (label, key) => {
     const onChange = vi.fn();
     render(<DsfSettings settings={{ output_dsf: true, [`dsf_${key}`]: .37 }} onChange={onChange} />);
@@ -42,8 +42,8 @@ it("persists signed timbre envelope amount and independent zero-time stages", ()
   const amount = screen.getByRole("slider", { name: "DSF Timbre peak offset" });
   expect(Number(amount.getAttribute("aria-valuenow"))).toBeCloseTo(-.5, 12);
   fireEvent.keyDown(amount, { key: "Home" });
-  expect(onChange).toHaveBeenLastCalledWith("dsf_timbreAmount", -1);
-  expect(localStorage.getItem("dsf_timbreAmount")).toBe("-1");
+  expect(onChange).toHaveBeenLastCalledWith("dsf_timbrePeakOffset", -1);
+  expect(localStorage.getItem("dsf_timbrePeakOffset")).toBe("-1");
   for (const [label, key] of [["Timbre attack", "timbreAttack"], ["Timbre decay", "timbreDecay"], ["Timbre release", "timbreRelease"]]) {
     fireEvent.keyDown(screen.getByRole("slider", { name: `DSF ${label}` }), { key: "Home" });
     expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, 0);
@@ -52,13 +52,13 @@ it("persists signed timbre envelope amount and independent zero-time stages", ()
   }
   const sustain = screen.getByRole("slider", { name: "DSF Timbre sustain offset" });
   fireEvent.keyDown(sustain, { key: "End" });
-  expect(onChange).toHaveBeenLastCalledWith("dsf_timbreSustain", 1);
-  localStorage.removeItem("dsf_timbreSustain");
-  localStorage.removeItem("dsf_timbreAmount");
+  expect(onChange).toHaveBeenLastCalledWith("dsf_timbreSustainOffset", 1);
+  localStorage.removeItem("dsf_timbreSustainOffset");
+  localStorage.removeItem("dsf_timbrePeakOffset");
 });
 it("places each envelope under its fader and hides bypassed controls without erasing them", () => {
   const onChange = vi.fn();
-  const settings = { output_dsf: true, dsf_attack: 75, dsf_timbreAmount: .4 };
+  const settings = { output_dsf: true, dsf_attack: 75, dsf_timbrePeakOffset: .4 };
   const view = render(<DsfSettings settings={settings} onChange={onChange} />);
   const sliders = screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"));
   expect(sliders.slice(0, 6)).toEqual(["DSF Volume", "DSF ISO-226 compensation amount", "DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release"]);
@@ -86,9 +86,9 @@ it("saves release velocity independently from velocity", () => {
   const release = screen.getByRole("slider", { name: "DSF Release Velocity → Release" });
   expect(release.getAttribute("aria-valuenow")).toBe("1");
   fireEvent.keyDown(release, { key: "Home" });
-  expect(onChange).toHaveBeenCalledExactlyOnceWith("dsf_releaseVelocityRelease", 0);
-  expect(localStorage.getItem("dsf_releaseVelocityRelease")).toBe("0");
-  localStorage.removeItem("dsf_releaseVelocityRelease");
+  expect(onChange).toHaveBeenCalledExactlyOnceWith("dsf_releaseVelocityToRelease", 0);
+  expect(localStorage.getItem("dsf_releaseVelocityToRelease")).toBe("0");
+  localStorage.removeItem("dsf_releaseVelocityToRelease");
 });
 it("uses direct expression controls without the Eagan-specific generator", () => {
   render(<DsfSettings settings={{ output_dsf: true, dsf_generateYZ: true }} onChange={vi.fn()} />);
@@ -101,7 +101,7 @@ it("persists separate 0–100% velocity amounts", () => {
   const onChange = vi.fn();
   render(<DsfSettings settings={{ output_dsf: true }} onChange={onChange} />);
   expect(screen.queryByRole("checkbox", { name: "Velocity" })).toBeNull();
-  for (const [label, key] of [["Volume", "velocityVolume"], ["Timbre", "velocityTimbre"], ["Attack", "velocityAttack"]]) {
+  for (const [label, key] of [["Volume", "velocityToVolume"], ["Timbre", "velocityToTimbre"], ["Attack", "velocityToAttack"]]) {
     const slider = screen.getByRole("slider", { name: `DSF Velocity → ${label}` });
     fireEvent.keyDown(slider, { key: "Home" });
     expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, 0);
@@ -116,7 +116,7 @@ it("shows decimal base timbre and independent signed peak and sustain offsets", 
   const onChange = vi.fn();
   render(<DsfSettings settings={{ output_dsf: true, dsf_timbre: .25 }} onChange={onChange} />);
   expect(screen.getAllByText("0.25")).toHaveLength(2);
-  for (const [label, key] of [["Timbre peak offset", "timbreAmount"], ["Timbre sustain offset", "timbreSustain"]]) {
+  for (const [label, key] of [["Timbre peak offset", "timbrePeakOffset"], ["Timbre sustain offset", "timbreSustainOffset"]]) {
     const slider = screen.getByRole("slider", { name: `DSF ${label}` });
     expect(slider.getAttribute("aria-valuemin")).toBe("-1");
     expect(slider.getAttribute("aria-valuemax")).toBe("1");
@@ -149,7 +149,7 @@ it("shows the requested default sound and decimal volume range", () => {
 it("defaults to the compact controls, uses the shared animated toggle and remembers expansion", () => {
   sessionStorage.removeItem("hexatone_dsf_collapsed");
   const onChange = vi.fn();
-  const settings = { output_dsf: true, dsf_attack: 75, dsf_timbreAmount: -.4 };
+  const settings = { output_dsf: true, dsf_attack: 75, dsf_timbrePeakOffset: -.4 };
   const view = render(<DsfSettings settings={settings} onChange={onChange} />);
   const toggle = screen.getByRole("button", { name: "Show DSF settings" });
   expect(toggle.classList.contains("section-collapse-toggle")).toBe(true);

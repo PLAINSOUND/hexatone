@@ -144,7 +144,7 @@ describe("osc_synth pooled slot allocation", () => {
     held.noteOn();
     transport.send.mockClear();
 
-    synth.setPatchControls({ volumes: [0.65, 0], quickRelease: 0.5, quickReleaseTime: 2 });
+    synth.setPatchControls({ volumes: [0.65, 0], releaseEnvelope: 0.5, releaseTime: 2 });
     expect(transport.send).not.toHaveBeenCalled();
     expect(held.needsRetainedVoiceRecovery()).toBe(false);
 
@@ -867,22 +867,22 @@ describe("osc_synth pooled slot allocation", () => {
 
     const firstHex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 1, 0, 0, undefined, 72, 1, 1);
     firstHex.noteOn();
-    synth.setQuickRelease(0.75);
-    synth.setQuickReleaseTime(0.08);
+    synth.setReleaseEnvelope(0.75);
+    synth.setReleaseTime(0.08);
 
     const ws = MockWebSocket.instances[0];
-    const quickReleaseSets = ws.sent.filter(
+    const releaseEnvelopeSets = ws.sent.filter(
       (msg) => msg.address === "/n_set" && msg.args[1]?.value === "quick_release",
     );
-    const quickReleaseTimeSets = ws.sent.filter(
+    const releaseTimeSets = ws.sent.filter(
       (msg) => msg.address === "/n_set" && msg.args[1]?.value === "quick_release_time",
     );
 
-    expect(quickReleaseSets.length).toBeGreaterThan(0);
-    expect(quickReleaseTimeSets.length).toBeGreaterThan(0);
-    expect([...quickReleaseSets, ...quickReleaseTimeSets].some(msg => msg.port === 57104)).toBe(false);
+    expect(releaseEnvelopeSets.length).toBeGreaterThan(0);
+    expect(releaseTimeSets.length).toBeGreaterThan(0);
+    expect([...releaseEnvelopeSets, ...releaseTimeSets].some(msg => msg.port === 57104)).toBe(false);
 
-    synth.setQuickReleaseTime(8);
+    synth.setReleaseTime(8);
 
     const secondHex = synth.makeHex({ x: 1, y: 0 }, 0, 0, 0, 1, 0, 0, undefined, 72, 1, 1);
     secondHex.noteOn();
@@ -892,13 +892,13 @@ describe("osc_synth pooled slot allocation", () => {
     expect(saw.args[saw.args.findIndex(arg => arg.value === "quick_release") + 1].value).toBe(0);
     expect(saw.args[saw.args.findIndex(arg => arg.value === "quick_release_time") + 1].value).toBe(0.1);
     const latestSNew = attacks.filter(msg => msg.port === 57101).at(-1);
-    const quickReleaseArgIndex = latestSNew.args.findIndex((arg) => arg.value === "quick_release");
-    const quickReleaseTimeArgIndex = latestSNew.args.findIndex(
+    const releaseEnvelopeArgIndex = latestSNew.args.findIndex((arg) => arg.value === "quick_release");
+    const releaseTimeArgIndex = latestSNew.args.findIndex(
       (arg) => arg.value === "quick_release_time",
     );
 
-    expect(latestSNew.args[quickReleaseArgIndex + 1].value).toBeCloseTo(0.75, 5);
-    expect(latestSNew.args[quickReleaseTimeArgIndex + 1].value).toBeCloseTo(4, 5);
+    expect(latestSNew.args[releaseEnvelopeArgIndex + 1].value).toBeCloseTo(0.75, 5);
+    expect(latestSNew.args[releaseTimeArgIndex + 1].value).toBeCloseTo(4, 5);
   });
 
   it("ignores legacy sustain and applies retrigger only to Buzz and Formant", async () => {
