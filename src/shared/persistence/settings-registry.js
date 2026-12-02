@@ -1,3 +1,4 @@
+import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
 /**
  * persistence/settings-registry.js
  *
@@ -470,7 +471,7 @@ export const SETTINGS_REGISTRY = [
   { key: "output_osc", tier: "session", type: "bool", default: true },
   { key: "osc_local", tier: "session", type: "bool", default: true },
   { key: "osc_server_off", tier: "session", type: "bool", default: false },
-  { key: "osc_bridge_url", tier: "session", type: "string", default: "ws://localhost:8089" },
+  { key: "osc_bridge_url", tier: "session", type: "string", default: DEFAULT_BRIDGE_URL },
   // OSC layer volumes — written by onOscLayerVolumeChange in hooks/use-synth-wiring.js
   // via both setSettings (so deriveOscVolumes reads the live value on every
   // in-session rebuild) and localStorage (so values survive page reload and

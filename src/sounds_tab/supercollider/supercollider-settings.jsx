@@ -6,7 +6,7 @@
 import { useEffect, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
-import { getBridgeToken, setBridgeToken } from "../../shared/audio/osc/bridge-auth.js";
+import { DEFAULT_BRIDGE_URL, getBridgeToken, setBridgeToken } from "../../shared/audio/osc/bridge-auth.js";
 
 import MixerFader from "../mixer-fader.jsx";
 import { OSC_LAYER_KEYS } from "../../shared/audio/sound-mixer.js";
@@ -71,7 +71,7 @@ const SuperColliderSettings = ({
   const [collapsed, setCollapsed] = useState(
     () => sessionStorage.getItem("hexatone_scsynth_collapsed") !== "false"
   );
-  const bridgeUrl = settings.osc_bridge_url || "ws://localhost:8089";
+  const bridgeUrl = settings.osc_bridge_url || DEFAULT_BRIDGE_URL;
   const [bridgeToken, changeBridgeToken] = useState(() => getBridgeToken(bridgeUrl));
   const [bridgeError, setBridgeError] = useState("");
   useEffect(() => {
@@ -146,11 +146,11 @@ const SuperColliderSettings = ({
                 type="text"
                 class="sidebar-input"
                 key={settings.osc_bridge_url}
-                defaultValue={settings.osc_bridge_url || "ws://localhost:8089"}
+                defaultValue={bridgeUrl}
                 onBlur={(event) => {
                   const value = event.target.value.trim();
                   if (value) save("osc_bridge_url", value, onChange);
-                  else event.target.value = settings.osc_bridge_url || "ws://localhost:8089";
+                  else event.target.value = bridgeUrl;
                 }}
               />
             </label>

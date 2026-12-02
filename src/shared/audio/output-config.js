@@ -1,3 +1,4 @@
+import { DEFAULT_BRIDGE_URL } from "./osc/bridge-auth.js";
 /**
  * Pure output construction plans. Keys describe engine identity, not live
  * expression controls. Port identity is supplied by the wiring lifetime's WeakMap;
@@ -40,7 +41,7 @@ export function monoOutputConfig(settings, tuning, output, portIdentity) {
 
 export function oscOutputConfig(settings, tuning) {
   const connection = [
-    settings.osc_bridge_url || "ws://localhost:8089",
+    settings.osc_bridge_url || DEFAULT_BRIDGE_URL,
     settings.osc_synth_names || ["pluck", "string", "formant", "tone"],
   ];
   const pitch = [settings.fundamental, tuning.referenceDegree, tuning.scale];

@@ -1,3 +1,5 @@
+export const DEFAULT_BRIDGE_URL = "wss://127.0.0.1:8090";
+
 /** Session-only pairing secrets: excluded from settings, presets and URLs. */
 const listeners = new Set();
 const keyFor = url => {

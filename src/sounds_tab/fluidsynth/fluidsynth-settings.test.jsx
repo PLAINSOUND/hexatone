@@ -581,7 +581,7 @@ describe("FluidSynth settings", () => {
     const url = "https://soundfonts.plainsound.org/" + name;
     workingSoundfontKeys.mockResolvedValueOnce([url]);
     fluidsynthMock.engine = { soundfontCache: { estimatedBytes: 80, budgetBytes: 100 } };
-    fluidsynthMock.load.mockImplementation(async (source, options) => {
+    fluidsynthMock.load.mockImplementation(async source => {
       await source.arrayBuffer();
       return { presets: [{ bank: 0, program: 0 }] };
     });

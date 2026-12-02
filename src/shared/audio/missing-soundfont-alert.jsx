@@ -24,13 +24,15 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, l
     ? !!readySoundfontRecall(reference, engine)
     : engine?.soundfontId != null;
   const storedKeys = useSoundfontCopyKeys();
-  const hasCopy = soundfontVariantsFor(reference).some(bank => storedKeys.includes(soundfontStorageKey(bank)));
-  const extractedBanks = useMemo(() => readPerformanceBanks().filter(({ extractedFrom }) =>
-    extractedFrom && soundfontVariantsFor(reference).some(bank =>
-      bank.name === extractedFrom.name && bank.preset === extractedFrom.preset)), [reference, storedKeys, engine?.soundfontSource]);
-  const hasPreset = extractedBanks.some(bank => storedKeys.includes(soundfontStorageKey(bank)) ||
-    (engine?.soundfontId != null && engine.soundfontSource?.name === bank.name &&
-      bank.extractedFrom.preset === engine.selectedPreset?.bank + ":" + engine.selectedPreset?.program));
+  const variants = soundfontVariantsFor(reference);
+  const hasCopy = variants.some(bank => storedKeys.includes(soundfontStorageKey(bank)));
+  const hasPreset = !available && !hasCopy && variants.length > 0 && readPerformanceBanks().some(bank => {
+    const origin = bank.extractedFrom;
+    if (!origin || !variants.some(variant => variant.name === origin.name && variant.preset === origin.preset)) return false;
+    return storedKeys.includes(soundfontStorageKey(bank)) ||
+      (engine?.soundfontId != null && engine.soundfontSource?.name === bank.name &&
+        origin.preset === engine.selectedPreset?.bank + ":" + engine.selectedPreset?.program);
+  });
   const missing = !hasCopy && !hasPreset && !available && !engine?.pendingSoundfont && (state?.phase === "missing" ||
     ((lookupComplete || state?.phase === "complete") && (!state || state.phase === "complete")));
   const revision = state?.revision ?? 0;

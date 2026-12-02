@@ -17,7 +17,7 @@
  * Requires the osc-bridge Node.js process to be running locally:
  *   node osc-bridge/index.js
  */
-import { bridgeProtocols, subscribeBridgeToken } from "./bridge-auth.js";
+import { DEFAULT_BRIDGE_URL, bridgeProtocols, subscribeBridgeToken } from "./bridge-auth.js";
 
 import { outputTimestamp } from "../../midi/output-transaction.js";
 import { silentOutputHex } from "../output-lifecycle.js";
@@ -25,7 +25,6 @@ import { VoicePool } from "../../polyphony/voice-pool-nearest.js";
 import { formantPresetToOscArgs, pickRandomFormantPreset } from "./formant-table.js";
 import { debugEnabled, debugLog, warnLog } from "../../../debug/logging.js";
 
-const WS_URL_DEFAULT = "ws://localhost:8089";
 const SC_DISPATCH_PORT = 57100;
 const OSC_LAYER_PORTS = [57101, 57102, 57103, 57104];
 const NODE_ID_BASES = [100000, 300000, 500000, 700000];
@@ -353,7 +352,7 @@ const buildSNewArgs = (
  * Factory — mirrors the async signature of create_mts_synth / create_mpe_synth.
  */
 export const create_osc_synth = async (
-  wsUrl = WS_URL_DEFAULT,
+  wsUrl = DEFAULT_BRIDGE_URL,
   synthNames = ["pluck", "string", "formant", "tone"],
   volumes = [0.5, 0.5, 0.5, 0.5],
   releaseEnvelope = 0,

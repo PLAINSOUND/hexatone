@@ -548,7 +548,7 @@ For an external SuperCollider server, select **Local via OSC Bridge** under `scs
 yarn osc-bridge
 ```
 
-Set `Bridge URL` and paste the token printed by the bridge into `Bridge pairing token`, then leave the field to connect. The token lasts for the current tab session; restarting the bridge generates a new one. To run Hexatone locally as well, use `yarn start` in another terminal. `yarn build-bridge` builds a standalone bridge app.
+The default Bridge URL is `wss://127.0.0.1:8090` and requires a [trusted local certificate](./DEVELOPER_QUICKSTART.md). Paste the token printed by the bridge into `Bridge pairing token`, then leave the field to connect. The token lasts for the current tab session; restarting the bridge generates a new one. To run Hexatone locally as well, use `yarn start` in another terminal. `yarn build-bridge` builds a standalone bridge app.
 
 See the [Developer Quickstart](./DEVELOPER_QUICKSTART.md) for local setup and [the supplied SynthDefs](./Synths/SuperCollider-OSC/LumatoneSynths.scd) for custom SuperCollider controls.
 

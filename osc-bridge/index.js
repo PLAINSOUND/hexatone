@@ -5,7 +5,7 @@
  *
  * Run with:  node osc-bridge/index.js
  *
- * Listens for JSON messages on WebSocket port 8089 (browser → bridge),
+ * Listens for JSON messages on secure WebSocket port 8090 by default (browser → bridge),
  * encodes them as OSC and forwards via UDP to SuperCollider on port 57100 by default.
  *
  * Message format from browser:
@@ -23,6 +23,8 @@
  */
 
 const { createServer } = require("node:http");
+const https = require("node:https");
+const { readFileSync } = require("node:fs");
 const { createSocket } = require("node:dgram");
 const { randomBytes } = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
@@ -32,7 +34,7 @@ const { decodeOscMessage, createBridgeTrafficCounters } = require("./diagnostics
 
 function createOscBridge({ port = 8089, token = process.env.HEXATONE_OSC_TOKEN || randomBytes(32).toString('hex'),
   allowedPorts = [57100, 57101, 57102, 57103, 57104, 57110, Number(process.env.SC_LANG_PORT || 57120)],
-  allowedOrigins = DEFAULT_ORIGINS } = {}) {
+  allowedOrigins = DEFAULT_ORIGINS, tls } = {}) {
 if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error('Bridge token must be 32–128 URL-safe characters');
 const WS_PORT = port;
 const ports = new Set(allowedPorts);
@@ -204,10 +206,11 @@ function enrichJitterArgs(args) {
 }
 
 // Authenticate the HTTP upgrade before ws accepts or buffers application data.
-const server = createServer((_req, res) => {
+const respond = (_req, res) => {
   res.writeHead(200, { "Content-Type": "text/plain", "Connection": "close" });
   res.end("osc-bridge running; authenticated WebSocket required\n");
-});
+};
+const server = tls ? https.createServer(tls, respond) : createServer(respond);
 server.headersTimeout = 5000;
 server.requestTimeout = 10000;
 server.maxConnections = 16;
@@ -269,9 +272,22 @@ return { server, token, listen: () => server.listen(WS_PORT, SC_HOST),
 }
 
 if (require.main === module) {
-  const bridge = createOscBridge();
+  const secure = !process.argv.includes("--no-tls");
+  let tls;
+  if (secure) {
+    try {
+      tls = {
+        cert: readFileSync(process.env.VITE_DEV_SSL_CERT || ".cert/localhost.pem"),
+        key: readFileSync(process.env.VITE_DEV_SSL_KEY || ".cert/localhost-key.pem"),
+      };
+    } catch (error) {
+      console.error(`[osc-bridge] Cannot read TLS credentials: ${error.message}. See the certificate setup in DEVELOPER_QUICKSTART.md.`);
+      process.exit(1);
+    }
+  }
+  const bridge = createOscBridge({ port: secure ? 8090 : 8089, tls });
   bridge.server.on("listening", () => {
-    console.log(`[osc-bridge] WebSocket listening on ws://127.0.0.1:${bridge.server.address().port}`);
+    console.log(`[osc-bridge] WebSocket listening on ${secure ? "wss" : "ws"}://127.0.0.1:${bridge.server.address().port}`);
     console.log(`[osc-bridge] Pairing token: ${bridge.token}`);
     console.log("[osc-bridge] Paste this token in Hexatone’s OSC Bridge settings. Keep it private.");
   });

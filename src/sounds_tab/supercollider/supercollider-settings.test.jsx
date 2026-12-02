@@ -22,7 +22,7 @@ describe("SuperCollider scsynth settings", () => {
     fireEvent.input(input, { target: { value: token } });
     fireEvent.blur(input);
     expect(input.type).toBe("password");
-    expect(sessionStorage.getItem("hexatone_bridge_token:ws://127.0.0.1:8089")).toBe(token);
+    expect(sessionStorage.getItem("hexatone_bridge_token:wss://127.0.0.1:8090")).toBe(token);
     expect(onChange).not.toHaveBeenCalled();
   });
   it("shows a layer mute while preserving its editable level", () => {

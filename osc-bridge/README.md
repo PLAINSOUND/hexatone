@@ -53,11 +53,13 @@ unset for normal operation.
 ## Pairing and access
 
 Run `yarn osc-bridge` (Node 24+) or the rebuilt standalone binary. The bridge
-listens **only on 127.0.0.1:8089** and prints a new random pairing token at startup.
+listens **only on 127.0.0.1:8090** and prints a new random pairing token at startup.
 In Hexatone, select **Local via OSC Bridge**, then paste that token into
 **Bridge pairing token** and leave the field to apply it. Existing browser
 connections reconnect with the new token. It is kept in sessionStorage for this
 tab, never in preset exports, shared URLs, or audio settings reports.
+
+Run from the repository root with a locally trusted certificate for 127.0.0.1. The default URL is `wss://127.0.0.1:8090`. See the [local certificate setup](../DEVELOPER_QUICKSTART.md). The bridge reads `.cert/localhost.pem` and `.cert/localhost-key.pem`, or the paths in `VITE_DEV_SSL_CERT` and `VITE_DEV_SSL_KEY`. For an existing plain WebSocket setup, run `yarn osc-bridge --no-tls` and use `ws://127.0.0.1:8089`.
 
 Restarting the bridge generates a new token. For a stable token, set
 `HEXATONE_OSC_TOKEN` to a cryptographically random 32–128 character URL-safe

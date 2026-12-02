@@ -16,7 +16,7 @@ Design by [Siemen Terpstra](http://siementerpstra.com/) based on [Erv Wilson's m
 
 Initial development by James Fenn with additions and modifications from [Brandon Lewis](http://brandlew.com/), [Bo Constantinsen](http://whatmusicreallyis.com/), [Chengu Wang](https://sites.google.com/site/wangchengu/), [Ashton Snelgrove](https://ashton.snelgrove.science). Sampling credits to Scott Thompson, Tim Kahn, Carlos Vaquero, Dr. Ozan Yarman, Lars Palo, and Soni Musicae. Thanks to the open-source communities behind [SuperCollider](https://supercollider.github.io/), [SuperSonic](https://github.com/samaaron/supersonic), and [FluidSynth](https://www.fluidsynth.org/) for the audio engines used in Hexatone.
 
-Current version 3.3.0-rc.6 (27 November 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
+Current version 3.3.0 (3 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
 
 *The text font with embedded HEJI accidentals (Plainsound Sans) is designed by Thomas Nicholson. Unicode data for copying/pasting may be found at [w3c-cg.github.io/smufl/latest/tables](https://w3c-cg.github.io/smufl/latest/tables/extended-helmholtz-ellis-accidentals-just-intonation.html).*
 
@@ -27,7 +27,7 @@ cc 2026 [PLAINSOUND MUSIC EDITION](https://www.plainsound.org)
 
 ## Current State
 
-Hexatone **3.3.0-rc.6** is the current development release candidate, updated 27 November 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
+Hexatone **3.3.0** is the stable release dated 3 December 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
 
 The seven sidebar tabs, in order, are **HEXATONE** (tuning and layout), **SEQUENCER** (capture, edit, and play sequences), **SOUNDS** (instruments and sound presets), **MIDI** (controllers and external routing), **BIND** (keyboard and MIDI assignments), **CALC** (HEJI pitch calculations), and **MANUAL**. SOUNDS and MIDI also show the transport when a sequence is loaded.
 
@@ -99,7 +99,14 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 
 ## Version history
 
-### 3.3 RC6 _(current release candidate, 27 November 2026)_
+### 3.3.0 _(3 December 2026)_
+
+- Assign MIDI and keyboard controls directly from the sidebar and save or recall mappings in BIND. Controller presets include Exquis and Novation Launch Control XL 3.
+- Preload SoundFonts for live patch changes, restore available banks across sessions, and choose whether sustained notes keep their original sound or rearticulate.
+- Manual sequencer cues coordinate the four built-in sound engines. Master volume and mute can also be mapped to a controller.
+- The external SuperCollider OSC bridge defaults to a secure local WebSocket for Safari and other browsers.
+
+### 3.3 RC6 _(27 November 2026)_
 
 - separate SOUNDS and MIDI tabs, with named sound presets, save/copy/import/export, dirty indicators, and recall
 - expanded DSF synthesis with independent volume and timbre ADSRs, partial count, ISO-226 compensation, and expression amounts
@@ -125,7 +132,7 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 - refined audio startup and recovery feedback, warm backend switching, and SoundFont offline storage
 - always-open sequence playback rows and next-frame manual-trigger feedback simplify playback following
 
-### 3.3 RC3
+### 3.3 RC3 _(17 September 2026)_
 
 - built-in audio sections now precede MIDI setup and routing in I/O, with a FluidSynth SoundFont player and experimental browser-local SuperSonic layers
 - SoundFont loading distinguishes downloads from stored-copy loading, remembers bank-specific presets, and offers file saving and browser offline storage
@@ -133,7 +140,7 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 - Portamento Time spans 0–500 ms; output faders share consistent readout widths and alignment
 - phone preset hex sizing uses display dimensions, preserving normal sizes in split laptop windows
 
-### 3.3 RC2
+### 3.3 RC2 _(30 August 2026)_
 
 Hexatone 3.3 RC2 expands the Sequencer, adds I/O and CALCULATOR workspaces, and refines notation, editing and live performance. September development focuses on reducing repeated computation and improving responsiveness on slower computers.
 
@@ -263,7 +270,11 @@ The HEJI workspace has also been expanded significantly. Spelling is now tied to
 
 These changes have regression coverage for timing, cache invalidation, persistence, worker lifecycle and output transactions. JavaScript lint, CSS lint, the full test suite and the production build passed under Node 24.19.0 on macOS on 7 September 2026. Browser and hardware latency on slower Windows machines remains a separate playback-testing task.
 
-### 3.2.3 _(current mainline feature set)_
+### 3.3 RC1 _(4 August 2026)_
+
+First release candidate for 3.3. [Release commit](https://github.com/PLAINSOUND/hexatone/commit/c6739fde)
+
+### 3.2.3 _(documented as stable by 13 June 2026)_
 
 **Live performance architecture**
 
@@ -365,7 +376,7 @@ yarn build
 yarn osc-bridge
 ```
 
-### 3.1 _(April 2026)_
+### 3.1.0 _(15 April 2026)_
 
 **WebMIDI and Sysex made User-Selectable**
 
@@ -410,11 +421,11 @@ yarn osc-bridge
 
 ---
 
-### 3.0.2 _(March 2026)_
+### 3.0.2 _(20 March 2026)_
 
 Major reactivity fixes; MTS & MPE functionality expanded; scale resizing and Divide Octave/Equave features.
 
-### 3.0.1 _(early 2026)_
+### 3.0.1 _(14 March 2026)_
 
 Updated UX; added latch sustain; moveable central scale degree.
 

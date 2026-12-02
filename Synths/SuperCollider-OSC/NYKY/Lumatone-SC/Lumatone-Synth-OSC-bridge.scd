@@ -83,34 +83,8 @@ CmdPeriod.doOnce(cleanup);
 if (~use_osc) {
 	"OSCResponders.scd".loadRelative;
 
-	// Auto-start the osc-bridge using the pre-built self-contained binary.
-	// No Node.js installation required — binary is in osc-bridge/dist/.
-	// Build with: yarn build-bridge
-	// Log output → /tmp/osc-bridge.log.
-	~repo_path = thisProcess.nowExecutingPath.dirname.dirname.dirname;
-	~bridge_bin = ~repo_path +/+ (
-		if ("uname -m".unixCmdGetStdOut.stripWhiteSpace == "arm64")
-		{ "osc-bridge/dist/osc-bridge-arm64" }
-		{ "osc-bridge/dist/osc-bridge-x64" }
-	);
+	"../../StartOscBridge.scd".loadRelative;
 
-	if (File.exists(~bridge_bin).not) {
-		"WARNING: osc-bridge binary not found at: ".post; ~bridge_bin.postln;
-		"Run 'yarn build-bridge' in the hexatone repo to build it.".postln;
-	} {
-		~bridge_pid = ("sh -c "
-			++ (~bridge_bin.shellQuote ++ " > /tmp/osc-bridge.log 2>&1 & echo $!").shellQuote
-		).unixCmdGetStdOut.stripWhiteSpace.asInteger;
-
-		if (~bridge_pid > 0) {
-			"osc-bridge started (PID ".post; ~bridge_pid.post;
-			"). Log: /tmp/osc-bridge.log".postln;
-		} {
-			"WARNING: osc-bridge failed to start — check /tmp/osc-bridge.log".postln;
-		};
-	};
-
-	"OSC mode active — hexatone connects on ws://localhost:8089".postln;
 } {
 	"HelperFunctionsSynth.scd".loadRelative;
 	MIDIIn.addFuncTo(\sysex, ~mts_in); "MTS input activated".postln;

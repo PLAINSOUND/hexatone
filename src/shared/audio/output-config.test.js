@@ -82,7 +82,7 @@ describe("output construction plans", () => {
       retrigger: false,
     };
     expect(plan.args(controls)).toEqual([
-      "ws://localhost:8089",
+      "wss://127.0.0.1:8090",
       ["pluck", "string", "formant", "tone"],
       controls.volumes,
       0.5,
