@@ -1,0 +1,1531 @@
+/* ── 4. Scale table ────────────────────────────────────────── */
+/* → scale/scale-table/index.js                                */
+
+.scale-table-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+/* ── 4a. Column widths ─────────────────────────────────────── */
+
+.scale-degree-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  width: 100%;
+}
+
+th.scale-data-col,
+td.scale-data-col {
+  width: 48%;
+}
+th.scale-frequency-col,
+td.scale-frequency-col {
+  width: 18%;
+}
+th.scale-name-col,
+td.scale-name-col {
+  width: 18%;
+}
+th.scale-color-col,
+td.scale-color-col {
+  width: 16%;
+}
+
+td.scale-name-col {
+  padding-right: 2px;
+}
+td.scale-name-col input {
+  width: 100%;
+}
+
+/* Phone portrait: more room for degree data, tighter freq/name/colour */
+@media (max-width: 480px) {
+  .degree-gutter {
+    width: 2ch;
+    min-width: 2ch;
+  }
+  .scale-degree-cell {
+    gap: 0.1em;
+  }
+
+  th.scale-data-col,
+  td.scale-data-col {
+    width: 58%;
+  }
+  th.scale-frequency-col,
+  td.scale-frequency-col {
+    width: 16%;
+  }
+  th.scale-name-col,
+  td.scale-name-col {
+    width: 16%;
+    padding-right: 0;
+    padding-left: 0;
+  }
+  th.scale-color-col,
+  td.scale-color-col {
+    width: 10%;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  td.scale-name-col input {
+    width: 100%;
+  }
+  td.scale-frequency-col {
+    position: relative;
+    padding-right: 6px;
+  }
+  td.scale-name-col .heji-name-cell,
+  td.scale-name-col .heji-name-input,
+  td.scale-name-col > input[type="text"] {
+    width: calc(100% - 3px);
+    margin-left: 3px;
+  }
+
+  td.scale-color-col .color-cell {
+    /* row-reverse: flex-end pushes swatch to the left edge on small screens */
+    justify-content: flex-end;
+    width: max-content;
+  }
+
+  td.scale-color-col .color-suggestion-btn__preview {
+    display: none !important;
+  }
+
+  td.scale-frequency-col input.frequency-input:focus {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    z-index: 6;
+    width: max(8.2em, 100%);
+    transform: translateY(-50%);
+    background: var(--color-bg);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  td.scale-color-col .color-cell {
+    gap: 1px;
+  }
+
+  td.scale-color-col .color-cell:focus-within {
+    min-width: 6.75em !important;
+    width: 6.75em !important;
+    max-width: 6.75em !important;
+    flex-direction: row;
+    justify-content: flex-end;
+    right: 0.18em;
+    overflow: hidden;
+  }
+
+  td.scale-color-col .color-cell:focus-within .color-input {
+    display: block;
+    width: 5.05em !important;
+    min-width: 5.05em !important;
+    max-width: 5.05em !important;
+    order: 1;
+  }
+
+  td.scale-color-col .color-cell:focus-within .color-swatch-hitbox {
+    order: 2;
+    margin-left: 0.4em;
+  }
+
+  td.scale-color-col .color-cell-btn,
+  td.scale-color-col .color-suggestion-btn {
+    display: none;
+  }
+
+  td.scale-color-col .color-swatch-hitbox,
+  td.scale-color-col .color-swatch {
+    width: 1.25em;
+    height: 1.25em;
+  }
+
+  td.scale-color-col .color-suggestion-btn__preview {
+    display: none !important;
+  }
+}
+
+/* ── 4b. Row highlights: reference degree (yellow) + center degree (pink) ── */
+/* Reference degree = degree tuned to Reference Frequency → pale yellow       */
+/* Center degree    = degree drawn at canvas center       → pale pink         */
+/* !important is required on input rules because                               */
+/* td.scale-frequency-col input.frequency-input has higher element+class      */
+/* specificity and would otherwise override the row background colour.         */
+
+.reference-degree-row {
+  background-color: #fff8a8;
+}
+.center-degree-row {
+  background-color: #ffebed;
+}
+
+.reference-degree-label,
+.center-degree-label {
+  border-radius: var(--btn-radius-square);
+  align-items: center;
+  flex-wrap: nowrap;
+  column-gap: 0.5em;
+}
+
+.center-degree-label > .sidebar-input.settings-form__inline-fields--anchor {
+  margin-left: auto;
+}
+
+.reference-degree-row input:not(:disabled),
+.reference-degree-row .color-input,
+.reference-degree-row .color-cell:focus-within {
+  background-color: #fff8a8 !important;
+}
+
+.center-degree-row input:not(:disabled),
+.center-degree-row .color-input,
+.center-degree-row .color-cell:focus-within,
+.center-degree-row .sidebar-input,
+.center-degree-row .sidebar-input input {
+  background-color: #ffebed !important;
+}
+
+/* When both classes apply, yellow (reference) wins across the entire row.
+   Double-class selector has higher specificity than either single-class rule. */
+.reference-degree-row.center-degree-row {
+  background-color: #fff8a8;
+}
+
+.reference-degree-row.center-degree-row input:not(:disabled),
+.reference-degree-row.center-degree-row .color-input,
+.reference-degree-row.center-degree-row .color-cell:focus-within {
+  background-color: #fff8a8 !important;
+}
+
+.reference-degree-row td:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.reference-degree-row td:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+/* ── 4c. Sidebar input alignment ──────────────────────────── */
+
+/* Right-side inputs/selects in label rows align with the scale table data
+   column. 50% tracks sidebar width automatically. When used on a ScalaInput
+   <span> wrapper, justify-content right-aligns the inner input + cents preview. */
+.sidebar-input {
+  width: 50% !important;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: right;
+  justify-content: flex-end;
+}
+
+/* Frequency inputs are editable — restore appearance over the disabled equave style */
+td.scale-frequency-col input.frequency-input {
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+  border-color: var(--color-border-ui);
+  background-color: var(--color-bg);
+  opacity: 1;
+}
+
+/* Equave row — auto-generated, read-only appearance */
+input.equiv-cell,
+input.equiv-cell:disabled,
+#sidebar table input:disabled {
+  color: #bb9999;
+  border-color: #e8d8d8;
+  background: transparent;
+  -webkit-text-fill-color: #bb9999; /* overrides iOS/Safari disabled grey */
+  opacity: 1; /* iOS reduces opacity on disabled inputs */
+}
+
+/* ── 4d. Degree gutter + cents badge ──────────────────────── */
+
+.degree-gutter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 4ch;
+  min-width: 4ch;
+  min-height: 1.5em;
+  box-sizing: border-box;
+  text-align: right;
+  color: #7a6666;
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: none;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+/* Fixed-width cents badge beside ratio/EDO entries — 4 digits + ¢ fits 1200¢ */
+.scala-input__wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.scala-input__cents {
+  display: inline-block;
+  width: 2.2em;
+  text-align: right;
+  color: #666;
+  font-size: 0.85em;
+  padding-right: 2px;
+  white-space: nowrap;
+}
+
+.scala-input__cents--error {
+  color: #c0392b;
+}
+
+/* HEJI auto-generated name cell in the Name column */
+.heji-name-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 95%;
+  min-height: 1.5em;
+  box-sizing: border-box;
+  text-align: center;
+  font-family: "Plainsound Sans", serif;
+  font-size: 0.95em;
+  line-height: 1;
+  margin: 0 auto;
+  padding: 0;
+}
+
+.heji-name-cell--modulated {
+  color: #9a2f2f;
+}
+
+.scale-table__equave-label {
+  font-weight: 700;
+  display: block;
+  text-align: center;
+  margin-top: 0.25em;
+}
+
+.heji-name-input {
+  box-sizing: border-box;
+  border: 1px solid #ccb7b7;
+  background: #ffffff;
+}
+
+/* ── 4e. Tune cell + drag handle + rationalise dropdown ───── */
+
+/* freq-cell: ScalaInput <span> wrapper + <input> fill available width,
+   tune handle sits flush to the right. Both the span and its inner input
+   need flex/min-width so the cell stretches correctly. */
+.freq-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+}
+
+.freq-cell input,
+.freq-cell > span,
+.freq-cell > span input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+/* tune-cell sits inline with the input — expands naturally when dirty */
+.tune-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.78em;
+  margin-left: 4px;
+  margin-right: 4px;
+  position: relative;
+}
+
+/* Equave row has no TuneCell — spacer reserves equivalent horizontal space */
+.tune-cell-spacer {
+  display: inline-flex;
+  width: 38px;
+  flex-shrink: 0;
+}
+
+/* Inline variant used for FundamentalTuneCell in the Reference Frequency row */
+.tune-cell--inline {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.78em;
+}
+
+.tune-handle {
+  cursor: ew-resize;
+  -webkit-user-select: none;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 16px;
+  border-radius: 3px;
+  background: #ede8e8;
+  color: var(--color-text);
+  touch-action: none;
+  border: 1px solid var(--color-border-ui);
+  font-size: 1.7em;
+  margin-left: auto;
+  margin-right: 0;
+  transition:
+    background 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tune-handle:hover {
+  background: #ddd0d0;
+}
+.tune-handle:active {
+  background: #ccbbbb;
+  cursor: grabbing;
+}
+
+.tune-handle--padded {
+  padding-bottom: 6px;
+}
+
+.tune-delta {
+  font-family: monospace;
+  font-size: 1.35em;
+  line-height: 1;
+  color: var(--color-accent);
+  min-width: 4em;
+  text-align: right;
+  padding-left: 2px;
+  margin-right: 12px;
+}
+
+.tune-delta.tune-comparing {
+  color: #660000;
+  font-style: italic;
+}
+
+.tune-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--btn-radius-square);
+  background: #ede8e8;
+  color: var(--color-text);
+  font-size: 1.05em;
+  line-height: 1;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.tune-btn:hover {
+  background: #ddd0d0;
+}
+
+/* Modifier variants — only differing properties listed */
+/* Rationalise candidate dropdown */
+.rationalise-dropdown {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  z-index: 20;
+  min-width: 238px;
+  background: var(--color-bg);
+  border: 1px solid #d6caca;
+  border-radius: 6px;
+  box-shadow: 0 3px 10px rgba(51, 0, 0, 0.08);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rationalise-candidate {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 3px 7px 5px;
+  margin-bottom: 3px;
+  border: 0;
+  border-radius: var(--btn-radius-square);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  font-family: monospace;
+  font-size: 1em;
+}
+
+.rationalise-candidate__row1 {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.rationalise-candidate__row2 {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 0.88em;
+  flex-wrap: wrap;
+}
+
+.rationalise-candidate:hover {
+  background: #f3ecec;
+}
+
+.rationalise-candidate--committed .rationalise-candidate__ratio {
+  font-style: italic;
+}
+
+.rationalise-candidate--out-of-bounds .rationalise-candidate__ratio {
+  color: var(--color-accent);
+  font-style: italic;
+}
+
+.rationalise-candidate--out-of-bounds .rationalise-candidate__meta {
+  color: #bb6666;
+}
+
+.rationalise-candidate__ratio {
+  font-weight: 700;
+}
+.rationalise-candidate__meta {
+  color: #885f5f;
+}
+.rationalise-candidate__heji {
+  display: inline-block;
+  font-family: "Plainsound Sans", serif;
+  font-size: 0.95em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.rationalise-candidate__score {
+  margin-left: auto;
+  font-weight: 600;
+  color: #336633;
+}
+
+.rationalise-candidate__suggested-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.rationalise-candidate__suggested-swatch {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+}
+
+/* ── 4f. Scale table toolbar ──────────────────────────────── */
+
+.scale-table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.scale-table-toolbar__sort,
+.scale-table-toolbar__toggle,
+.scale-table-toolbar__rationalise {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1em 0.6em;
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--btn-radius-square);
+  background: var(--color-bg-btn-alt);
+  color: var(--color-text);
+  font-size: 1em;
+  transition:
+    background 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.scale-table-toolbar__rationalisation-group {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.scale-table-toolbar__rationalise {
+  margin-left: 0.5em;
+}
+
+.scale-table-toolbar__sort:hover,
+.scale-table-toolbar__toggle:hover,
+.scale-table-toolbar__rationalise:hover {
+  background: #ece2e2;
+}
+
+.scale-table-toolbar__rationalise:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.degree-gutter--draggable {
+  cursor: grab;
+}
+
+.degree-gutter--selected {
+  background: #e9edf4;
+  border-radius: 3px;
+  min-width: 1.85em;
+  min-height: 1.5em;
+  padding-left: 0.32em;
+  position: relative;
+  cursor: default;
+}
+
+.degree-gutter__number {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: right;
+  line-height: 1;
+}
+
+.degree-gutter--selected .degree-gutter__number {
+  color: #8e2020;
+}
+
+.degree-gutter__live-led {
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  flex: 0 0 0.42em;
+  margin-right: 0.22em;
+  border-radius: 50%;
+  background: #37d84d;
+  box-shadow:
+    0 0 0.2em rgba(132, 255, 142, 0.95),
+    0 0 0.55em rgba(30, 190, 56, 0.75);
+}
+
+.degree-gutter--dragging {
+  cursor: grabbing;
+  opacity: 0.65;
+}
+
+.degree-gutter__delete {
+  all: unset;
+  position: absolute;
+  left: 0.1em;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 0.8em;
+  height: 0.8em;
+  display: block;
+  cursor: pointer;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.degree-gutter__delete-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: #6f3535;
+  font-weight: 600;
+  font-family: "Plainsound Sans", serif;
+  line-height: 0.8em;
+  text-align: center;
+  position: relative;
+  top: 0.16em;
+  pointer-events: none;
+}
+
+.degree-gutter__delete:hover {
+  color: inherit;
+}
+
+.degree-gutter__delete:hover .degree-gutter__delete-glyph {
+  color: #8e2020;
+}
+
+.scale-row--drop-target td {
+  background: #e9edf4;
+  box-shadow: inset 0 0 0 1px #cdd8e8;
+  z-index: 2;
+}
+
+.scale-row--drop-target-before td {
+  box-shadow:
+    inset 0 0 0 1px #cdd8e8,
+    0 -2px 0 #d6deea;
+}
+
+.scale-row--drop-target-after td {
+  box-shadow:
+    inset 0 0 0 1px #cdd8e8,
+    0 2px 0 #d6deea;
+}
+
+.scale-row--selected,
+.scale-row--selected td {
+  background: #e8edf5 !important;
+  box-shadow:
+    inset 0 1px 0 #d6deea,
+    inset 0 -1px 0 #d6deea;
+}
+
+.scale-row--selected input:not(:disabled),
+.scale-row--selected .color-input,
+.scale-row--selected .color-cell:focus-within,
+.scale-row--selected .sidebar-input,
+.scale-row--selected .sidebar-input input {
+  background-color: #e8edf5 !important;
+}
+
+/* ── 5. Scale panel controls ──────────────────────────────── */
+/* → scale/index.js                                            */
+
+/* Divide Equave / Divide Octave button row */
+.divide-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  gap: 0.4em;
+  padding-top: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (max-width: 480px) {
+  .divide-btns button {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+/* ── 6. Key Labels / HEJI panel ───────────────────────────── */
+/* → scale/key-labels.js                                       */
+
+/* Extra breathing room above HEJI anchor fieldset, which sits immediately
+   below the Key Labels select row */
+.heji-anchor-fieldset,
+.eagan-matrix-fieldset {
+  margin-top: 0.75em;
+}
+
+.heji-anchor-fieldset-actions {
+  display: flex;
+  justify-content: right;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 0.15em;
+  margin-bottom: 0.75em;
+}
+
+#sidebar .heji-anchor-fieldset__toggle-row,
+#sidebar .eagan-matrix-fieldset__toggle-row,
+#sidebar .auto-prime-colors-fieldset__toggle-row {
+  display: flex;
+  align-items: center !important;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 0.5em;
+  line-height: 1.5em;
+}
+
+#sidebar .heji-anchor-fieldset__toggle-row,
+#sidebar .eagan-matrix-fieldset__toggle-row {
+  margin-top: 0.45em;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.heji-palette-builder {
+  margin-top: 0.5em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+}
+
+#sidebar .heji-palette-builder__toggle-row {
+  display: flex;
+  align-items: center !important;
+  gap: 0.65em;
+  margin-top: 0;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+}
+
+#sidebar .heji-palette-builder__output-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center !important;
+}
+
+#sidebar .heji-palette-builder__select-row {
+  display: flex;
+  align-items: center !important;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 0.65em;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#sidebar .heji-palette-builder__decimals-select {
+  width: 50%;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.heji-palette-builder__output-controls > span,
+.heji-palette-builder__group-label {
+  color: #774444;
+  font-size: 0.92em;
+}
+
+.heji-palette-builder__output-controls {
+  display: grid;
+  grid-template-columns: 3.3em max-content;
+  align-items: center;
+  column-gap: 0.65em;
+  min-width: 0;
+}
+
+.heji-palette-builder__output {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin-left: 0;
+  font-family: inherit;
+}
+
+.heji-palette-builder__deviation {
+  flex: 0 0 6.6em;
+  width: 100%;
+  min-width: 0;
+  font-family: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.heji-palette-builder__output-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.4em;
+  margin-left: 0;
+}
+
+.heji-palette-builder__output-actions .preset-action-btn {
+  min-width: 4.5em;
+  text-align: center;
+}
+
+.heji-palette-builder__output-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.2em;
+  align-items: center;
+  gap: 0.65em;
+  width: 100%;
+  min-width: 0;
+  margin-left: 0;
+}
+
+.heji-palette-builder__output-fields > .sidebar-input {
+  width: 100% !important;
+}
+
+.heji-palette-builder__actions,
+.heji-palette-builder__symbols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+}
+
+.heji-palette-builder__group-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  flex-wrap: wrap;
+}
+
+.heji-palette-builder__pitch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  column-gap: 1.25em;
+  row-gap: 0.35em;
+  align-items: start;
+}
+
+.heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--note,
+.heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--octave {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 3.3em max-content;
+  align-items: center;
+  column-gap: 0.65em;
+}
+
+.heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--chunks,
+.heji-palette-builder__pitch-grid > .heji-palette-builder__prime-grid {
+  display: contents;
+}
+
+.heji-palette-builder__pitch-grid
+  > .heji-palette-builder__group-row--chunks
+  > .heji-palette-builder__group-chunk:first-child,
+.heji-palette-builder__pitch-grid
+  > .heji-palette-builder__prime-grid
+  > .heji-palette-builder__group-chunk:first-child {
+  grid-column: 1;
+}
+
+.heji-palette-builder__pitch-grid .heji-palette-builder__group-chunk {
+  display: grid;
+  grid-template-columns: 3.3em max-content;
+  align-items: center;
+  column-gap: 0.65em;
+  min-width: 0;
+  margin-left: 0;
+}
+
+.heji-palette-builder__pitch-grid
+  .heji-palette-builder__group-chunk
+  + .heji-palette-builder__group-chunk,
+.heji-palette-builder__pitch-grid .heji-palette-builder__group-chunk--after-symbols {
+  margin-left: 0;
+}
+
+.heji-palette-builder__pitch-grid .heji-palette-builder__group-label {
+  flex: none;
+}
+
+.heji-palette-builder__group-label {
+  flex: 0 0 3.3em;
+}
+
+.heji-palette-builder__group-chunk {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65em;
+}
+
+.heji-palette-builder__group-chunk + .heji-palette-builder__group-chunk {
+  margin-left: 0.6em;
+}
+
+.heji-palette-builder__group-chunk--after-symbols {
+  margin-left: 0.6em;
+}
+
+.heji-palette-builder__group-row
+  > .heji-palette-builder__group-label
+  + .heji-palette-builder__symbols
+  + .heji-palette-builder__group-label {
+  margin-left: 0.6em;
+}
+
+.heji-palette-builder__symbols {
+  flex: 0 0 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.heji-palette-builder__pair {
+  display: inline-flex;
+  gap: 0.4em;
+}
+
+.heji-palette-builder__octave-value {
+  min-width: 2.1em;
+  align-self: center;
+  color: #5e4444;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.heji-palette-builder__symbol-btn {
+  min-width: 2.1em;
+  padding-left: 0.35em;
+  padding-right: 0.35em;
+  text-align: center;
+}
+
+.heji-palette-builder__symbol-btn--down {
+  padding-left: 0.25em;
+  padding-right: 0.25em;
+}
+
+.heji-palette-builder__word-label {
+  display: inline-block;
+  transform: scale(0.8);
+  transform-origin: center;
+}
+
+@media (max-width: 480px) {
+  .heji-palette-builder {
+    gap: 0.3em;
+  }
+
+  #sidebar .heji-palette-builder__output-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center !important;
+    row-gap: 0.18em;
+  }
+
+  .heji-palette-builder__output-controls {
+    grid-template-columns: 2.45em max-content;
+    column-gap: 0.22em;
+  }
+
+  .heji-palette-builder__output-actions {
+    margin-left: 0;
+    gap: 0.3em;
+  }
+
+  .heji-palette-builder__output-fields {
+    grid-template-columns: minmax(0, 1fr) 7.2em;
+    width: calc(100% - 2.67em);
+    margin-left: 2.67em;
+    gap: 0.27em;
+  }
+
+  .heji-palette-builder__group-row {
+    gap: 0.3em;
+  }
+
+  .heji-palette-builder__group-label {
+    flex-basis: 2.45em;
+  }
+
+  .heji-palette-builder__pitch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.38em;
+    row-gap: 0.2em;
+  }
+
+  .heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--note,
+  .heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--octave {
+    grid-template-columns: 2.45em minmax(0, 1fr);
+    column-gap: 0.22em;
+  }
+
+  .heji-palette-builder__group-row--note .heji-palette-builder__symbols {
+    gap: 0.22em;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+
+  .heji-palette-builder__pitch-grid .heji-palette-builder__group-chunk {
+    grid-template-columns: 2.45em minmax(0, 1fr);
+    column-gap: 0.22em;
+  }
+
+  .heji-palette-builder__pitch-grid .heji-palette-builder__symbols,
+  .heji-palette-builder__pitch-grid .heji-palette-builder__pair {
+    gap: 0.22em;
+    min-width: 0;
+  }
+
+  .heji-palette-builder__symbol-btn {
+    min-width: 1.85em;
+    padding-left: 0.24em;
+    padding-right: 0.24em;
+  }
+}
+
+@media (max-width: 340px) {
+  .heji-palette-builder__pitch-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Match the HEJI spacing for the Spectrum Colours preference box. */
+.spectrum-colors-fieldset {
+  margin-top: 0.75em;
+}
+
+.scale-colors-group {
+  margin-top: 1em;
+  padding-top: 0.15em;
+}
+
+.scale-colors-fieldset-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  gap: 0.5em;
+  margin-top: 0.15em;
+  margin-bottom: 0;
+}
+
+#sidebar .auto-prime-colors-fieldset__toggle-row {
+  margin-top: 0;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+}
+
+.auto-prime-colors-fieldset {
+  margin-top: 0.75em;
+}
+
+.auto-prime-colors-palette-panel {
+  margin-top: 0.5em;
+}
+
+.auto-prime-colors-grid {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  justify-content: space-between;
+  column-gap: 0.35em;
+  row-gap: 0.25em;
+}
+
+.auto-prime-colors-grid__item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.2em;
+  min-width: 0;
+}
+
+.auto-prime-colors-grid__label {
+  min-width: 1.9em;
+  color: #774444;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.auto-prime-colors-grid__item .color-cell {
+  margin-left: 0 !important;
+  width: max-content;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.auto-prime-colors-grid__item .color-cell:focus-within {
+  position: relative;
+  z-index: auto;
+  background: transparent;
+  box-shadow: none;
+  height: 1.5em;
+  min-width: 0;
+  right: auto;
+}
+
+.auto-prime-colors-grid__item .color-input,
+.auto-prime-colors-grid__item .color-cell:focus-within .color-input {
+  display: block;
+  width: 5.2em !important;
+  min-width: 0;
+  flex: none;
+}
+
+.auto-prime-colors-actions {
+  display: block;
+  width: 100%;
+  margin-top: 0.6em;
+}
+
+.auto-prime-colors-palette-layout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  gap: 0.45em;
+}
+
+.auto-prime-colors-palette-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  flex: 1 1 24em;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.auto-prime-colors-selector-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  width: 100%;
+  min-width: 0;
+}
+
+#sidebar .auto-prime-colors-palette-selector {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  width: 50%;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 0 50%;
+  box-sizing: border-box;
+  padding-left: 0;
+  padding-right: 0;
+  margin-left: auto;
+  gap: 6px;
+}
+
+#sidebar .auto-prime-colors-palette-selector > select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+#sidebar .auto-prime-colors-palette-selector .preset-refresh-btn {
+  margin-left: 0;
+  flex: none;
+  align-self: center;
+}
+
+.auto-prime-colors-actions__group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5em;
+  width: 50%;
+  flex: 0 0 50%;
+  margin-left: auto;
+}
+
+.auto-prime-colors-actions__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35em;
+}
+
+@media (max-width: 420px) {
+  .auto-prime-colors-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .auto-prime-colors-palette-layout {
+    flex-direction: column;
+  }
+
+  .auto-prime-colors-palette-row {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .auto-prime-colors-selector-row {
+    flex-wrap: wrap;
+  }
+
+  #sidebar .auto-prime-colors-palette-selector {
+    width: 100%;
+  }
+
+  .auto-prime-colors-actions__side {
+    align-items: stretch;
+  }
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .auto-prime-colors-actions__group {
+    flex-wrap: nowrap;
+    flex: none;
+    width: auto;
+  }
+}
+
+/* ── 7. Search preferences panel ─────────────────────────── */
+/* → scale/scale-table/index.js                                */
+
+/* Shared wrapper — adds position:relative for the close button.
+   Border/padding/radius come from the global fieldset rule. */
+.settings-panel {
+  position: relative;
+}
+
+.settings-panel__close {
+  position: absolute;
+  top: -1.3em;
+  right: -0.8em;
+  padding: 0.3em 0.4em;
+  font-size: 1em;
+  line-height: 1;
+  background: inherit;
+  border: none;
+  color: var(--color-accent);
+}
+
+.settings-panel__close:hover {
+  color: #660000;
+}
+
+.scale-search-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+}
+
+.scale-search-prefs legend {
+  padding: 0 0.25em;
+  color: #774444;
+}
+
+/* Top row: existing-ratios dropdown (left) + Restore Defaults button (right) */
+.scale-search-prefs__top-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  color: #5e4444;
+}
+
+.scale-search-prefs__top-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.scale-search-prefs__top-row button {
+  flex-shrink: 0;
+}
+
+/* Main row: Region / Type / Range / Odd-limit / Prime-limit controls */
+.scale-search-prefs__row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
+  gap: 0.55em 0.8em;
+}
+
+/* Per-prime step bounds — all primes in CANONICAL_MONZO_BASIS above 2 */
+.scale-search-prefs__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.45em;
+}
+
+/* Custom mode: same 7 columns, narrower dual inputs */
+.scale-search-prefs__grid--custom {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+/* Phone portrait: custom mode collapses to 4 columns with stacked inputs */
+@media (max-width: 480px) {
+  .scale-search-prefs__grid--custom {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .scale-search-prefs__grid--custom .scale-search-prefs__prime-pair {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.15em;
+  }
+
+  .scale-search-prefs__grid--custom .scale-search-prefs__prime-badge {
+    display: none;
+  }
+}
+
+.scale-search-prefs__field,
+.scale-search-prefs__prime {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  color: #5e4444;
+}
+
+.scale-search-prefs__field input,
+.scale-search-prefs__field select,
+.scale-search-prefs__prime input {
+  min-width: 0;
+  width: 100%;
+}
+
+/* Primes above the current prime limit — dimmed and non-interactive */
+.scale-search-prefs__prime--inactive {
+  opacity: 0.35;
+}
+
+.scale-search-prefs__prime--inactive input {
+  background: #f0ecec;
+  cursor: not-allowed;
+}
+
+.scale-search-prefs__prime-label {
+  text-align: center;
+  color: #5e4444;
+}
+
+/* UT [min input] [max input] OT laid out in a row */
+.scale-search-prefs__prime-pair {
+  display: flex;
+  align-items: center;
+  gap: 0.2em;
+}
+
+.scale-search-prefs__prime-input {
+  min-width: 0;
+  width: 100%;
+  flex: 1 1 0;
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--btn-radius-square);
+  background: #fffdfc;
+  color: var(--color-text);
+  padding: 0.2em;
+  text-align: center;
+}
+
+.scale-search-prefs__prime-badge {
+  color: #774444;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.scale-search-prefs__prime-badge--ut {
+  color: #555599;
+}
+.scale-search-prefs__prime-badge--ot {
+  color: #995555;
+}
+
+/* ── 8. Reference Frequency row ───────────────────────────── */
+/* → scale/index.js                                            */
+
+/* Right-side wrapper mirrors freq-cell pattern: input fills space, tune handle
+   at right. Width matches .sidebar-input (50%) so it aligns with rows below. */
+.fundamental-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 50%;
+  max-width: 100%;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.fundamental-right input {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  height: 1.5em;
+  box-sizing: border-box;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border-ui);
+  border-radius: 3px;
+}
+
+.heji-anchor-frequency-right {
+  display: inline-flex;
+  align-items: center;
+  width: 50%;
+  max-width: 100%;
+  min-width: 0;
+  margin-left: auto;
+  position: relative;
+}
+
+.heji-anchor-frequency-right input.frequency-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  text-align: right;
+  height: 1.5em;
+  box-sizing: border-box;
+}
+
+.frequency-input--derived {
+  color: #bb9999;
+  -webkit-text-fill-color: #bb9999;
+}
+
+@media (max-width: 480px) {
+  #sidebar fieldset {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  #sidebar input[type="text"],
+  #sidebar input[type="password"],
+  #sidebar select,
+  #sidebar textarea,
+  .sidebar-input,
+  .fundamental-right,
+  .heji-anchor-frequency-right {
+    width: 100% !important;
+  }
+
+  #sidebar label > .sidebar-input,
+  .fundamental-right,
+  .heji-anchor-frequency-right {
+    margin-left: 0;
+  }
+
+  #sidebar .heji-palette-builder__select-row {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  #sidebar .heji-palette-builder__select-row > .heji-palette-builder__decimals-select {
+    flex: 0 0 4em;
+    width: 4em !important;
+    min-width: 4em;
+    max-width: 4em;
+    margin-left: auto;
+  }
+
+  #sidebar .sequencer-copy-block__insert-controls input[type="number"],
+  #sidebar .sequencer-copy-block__insert-controls input[type="text"] {
+    width: 5.5em !important;
+    min-width: 5.5em;
+    max-width: 5.5em;
+  }
+
+  .fundamental-right,
+  .heji-anchor-frequency-right {
+    position: relative;
+  }
+
+  .fundamental-right input.frequency-input:focus,
+  .heji-anchor-frequency-right input.frequency-input:focus {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    z-index: 6;
+    width: max(9.8em, 100%);
+    transform: translateY(-50%);
+    background: var(--color-bg);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  }
+
+  #sidebar .preset-selector-row select {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+}

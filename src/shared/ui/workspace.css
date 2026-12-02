@@ -1,0 +1,134 @@
+/* ── 1. Global element overrides for sidebar context ──────── */
+/* → settings/index.jsx and all sub-panels                     */
+
+#sidebar {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior-x: none;
+}
+
+#sidebar h1 {
+  text-align: center;
+}
+
+#sidebar h1 a {
+  color: var(--color-text);
+}
+
+#sidebar .workspace-tabs {
+  position: sticky;
+  top: -0.18em;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.2em;
+  margin: 0 0 0.45em;
+  padding: 0.14em 2px 0;
+  background: var(--color-bg);
+  box-shadow: 0 0 0 0.45em var(--color-bg);
+}
+
+#sidebar .workspace-tabs::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  z-index: 0;
+  border-bottom: 1px solid var(--color-border-ui);
+  pointer-events: none;
+}
+
+#sidebar .workspace-tabs-deadzone {
+  position: sticky;
+  top: 1.55em;
+  z-index: 4;
+  height: 0.42em;
+  margin: -0.26em 0.75em 0.18em;
+  background: linear-gradient(
+    to bottom,
+    var(--color-bg) 0,
+    var(--color-bg) 52%,
+    rgb(250 249 248 / 0.88) 76%,
+    rgb(250 249 248 / 0) 100%
+  );
+  border-radius: 0 0 3px 3px;
+  pointer-events: none;
+}
+
+@media (min-width: 481px) {
+  #sidebar .workspace-tabs {
+    --workspace-tabs-desktop-inset: 2px;
+    position: sticky;
+    top: 0.35em;
+    z-index: 5;
+    margin: 0 0 0.25em;
+    padding: 0.08em var(--workspace-tabs-desktop-inset) 0;
+    box-shadow: none;
+  }
+
+  #sidebar .workspace-tabs::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: -1em;
+    top: -0.45em;
+    bottom: 0;
+    z-index: -1;
+    background: var(--color-bg);
+    pointer-events: none;
+  }
+
+  #sidebar .workspace-tabs::after {
+    left: calc(var(--workspace-tabs-desktop-inset) - 1px);
+    right: calc(var(--workspace-tabs-desktop-inset) * -1);
+  }
+
+  #sidebar .workspace-tabs-deadzone {
+    top: calc(0.35em + 1.42em);
+    display: block;
+  }
+}
+
+@media (max-width: 480px) {
+  #sidebar .workspace-tabs {
+    --workspace-tabs-phone-inset: 1em;
+    top: 0;
+    z-index: 6;
+    margin: 0 -1em 0.45em;
+    gap: 0;
+    padding: calc(var(--safe-area-top) + 3.2rem) var(--workspace-tabs-phone-inset) 0;
+    box-shadow: none;
+  }
+
+  #sidebar .workspace-tabs::after {
+    left: calc(var(--workspace-tabs-phone-inset) - 1px);
+    right: calc(var(--workspace-tabs-phone-inset) - 1px);
+  }
+
+  #sidebar .workspace-tabs-deadzone {
+    top: 2.78em;
+    margin-left: 1.1em;
+    margin-right: 1.1em;
+    display: block;
+  }
+
+  #sidebar .workspace-tabs .workspace-tab {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 1.6rem;
+    padding: 0.42em 0.18em 0.38em;
+    font-size: 0.62em;
+    letter-spacing: 0.015em;
+    touch-action: manipulation;
+  }
+
+  #sidebar .workspace-tabs .workspace-tab--active {
+    margin-bottom: 0;
+  }
+
+  #sidebar .workspace-tabs .workspace-tab + .workspace-tab {
+    margin-left: 0.35em;
+  }
+}

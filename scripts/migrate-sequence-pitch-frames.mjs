@@ -11,10 +11,10 @@ import {
   deriveSequenceScalaInterval,
   inferSequenceHejiName,
   resolveSequenceHejiName,
-} from "../src/sequencer/pitch-frame.js";
+} from "../src/sequencer_tab/pitch-frame.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const presetDirectory = path.join(root, "src/sequencer/preset-sequences/marc-sabat");
+const presetDirectory = path.join(root, "src/sequencer_tab/library/preset-sequences/marc-sabat");
 const migrations = [
   {
     file: "fall.json",

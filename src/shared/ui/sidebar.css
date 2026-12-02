@@ -1,0 +1,1297 @@
+#sidebar .workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 2;
+  border: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.74em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding: 0.42em 0.7em 0.38em;
+  cursor: pointer;
+  transition: var(--btn-transition);
+  transform: none;
+}
+
+#sidebar .workspace-tab:hover {
+  background: rgba(244, 239, 239, 0.65);
+}
+
+#sidebar .workspace-tab:focus {
+  outline: none;
+}
+
+#sidebar .workspace-tab:focus-visible {
+  box-shadow: 0 0 0 2px rgba(153, 0, 0, 0.22);
+}
+
+#sidebar .workspace-tab--active {
+  color: var(--color-accent);
+  background: var(--color-bg);
+  border-color: var(--color-border-ui);
+  border-bottom-color: var(--color-bg);
+  margin-bottom: -2px;
+  padding-top: calc(0.42em - 2px);
+  padding-bottom: calc(0.38em + 2px);
+}
+
+#sidebar .workspace-tab--active::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -2px;
+  height: 3px;
+  background: var(--color-bg);
+  z-index: 3;
+  pointer-events: none;
+}
+
+#sidebar #donation-link {
+  line-height: 1.3;
+  margin-bottom: 3em;
+}
+
+#sidebar .sidebar-intro,
+#sidebar .credits-panel p {
+  padding-left: 4px;
+}
+
+#sidebar fieldset {
+  width: 100%;
+  max-width: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  margin-bottom: 0.5em;
+  border: 1px solid var(--color-border-ui);
+  border-radius: 3px;
+}
+
+.section-collapse-toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65em;
+  min-width: 1.65em;
+  height: 1.42em;
+  margin-left: 0.6em;
+  padding: 0;
+  box-sizing: border-box;
+  font-size: 0.95em;
+  line-height: 1;
+  vertical-align: middle;
+  background: var(--color-bg-btn-alt);
+  border: 1px solid var(--color-border-ui);
+  border-radius: 3px;
+  box-shadow: none;
+  transition:
+    background 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+  will-change: background-color;
+}
+
+.section-collapse-toggle:hover {
+  background: var(--color-bg-btn-alt-hover);
+}
+
+.disclosure-toggle-glyph {
+  display: inline-block;
+  width: 0.42em;
+  height: 0.54em;
+  flex: 0 0 auto;
+  line-height: 0;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  transform-origin: 50% 50%;
+  transition: transform 0.15s ease;
+}
+
+.disclosure-toggle-glyph--collapsed {
+  transform: rotate(0deg);
+}
+
+.disclosure-toggle-glyph--expanded {
+  transform: rotate(90deg);
+}
+
+#sidebar label {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin-top: 0.25em;
+  line-height: 1.5em;
+}
+
+#sidebar label > .sidebar-input {
+  margin-left: auto;
+}
+
+.controller-inline-row {
+  min-height: 1.5em;
+  margin-top: 0.25em;
+  line-height: 1.5em;
+}
+
+.controller-output-row,
+.controller-status-row {
+  font-style: italic;
+}
+
+.controller-inline-row > span.sidebar-input {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 1.5em;
+  line-height: 1.5em;
+}
+
+.controller-status-value {
+  text-align: right;
+}
+
+/* Checkbox rows keep the existing left/right layout, but only the checkbox
+   itself (and any other explicit controls inside the row) should be clickable. */
+#sidebar label:has(input[type="checkbox"]) {
+  pointer-events: none;
+}
+
+#sidebar label:has(input[type="checkbox"]) input,
+#sidebar label:has(input[type="checkbox"]) button,
+#sidebar label:has(input[type="checkbox"]) select,
+#sidebar label:has(input[type="checkbox"]) textarea,
+#sidebar label:has(input[type="checkbox"]) a,
+#sidebar label:has(input[type="checkbox"]) [role="button"] {
+  pointer-events: auto;
+}
+
+#sidebar table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#sidebar table td,
+#sidebar table th,
+#sidebar table {
+  padding: 0;
+  height: 1.7em;
+  box-sizing: border-box;
+}
+
+#sidebar table td > em {
+  margin-left: 0.25em;
+}
+
+/* Top-align all table cells; the left (data) column drives row height */
+#sidebar table td {
+  vertical-align: top;
+  padding-top: 0;
+  padding-bottom: 0;
+  position: relative;
+}
+
+#sidebar textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 8.5em;
+  box-sizing: border-box;
+  resize: vertical;
+  -webkit-overflow-scrolling: touch;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border-ui);
+  border-radius: 3px;
+}
+
+/* Text inputs and selects share the same base appearance */
+#sidebar input[type="text"],
+#sidebar input[type="password"],
+#sidebar select {
+  width: min(24em, 100%);
+  max-width: 100%;
+  min-width: 0;
+  height: 1.5em;
+  box-sizing: border-box;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border-ui);
+  border-radius: 3px;
+}
+
+#sidebar input[type="color"] {
+  height: 1.5em;
+  width: 2.5em;
+  box-sizing: border-box;
+  background-color: var(--color-bg);
+  color: rgb(245, 241, 240);
+  border: 1px solid var(--color-border-ui);
+  border-radius: 3px;
+}
+
+#sidebar input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 3px;
+}
+
+/* Table text inputs only override width — base appearance comes from above */
+#sidebar table input[type="text"] {
+  width: 95%;
+}
+
+/* Out-of-range values shown with a red tint */
+#sidebar input:out-of-range {
+  background-color: #fde8e8;
+  color: var(--color-accent);
+}
+
+/* Custom checkbox — warm-grey, no browser chrome */
+#sidebar input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.1em;
+  height: 1.1em;
+  border: 1px solid var(--bound-control-color, #b0adb0);
+  border-radius: 3px;
+  background: var(--color-bg);
+  cursor: pointer;
+  flex-shrink: 0;
+  position: relative;
+  vertical-align: middle;
+  margin: 0;
+}
+
+#sidebar input[type="checkbox"]:disabled {
+  cursor: default;
+}
+
+#sidebar input[type="checkbox"]:checked {
+  background: var(--bound-control-color, var(--color-accent));
+  border-color: var(--bound-control-color, var(--color-accent));
+}
+
+#sidebar input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  left: 0.2em;
+  top: 0.05em;
+  width: 0.35em;
+  height: 0.6em;
+  border: 2px solid rgb(243, 241, 240);
+  border-top: none;
+  border-left: none;
+  transform: rotate(45deg);
+}
+
+#sidebar input[type="checkbox"]:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(153, 0, 0, 0.25);
+}
+
+/* Range slider — warm-grey, no browser chrome */
+#sidebar input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 50%;
+  height: 1.1em;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+}
+
+#sidebar input[type="range"]:focus {
+  outline: none;
+}
+
+#sidebar input[type="range"]::-webkit-slider-runnable-track {
+  -webkit-appearance: none;
+  height: 0.22rem;
+  background: rgba(176, 130, 120, 0.28);
+  border-radius: 999px;
+}
+
+#sidebar input[type="range"]::-webkit-slider-container {
+  -webkit-appearance: none;
+}
+
+#sidebar input[type="range"]::-moz-range-track {
+  height: 0.22rem;
+  background: rgba(176, 130, 120, 0.28);
+  border-radius: 999px;
+}
+
+#sidebar input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 0.78rem;
+  height: 0.78rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: none;
+  box-shadow: none;
+  margin-top: calc((0.22rem - 0.78rem) / 2);
+  transition: background 0.15s ease;
+}
+
+#sidebar input[type="range"]::-moz-range-thumb {
+  width: 0.78rem;
+  height: 0.78rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: none;
+  box-shadow: none;
+  transition: background 0.15s ease;
+}
+
+/* Keep vendor pseudo-elements in separate rules so each browser can parse its own. */
+#sidebar input[type="range"]:is(:hover, :focus, :active)::-webkit-slider-thumb {
+  background: var(--color-accent-hot);
+}
+
+#sidebar input[type="range"]:is(:hover, :focus, :active)::-moz-range-thumb {
+  background: var(--color-accent-hot);
+}
+
+/* ── 2. Colour cell widget ─────────────────────────────────── */
+/* → scale/colors.js  scale/scale-table/color-cell.js          */
+
+/* Swatch + hidden picker + hex text input */
+.color-cell {
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse; /* swatch on the right */
+  justify-content: flex-end;
+  gap: 2px;
+  height: 1.5em;
+  position: relative;
+  text-align: right;
+}
+
+.color-suggestion-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--btn-radius-square);
+  background: #f3efef;
+  color: #6b5656;
+  font-size: 0.82em;
+  line-height: 1;
+  position: relative;
+}
+
+.color-suggestion-btn:hover {
+  background: #ece2e2;
+}
+
+.color-suggestion-btn__swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+}
+
+.color-suggestion-btn__label {
+  font-family: monospace;
+}
+
+.color-suggestion-btn__preview {
+  display: none;
+  position: absolute;
+  right: calc(100% + 0.35em);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3.2em;
+  height: 3.2em;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  z-index: 8;
+}
+
+.color-suggestion-btn:hover .color-suggestion-btn__preview,
+.color-suggestion-btn:focus-visible .color-suggestion-btn__preview {
+  display: block;
+}
+
+.color-cell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45em;
+  height: 1.45em;
+  padding: 0;
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--btn-radius-square);
+  background: #ede8e8;
+  color: var(--color-text);
+  font-size: 0.95em;
+  line-height: 1;
+}
+
+.color-cell-btn:hover {
+  background: #ddd0d0;
+}
+
+.color-cell-btn--active {
+  color: #660000;
+}
+
+.color-swatch-hitbox {
+  position: relative;
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  flex-shrink: 0;
+}
+
+.color-swatch {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 3px;
+  border: 1px solid #c3c8cb;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease;
+}
+
+.color-swatch:hover {
+  box-shadow: 0 0 0 2px rgba(153, 0, 0, 0.4);
+}
+
+.color-swatch--disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.color-swatch--disabled:hover {
+  box-shadow: none;
+}
+
+/* Transparent native picker sits over swatch — iOS needs a real touch target */
+.color-picker-hidden {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  border: none !important;
+  opacity: 0;
+  cursor: pointer;
+  pointer-events: all;
+}
+
+/* Hex text input — hidden by default, shown on focus */
+.color-input {
+  display: none;
+  width: calc(100% - 1.8em) !important;
+  padding: 0 0.3em;
+  box-sizing: content-box;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border-ui);
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 1em;
+  text-align: right;
+}
+
+.color-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Expand colour cell on focus — full hex value visible on narrow screens */
+.color-cell:focus-within {
+  position: absolute;
+  z-index: 5;
+  background: var(--color-bg);
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  height: auto;
+  min-width: 10em;
+  right: 0;
+}
+
+.color-cell:focus-within .color-input {
+  display: block;
+  width: calc(10em - 1.8em) !important;
+}
+
+/* Colour cell as right-hand side of a label row (not inside a table cell).
+   Fixed percentage margin positions it relative to sidebar width. */
+#sidebar label .color-cell {
+  flex-shrink: 0;
+  width: auto;
+  margin-left: 40%;
+}
+
+@media (max-width: 550px) {
+  #sidebar label .color-cell {
+    margin-left: 30%;
+  }
+}
+
+/* Variant used in colors.js top row — margin-left: auto right-aligns on all widths */
+#sidebar label .color-cell--label-rhs {
+  margin-left: auto;
+}
+
+/* Always show the hex input text when the cell is inside a label (colors panel) */
+#sidebar label .color-cell .color-input {
+  display: block;
+  width: 6.3em !important;
+  flex: none;
+  text-align: right;
+}
+
+/* Scale table colour column */
+td.scale-color-col {
+  padding: 0 3px;
+  text-align: right;
+}
+
+td.scale-color-col .color-cell {
+  width: auto;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+td.scale-color-col .color-input {
+  width: 100% !important;
+  min-width: 5.5em;
+}
+
+/* Laptop/desktop: always show hex value in the scale table colour column */
+@media (min-width: 481px) {
+  td.scale-color-col .color-cell {
+    width: max-content;
+  }
+
+  td.scale-color-col .color-cell:focus-within {
+    position: relative;
+    z-index: auto;
+    background: transparent;
+    box-shadow: none;
+    height: 1.5em;
+    min-width: 0;
+    right: auto;
+  }
+
+  td.scale-color-col .color-input,
+  td.scale-color-col .color-cell:focus-within .color-input {
+    display: block;
+    width: 6.3em !important;
+    min-width: 0;
+    flex: none;
+  }
+}
+
+/* ── 3. Tuning library ────────────────────────────────────── */
+/* → ../hexatone/tuning-library.jsx                            */
+
+.preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.125em;
+  line-height: 1.5em;
+}
+
+.preset-actions--end {
+  justify-content: flex-end;
+}
+
+.fluidsynth-settings__load-row {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  gap: 0;
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.fluidsynth-settings__bank-summary {
+  display: grid;
+  gap: 0.125em;
+  padding-block: 0.25em;
+}
+
+.fluidsynth-settings__bank-summary > p {
+  margin: 0;
+}
+
+.fluidsynth-settings__prepare-actions {
+  width: 100%;
+  gap: 0.25rem;
+}
+
+.fluidsynth-settings__prepare-actions > .preset-action-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.lumatone-settings__probe-row {
+  flex-wrap: nowrap;
+}
+
+.lumatone-settings__probe-status {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lumatone-settings__probe-row > .preset-action-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 8.5em;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .fluidsynth-settings__download-status,
+  .fluidsynth-settings__download-status p,
+  .fluidsynth-settings__download-status a {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .fluidsynth-settings__load-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.2em;
+  }
+}
+
+.fluidsynth-settings__mts-hint {
+  margin-bottom: 0;
+}
+
+.preset-actions--library {
+  min-height: calc(1.5em + 0.2em + 2px);
+}
+
+.preset-actions--library-import {
+  flex-wrap: nowrap;
+}
+
+.preset-actions__clear-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+  min-height: calc(1.5em + 0.2em + 2px);
+  flex: 0 0 auto;
+}
+
+.preset-actions__confirm {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+  min-height: calc(1.5em + 0.2em + 2px);
+}
+
+.preset-actions__confirm-text {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(1.5em + 0.2em + 2px);
+  line-height: 1.5em;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.preset-actions__clear-trigger {
+  margin-left: 0;
+}
+
+.preset-actions__inline-checkbox {
+  margin-top: 0;
+  margin-bottom: 0;
+  margin-left: 0.25rem;
+  height: auto;
+  flex: 0 0 auto;
+  align-self: center;
+  line-height: 1.5em;
+}
+
+.preset-actions__inline-checkbox input[type="checkbox"] {
+  position: relative;
+  top: -0.1em;
+}
+
+.preset-actions__inline-checkbox .settings-form__helper-text {
+  display: inline-block;
+  position: relative;
+  top: -0.08em;
+}
+
+.preset-actions__import-group {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .preset-actions--library-import {
+    flex-wrap: wrap;
+  }
+
+  .preset-actions--library-import .preset-actions__inline-checkbox {
+    flex-basis: 100%;
+    margin-left: 0;
+    margin-top: 0.2rem;
+    align-self: flex-start;
+  }
+}
+
+.settings-form__hidden-file-input {
+  display: none;
+}
+
+#sidebar label.settings-form__checkbox-row {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5em;
+}
+
+.settings-form__checkbox-row--sm {
+  margin-top: 0.35em;
+  margin-bottom: 0.25em;
+  height: 2em;
+}
+
+.settings-form__checkbox-row--md {
+  margin-top: 0.4em;
+}
+
+/* Instructions explain the controls. Feedback reports the app's current state. */
+.settings-form__helper-text,
+.settings-form__stacked-helper,
+.settings-form__intro-copy {
+  color: var(--color-text-help);
+  font-size: inherit;
+  font-style: italic;
+}
+
+.settings-form__checkbox-label {
+  color: #333333;
+}
+
+.settings-form__feedback,
+.settings-form__global-preference {
+  color: #996666;
+  font-style: italic;
+}
+
+.settings-form__reload-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5em 0.75em;
+}
+
+.settings-form__reload-checkbox {
+  margin-top: 0;
+}
+
+.settings-form__reload-row--compact {
+  height: auto;
+  margin-bottom: 0;
+}
+
+.settings-form__reload-row--compact + .settings-form__reload-row--compact {
+  margin-top: 0;
+}
+
+.settings-form__activate-audio-btn {
+  flex: 0 0 auto;
+}
+
+.settings-form__activate-row {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 0.4em;
+}
+
+.settings-form__action-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4px;
+  row-gap: 0.25em;
+}
+
+.settings-form__action-row--top {
+  align-items: flex-start;
+}
+
+.settings-form__action-group {
+  display: flex;
+  gap: 6px;
+}
+
+.settings-form__action-group--wrap {
+  flex-wrap: wrap;
+}
+
+.settings-form__utility-btn--export {
+  width: 6em;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .settings-form__action-group--sequence-export {
+    margin-top: calc(1.5em + 0.35rem);
+  }
+
+  .settings-form__action-group--tuning-export {
+    margin-top: calc(1.5em + 0.35rem);
+  }
+}
+
+.settings-form__section-top {
+  margin-top: 1em;
+}
+
+.settings-form__description-value {
+  text-align: right;
+  font-size: 0.85em;
+  line-height: 1;
+}
+
+.settings-form__inline-fields {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  text-align: left;
+}
+
+.settings-form__inline-fields--spread {
+  justify-content: space-between;
+  width: 100%;
+  gap: 0.45em;
+}
+
+.settings-form__inline-fields--anchor {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+.settings-form__inline-button--nowrap {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#sidebar .preset-action-btn.settings-form__inline-button--nowrap,
+#sidebar .preset-utility-btn.settings-form__inline-button--nowrap {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.settings-form__compact-input {
+  height: 1.5em;
+  box-sizing: border-box;
+  background: #faf9f8;
+  border: 1px solid #c8b8b8;
+  border-radius: 3px;
+}
+
+.settings-form__compact-input--channel {
+  width: 2.2em;
+  min-width: 2.2em;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.settings-form__compact-input--grow {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  text-align: right;
+}
+
+#sidebar input[type="text"].settings-form__compact-input--channel {
+  width: 2.2em;
+  min-width: 2.2em;
+}
+
+#sidebar input[type="text"].settings-form__compact-input--grow {
+  width: auto;
+  flex: 1 1 auto;
+}
+
+.settings-form__compact-input--disabled {
+  background: #f0eded;
+  color: #999999;
+  cursor: default;
+}
+
+.settings-form__sidebar-input--short {
+  width: 3.5em !important;
+  text-align: right;
+}
+
+.settings-form__scala-input {
+  width: 5em;
+  text-align: center;
+  height: 1.5em;
+  box-sizing: border-box;
+  background: #faf9f8;
+  border-radius: 3px;
+}
+
+.settings-form__scala-input--right {
+  text-align: right;
+}
+
+.settings-form__inline-note-hint {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  text-align: right;
+}
+
+.settings-form__value--compact {
+  font-size: 0.85em;
+}
+
+.settings-form__value--grow {
+  flex: 1;
+}
+
+.settings-form__picker-row {
+  cursor: pointer;
+}
+
+.settings-form__status-value {
+  text-align: right;
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+.settings-form__status-value--connected {
+  color: #669966;
+}
+
+.settings-form__status-value--missing {
+  color: #996666;
+}
+
+.settings-form__status-value--warning {
+  color: #cc4400;
+}
+
+.settings-form__status-value--warning-tight {
+  margin: 0.2em 0;
+}
+
+.settings-form__status-value--inactive {
+  color: #888888;
+}
+
+.settings-fieldset--blank-surface .settings-form__inactive-until-surface input:disabled {
+  color: #999999;
+  -webkit-text-fill-color: #999999;
+}
+
+.settings-fieldset--blank-surface .settings-form__inactive-until-surface .scala-input__cents {
+  color: #999999;
+}
+
+.settings-fieldset--blank-surface .settings-form__surface-activator-hint input {
+  color: #999999;
+  -webkit-text-fill-color: #999999;
+}
+
+.settings-fieldset--blank-surface .settings-form__surface-activator-hint input:focus {
+  color: inherit;
+  -webkit-text-fill-color: currentcolor;
+}
+
+.settings-form__tabular-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-form__tabular-value--muted {
+  color: #6b5a5a;
+}
+
+.settings-form__inline-label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex: 1;
+}
+
+.settings-form__fixed-label {
+  min-width: 7em;
+}
+
+#sidebar label.settings-form__inline-label-row {
+  justify-content: flex-start;
+  gap: 0.5em;
+  margin-top: 0.35em;
+}
+
+.settings-form__label-nowrap {
+  white-space: nowrap;
+}
+
+.settings-form__picker-inline {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1;
+}
+
+.settings-form__stacked-helper {
+  margin: 0.25em 0 0.5em;
+}
+
+.settings-form__stacked-helper--tight {
+  margin: 0.25em 0;
+}
+
+.settings-form__warning-copy {
+  color: #8b3a2e;
+  margin: 0 0 0.75em 0;
+  font-style: italic;
+}
+
+.settings-form__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+}
+
+.settings-form__stack--import {
+  margin-top: 0.65em;
+}
+
+.settings-form__intro-copy {
+  margin-top: 0.5em;
+}
+
+.settings-form__control-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.5em;
+  gap: 6px;
+}
+
+.settings-form__control-row--compact {
+  margin-top: 0.25em;
+  margin-left: auto;
+}
+
+.settings-form__control-row--inline {
+  margin-top: 0;
+}
+
+.settings-form__status-caption {
+  font-size: 0.9em;
+  color: #6b5a5a;
+  margin-top: -0.25em;
+  margin-bottom: 0.35em;
+}
+
+.settings-form__range-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  cursor: pointer;
+}
+
+.settings-form__range-input {
+  flex: 1;
+  width: 100%;
+}
+
+.settings-range-slider {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 1.15rem;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+
+.settings-range-slider--disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.settings-range-slider__track {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 0.22rem;
+  border-radius: 999px;
+  background: rgba(176, 130, 120, 0.28);
+  transform: translateY(-50%);
+}
+
+.settings-range-slider__thumb {
+  position: absolute;
+  top: 50%;
+  width: 0.78rem;
+  height: 0.78rem;
+  border-radius: 50%;
+  border: none;
+  background: var(--bound-control-color, var(--color-accent));
+  box-shadow: none;
+  transform: translate(-50%, -50%);
+  transition: background 0.15s ease;
+  pointer-events: none;
+}
+
+.settings-range-slider:hover .settings-range-slider__thumb,
+.settings-range-slider:focus .settings-range-slider__thumb,
+.settings-range-slider--active .settings-range-slider__thumb {
+  background: var(--bound-control-hover, var(--color-accent-hot));
+}
+
+.settings-form__range-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 5.2em;
+  text-align: right;
+  font-size: 0.85em;
+}
+
+.settings-form__range-value--short {
+  min-width: 2.5em;
+}
+
+/* Reserve the same readout width for every output fader, including values
+   with units. This keeps track endpoints stable as their values change. */
+.output-routing-fieldset .settings-form__range-value {
+  flex: 0 0 4.2em;
+  min-width: 4.2em;
+  white-space: nowrap;
+}
+
+/* Reach both fieldset borders across its default inline padding. */
+.output-routing-fieldset .dsf-envelope-divider {
+  border: 0;
+  border-top: 1px solid var(--color-border-ui);
+  margin: 0.75em calc(-0.75em - 1px);
+  width: calc(100% + 1.5em + 2px);
+}
+
+/* Keep the nested frame, without adding a second inset to its fader rows. */
+#sidebar .output-routing-fieldset .eagan-matrix-fieldset {
+  border-bottom: 0;
+  margin-inline: calc(-0.75em - 1px);
+  padding-inline: 0.75em;
+  width: calc(100% + 1.5em + 2px);
+  max-width: calc(100% + 1.5em + 2px);
+}
+
+.settings-form__exquis-slider-output {
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-form__section-top--compact {
+  margin-top: 0.3em;
+}
+
+.settings-form__text-input--wide {
+  width: 22em;
+  max-width: 100%;
+}
+
+.settings-form__dimmed {
+  opacity: 0.55;
+}
+
+#sidebar label.settings-form__checkbox-row--tight {
+  margin-top: -0.1em;
+}
+
+.settings-form__state-btn--connected {
+  background: #22cc44;
+  color: #003300;
+  border-color: #22cc44;
+}
+
+/* Shared style for all sidebar action buttons (Open, Save, Export, Copy…) */
+.preset-action-btn,
+.preset-utility-btn {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  font-size: 1em;
+  padding: 0.1em 0.6em;
+  background: var(--color-bg-btn-alt);
+  border: 1px solid var(--color-border-ui);
+  color: var(--color-text);
+  border-radius: var(--btn-radius-square);
+  transition: background-color 0.15s ease;
+}
+
+.preset-action-btn:not(:disabled):hover,
+.preset-utility-btn:not(:disabled):hover {
+  background: var(--color-bg-btn-alt-hover);
+}
+
+.preset-action-btn:not(:disabled):active:hover,
+.preset-utility-btn:not(:disabled):active:hover {
+  background: #ffdbcc;
+}
+
+.preset-action-btn:disabled,
+.preset-utility-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.section-collapse-toggle:active:hover {
+  background: #ffdbcc;
+  border-color: var(--color-border-ui);
+  box-shadow: none;
+}
+
+.section-collapse-toggle:focus {
+  outline: none;
+}
+
+.section-collapse-toggle:focus-visible {
+  outline: 1px solid var(--color-border-ui);
+  outline-offset: 1px;
+}
+
+.preset-utility-btn {
+  min-width: fit-content;
+}

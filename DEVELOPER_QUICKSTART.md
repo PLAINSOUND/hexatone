@@ -7,6 +7,16 @@ For state ownership and musical/runtime transitions, start with the
 transition, update its boundary contract there and add an action-sequence
 regression test. Setup commands below are separate from that architectural map.
 
+## Source layout
+
+Start with the sidebar tab that owns the control. Its view and tests live in
+`src/hexatone_tab`, `src/sequencer_tab`, `src/sounds_tab`, `src/midi_tab`,
+`src/bind_tab`, `src/calc_tab` or `src/manual`. The sequencer groups transport,
+editing and library code separately. Sound engines live in `src/shared/audio`.
+Binding capture and dispatch live in `src/shared/input` so they can operate
+while the BIND tab is closed. `src/app.jsx` connects these features to the canvas
+and owns workspace navigation.
+
 ## Requirements
 
 - Node.js 24
@@ -125,7 +135,7 @@ yarn build
 This runs the production Vite build and then generates the service worker.
 
 Built-in tuning records are maintained as JSON in
-`src/hexatone/preset-tunings/`. The preset index discovers these files through
+`src/hexatone_tab/preset-tunings/`. The preset index discovers these files through
 Vite's import glob; there is no separate preset-tuning generation command.
 
 ## Preview the production build

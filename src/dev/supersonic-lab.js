@@ -6,7 +6,7 @@
 import { COMPARISON_GROUP, COMPARISON_INSTRUMENTS, createComparisonVoice,
   nativeComparisonMessage } from "./supersonic-comparison.js";
 import { createPerformanceCapture, downloadPerformanceReport } from "./performance-capture.js";
-import { bridgeProtocols, getBridgeToken, setBridgeToken } from "../osc_synth/bridge-auth.js";
+import { bridgeProtocols, getBridgeToken, setBridgeToken } from "../shared/audio/osc/bridge-auth.js";
 
 const el = id => document.getElementById(id);
 const log = text => { el("log").textContent = `${text}\n${el("log").textContent}`.slice(0, 12000); };

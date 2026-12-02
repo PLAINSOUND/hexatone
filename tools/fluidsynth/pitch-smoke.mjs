@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
-import { createInternalVoiceSynth } from "../../src/fluidsynth_synth/voices.js";
+import { createInternalVoiceSynth } from "../../src/shared/audio/fluidsynth/voices.js";
 import { sineSoundfont } from "./sine-soundfont.mjs";
 
 const root = new URL("../../", import.meta.url);

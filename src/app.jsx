@@ -1,20 +1,20 @@
-import { soundSelector } from "./audio/sound-selector.js";
-import { useLaunchControlXL } from "./hooks/use-launch-control-xl.js";
-import { rememberFilterSelection, resolveFilterBinding } from "./controllers/filter-keybindings.js";
-import { saveControllerPref as persistMidiControllerPref } from "./input/controller-anchor.js";
-import { applyMidiBindingSetting } from "./input/midi-setting-bindings.js";
-import { exquisButtonInput } from "./input/exquis-control-bindings.js";
-import { useDisplayTooltips } from "./ui/display-tooltips.js";
-import { adjacentRecord, canvasControls, snapBinding } from "./input/workspace-bindings.js";
-import { orderPresetsByName } from "./persistence/preset-name-order.js";
-import { builtinTunings } from "./hexatone/preset-tunings/index.js";
-import { loadUserTunings } from "./hexatone/user-tunings.js";
-import { handleSidebarMenuClick } from "./ui/sidebar-menu-focus.js";
-import { useBoundEngineSwitches } from "./hooks/use-bound-engine-switches.js";
-import { useKeybindings } from "./hooks/use-keybindings.js";
-import { BoundControlColors, KeybindingDialog, KeybindingList } from "./settings/keybindings.jsx";
-import { isTextEntryElement } from "./ui/text-entry.js";
-import { isAppleTouchDevice } from "./ui/device.js";
+import { soundSelector } from "./shared/audio/sound-selector.js";
+import { useLaunchControlXL } from "./shared/controllers/use-launch-control-xl.js";
+import { rememberFilterSelection, resolveFilterBinding } from "./shared/controllers/filter-keybindings.js";
+import { saveControllerPref as persistMidiControllerPref } from "./shared/input/controller-anchor.js";
+import { applyMidiBindingSetting } from "./shared/input/midi-setting-bindings.js";
+import { exquisButtonInput } from "./shared/input/exquis-control-bindings.js";
+import { useDisplayTooltips } from "./shared/ui/display-tooltips.js";
+import { adjacentRecord, canvasControls, snapBinding } from "./shared/input/workspace-bindings.js";
+import { orderPresetsByName } from "./shared/persistence/preset-name-order.js";
+import { builtinTunings } from "./hexatone_tab/preset-tunings/index.js";
+import { loadUserTunings } from "./hexatone_tab/user-tunings.js";
+import { handleSidebarMenuClick } from "./shared/ui/sidebar-menu-focus.js";
+import { useBoundEngineSwitches } from "./shared/audio/use-bound-engine-switches.js";
+import { useKeybindings } from "./shared/input/use-keybindings.js";
+import { BoundControlColors, KeybindingDialog } from "./shared/input/binding-controls.jsx";
+import { isTextEntryElement } from "./shared/ui/text-entry.js";
+import { isAppleTouchDevice } from "./shared/ui/device.js";
 /**
  * src/app.jsx
  *
@@ -27,19 +27,19 @@ import { isAppleTouchDevice } from "./ui/device.js";
  */
 import { Suspense, lazy } from "preact/compat";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "preact/hooks";
-import { canLoadColdSoundfont, readPerformanceBanks } from "./fluidsynth_synth/performance-banks.js";
-import { rememberSoundSession, restoreSoundOnReload } from "./persistence/io-reload-policy.js";
+import { canLoadColdSoundfont, readPerformanceBanks } from "./shared/audio/fluidsynth/performance-banks.js";
+import { rememberSoundSession, restoreSoundOnReload } from "./shared/persistence/io-reload-policy.js";
 
-import Keyboard from "./keyboard";
-import { createExquisAppModeLifecycle, releaseExpiredExquisInput } from "./controllers/exquis-app-mode-lifecycle.js";
-import { sendLumatoneBlankLayout } from "./keyboard/keys-controller-leds.js";
-import { peekSharedAudioContext, resumeSharedAudioFromGesture } from "./audio/shared-context.js";
-import { primeSharedSampleAudio } from "./sample_synth/prime-shared-audio.js";
-import { bringPaletteToFront } from "./ui/palette-stacking.js";
-import { retainPalettePosition, watchPaletteLayout } from "./ui/palette-layout.js";
-import { normalizeColors, normalizeStructural } from "./settings/normalize-settings.js";
-import { instruments } from "./sample_synth/instruments";
-import { createScaleWorkspace, normalizeWorkspaceForKeys } from "./tuning/workspace.js";
+import Keyboard from "./shared/keyboard/index.js";
+import { createExquisAppModeLifecycle, releaseExpiredExquisInput } from "./shared/controllers/exquis-app-mode-lifecycle.js";
+import { sendLumatoneBlankLayout } from "./shared/keyboard/keys-controller-leds.js";
+import { peekSharedAudioContext, resumeSharedAudioFromGesture } from "./shared/audio/shared-context.js";
+import { primeSharedSampleAudio } from "./shared/audio/sample/prime-shared-audio.js";
+import { bringPaletteToFront } from "./shared/ui/palette-stacking.js";
+import { retainPalettePosition, watchPaletteLayout } from "./shared/ui/palette-layout.js";
+import { normalizeColors, normalizeStructural } from "./shared/persistence/normalize-settings.js";
+import { instruments } from "./shared/audio/sample/instruments.js";
+import { createScaleWorkspace, normalizeWorkspaceForKeys } from "./shared/tuning/workspace.js";
 import {
   createHarmonicFrame,
   deriveActiveHejiFrame,
@@ -56,18 +56,18 @@ import {
   replayModulationHistoryForFrame,
   snapshotModulationState,
   spellWorkspaceForFrame,
-} from "./tuning/modulation-frame-runtime.js";
-import { parseExactInterval } from "./tuning/interval.js";
+} from "./shared/tuning/modulation-frame-runtime.js";
+import { parseExactInterval } from "./shared/tuning/interval.js";
 
-import useSynthWiring from "./hooks/use-synth-wiring.js";
-import { createTransportClock } from "./sequencer/transport-clock.js";
-import useAudioRecovery from "./hooks/use-audio-recovery.js";
-import { needsMobileBackgroundRecovery } from "./audio/background-policy.js";
-import useScreenWakeLock from "./hooks/use-screen-wake-lock.js";
-import MissingSoundfontAlert from "./audio/missing-soundfont-alert.jsx";
-import AudioRecoveryAlert from "./audio/recovery-alert.jsx";
-import { useMidiGuardian } from "./hooks/use-midi-guardian.js";
-import useDeferredModulationHistory from "./tuning/use-deferred-modulation-history.js";
+import useSynthWiring from "./shared/audio/use-synth-wiring.js";
+import { createTransportClock } from "./sequencer_tab/transport/transport-clock.js";
+import useAudioRecovery from "./shared/audio/use-audio-recovery.js";
+import { needsMobileBackgroundRecovery } from "./shared/audio/background-policy.js";
+import useScreenWakeLock from "./shared/ui/use-screen-wake-lock.js";
+import MissingSoundfontAlert from "./shared/audio/missing-soundfont-alert.jsx";
+import AudioRecoveryAlert from "./shared/audio/recovery-alert.jsx";
+import { useMidiGuardian } from "./shared/midi/use-midi-guardian.js";
+import useDeferredModulationHistory from "./shared/tuning/use-deferred-modulation-history.js";
 import {
   useQuery,
   ExtractInt,
@@ -75,26 +75,26 @@ import {
   ExtractFloat,
   ExtractBool,
   ExtractJoinedString,
-} from "./hooks/use-query";
-import usePresets, { SCALE_KEYS_TO_CLEAR } from "./hooks/use-presets.js";
+} from "./shared/workspace/use-query.js";
+import usePresets, { SCALE_KEYS_TO_CLEAR } from "./shared/workspace/use-presets.js";
 import {
   buildQuerySpec,
   buildRegistryDefaults,
   PRESET_SKIP_KEYS,
-} from "./persistence/settings-registry.js";
-import { settingsImpactKey, settingsImpactSnapshot } from "./settings/settings-impact-registry.js";
-import useImport from "./hooks/use-import.js";
-import { applyMixerParameter, OSC_LAYER_KEYS } from "./audio/sound-mixer.js";
-import { useSoundRecall, useSoundSession } from "./hooks/use-sound-session.js";
-import useSettingsChange from "./hooks/use-settings-change.js";
-import sessionDefaults from "./settings/session-defaults.js";
+} from "./shared/persistence/settings-registry.js";
+import { settingsImpactKey, settingsImpactSnapshot } from "./shared/persistence/settings-impact-registry.js";
+import useImport from "./shared/workspace/use-import.js";
+import { applyMixerParameter, OSC_LAYER_KEYS } from "./shared/audio/sound-mixer.js";
+import { useSoundRecall, useSoundSession } from "./shared/audio/use-sound-session.js";
+import useSettingsChange from "./shared/workspace/use-settings-change.js";
+import sessionDefaults from "./shared/persistence/session-defaults.js";
 import {
   controllerRequiresMpeInput,
   detectController,
   getControllerById,
   getControllerMpeInputPolicy,
-} from "./controllers/registry.js";
-import Credits from "./credits";
+} from "./shared/controllers/registry.js";
+import Credits from "./credits.js";
 import LoadingIcon from "./loading-icon.jsx";
 import {
   addBarsBeforeSnapshots,
@@ -105,31 +105,31 @@ import {
   updateSequenceBarMarker,
   updateSequenceRepeatMarker,
   updateSequenceTempoMarker,
-} from "./sequencer/structure-editing.js";
+} from "./sequencer_tab/editor/structure-editing.js";
 import {
   SEQUENCE_WORKSPACE_STORAGE_KEY,
   loadSequenceWorkspaceFromSession,
   createSequenceWorkspaceSessionWriter,
-} from "./sequencer/session-persistence.js";
-import { CALCULATOR_WORKSPACE_STORAGE_KEY } from "./calculator/session-persistence.js";
+} from "./sequencer_tab/library/session-persistence.js";
+import { CALCULATOR_WORKSPACE_STORAGE_KEY } from "./calc_tab/session-persistence.js";
 import {
   buildLoadedSequenceWorkspace,
   buildRestoredSequenceWorkspace,
   defaultSequenceBars,
   defaultSequenceTempi,
-} from "./sequencer/workspace-runtime.js";
-import { effectiveExquisLayout } from "./controllers/exquis-layout.js";
-import { sequenceWorkspaceTransition } from "./sequencer/workspace-transition.js";
-import { presentSnapshotPalette, revealSnapshotPalette } from "./sequencer/snapshot-palette-presenter.js";
+} from "./sequencer_tab/workspace-runtime.js";
+import { effectiveExquisLayout } from "./shared/controllers/exquis-layout.js";
+import { sequenceWorkspaceTransition } from "./sequencer_tab/workspace-transition.js";
+import { presentSnapshotPalette, revealSnapshotPalette } from "./sequencer_tab/snapshot-palette-presenter.js";
 import {
   effectiveManualSnapshotArticulation,
   normalizeManualArpeggiation,
-} from "./sequencer/manual-snapshot-arpeggiation.js";
+} from "./sequencer_tab/manual-snapshot-arpeggiation.js";
 import {
   planManualSnapshotFormation,
   planManualSnapshotRelease,
-} from "./sequencer/manual-snapshot-gesture-planner.js";
-import { createManualSnapshotGestureRuntime } from "./sequencer/manual-snapshot-gesture-runtime.js";
+} from "./sequencer_tab/manual-snapshot-gesture-planner.js";
+import { createManualSnapshotGestureRuntime } from "./sequencer_tab/manual-snapshot-gesture-runtime.js";
 import {
   appendSnapshotToWorkspace,
   buildClearedSequenceWorkspaceState,
@@ -144,8 +144,8 @@ import {
   restoreSnapshotsInWorkspace,
   setSnapshotRangeArticulationInWorkspace,
   updateSnapshotInWorkspace,
-} from "./sequencer/snapshot-workspace-runtime.js";
-import { captureSequencePitchFrame } from "./sequencer/pitch-frame.js";
+} from "./sequencer_tab/snapshot-workspace-runtime.js";
+import { captureSequencePitchFrame } from "./sequencer_tab/pitch-frame.js";
 import {
   appendPersistedTimedTransportDiagnostic,
   isTimedTransportDiagnosticsEnabled,
@@ -162,22 +162,22 @@ import {
   loadPersistedSequencerCrashDiagnostics,
   readSequencerDiagnosticMemory,
 } from "./debug/sequencer-crash-diagnostics.js";
-import { buildSnapshotDisplayDescription } from "./sequencer/labels.js";
-import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./sequencer/legato.js";
-import ChordSnapControls from "./sequencer/chord-snap-controls.jsx";
-import { DEFAULT_CHORD_DRIFT } from "./sequencer/chord-snap.js";
-import { createChordSnapScheduler, chordPrefetchIndices } from "./sequencer/chord-snap-scheduler.js";
-import { noteIdentity as sequenceNoteIdentity } from "./sequencer/value-runtime.js";
+import { buildSnapshotDisplayDescription } from "./sequencer_tab/labels.js";
+import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./sequencer_tab/legato.js";
+import ChordSnapControls from "./sequencer_tab/chord-snap-controls.jsx";
+import { DEFAULT_CHORD_DRIFT } from "./sequencer_tab/chord-snap.js";
+import { createChordSnapScheduler, chordPrefetchIndices } from "./sequencer_tab/chord-snap-scheduler.js";
+import { noteIdentity as sequenceNoteIdentity } from "./sequencer_tab/value-runtime.js";
 import {
   remapSequenceSnapshotsToRuntime,
   resolveLiveSequencePitch,
   resolveSequenceSnapRuntime,
   withSequenceSnapGroup,
   prepareSequenceChord,
-} from "./sequencer/runtime-pitch-map.js";
-import { createSequenceRuntimeModelBuilder } from "./sequencer/runtime-model.js";
-import { buildCueExpandedSnapshotIdsAt } from "./sequencer/view-runtime.js";
-import { clearPendingTransportSelection } from "./sequencer/transport-selection.js";
+} from "./sequencer_tab/runtime-pitch-map.js";
+import { createSequenceRuntimeModelBuilder } from "./sequencer_tab/runtime-model.js";
+import { buildCueExpandedSnapshotIdsAt } from "./sequencer_tab/view-runtime.js";
+import { clearPendingTransportSelection } from "./sequencer_tab/transport/transport-selection.js";
 import {
   buildCommittedSequencePlaybackState,
   buildStoppedSequenceTransportState,
@@ -186,7 +186,7 @@ import {
   resolvePendingCueTransportState,
   resolvePendingSnapshotTransportState,
   resolveWorkspaceMutationTransportState,
-} from "./sequencer/transport-intent-runtime.js";
+} from "./sequencer_tab/transport/transport-intent-runtime.js";
 import {
   applyPlaybackPitchOffsetToNotes,
   applySequenceTimbreModWheelToNotes,
@@ -194,16 +194,16 @@ import {
   clampSequencePlaybackPitchCents,
   clampSequencePlaybackSpeed,
   NEUTRAL_SEQUENCE_TIMBRE_MOD_WHEEL,
-} from "./sequencer/playback-modifiers-runtime.js";
-import { advanceCueIndexWithRepeats } from "./sequencer/repeat-playback-runtime.js";
-import { buildDependencyToken } from "./sequencer/dependency-token.js";
-import { reuseEquivalentDisplaySnapshots } from "./sequencer/display-snapshot-stability.js";
+} from "./sequencer_tab/transport/playback-modifiers-runtime.js";
+import { advanceCueIndexWithRepeats } from "./sequencer_tab/transport/repeat-playback-runtime.js";
+import { buildDependencyToken } from "./sequencer_tab/dependency-token.js";
+import { reuseEquivalentDisplaySnapshots } from "./sequencer_tab/display-snapshot-stability.js";
 import {
   applySequenceTimbreModWheelToActiveSnapshotHexes,
   retuneActiveSnapshotHexes,
   remapActiveSnapshotHexes,
   retuneSnapshotHexes,
-} from "./sequencer/snapshots.js";
+} from "./sequencer_tab/snapshots.js";
 
 const APP_QUERY_SPEC = buildQuerySpec({
   int: ExtractInt,
@@ -223,28 +223,29 @@ const APP_SETTINGS_DEFAULTS = {
   note_colors: null,
 };
 
+const BindTab = lazy(() => import("./bind_tab/BindTab.jsx"));
 const ManualSidebar = lazy(() => import("./manual/manual-sidebar.jsx"));
-const Settings = lazy(() => import("./settings/index.jsx"));
-const IOSettings = lazy(() => import("./settings/io-settings.jsx"));
-const CalculatorTab = lazy(() => import("./calculator/tab.jsx"));
-const Sequencer = lazy(() => import("./sequencer/sequencer.jsx"));
+const Settings = lazy(() => import("./hexatone_tab/HexatoneTab.jsx"));
+const IOSettings = lazy(() => import("./shared/ui/io-settings.jsx"));
+const CalculatorTab = lazy(() => import("./calc_tab/CalcTab.jsx"));
+const Sequencer = lazy(() => import("./sequencer_tab/SequencerTab.jsx"));
 // Lazy controller imports keep optional hardware paths out of the initial app
 // shell until the relevant controller/runtime actually needs them.
 const loadExquisLEDs = (() => {
   let promise = null;
-  return () => (promise ??= import("./controllers/exquis-leds.js"));
+  return () => (promise ??= import("./shared/controllers/exquis-leds.js"));
 })();
 const loadLumatoneLEDs = (() => {
   let promise = null;
-  return () => (promise ??= import("./controllers/lumatone-leds.js"));
+  return () => (promise ??= import("./shared/controllers/lumatone-leds.js"));
 })();
 const loadLinnstrumentUserFirmware = (() => {
   let promise = null;
-  return () => (promise ??= import("./controllers/linnstrument-user-firmware.js"));
+  return () => (promise ??= import("./shared/controllers/linnstrument-user-firmware.js"));
 })();
 const loadHakenController = (() => {
   let promise = null;
-  return () => (promise ??= import("./controllers/hakenaudio.js"));
+  return () => (promise ??= import("./shared/controllers/hakenaudio.js"));
 })();
 
 export function applyReloadPersistencePolicy({
@@ -654,7 +655,7 @@ function getDefaultSnapshotPalettePos() {
 export {
   modulationCurrentSummaryDisplay,
   modulationRouteLabelPair,
-} from "./tuning/modulation-frame-runtime.js";
+} from "./shared/tuning/modulation-frame-runtime.js";
 export { getDefaultSnapshotPalettePos };
 
 const ua = navigator.userAgent;
@@ -717,6 +718,7 @@ const SEQUENCE_PLAYBACK_FALLBACK_TUNING = Object.freeze({
 const App = () => {
   const [displayTooltips, setDisplayTooltips] = useDisplayTooltips();
   const [ready, setReady] = useState(false);
+  const [soundfontOperationActive, setSoundfontOperationActive] = useState(false);
   const [workspaceTab, setWorkspaceTab] = useState(loadReloadWorkspaceTab);
   const transportCommandsRef = useRef(null);
   const ioTransportTargetRef = useRef(null);
@@ -1185,7 +1187,6 @@ const App = () => {
         setSettings((current) => ({ ...current,
           fluidsynth_preset: result.selectedPreset
             ? `${result.selectedPreset.bank}:${result.selectedPreset.program}` : current.fluidsynth_preset,
-          fluidsynth_runtime_revision: (Number(current.fluidsynth_runtime_revision) || 0) + 1,
         }));
       },
       onActiveError: error => {
@@ -1196,7 +1197,7 @@ const App = () => {
     // The gesture sets userHasInteracted before context recovery has finished.
     // Prepare against the worklet that survives that wake-up.
     localSoundfontRestorePromiseRef.current = Promise.resolve(audioWakePromiseRef.current)
-      .then(() => import("./fluidsynth_synth/restore-local-soundfont.js"))
+      .then(() => import("./shared/audio/fluidsynth/restore-local-soundfont.js"))
       .then(({ restoreSoundfontSession }) => restoreSoundfontSession(restoreOptions))
       .catch((error) => {
         if (!controller.signal.aborted) {
@@ -2125,7 +2126,7 @@ const App = () => {
       const barIndex = barIndexForTime(playheadTime);
 
       if (hardRestart) keysRef.current?.stopSnapshot();
-      if (normalizedNotes.length > 0) {
+      if (normalizedNotes.length > 0 || (useLegato && !hardRestart)) {
         keysRef.current?.playSnapshot(normalizedNotes, {
           legato: hardRestart ? false : useLegato,
           pitchOffsetCents: liveSequencePlaybackPitchOffsetRef.current,
@@ -4415,12 +4416,7 @@ const App = () => {
       onAtomicChange(updates);
       setPatchRevision(previous => previous + 1);
     },
-    updateBank(preset, replaced) {
-      onAtomicChange({
-        fluidsynth_preset: preset,
-        ...(replaced ? { fluidsynth_runtime_revision: (Number(settings.fluidsynth_runtime_revision) || 0) + 1 } : {}),
-      });
-    },
+    updateBank(preset) { onAtomicChange({ fluidsynth_preset: preset }); },
     canLoadColdBank: () => keysRef.current?.isSoundInteractionIdle?.() !== false &&
       ![...(keysRef.current?._soundingSnapshotHexes ?? [])].some(note => !note.release) &&
       canLoadColdSoundfont(keysRef.current),
@@ -4513,7 +4509,7 @@ const App = () => {
   }, [exquisRawPorts?.input, midi, midiTick]);
   useLayoutEffect(() => keybindings.setExquisPort(exquisBindingPort), [keybindings, exquisBindingPort]);
   const [timedRunning, setTimedRunning] = useState(false);
-  useLaunchControlXL(midi, midiTick, keybindings, timedRunning, settings, oscLayerSwitches, snapSequenceToCurrentTuning);
+  useLaunchControlXL(midi, midiTick, keybindings, timedRunning, settings, oscLayerSwitches, snapSequenceToCurrentTuning, octaveTranspose);
   const [boundTransport, setBoundTransport] = useState(false);
   useLayoutEffect(() => {
     const sync = () => setBoundTransport(keybindings.bindings.some(({ target }) =>
@@ -5705,6 +5701,7 @@ const App = () => {
     settings.midiin_anchor_channel,
   ]);
 
+  const showingIO = workspaceTab === "sounds" || workspaceTab === "midi";
   // A first visit lazy-loads I/O. Keep that suspension local: suspending the
   // shared sidebar also cleans up the hidden Sequencer's scheduled callbacks.
   const ioSettingsSidebar = (
@@ -5712,8 +5709,10 @@ const App = () => {
     {exquisModePending && <span role="status">Release keys to apply mode change.</span>}
     <Suspense fallback={<SidebarLoadingFallback />}>
       <IOSettings
+        fallback={<SidebarLoadingFallback />}
+        onBusyChange={setSoundfontOperationActive}
         soundNameVisible={!active && !activeManualView}
-        panel={workspaceTab === "midi" ? "midi" : "sounds"}
+        panel={showingIO ? workspaceTab : null}
         exquisPendingSettings={exquisPendingSettings}
         onSaveAudioReport={audioRecovery.save}
         onRecreateAudioContexts={() => audioRecovery.restore({ forceRecreate: true })}
@@ -6647,8 +6646,8 @@ const App = () => {
                 </div>
               </>
             )}
-            {["sounds", "midi"].includes(workspaceTab) ? ioSettingsSidebar
-              : performanceWorkspaceTab === "sequencer" ? null : ["calculator", "bind"].includes(workspaceTab) ? null : (
+            <div hidden={!showingIO}>{(showingIO || soundfontOperationActive) && ioSettingsSidebar}</div>
+            {showingIO || performanceWorkspaceTab === "sequencer" ? null : ["calculator", "bind"].includes(workspaceTab) ? null : (
               <>
                 <Settings
                   layoutControllerId={inputController?.id}
@@ -6702,7 +6701,7 @@ const App = () => {
           <div id="io-sequencer-transport-host" ref={ioTransportTargetRef} />
         </fieldset>
         {workspaceTab === "bind" && !activeManualView && <div data-canvas-keyboard-controls class="keybinding-library">
-          <KeybindingList manager={keybindings} midi={midi} />
+          <Suspense fallback={<SidebarLoadingFallback />}><BindTab manager={keybindings} midi={midi} /></Suspense>
         </div>}
         <div id="sidebar-spacer"></div>
       </nav>

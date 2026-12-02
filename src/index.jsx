@@ -15,9 +15,9 @@ import "./debug/sequencer-crash-diagnostics.js";
 import "normalize.css";
 import "./hex-style.css";
 import "./loader.css";
-import "./settings/settings.css";
+import "./shared/ui/settings.css";
 import "./manual/manual-shared.css";
-import "./keyboard/keyboard.css";
+import "./shared/keyboard/keyboard.css";
 
 if (import.meta.env.DEV) {
   // installs global prop type checking for app preact components

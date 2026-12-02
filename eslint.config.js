@@ -52,7 +52,7 @@ export default defineConfig([
 
   // AudioWorklet scope is supplied by the audio renderer, not window.
   {
-    files: ['src/dsf_synth/dsf-processor.js', 'src/audio/output-onset-processor.js'],
+    files: ['src/shared/audio/dsf/dsf-processor.js', 'src/shared/audio/output-onset-processor.js'],
     languageOptions: {
       globals: {
         AudioWorkletProcessor: 'readonly',

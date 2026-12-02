@@ -34,10 +34,10 @@ Saved sequence → derived runtime model → playback decisions
 
 - **App** ([app.jsx](../src/app.jsx)) owns workspace/settings state and coordinates
   transport, tuning, input, output wiring and recovery. It is not the audio clock.
-- **Keyboard wrapper** ([keyboard/index.js](../src/keyboard/index.js)) owns the
+- **Keyboard wrapper** ([keyboard/index.js](../src/shared/keyboard/index.js)) owns the
   lifetime of a `Keys` instance. Settings impact determines reconstruction versus
   imperative updates; sequencer voices can outlive a keyboard surface.
-- **Keys** ([keys.js](../src/keyboard/keys.js)) owns held input notes, sustain,
+- **Keys** ([keys.js](../src/shared/keyboard/keys.js)) owns held input notes, sustain,
   recency, live tuning frames and snapshot voice collections. App owns the manual
   gesture scheduler that calls Keys; backend engines have their own lifetimes.
 - **Sequence source** is editable saved data. Display and playback projections
@@ -54,7 +54,7 @@ Saved sequence → derived runtime model → playback decisions
 - **Clocks differ.** Browser timestamps use milliseconds, AudioContext time uses
   seconds, and timed playback has musical positions plus elapsed seconds.
   Backend adapters own conversions. Never substitute one clock for another.
-  [transport-clock.js](../src/sequencer/transport-clock.js) carries a continuous
+  [transport-clock.js](../src/sequencer_tab/transport/transport-clock.js) carries a continuous
   elapsed-time offset when output toggles change the clock-owning child or fall
   back to the browser clock. A new composite wrapper alone is not a new clock.
   Without this handoff, disabling samples during timed playback can jump from
@@ -87,24 +87,24 @@ Consult it alongside B12–B16 before changing backend lifecycle behaviour.
 
 | Boundary | Owner / implementation entry | Main contract |
 | --- | --- | --- |
-| B01 Settings → runtime impact | [settings-impact-registry.js](../src/settings/settings-impact-registry.js), [use-settings-change.js](../src/hooks/use-settings-change.js) | Cosmetic/live edits must not accidentally reconstruct audio or Keys. |
-| B02 Preset → tuning workspace / live frame | [use-presets.js](../src/hooks/use-presets.js), [workspace.js](../src/tuning/workspace.js), [keys-frame-runtime.js](../src/keyboard/keys-frame-runtime.js) | Stored tuning, normalized tuning and effective modulation frame are distinct. |
-| B03 Keyboard reconstruction → voice transfer | [keyboard/index.js](../src/keyboard/index.js), App `onKeysReady` | Transfer sequencer ownership before deconstructing the old surface; do not replay adopted voices. |
-| B04 Sequence source → display / playback model | [runtime-model.js](../src/sequencer/runtime-model.js), [runtime-pitch-map.js](../src/sequencer/runtime-pitch-map.js) | Playback transformations must not overwrite source pitches or confuse display indexes with source identities. |
-| B05 Target selection → manual playback | [transport-intent-runtime.js](../src/sequencer/transport-intent-runtime.js), App `onCueSequenceSnapshot`, `onPlaySequence` | Consume the selected pending target before falling back to a bar or old playhead. |
-| B06 Snapshot ↔ cue ↔ timed playback | [transport-actions.js](../src/sequencer/transport-actions.js), [timed-transport-controller.js](../src/sequencer/timed-transport-controller.js), App transport handlers | Capture the sounding timed position before stopping; transfer control without replaying the origin. |
-| B07 Edit commit → playback / presentation | [edit-commit-transport-controller.js](../src/sequencer/edit-commit-transport-controller.js), [timed-playback-visual-presenter.js](../src/sequencer/timed-playback-visual-presenter.js) | Commit edited data before playback; presentation must not overwrite a newer sounding cursor. |
-| B08 Legato / arpeggiation → voice lifetime | [legato.js](../src/sequencer/legato.js), [snapshots.js](../src/sequencer/snapshots.js), [manual-snapshot-gesture-runtime.js](../src/sequencer/manual-snapshot-gesture-runtime.js) | Retaining a common tone, scheduling attacks and releasing ownership are different operations. |
-| B09 Snap / playback pitch → sounding notes | [runtime-pitch-map.js](../src/sequencer/runtime-pitch-map.js), App Snap effect, [snapshots.js](../src/sequencer/snapshots.js) | Resolve immutable source pitch through current tuning, then global transposition; retune owned voices in place. |
-| B10 MIDI permission / device → input binding | [use-synth-wiring.js](../src/hooks/use-synth-wiring.js), [keys-midi-listeners.js](../src/input/keys-midi-listeners.js) | Binding and mapping changes must not leave duplicate listeners or stale note addresses. |
-| B11 MIDI expression → voice / controller state | [keys-midi-input.js](../src/keyboard/keys-midi-input.js), [keys-expression-runtime.js](../src/input/keys-expression-runtime.js) | Distinguish MPE per-note expression, poly pressure, channel pressure and global wheel state. |
-| B12 Output configuration → async graph publication | [use-synth-wiring.js](../src/hooks/use-synth-wiring.js), [output-build.js](../src/audio/output-build.js), [output-lifecycle.js](../src/audio/output-lifecycle.js) | Only a current build may publish; graph replacement is not engine destruction. |
-| B13 Composite voice → backend scheduling | [composite_synth/index.js](../src/composite_synth/index.js), [output-transaction.js](../src/midi/output-transaction.js) | Preserve each child voice's pitch reference; group simultaneous attacks and respect backend clocks. |
-| B14 SoundFont file / storage → loaded bank / UX | [soundfont-storage.js](../src/fluidsynth_synth/soundfont-storage.js), [restore-local-soundfont.js](../src/fluidsynth_synth/restore-local-soundfont.js), [supercollider-settings.jsx](../src/settings/supercollider-settings.jsx) | Loaded, temporarily available and saved offline are separate states. |
-| B15 Startup / interruption → recovery | [use-audio-recovery.js](../src/hooks/use-audio-recovery.js), [recovery.js](../src/audio/recovery.js), [restart-context.js](../src/audio/restart-context.js) | Loading and initial suspension are not automatically failures; verify clocks, clear stale work, then reconnect audio. |
-| B16 Stop / Panic / teardown → cancellation | App `onStopSnapshot`, `guardianPanic`, [panic-runtime.js](../src/keyboard/panic-runtime.js), backend transports | Stop musical schedulers before hard output clearing; disabled outputs can still own queued work. |
-| B17 Session / saved library → restored workspace | [settings-registry.js](../src/persistence/settings-registry.js), [io-reload-policy.js](../src/persistence/io-reload-policy.js), [session-persistence.js](../src/sequencer/session-persistence.js) | Restoring documents/settings must not restore sounding notes or imply unavailable assets are loaded. |
-| B18 Workspace / palette / controller feedback → UI | App, [autoscroll-controller.js](../src/sequencer/autoscroll-controller.js), [keys-controller-leds.js](../src/keyboard/keys-controller-leds.js) | Tab visibility, highlights, scroll and LEDs are projections, not independent playback authorities. |
+| B01 Settings → runtime impact | [settings-impact-registry.js](../src/shared/persistence/settings-impact-registry.js), [use-settings-change.js](../src/shared/workspace/use-settings-change.js) | Cosmetic/live edits must not accidentally reconstruct audio or Keys. |
+| B02 Preset → tuning workspace / live frame | [use-presets.js](../src/shared/workspace/use-presets.js), [workspace.js](../src/shared/tuning/workspace.js), [keys-frame-runtime.js](../src/shared/keyboard/keys-frame-runtime.js) | Stored tuning, normalized tuning and effective modulation frame are distinct. |
+| B03 Keyboard reconstruction → voice transfer | [keyboard/index.js](../src/shared/keyboard/index.js), App `onKeysReady` | Transfer sequencer ownership before deconstructing the old surface; do not replay adopted voices. |
+| B04 Sequence source → display / playback model | [runtime-model.js](../src/sequencer_tab/runtime-model.js), [runtime-pitch-map.js](../src/sequencer_tab/runtime-pitch-map.js) | Playback transformations must not overwrite source pitches or confuse display indexes with source identities. |
+| B05 Target selection → manual playback | [transport-intent-runtime.js](../src/sequencer_tab/transport/transport-intent-runtime.js), App `onCueSequenceSnapshot`, `onPlaySequence` | Consume the selected pending target before falling back to a bar or old playhead. |
+| B06 Snapshot ↔ cue ↔ timed playback | [transport-actions.js](../src/sequencer_tab/transport/transport-actions.js), [timed-transport-controller.js](../src/sequencer_tab/transport/timed-transport-controller.js), App transport handlers | Capture the sounding timed position before stopping; transfer control without replaying the origin. |
+| B07 Edit commit → playback / presentation | [edit-commit-transport-controller.js](../src/sequencer_tab/transport/edit-commit-transport-controller.js), [timed-playback-visual-presenter.js](../src/sequencer_tab/transport/timed-playback-visual-presenter.js) | Commit edited data before playback; presentation must not overwrite a newer sounding cursor. |
+| B08 Legato / arpeggiation → voice lifetime | [legato.js](../src/sequencer_tab/legato.js), [snapshots.js](../src/sequencer_tab/snapshots.js), [manual-snapshot-gesture-runtime.js](../src/sequencer_tab/manual-snapshot-gesture-runtime.js) | Retaining a common tone, scheduling attacks and releasing ownership are different operations. |
+| B09 Snap / playback pitch → sounding notes | [runtime-pitch-map.js](../src/sequencer_tab/runtime-pitch-map.js), App Snap effect, [snapshots.js](../src/sequencer_tab/snapshots.js) | Resolve immutable source pitch through current tuning, then global transposition; retune owned voices in place. |
+| B10 MIDI permission / device → input binding | [use-synth-wiring.js](../src/shared/audio/use-synth-wiring.js), [keys-midi-listeners.js](../src/shared/input/keys-midi-listeners.js) | Binding and mapping changes must not leave duplicate listeners or stale note addresses. |
+| B11 MIDI expression → voice / controller state | [keys-midi-input.js](../src/shared/keyboard/keys-midi-input.js), [keys-expression-runtime.js](../src/shared/input/keys-expression-runtime.js) | Distinguish MPE per-note expression, poly pressure, channel pressure and global wheel state. |
+| B12 Output configuration → async graph publication | [use-synth-wiring.js](../src/shared/audio/use-synth-wiring.js), [output-build.js](../src/shared/audio/output-build.js), [output-lifecycle.js](../src/shared/audio/output-lifecycle.js) | Only a current build may publish; graph replacement is not engine destruction. |
+| B13 Composite voice → backend scheduling | [composite_synth/index.js](../src/shared/audio/composite/index.js), [output-transaction.js](../src/shared/midi/output-transaction.js) | Preserve each child voice's pitch reference; group simultaneous attacks and respect backend clocks. |
+| B14 SoundFont file / storage → loaded bank / UX | [soundfont-storage.js](../src/shared/audio/fluidsynth/soundfont-storage.js), [restore-local-soundfont.js](../src/shared/audio/fluidsynth/restore-local-soundfont.js), [supercollider-settings.jsx](../src/sounds_tab/supercollider/supercollider-settings.jsx) | Loaded, temporarily available and saved offline are separate states. |
+| B15 Startup / interruption → recovery | [use-audio-recovery.js](../src/shared/audio/use-audio-recovery.js), [recovery.js](../src/shared/audio/recovery.js), [restart-context.js](../src/shared/audio/restart-context.js) | Loading and initial suspension are not automatically failures; verify clocks, clear stale work, then reconnect audio. |
+| B16 Stop / Panic / teardown → cancellation | App `onStopSnapshot`, `guardianPanic`, [panic-runtime.js](../src/shared/keyboard/panic-runtime.js), backend transports | Stop musical schedulers before hard output clearing; disabled outputs can still own queued work. |
+| B17 Session / saved library → restored workspace | [settings-registry.js](../src/shared/persistence/settings-registry.js), [io-reload-policy.js](../src/shared/persistence/io-reload-policy.js), [session-persistence.js](../src/sequencer_tab/library/session-persistence.js) | Restoring documents/settings must not restore sounding notes or imply unavailable assets are loaded. |
+| B18 Workspace / palette / controller feedback → UI | App, [autoscroll-controller.js](../src/sequencer_tab/editor/autoscroll-controller.js), [keys-controller-leds.js](../src/shared/keyboard/keys-controller-leds.js) | Tab visibility, highlights, scroll and LEDs are projections, not independent playback authorities. |
 
 ## Transport transitions (B05–B08)
 
@@ -155,11 +155,11 @@ highlights/readouts and bounded viewport preparation do not wait for that
 commit; audio scheduling remains separate. Never read a stale rendered
 playhead to decide the next rapid attack.
 
-Tests: [transport-intent-runtime.test.js](../src/sequencer/transport-intent-runtime.test.js),
-[manual-timed-handoff.test.jsx](../src/sequencer/manual-timed-handoff.test.jsx),
-[edit-commit-transport-controller.test.jsx](../src/sequencer/edit-commit-transport-controller.test.jsx),
-[legato.test.js](../src/sequencer/legato.test.js),
-[snapshots.test.js](../src/sequencer/snapshots.test.js), and
+Tests: [transport-intent-runtime.test.js](../src/sequencer_tab/transport/transport-intent-runtime.test.js),
+[manual-timed-handoff.test.jsx](../src/sequencer_tab/manual-timed-handoff.test.jsx),
+[edit-commit-transport-controller.test.jsx](../src/sequencer_tab/transport/edit-commit-transport-controller.test.jsx),
+[legato.test.js](../src/sequencer_tab/legato.test.js),
+[snapshots.test.js](../src/sequencer_tab/snapshots.test.js), and
 [app.test.js](../src/app.test.js) for the cross-component action sequences.
 
 ## Tuning and preset transitions (B01–B04, B09)
@@ -181,7 +181,7 @@ again, not from the previous snapped result. Source storage stays unchanged.
 
 The chord prototype is App-owned (`chordDrift`) and
 shared by palette and Sequencer; these experimental controls are not persisted.
-[chord-snap.js](../src/sequencer/chord-snap.js) searches shared source shifts on a
+[chord-snap.js](../src/sequencer_tab/chord-snap.js) searches shared source shifts on a
 one-cent grid, bounded to 0–66 cents (default 33), scoring original interval
 errors with extra weight for simple intervals and held continuation pairs.
 The fader appears whenever Snap is active; positive drift enables chord search,
@@ -192,7 +192,7 @@ per-note tolerance or a guarantee of exact uniform displacement in a discrete sc
 index through partial/arpeggiated attacks. App reattaches it after cue projection,
 which otherwise strips custom metadata. Resolve owned voices and queued attacks
 with the same live options; never remap a previous snapped result.
-App passes [chord-snap-scheduler.js](../src/sequencer/chord-snap-scheduler.js) as
+App passes [chord-snap-scheduler.js](../src/sequencer_tab/chord-snap-scheduler.js) as
 the solver. Cold playback optimisation runs in one module Worker, never in an
 attack callback; explicit drift-fader edits are the bounded live-retune exception
 below. Preparation is debounced 40 ms and visits the current snapshot,
@@ -244,8 +244,8 @@ direction; it does not request a positive transposition. These figures describe
 the current prototype and reference frame, not a fixed expected musical result
 for all future scoring revisions.
 
-Tests: [chord-snap.test.js](../src/sequencer/chord-snap.test.js),
-[chord-snap-scheduler.test.js](../src/sequencer/chord-snap-scheduler.test.js),
+Tests: [chord-snap.test.js](../src/sequencer_tab/chord-snap.test.js),
+[chord-snap-scheduler.test.js](../src/sequencer_tab/chord-snap-scheduler.test.js),
 and App's shared-controls / warm-worker / unavailable-worker tests.
 
 App can render new settings before Keys has applied them. `resolveSequenceSnapRuntime`
@@ -254,11 +254,11 @@ Do not equate a preset's nominal fundamental with every sounding voice's referen
 Composite voices retain child references captured when created, so an old voice
 can be correctly retuned after the engine's reference for future attacks changes.
 
-Tests: [settings-impact-registry.test.js](../src/settings/settings-impact-registry.test.js),
-[keyboard/index.test.jsx](../src/keyboard/index.test.jsx),
-[sequence-preset-handoff.test.js](../src/sequencer/sequence-preset-handoff.test.js),
-[runtime-pitch-map.test.js](../src/sequencer/runtime-pitch-map.test.js), and
-[composite_synth/index.test.js](../src/composite_synth/index.test.js).
+Tests: [settings-impact-registry.test.js](../src/shared/persistence/settings-impact-registry.test.js),
+[keyboard/index.test.jsx](../src/shared/keyboard/index.test.jsx),
+[sequence-preset-handoff.test.js](../src/sequencer_tab/sequence-preset-handoff.test.js),
+[runtime-pitch-map.test.js](../src/sequencer_tab/runtime-pitch-map.test.js), and
+[composite_synth/index.test.js](../src/shared/audio/composite/index.test.js).
 
 ## MIDI and expression transitions (B10–B11)
 
@@ -292,10 +292,10 @@ or renderer). Do not silently add synthetic MIDI traffic or assume smoothing is
 implemented identically in all backends. The planned FluidSynth XYZ smoothing
 and DSF worklet are not a completed shared backend contract.
 
-Tests: [keys-midi-input.test.js](../src/keyboard/keys-midi-input.test.js),
-[keys-expression-runtime.test.js](../src/input/keys-expression-runtime.test.js),
-[use-synth-wiring.test.js](../src/hooks/use-synth-wiring.test.js), and
-[supercollider-settings.test.jsx](../src/settings/supercollider-settings.test.jsx).
+Tests: [keys-midi-input.test.js](../src/shared/keyboard/keys-midi-input.test.js),
+[keys-expression-runtime.test.js](../src/shared/input/keys-expression-runtime.test.js),
+[use-synth-wiring.test.js](../src/shared/audio/use-synth-wiring.test.js), and
+[supercollider-settings.test.jsx](../src/sounds_tab/supercollider/supercollider-settings.test.jsx).
 
 ## Backend, storage and recovery transitions (B12–B16)
 
@@ -324,7 +324,7 @@ groups. Backend conversion and worklet queues remain responsible for delivery.
 Scheduling an event is not proof it sounded, nor is AudioContext `running` proof
 its audio clock or renderer is advancing.
 
-FluidSynth's [MIDI scheduler](../src/fluidsynth_synth/midi-scheduler.js) captures
+FluidSynth's [MIDI scheduler](../src/shared/audio/fluidsynth/midi-scheduler.js) captures
 one browser/audio clock pair per transaction or microtask batch and assigns one
 frame per musical timestamp. The worklet sorts by frame, then submission order:
 release/reset, RPN, tuning, initial expression, attack. Snapshot expression is
@@ -336,13 +336,13 @@ releases survive generation cancellation. Channels remain reserved until their
 scheduled release, preventing an earlier replacement attack from being killed by
 that release. Per-voice cancellation removes a future attack released before it
 starts. Tests: `midi-scheduler.test.js`, `voices.test.js` and
-`processor-recovery.test.js` in `src/fluidsynth_synth/`.
+`processor-recovery.test.js` in `src/shared/audio/fluidsynth/`.
 
 Sequence v6 stores normalized `expression.pressure` and `expression.timbre`
 floats (0–1). Legacy MIDI-resolution fields are normalized at import; conflicting
 zero fine-resolution placeholders do not erase positive coarse values. Backend
 adapters quantize only when sending MIDI. See
-[snapshot-expression.js](../src/sequencer/snapshot-expression.js).
+[snapshot-expression.js](../src/sequencer_tab/snapshot-expression.js).
 
 Retained cue voices represent musical ownership, not guaranteed local sound.
 At cue boundaries the composite asks local children whether recovery is needed:
@@ -376,16 +376,16 @@ backend clearing. Note-off handlers can schedule release expression, so the hard
 clear is last. Reach persistent FluidSynth even when absent from the current
 composite. External MIDI/OSC and local engines require different cleanup paths.
 
-Tests: [use-synth-wiring-lifecycle.test.jsx](../src/hooks/use-synth-wiring-lifecycle.test.jsx),
-[output-build.test.js](../src/audio/output-build.test.js),
-[output-lifecycle.test.js](../src/audio/output-lifecycle.test.js),
-[output-transaction.test.js](../src/midi/output-transaction.test.js),
-[soundfont-storage.test.js](../src/fluidsynth_synth/soundfont-storage.test.js),
-[restore-local-soundfont.test.js](../src/fluidsynth_synth/restore-local-soundfont.test.js),
-[voices.test.js](../src/fluidsynth_synth/voices.test.js),
-[processor-recovery.test.js](../src/fluidsynth_synth/processor-recovery.test.js),
-[recovery.test.js](../src/audio/recovery.test.js), and
-[restart-context.test.js](../src/audio/restart-context.test.js).
+Tests: [use-synth-wiring-lifecycle.test.jsx](../src/shared/audio/use-synth-wiring-lifecycle.test.jsx),
+[output-build.test.js](../src/shared/audio/output-build.test.js),
+[output-lifecycle.test.js](../src/shared/audio/output-lifecycle.test.js),
+[output-transaction.test.js](../src/shared/midi/output-transaction.test.js),
+[soundfont-storage.test.js](../src/shared/audio/fluidsynth/soundfont-storage.test.js),
+[restore-local-soundfont.test.js](../src/shared/audio/fluidsynth/restore-local-soundfont.test.js),
+[voices.test.js](../src/shared/audio/fluidsynth/voices.test.js),
+[processor-recovery.test.js](../src/shared/audio/fluidsynth/processor-recovery.test.js),
+[recovery.test.js](../src/shared/audio/recovery.test.js), and
+[restart-context.test.js](../src/shared/audio/restart-context.test.js).
 
 ## Growing the map
 

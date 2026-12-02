@@ -1,0 +1,51 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { useState } from "preact/hooks";
+import { afterEach, expect, it, vi } from "vitest";
+import TuningLibrary from "./tuning-library.jsx";
+import { presetTuningGroups } from "./preset-tunings/index.js";
+import { saveUserTunings } from "./user-tunings.js";
+
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+it.each(["builtin", "user"])("restores the %s tuning menu and workspace after quitting and restarting Safari", async source => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone Safari");
+  const { default: usePresets } = await import("../shared/workspace/use-presets.js");
+  const builtin = presetTuningGroups[0].settings[0];
+  const preset = source === "builtin" ? builtin : { ...builtin, name: "Saved user tuning" };
+  if (source === "user") saveUserTunings([preset]);
+  const wake = vi.fn();
+  function Harness() {
+    const [settings, setSettings] = useState({ name: "", scale: [] });
+    const selection = usePresets(settings, setSettings, { onUserInteraction: wake,
+      synthRef: { current: null }, setPresetModulationLibrary: () => {} });
+    return <><output>{settings.name}</output><TuningLibrary settings={settings} presetGroups={presetTuningGroups}
+      activeSource={selection.activeSource} activePresetName={selection.activePresetName}
+      onLoadBuiltinTuning={selection.onLoadBuiltinPreset} onLoadUserTuning={selection.onLoadCustomPreset}
+      persistOnReload={selection.persistOnReload} setPersistOnReload={selection.setPersistOnReload}
+      currentModulationLibrary={[]} /></>;
+  }
+  const first = render(<Harness />);
+  const label = source === "builtin" ? "Built-in tunings" : "User tunings";
+  fireEvent.change(screen.getByLabelText(label), { target: { value: preset.name } });
+  fireEvent.click(screen.getByLabelText("Restore Tuning and Sequence on reload"));
+  first.unmount();
+  sessionStorage.clear(); // A quit and relaunch can create a new browsing session.
+  wake.mockClear();
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByLabelText(source === "builtin" ? "Built-in tunings" : "User tunings").value)
+    .toBe(preset.name));
+  expect(document.querySelector("output").textContent).toBe(preset.name);
+  expect(wake).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByLabelText("Restore Tuning and Sequence on reload"));
+  cleanup();
+  sessionStorage.clear();
+  render(<Harness />);
+  expect(screen.getByLabelText(label).value).toBe("");
+  expect(document.querySelector("output").textContent).toBe("");
+});

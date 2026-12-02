@@ -138,8 +138,8 @@ or definitions fail visibly in the console rather than silently substituting a
 different filter. This first integration needs real-device/mobile and fast
 polyphonic playback testing; it is not yet a replacement for the native setup.
 
-Regression checks: `yarn test src/supersonic_synth src/osc_synth/index.test.js
-src/hooks/use-synth-wiring-lifecycle.test.jsx`. With Vite on port 5176, run
+Regression checks: `yarn test src/shared/audio/supersonic src/shared/audio/osc/index.test.js
+src/shared/audio/use-synth-wiring-lifecycle.test.jsx`. With Vite on port 5176, run
 `node tools/supersonic/integration-smoke.mjs` (or set `HEXATONE_TEST_URL`).
 
 For the Pages production-path check, build with `VITE_BASE_PATH=/hexatone/ yarn build`,

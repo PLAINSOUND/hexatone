@@ -1,0 +1,8 @@
+@import url("./workspace.css");
+@import url("../../calc_tab/calculator.css");
+@import url("./sidebar.css");
+@import url("../../sequencer_tab/sequencer.css");
+@import url("./preset-actions.css");
+@import url("../../hexatone_tab/scale/scale.css");
+@import url("../../sounds_tab/fluidsynth/smoothing.css");
+@import url("../input/bindings.css");

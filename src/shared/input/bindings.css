@@ -1,0 +1,91 @@
+.keybinding-dialog {
+  max-width: min(18rem, 85vw);
+  color: inherit;
+  font: inherit;
+}
+
+/* Translation percentages follow the full menu size, including saved bindings. */
+.keybinding-dialog--anchored {
+  position: fixed;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  overflow: auto;
+  transform: translate(
+    clamp(8px, var(--anchor-x), 100dvw - 100% - 8px),
+    clamp(8px, var(--anchor-y), 100dvh - 100% - 8px)
+  );
+}
+
+.keybinding-dialog label {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr);
+  gap: 1em;
+  margin-block: 0.4em;
+}
+
+.keybinding-menu-actions {
+  display: grid;
+  gap: 0.5em;
+  margin-block: 0.25em;
+  text-align: left;
+}
+
+.keybinding-dialog button {
+  margin-block: 0.25em;
+}
+
+.keybinding-menu-actions > button {
+  margin-block: 0;
+  text-align: left;
+}
+
+.keybinding-menu-cancel {
+  justify-self: start;
+}
+
+.keybinding-dialog label > :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.keybinding-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35em;
+  overflow-wrap: anywhere;
+  margin-block: 0.3em;
+}
+
+.keybinding-list-actions {
+  display: flex;
+  gap: 0.2em;
+}
+
+.keybinding-dialog .delete-btn {
+  margin-inline-start: auto;
+}
+
+.keybinding-tab-heading {
+  margin: 0.4em 0 0.2em;
+  border-bottom: 1px solid var(--color-border-ui);
+}
+
+.keybinding-dialog label.keybinding-pickup {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.keybinding-dialog .keybinding-pickup input {
+  width: auto;
+}
+
+.preset-refresh-btn[data-binding-target] {
+  border-color: var(--bound-control-color, var(--color-border-ui));
+  color: var(--bound-control-color, var(--color-text));
+}

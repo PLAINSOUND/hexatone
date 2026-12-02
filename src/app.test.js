@@ -16,10 +16,10 @@ import { fireEvent, render, waitFor, screen } from "@testing-library/preact";
 import userEvent from "@testing-library/user-event";
 import { act } from "preact/test-utils";
 import { onTestFinished } from "vitest";
-import { parseExactInterval } from "./tuning/interval.js";
-import { SEQUENCE_WORKSPACE_STORAGE_KEY } from "./sequencer/session-persistence.js";
-import { CALCULATOR_WORKSPACE_STORAGE_KEY } from "./calculator/session-persistence.js";
-import { chooseChordSteps } from "./sequencer/chord-snap.js";
+import { parseExactInterval } from "./shared/tuning/interval.js";
+import { SEQUENCE_WORKSPACE_STORAGE_KEY } from "./sequencer_tab/library/session-persistence.js";
+import { CALCULATOR_WORKSPACE_STORAGE_KEY } from "./calc_tab/session-persistence.js";
+import { chooseChordSteps } from "./sequencer_tab/chord-snap.js";
 
 let lastKeyboardProps = null;
 let lastUsePresetsOptions = null;
@@ -35,16 +35,16 @@ vi.mock("normalize.css", () => ({}));
 vi.mock("./hex-style.css", () => ({}));
 vi.mock("./loader.css", () => ({}));
 
-vi.mock("./keyboard", () => ({
+vi.mock("./shared/keyboard/index.js", () => ({
   default: (props) => {
     lastKeyboardProps = props;
     return <div data-testid="keyboard">Keyboard Stub</div>;
   },
 }));
-vi.mock("./settings", () => ({
+vi.mock("./hexatone_tab/HexatoneTab.jsx", () => ({
   default: () => <div data-testid="settings">Settings Stub</div>,
 }));
-vi.mock("./settings/io-settings.jsx", () => ({
+vi.mock("./shared/ui/io-settings.jsx", () => ({
   default: ({ onOscBrightnessChange }) => {
     if (pendingIOSettingsLoad) throw pendingIOSettingsLoad;
     return <div data-testid="io-settings">I/O Settings Stub
@@ -54,7 +54,7 @@ vi.mock("./settings/io-settings.jsx", () => ({
     </div>;
   },
 }));
-vi.mock("./calculator/tab.jsx", async (importOriginal) => {
+vi.mock("./calc_tab/CalcTab.jsx", async (importOriginal) => {
   const actual = await importOriginal();
   const Calculator = actual.default;
   return { ...actual, default: (props) => {
@@ -62,7 +62,7 @@ vi.mock("./calculator/tab.jsx", async (importOriginal) => {
     return <Calculator {...props} />;
   } };
 });
-vi.mock("./credits", () => ({
+vi.mock("./credits.js", () => ({
   default: () => <div>Credits Stub</div>,
 }));
 vi.mock("./manual/manual-sidebar.jsx", () => ({
@@ -80,9 +80,9 @@ vi.mock("./manual/manual-sidebar.jsx", () => ({
     </div>
   ),
 }));
-vi.mock("./sample_synth/instruments", () => ({ instruments: [] }));
-vi.mock("./keyboard/keycodes", () => ({ default: {} }));
-vi.mock("./settings/normalize-settings.js", () => ({
+vi.mock("./shared/audio/sample/instruments.js", () => ({ instruments: [] }));
+vi.mock("./shared/keyboard/keycodes.js", () => ({ default: {} }));
+vi.mock("./shared/persistence/normalize-settings.js", () => ({
   normalizeColors: (s) => Object.fromEntries([
     "note_colors", "fundamental_color", "key_colors_mode", "auto_colors", "spectrum_colors", "prime_family_colors",
   ].map(key => [key, s[key]])),
@@ -156,7 +156,7 @@ let settings = {
   midiin_steps_per_channel: 0,
 };
 
-vi.mock("./hooks/use-query", () => ({
+vi.mock("./shared/workspace/use-query.js", () => ({
   useQuery: () => [settings, vi.fn()],
   ExtractInt: {},
   ExtractString: {},
@@ -164,7 +164,7 @@ vi.mock("./hooks/use-query", () => ({
   ExtractBool: {},
   ExtractJoinedString: {},
 }));
-vi.mock("./hooks/use-presets.js", () => ({
+vi.mock("./shared/workspace/use-presets.js", () => ({
   default: (_settings, _setSettings, options) => {
     lastUsePresetsOptions = options;
     return {
@@ -183,34 +183,34 @@ vi.mock("./hooks/use-presets.js", () => ({
   },
   SCALE_KEYS_TO_CLEAR: [],
 }));
-vi.mock("./hooks/use-import.js", () => ({
+vi.mock("./shared/workspace/use-import.js", () => ({
   default: () => ({
     onImport: vi.fn(),
     importCount: 0,
     bumpImportCount: vi.fn(),
   }),
 }));
-vi.mock("./hooks/use-settings-change.js", () => ({
+vi.mock("./shared/workspace/use-settings-change.js", () => ({
   default: () => ({
     onChange: vi.fn(),
     onAtomicChange: vi.fn(),
     exquisTransitionGate: { whenReleased: callback => callback(), heldPads: () => [], cancelTransition: vi.fn() },
   }),
 }));
-vi.mock("./hooks/use-synth-wiring.js", () => ({
+vi.mock("./shared/audio/use-synth-wiring.js", () => ({
   default: () => synthWiringState,
 }));
-vi.mock("./hooks/use-midi-guardian.js", () => ({
+vi.mock("./shared/midi/use-midi-guardian.js", () => ({
   useMidiGuardian: () => ({ panic: guardianPanicMock }),
 }));
-vi.mock("./persistence/settings-registry.js", () => ({
+vi.mock("./shared/persistence/settings-registry.js", () => ({
   SETTINGS_REGISTRY: [],
   buildQuerySpec: () => ({}),
   buildRegistryDefaults: () => ({}),
   PRESET_SKIP_KEYS: [],
 }));
-vi.mock("./settings/session-defaults.js", () => ({ default: {} }));
-vi.mock("./controllers/exquis-leds.js", () => ({ ExquisLEDs: class {
+vi.mock("./shared/persistence/session-defaults.js", () => ({ default: {} }));
+vi.mock("./shared/controllers/exquis-leds.js", () => ({ ExquisLEDs: class {
   constructor(...args) { lastExquisControls = args[9]; lastExquisDriver = this; }
   exit() {}
   setOrientation() {}
@@ -220,14 +220,14 @@ vi.mock("./controllers/exquis-leds.js", () => ({ ExquisLEDs: class {
   restoreControls = vi.fn();
   setOctaveOffset = vi.fn();
 } }));
-vi.mock("./controllers/lumatone-leds.js", () => ({ LumatoneLEDs: class {} }));
-vi.mock("./controllers/linnstrument-user-firmware.js", () => ({
+vi.mock("./shared/controllers/lumatone-leds.js", () => ({ LumatoneLEDs: class {} }));
+vi.mock("./shared/controllers/linnstrument-user-firmware.js", () => ({
   attachLinnstrumentLedDriver: vi.fn(() => ({ userFirmwareActive: false })),
   activateLinnstrumentUserFirmware: vi.fn(),
   deactivateLinnstrumentUserFirmware: vi.fn(),
   detachLinnstrumentLedDriver: vi.fn(),
 }));
-vi.mock("./controllers/registry.js", () => ({
+vi.mock("./shared/controllers/registry.js", () => ({
   detectController: () => mockDetectedController,
   getControllerById: () => mockControllerById,
   getControllerMpeInputPolicy: (controller) => controller?.mpeInputPolicy ?? "never",
@@ -256,12 +256,12 @@ import {
   RELOAD_WORKSPACE_TAB_KEY,
   saveReloadWorkspaceTab,
   sendLumatoneColorsNow,
-} from "./app";
-import App from "./app";
+} from "./app.jsx";
+import App from "./app.jsx";
 import {
   attachLinnstrumentLedDriver,
   deactivateLinnstrumentUserFirmware,
-} from "./controllers/linnstrument-user-firmware.js";
+} from "./shared/controllers/linnstrument-user-firmware.js";
 
 describe("floating palette placement", () => {
   it("uses the snapshot palette width beside a wide auxiliary sidebar", () => {
@@ -598,7 +598,7 @@ describe("modulationRouteLabelPair", () => {
 
 describe("commitModulationHistoryToPreset", () => {
   it("rewrites the current modulation into a new exact scale and clears history", async () => {
-    const { createScaleWorkspace } = await import("./tuning/workspace.js");
+    const { createScaleWorkspace } = await import("./shared/tuning/workspace.js");
     const workspace = createScaleWorkspace({
       scale: ["9/8", "5/4", "4/3", "2/1"],
       fundamental: 440,
@@ -661,7 +661,7 @@ describe("modulationCurrentSummaryDisplay", () => {
 
 describe("legacy modulation row interval fallback", () => {
   it("can derive an exact row monzo from workspace ratios when ratio text was not stored", async () => {
-    const { createScaleWorkspace } = await import("./tuning/workspace.js");
+    const { createScaleWorkspace } = await import("./shared/tuning/workspace.js");
     const workspace = createScaleWorkspace({
       scale: ["9/8", "5/4", "4/3", "2/1"],
       fundamental: 440,
@@ -1432,8 +1432,8 @@ describe("App workspace tabs", () => {
 
   it("plays the same FALL chords from bound XL buttons as from the transport arrows", async () => {
     window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-    const { default: fall } = await import("./sequencer/preset-sequences/marc-sabat/fall.json");
-    const { launchControlPreset } = await import("./controllers/launch-control-xl.js");
+    const { default: fall } = await import("./sequencer_tab/library/preset-sequences/marc-sabat/fall.json");
+    const { launchControlPreset } = await import("./shared/controllers/launch-control-xl.js");
     const preset = launchControlPreset(false);
     const port = Object.assign(new EventTarget(), { id: "xl", name: "LCXL3 MIDI" });
     const previousMidi = synthWiringState.midi;
@@ -1444,7 +1444,7 @@ describe("App workspace tabs", () => {
     sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({
       ...fall, snapshots: fall.snapshots.slice(0, 5), bars: [], repeats: [],
     }));
-    const { playSnapshot, stopSnapshot } = await import("./sequencer/snapshots.js");
+    const { playSnapshot, stopSnapshot } = await import("./sequencer_tab/snapshots.js");
     const sounding = new Set();
     const keys = {
       settings: { fundamental: 440, reference_degree: 0 },
@@ -2005,7 +2005,7 @@ describe("App workspace tabs", () => {
     window.matchMedia = vi.fn().mockReturnValue({
       matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     });
-    const { default: seeds } = await import("./sequencer/preset-sequences/marc-sabat/seeds-of-skies-alibis.json");
+    const { default: seeds } = await import("./sequencer_tab/library/preset-sequences/marc-sabat/seeds-of-skies-alibis.json");
     localStorage.setItem("hexatone_persist_on_reload", "true");
     sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({
       // Keep the real first six snapshots and their initial bar positions;

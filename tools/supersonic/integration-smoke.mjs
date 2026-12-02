@@ -118,7 +118,7 @@ try {
     return { peak, deviceOutput, resumedState, resumedScheduledPeak, resumedScheduledStarted,
       recoveryPeaks, retiredStates, panicPeak, panicDiagnostics, postPanicPeak, contextState,
       releasePeak, releaseState, drainedState: context.state };
-  }, production ? `${base}/assets/${productionChunk}` : "/src/supersonic_synth/index.js");
+  }, production ? `${base}/assets/${productionChunk}` : "/src/shared/audio/supersonic/index.js");
   console.log(JSON.stringify(result, null, 2));
   assert(result.peak > 0 && result.peak < 1);
   assert.equal(result.deviceOutput.status, "ready");

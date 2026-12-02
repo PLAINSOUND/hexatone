@@ -1,0 +1,122 @@
+/* Delete / Clear All buttons — fixed width so they align as a pair */
+.delete-btn {
+  color: var(--color-accent);
+  width: 5em;
+  min-width: 5em;
+  text-align: center;
+}
+
+.sequencer-clear-sequence-btn {
+  width: auto;
+  min-width: fit-content;
+}
+
+.preset-error {
+  width: 100%;
+  margin: 0.25em 0 0;
+  color: var(--color-accent);
+  font-size: 0.85em;
+}
+
+/* Preset selector row — select stays natural width, buttons cluster left */
+#sidebar .preset-selector-row {
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+
+#sidebar .preset-selector-row select {
+  flex: 0 1 22em;
+  width: 22em;
+  max-width: 100%;
+}
+
+#sidebar .user-sounds-selector-row {
+  box-sizing: border-box;
+  margin-top: 0.25em;
+  line-height: 1.5em;
+}
+
+@media (max-width: 550px) {
+  #sidebar .preset-selector-row {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  #sidebar .preset-selector-row select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+.preset-refresh-btn:hover {
+  background: var(--color-bg-btn-alt-hover);
+}
+
+.preset-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 1.5em;
+  min-width: 1.5em;
+  height: 1.5em;
+  min-height: 1.5em;
+  padding: 0;
+  line-height: 1;
+  box-sizing: border-box;
+  background: var(--color-bg-btn-alt);
+  border: 1px solid var(--color-border-ui);
+  color: var(--color-text);
+  border-radius: var(--btn-radius-square);
+}
+
+.refresh-glyph,
+.preset-refresh-glyph,
+.tune-btn-compare {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 400;
+  line-height: 1;
+  transform: translateY(-0.02em);
+}
+
+.lumatone-filter-selector {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+}
+
+.lumatone-filter-selector select {
+  flex: 0 1 22em;
+  width: 22em;
+  min-width: 0;
+  text-align: right;
+  text-align-last: right;
+}
+
+.lumatone-filter-move-group {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 0.2em;
+}
+
+.lumatone-filter-move-btn {
+  flex: 0 0 1.5em;
+  width: 1.5em;
+  min-width: 1.5em;
+  height: 1.5em;
+  min-height: 1.5em;
+  padding: 0;
+  line-height: 1;
+  font-size: 1em;
+  color: var(--color-text);
+}

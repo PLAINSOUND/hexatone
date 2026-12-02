@@ -9,14 +9,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { format } from "prettier";
 
-import { monzoToHeji } from "../src/notation/heji.js";
-import { parseExactInterval } from "../src/tuning/interval.js";
+import { monzoToHeji } from "../src/shared/notation/heji.js";
+import { parseExactInterval } from "../src/shared/tuning/interval.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sourcePath = resolve(root, "Synths/SuperCollider-OSC/SeedsOfSkiesPrologue&PartOneEnd.scd");
 const outputPath = resolve(
   root,
-  "src/sequencer/preset-sequences/marc-sabat/seeds-of-skies-alibis.json",
+  "src/sequencer_tab/library/preset-sequences/marc-sabat/seeds-of-skies-alibis.json",
 );
 
 const source = await readFile(sourcePath, "utf8");

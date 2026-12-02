@@ -5,10 +5,10 @@
  */
 
 import fs from "node:fs";
-import { createReferenceFrame, spellScaleFromReferenceFrame } from "../src/notation/reference-frame.js";
+import { createReferenceFrame, spellScaleFromReferenceFrame } from "../src/shared/notation/reference-frame.js";
 
 const preset = JSON.parse(fs.readFileSync(new URL(
-  "../src/hexatone/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json",
+  "../src/hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json",
   import.meta.url,
 ), "utf8"));
 const degrees = ["1/1", ...preset.scale.slice(0, -1)];

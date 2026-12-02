@@ -6,8 +6,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import "./retune.css";
-import CustomRangeSlider from "../settings/shared/range-slider.jsx";
-import { buildAutoSelectInputProps } from "../ui/input-selection.js";
+import CustomRangeSlider from "../shared/ui/range-slider.jsx";
+import { buildAutoSelectInputProps } from "../shared/ui/input-selection.js";
 import {
   BASE_SYMBOLS,
   EXTRA_MODIFIERS,

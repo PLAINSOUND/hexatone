@@ -1,0 +1,141 @@
+/* ── Calculator workspace ─────────────────────────────────── */
+
+.calculator-tab__intro {
+  margin-bottom: 0.9em;
+}
+
+.calculator-tab fieldset + fieldset {
+  margin-top: 0.85em;
+}
+
+.calculator-tab fieldset > legend {
+  font-weight: 700;
+}
+
+#sidebar .calculator-tab label > .frequency-input {
+  width: 50%;
+  max-width: 100%;
+  min-width: 0;
+  margin-left: auto;
+  box-sizing: border-box;
+  text-align: right;
+}
+
+.calculator-tab input,
+.calculator-tab select {
+  font-variant-numeric: tabular-nums;
+}
+
+/* On a fresh blank slate, calculator seed values are suggestions rather than
+   committed tuning data. Keep labels normal and mute only the displayed data
+   until the user starts editing the calculator. */
+#sidebar
+  .calculator-tab--blank-hints
+  > fieldset:not(.calculator-rationalisation)
+  input:not([type="checkbox"]),
+#sidebar .calculator-tab--blank-hints > fieldset:not(.calculator-rationalisation) select,
+#sidebar .calculator-tab--blank-hints .calculator-output,
+#sidebar .calculator-tab--blank-hints .calculator-rational-candidate span {
+  color: #999999;
+  -webkit-text-fill-color: #999999;
+}
+
+.calculator-field-hint {
+  margin: 0.15em 0 0.5em;
+}
+
+#sidebar .calculator-input-source--active {
+  border-color: rgba(153, 0, 0, 0.32);
+}
+
+#sidebar .calculator-tab .calculator-output {
+  display: inline-block;
+  width: 50%;
+  max-width: 100%;
+  min-width: 0;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: #5e4444;
+  text-align: right;
+  line-height: 1.5em;
+  cursor: text;
+  user-select: text;
+}
+
+#sidebar .calculator-tab .calculator-output:focus-visible {
+  outline: 1px dotted var(--color-accent);
+  outline-offset: 2px;
+}
+
+.calculator-output--tokens,
+.calculator-output__token {
+  user-select: text;
+}
+
+.calculator-output--midi {
+  font-family: "Plainsound Sans", sans-serif;
+}
+
+.calculator-rationalisation__options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55em;
+  margin-top: 0.65em;
+}
+
+.calculator-candidate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 24em;
+  overflow-y: auto;
+  padding: 3px;
+  border: 1px solid #e2d6d6;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+#sidebar .calculator-rational-candidate {
+  margin: 0;
+  border-bottom: 1px solid rgba(214, 202, 202, 0.55);
+}
+
+#sidebar .calculator-rational-candidate:last-child {
+  border-bottom: 0;
+}
+
+.calculator-palette-fieldset .heji-palette-builder {
+  margin-top: 0;
+}
+
+@media (max-width: 480px) {
+  .calculator-tab,
+  .io-settings:not(.io-settings--with-transport),
+  .keybinding-library {
+    padding-bottom: calc(2.25em + env(safe-area-inset-bottom, 0px));
+  }
+
+  #sidebar .io-sequencer-transport {
+    margin-bottom: calc(2.25em + env(safe-area-inset-bottom, 0px));
+  }
+
+  #sidebar .calculator-results > label:not(.settings-form__checkbox-row) {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.65em;
+    flex-wrap: nowrap;
+  }
+
+  #sidebar .calculator-tab .calculator-results .calculator-output {
+    width: 100%;
+    margin-left: 0;
+    white-space: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #sidebar .calculator-tab .calculator-results .calculator-output::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -1,7 +1,7 @@
 /** Shared native/browser comparison messages. Owns only laboratory nodes;
  * never frees a server root or Hexatone's existing voices. No audio scheduler.
  */
-import { formantPresetToOscArgs, pickRandomFormantPreset } from "../osc_synth/formant-table.js";
+import { formantPresetToOscArgs, pickRandomFormantPreset } from "../shared/audio/osc/formant-table.js";
 
 export const COMPARISON_GROUP = 193260926;
 export const COMPARISON_INSTRUMENTS = ["string", "formant", "pluck", "tone"];
