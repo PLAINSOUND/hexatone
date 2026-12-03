@@ -268,7 +268,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
     hex.cents_prev = cents_prev;
     hex.cents_next = cents_next;
     const { bentCents } = keys._resolveRecencyWheelTarget(hex, keys._wheelValue14);
-    hex.retune(bentCents, true);
+    applyInputBend(keys, hex, bentCents, { value14: keys._wheelValue14 });
     wheelPrimedBeforeNoteOn = true;
   }
   if (!keys.inputRuntime.wheelToRecent && keys._wheelValue14 !== 8192) {

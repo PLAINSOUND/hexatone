@@ -177,7 +177,7 @@ describe("Keys MIDI input integration", () => {
     keys.deconstruct();
   });
 
-  it("uses Lumatone bypass wheel across layout channels and primes the next onset", () => {
+  it.each([false, true])("respects pitch-bend bypass on Lumatone wheel movement and the next attack (bypass: %s)", bypassBend => {
     const listeners = {};
     vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Lumatone",
       addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
@@ -194,20 +194,47 @@ describe("Keys MIDI input integration", () => {
       midi_passthrough: true, midiin_anchor_note: 60, midiin_anchor_channel: 4 }, {
       layoutMode: "sequential", seqAnchorNote: 60, seqAnchorChannel: 4,
       perChannelExpression: true, perChannelPitchBend: false,
-      wheelToRecent: true, wheelPortamento: false, pitchBendMode: "recency",
+      bypassBend, wheelToRecent: true, wheelPortamento: false, pitchBendMode: "recency",
     }, synth);
     listeners.noteon(makeMidiEvent(60, 4));
     const first = voices.at(-1);
     listeners.pitchbend(makePitchBendEvent(12000, 1));
     expect(first.retune).toHaveBeenCalled();
-    expect(first.cents).not.toBe(first._baseCents);
+    expect(first.cents === first._baseCents).toBe(bypassBend);
     listeners.noteon(makeMidiEvent(61, 5));
     const second = voices.at(-1);
-    expect(second.onsetCents).not.toBe(second._baseCents);
+    expect(second.onsetCents === second._baseCents).toBe(bypassBend);
+    expect(second.cents === second._baseCents).toBe(bypassBend);
     expect(second._inputChannel).toBe(5);
     expect(keys.state.activeMidiByChannel.has(4)).toBe(true);
     expect(keys.state.activeMidiByChannel.has(5)).toBe(true);
     keys.deconstruct();
+  });
+
+  it.each([
+    ["standard", false, "all"],
+    ["all notes", true, "all"],
+    ["most recent", true, "recency"],
+  ])("keeps generic keyboard attacks at base pitch with a bypassed %s wheel", (_mode, wheelToRecent, pitchBendMode) => {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic Keyboard",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const synth = { makeHex: vi.fn((coords, cents) => ({
+      coords, cents, retune(next) { this.cents = next; },
+      noteOn() { this.onsetCents = this.cents; }, noteOff: vi.fn(),
+    })) };
+    const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic" },
+      { layoutMode: "sequential", bypassBend: true, wheelToRecent, pitchBendMode }, synth);
+    try {
+      listeners.pitchbend(makePitchBendEvent(12288, 1));
+      expect(keys._wheelValue14).toBe(12288);
+      for (const note of [60, 62]) {
+        listeners.noteon(makeMidiEvent(note, 1));
+        const voice = keys.state.activeMidi.get(note);
+        expect(voice.onsetCents).toBe(voice._baseCents);
+        expect(voice.cents).toBe(voice._baseCents);
+      }
+    } finally { keys.deconstruct(); }
   });
 
   it("clears output voices on Exquis heartbeat loss even without a MIDI-held record", () => {
