@@ -323,6 +323,22 @@ describe("sequencer snapshots", () => {
     expect(new Set(onsets.map(({ timestamp }) => timestamp)).size).toBe(1);
   });
 
+  it.each([false, true])("preserves scheduling lead after cold chord preparation (legato %s)", legato => {
+    let now = 100;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const noteOn = vi.fn();
+    try {
+      const runtime = makeRuntime({ synth: { makeHex() {
+        now += 25;
+        return { prepareSnapshotExpression() { now += 25; }, noteOn };
+      } } });
+      playSnapshot(runtime, [{ midicents: 69 }, { midicents: 72 }], { legato });
+      expect(noteOn.mock.calls).toEqual([[now + 20], [now + 20]]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("gives a single snapshot note a future driver timestamp", () => {
     const noteOn = vi.fn();
     const runtime = makeRuntime({

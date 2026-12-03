@@ -439,7 +439,6 @@ function commitPreparedSnapshotHexes(...args) {
 
 function commitPreparedSnapshotHexesInTransaction(runtime, prepared, commitTimestamp) {
   if (!prepared.length) return undefined;
-  const timestamp = commitTimestamp ?? snapshotChordCommitTimestamp(prepared.length);
 
   // Prime global onset state before scheduling the chord. Composite synths
   // deduplicate identical values, so a uniform chord emits this only once.
@@ -469,6 +468,7 @@ function commitPreparedSnapshotHexesInTransaction(runtime, prepared, commitTimes
       hex.prepareSnapshotPressure?.(pressure ?? pressure14 >> 7, pressure14);
     }
   }
+  const timestamp = commitTimestamp ?? snapshotChordCommitTimestamp(prepared.length);
   for (const { hex } of prepared) {
     hex.noteOn(timestamp);
     hex._snapshotAttackAt = timestamp;
@@ -708,14 +708,9 @@ function playSnapshotInTransaction(runtime, notes, options = {}) {
     }
   }
 
-  const incomingCount = plans.reduce((count, plan) => count + (plan.retained ? 0 : 1), 0);
-  const bufferedRecoveryCount = plans.reduce(
-    (count, plan) =>
-      count + (plan.retained && (plan.reusedHex?.hasDisplacedVoice?.() === true ||
-        plan.reusedHex?.needsRetainedVoiceRecovery?.() === true) ? 1 : 0),
-    0,
-  );
-  const commitTimestamp = snapshotChordCommitTimestamp(incomingCount + bufferedRecoveryCount + pendingReleases.length);
+  // An outgoing voice needs its deadline before its channel can be reused.
+  // With no releases, let the attacks finish preparation before starting the lead time.
+  let commitTimestamp = snapshotChordCommitTimestamp(pendingReleases.length);
 
   // Release channel ownership before allocating any destination voices. The
   // MIDI/OSC note-offs are still scheduled for the common commit timestamp,
@@ -733,7 +728,11 @@ function playSnapshotInTransaction(runtime, notes, options = {}) {
     plan.hex = prepareSnapshotHex(runtime, plan.note, { pitchOffsetCents });
     prepared.push({ hex: plan.hex, note: plan.note });
   }
-  commitPreparedSnapshotHexes(runtime, prepared, commitTimestamp);
+  if (prepared.length) commitTimestamp = commitPreparedSnapshotHexes(runtime, prepared, commitTimestamp);
+  if (commitTimestamp == null && plans.some(plan => plan.retained &&
+    (plan.reusedHex?.hasDisplacedVoice?.() || plan.reusedHex?.needsRetainedVoiceRecovery?.()))) {
+    commitTimestamp = snapshotChordCommitTimestamp(1);
+  }
 
   // Repair local sounds only at a musical cue boundary, never by polling or
   // repeatedly restarting an exhausted one-shot during a held event.
