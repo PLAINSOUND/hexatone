@@ -943,6 +943,8 @@ describe("osc_synth pooled slot allocation", () => {
     );
     expect(modeUpdates.map((message) => message.port)).toEqual([57102, 57103]);
     expect(modeUpdates.map((message) => message.args[2].value)).toEqual([1, 1]);
+    synth.setRetriggerBuzzFormant(false);
+    expect(ws.sent.filter(message => message.address === "/s_new")).toEqual(noteOns);
   });
 
   it("orders an immediate release after a future activation attack", async () => {

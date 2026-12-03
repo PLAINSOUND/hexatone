@@ -66,7 +66,7 @@ SynthDef(\string, { |freq, transpose=1, bend=1,
 	// Preserve original DSP ranges behind normalized expression controls.
 	var mod = expressionY + 1, filter = pressure + 1;
 	var e, f, o, amp, normal_release, effective_release, articulation_trigger, one_shot, held_mode;
-	var attack_time, cycle_done;
+	var attack_time, cycle_done, cycle_pan;
 	var requested_freq, comparable_freq, safe_freq, safe_bend, pitched_freq, valid_freq, freq_status;
 	var min_note_hz = 20;
 	var max_note_hz = 16000;
@@ -89,16 +89,18 @@ SynthDef(\string, { |freq, transpose=1, bend=1,
 	effective_release = normal_release.blend(quick_release_time.max(0.001), quick_release.clip(0, 1));
 	held_mode = retrigger_mode.clip(0, 1);
 	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate + Impulse.kr(0), doneAction: Done.freeSelf);
-	articulation_trigger = Impulse.kr(0) + ((LocalIn.kr(1) * held_mode + HPZ1.kr(held_mode).max(0)) * gate.clip(0, 1));
-	// Recurrence breathes in slow waves; retain the quicker live one-shot shape.
-	attack_time = Select.kr(held_mode, [on_vel.linexp(0, 127, 2.5, 1), TRand.kr(3, 6, articulation_trigger)]);
+	articulation_trigger = Impulse.kr(0) + (LocalIn.kr(1) * held_mode * gate.clip(0, 1));
+	// The first excitation uses the live attack; only later cycles swell slowly.
+	// Crossfade envelope times from the first shape to the fourth articulation.
+	cycle_pan = PulseCount.kr(articulation_trigger).linlin(1, 4, -1, 1);
+	attack_time = LinXFade2.kr(on_vel.linexp(0, 127, 2.5, 1), TRand.kr(3, 6, articulation_trigger), cycle_pan);
 	one_shot = EnvGen.ar(Env([0, 1, 1, 0], [attack_time,
-		Select.kr(held_mode, [TRand.kr(1, 2, articulation_trigger), TRand.kr(1, 3, articulation_trigger)]),
-		Select.kr(held_mode, [TRand.kr(1, 2.5, articulation_trigger) * off_vel, TRand.kr(3, 6, articulation_trigger)])], 'sin'), articulation_trigger);
+		LinXFade2.kr(TRand.kr(1, 2, articulation_trigger), TRand.kr(1, 3, articulation_trigger), cycle_pan),
+		LinXFade2.kr(TRand.kr(1, 2.5, articulation_trigger) * off_vel, TRand.kr(3, 6, articulation_trigger), cycle_pan)], 'sin'), articulation_trigger);
 	// A completed cycle schedules its successor, never truncating an envelope.
 	// Independent random generators per node/layer keep held chords asynchronous.
-	cycle_done = HPZ1.kr(Done.kr(one_shot)).max(0);
-	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 4, articulation_trigger)));
+	cycle_done = Done.kr(one_shot) * held_mode;
+	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 4, articulation_trigger) * cycle_pan.linlin(-1, 1, 0.125, 1)));
 	e = one_shot;
 
 	o = WhiteNoise.ar(1);
@@ -132,7 +134,7 @@ SynthDef(\formant_array, { |freq, transpose=1, bend=1,
 	// Preserve original DSP ranges behind normalized expression controls.
 	var mod = expressionY + 1, filter = pressure + 1;
 	var e, f, o, amp, normal_release, effective_release, articulation_trigger, one_shot, held_mode;
-	var attack_time, cycle_done, vowel_table, vowel_index, cycle_vowel;
+	var attack_time, cycle_done, vowel_table, vowel_index, cycle_count, cycle_pan, repeat_cycle;
 	var requested_freq, comparable_freq, safe_freq, safe_bend, pitched_freq, valid_freq, freq_status;
 	var body_lpf_freq;
 	var min_note_hz = 20;
@@ -159,18 +161,21 @@ SynthDef(\formant_array, { |freq, transpose=1, bend=1,
 	effective_release = normal_release.blend(quick_release_time.max(0.001), quick_release.clip(0, 1));
 	held_mode = retrigger_mode.clip(0, 1);
 	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate, doneAction: Done.freeSelf);
-	articulation_trigger = Impulse.kr(0) + ((LocalIn.kr(1) * held_mode + HPZ1.kr(held_mode).max(0)) * gate.clip(0, 1));
-	attack_time = Select.kr(held_mode, [TRand.kr(1, 4, articulation_trigger), TRand.kr(4, 8, articulation_trigger)]);
-	one_shot = EnvGen.ar(Env([0, 1, 0], [attack_time, Select.kr(held_mode, [TRand.kr(1.2, 2.8, articulation_trigger), attack_time])], curve: 'sin'), articulation_trigger);
-	cycle_done = HPZ1.kr(Done.kr(one_shot)).max(0);
-	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 9, articulation_trigger)));
+	articulation_trigger = Impulse.kr(0) + (LocalIn.kr(1) * held_mode * gate.clip(0, 1));
+	// Crossfade envelope times from the first shape to the fourth articulation.
+	cycle_count = PulseCount.kr(articulation_trigger);
+	cycle_pan = cycle_count.linlin(1, 4, -1, 1);
+	attack_time = LinXFade2.kr(TRand.kr(1, 4, articulation_trigger), TRand.kr(4, 8, articulation_trigger), cycle_pan);
+	one_shot = EnvGen.ar(Env([0, 1, 0], [attack_time, LinXFade2.kr(TRand.kr(1.2, 2.8, articulation_trigger), attack_time, cycle_pan)], curve: 'sin'), articulation_trigger);
+	cycle_done = Done.kr(one_shot) * held_mode;
+	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 9, articulation_trigger) * cycle_pan.linlin(-1, 1, 0.125, 1)));
 	// FormantTable is expanded by sclang into constants; no browser Quark needed.
 	vowel_table = FormantTable.keys.asArray.sort.collect { |key| FormantTable.get(key) };
+	repeat_cycle = cycle_count > 1;
 	vowel_index = TIRand.kr(0, vowel_table.size - 1, articulation_trigger);
-	cycle_vowel = (PulseCount.kr(articulation_trigger) > 1);
-	formant_freq = Array.fill(5, { |i| Select.kr(cycle_vowel, [formant_freq[i], Select.kr(vowel_index, vowel_table.collect { |v| v[0][i] })]) });
-	formant_amp = Array.fill(5, { |i| Select.kr(cycle_vowel, [formant_amp[i], Select.kr(vowel_index, vowel_table.collect { |v| v[1][i] })]) });
-	formant_reso = Array.fill(5, { |i| Select.kr(cycle_vowel, [formant_reso[i], Select.kr(vowel_index, vowel_table.collect { |v| v[2][i] })]) });
+	formant_freq = Array.fill(5, { |i| Select.kr(repeat_cycle, [formant_freq[i], Select.kr(vowel_index, vowel_table.collect { |v| v[0][i] })]) });
+	formant_amp = Array.fill(5, { |i| Select.kr(repeat_cycle, [formant_amp[i], Select.kr(vowel_index, vowel_table.collect { |v| v[1][i] })]) });
+	formant_reso = Array.fill(5, { |i| Select.kr(repeat_cycle, [formant_reso[i], Select.kr(vowel_index, vowel_table.collect { |v| v[2][i] })]) });
 	e = one_shot;
 	o = Saw.ar(pitched_freq.lag(0.05));
 
@@ -197,7 +202,7 @@ SynthDef(\formant, { |freq, transpose=1, bend=1,
 	// Preserve original DSP ranges behind normalized expression controls.
 	var mod = expressionY + 1, filter = pressure + 1;
 	var e, f, o, amp, normal_release, effective_release, articulation_trigger, one_shot, held_mode;
-	var attack_time, cycle_done, vowel_table, vowel_index, cycle_vowel;
+	var attack_time, cycle_done, vowel_table, vowel_index, cycle_count, cycle_pan, repeat_cycle;
 	var requested_freq, comparable_freq, safe_freq, safe_bend, pitched_freq, valid_freq, freq_status;
 	var body_lpf_freq, safe_formants, safe_formant_reso, safe_formant_amp;
 	var min_note_hz = 20;
@@ -226,17 +231,20 @@ SynthDef(\formant, { |freq, transpose=1, bend=1,
 	effective_release = normal_release.blend(quick_release_time.max(0.001), quick_release.clip(0, 1));
 	held_mode = retrigger_mode.clip(0, 1);
 	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate, doneAction: Done.freeSelf);
-	articulation_trigger = Impulse.kr(0) + ((LocalIn.kr(1) * held_mode + HPZ1.kr(held_mode).max(0)) * gate.clip(0, 1));
-	attack_time = Select.kr(held_mode, [TRand.kr(1, 4, articulation_trigger), TRand.kr(4, 8, articulation_trigger)]);
-	one_shot = EnvGen.ar(Env([0, 1, 0], [attack_time, Select.kr(held_mode, [TRand.kr(1.2, 2.8, articulation_trigger), attack_time])], curve: 'sin'), articulation_trigger);
-	cycle_done = HPZ1.kr(Done.kr(one_shot)).max(0);
-	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 9, articulation_trigger)));
+	articulation_trigger = Impulse.kr(0) + (LocalIn.kr(1) * held_mode * gate.clip(0, 1));
+	// Crossfade envelope times from the first shape to the fourth articulation.
+	cycle_count = PulseCount.kr(articulation_trigger);
+	cycle_pan = cycle_count.linlin(1, 4, -1, 1);
+	attack_time = LinXFade2.kr(TRand.kr(1, 4, articulation_trigger), TRand.kr(4, 8, articulation_trigger), cycle_pan);
+	one_shot = EnvGen.ar(Env([0, 1, 0], [attack_time, LinXFade2.kr(TRand.kr(1.2, 2.8, articulation_trigger), attack_time, cycle_pan)], curve: 'sin'), articulation_trigger);
+	cycle_done = Done.kr(one_shot) * held_mode;
+	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 9, articulation_trigger) * cycle_pan.linlin(-1, 1, 0.125, 1)));
 	vowel_table = FormantTable.keys.asArray.sort.collect { |key| FormantTable.get(key) };
+	repeat_cycle = cycle_count > 1;
 	vowel_index = TIRand.kr(0, vowel_table.size - 1, articulation_trigger);
-	cycle_vowel = (PulseCount.kr(articulation_trigger) > 1);
-	safe_formants = Array.fill(5, { |i| Select.kr(cycle_vowel, [safe_formants[i], Select.kr(vowel_index, vowel_table.collect { |v| v[0][i] })]) });
-	safe_formant_amp = Array.fill(5, { |i| Select.kr(cycle_vowel, [safe_formant_amp[i], Select.kr(vowel_index, vowel_table.collect { |v| v[1][i] })]) });
-	safe_formant_reso = Array.fill(5, { |i| Select.kr(cycle_vowel, [safe_formant_reso[i], Select.kr(vowel_index, vowel_table.collect { |v| v[2][i] })]) });
+	safe_formants = Array.fill(5, { |i| Select.kr(repeat_cycle, [safe_formants[i], Select.kr(vowel_index, vowel_table.collect { |v| v[0][i] })]) });
+	safe_formant_amp = Array.fill(5, { |i| Select.kr(repeat_cycle, [safe_formant_amp[i], Select.kr(vowel_index, vowel_table.collect { |v| v[1][i] })]) });
+	safe_formant_reso = Array.fill(5, { |i| Select.kr(repeat_cycle, [safe_formant_reso[i], Select.kr(vowel_index, vowel_table.collect { |v| v[2][i] })]) });
 	e = one_shot;
 	o = Saw.ar(pitched_freq.lag(0.05));
 
