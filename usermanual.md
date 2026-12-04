@@ -411,11 +411,11 @@ The control shapes rather than replaces the saved values: 0 moves timbre to its 
 
 ### Transport
 
-In **PLAY FROM**, choose a starting bar, snapshot, or cue. A number in brackets shows the queued position. Choosing a bar or cue prepares a cue. Choosing a snapshot prepares that snapshot. Press **Play** or use the snapshot or cue arrows to play manually. The Play button then shows **Pause**. Pause silences the current item and keeps it selected. Press Play again to hear that item again. Manual snapshot playback follows the Snapshot Arpeggiation settings.
+In **PLAY FROM**, choose a starting bar, snapshot, or cue. A number in brackets shows the queued position. Choosing a bar or cue prepares a cue. Choosing a snapshot prepares that snapshot. Press **Play** or use the snapshot or cue arrows to play manually. The Play button then shows **Pause**. Stepping onto an empty cue or snapshot keeps the transport active. PLAY FROM greys out Play/Pause for that rest and keeps Stop available. Pause silences the current item and keeps it selected. Press Play again to hear that item again. Manual snapshot playback follows the Snapshot Arpeggiation settings.
 
 In **TIMED PLAYBACK**, Play follows the sequence clock, tempo changes, and enabled repeats. Pause holds the elapsed time. Play resumes from that time. The clock and bar/beat readouts show the position. **SPEED** scales the tempo from 0.5× to 2× and **PITCH** transposes playback by up to ±1200 cents. From `(end)`, timed Play starts at the beginning.
 
-**Both Stop buttons return to the same position** and leave playback stopped. Initially this is the starting position you selected. Switching between manual and timed playback sets a new return point. Subsequent steps or timed cues keep that return point until the next handoff.
+**Both Stop buttons return to the same position** and leave playback stopped. Initially this is the starting position you selected. Play and Pause share the current musical position. A handoff between cue stepping, snapshot stepping, and timed playback sets the Stop return point to the position where you changed modes. Subsequent steps or timed cues keep that return point until the next handoff.
 
 - **Manual to timed.** Select cue 3, step to cue 5, then start timed playback. Either Stop button returns to cue 5.
 - **Timed to manual.** While timed playback is on cue 5, press Next Cue. Cue 6 plays. Either Stop button returns to cue 5, even after further manual steps.

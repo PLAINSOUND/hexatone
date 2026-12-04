@@ -146,11 +146,11 @@ describe("transport intent runtime", () => {
     });
   });
 
-  it("keeps an empty snapshot as the current stopped transport position", () => {
+  it.each([null, 4])("keeps the transport playing through a rest (marker %s)", markerIndex => {
     expect(
       buildCommittedSequencePlaybackState({
         safeStepIndex: 19,
-        safeMarkerIndex: null,
+        safeMarkerIndex: markerIndex,
         snapshot: { id: "empty-s20" },
         cueGroup: null,
         normalizedNotes: [],
@@ -168,8 +168,8 @@ describe("transport intent runtime", () => {
       playhead: {
         barIndex: 4,
         stepIndex: 19,
-        markerIndex: null,
-        stopped: true,
+        markerIndex,
+        stopped: false,
       },
     });
   });

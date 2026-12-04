@@ -291,3 +291,22 @@ it("flashes button 14 while paused and restores steady red on return", () => {
     vi.useRealTimers();
   }
 });
+
+it("reports the button 14 transport state on the DAW OLED", () => {
+  const input = port("in", "LCXL3 DAW"), output = port("out", "LCXL3 DAW");
+  const driver = openXlDaw(input, output, false, true);
+  try {
+    driver.setBindings([{ source: { controller: "xl3-daw", type: "CC", channel: 1, number: 50 },
+      target: { id: "recall:transport:stop-playback", label: "Stop" } }]);
+    output.send.mockClear();
+    driver.setStopState("playing");
+    expect(output.send.mock.calls.some(([bytes]) => bytes[6] === 6 && bytes[7] === 54)).toBe(false);
+    for (const [state, label] of [["paused", "Paused"], ["stopped", "Stopped"]]) {
+      driver.setStopState(state);
+      expect(output.send).toHaveBeenCalledWith([0xf0, 0, 32, 41, 2, 21, 6, 54, 0,
+        ...Array.from(label, char => char.charCodeAt(0)), 0xf7]);
+    }
+  } finally {
+    driver.close();
+  }
+});

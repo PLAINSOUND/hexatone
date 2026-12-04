@@ -1426,10 +1426,12 @@ const App = () => {
     const soundingSnapshotId = liveSnapshotId ?? timedSnapshotId ?? manualPlayingSnapshotIds.at(-1) ?? playingSnapshotId;
     const body = snapshotPaletteBodyRef.current;
     if (!body) return;
-    const revealId = capturedSnapshotToReveal.current ?? soundingSnapshotId;
+    const positioned = snapshots[sequencePlayhead.stepIndex];
+    const emptyPositionId = positioned && !positioned.notes?.length ? positioned.id : null;
+    const revealId = capturedSnapshotToReveal.current ?? timedSnapshotId ?? emptyPositionId ?? soundingSnapshotId;
     capturedSnapshotToReveal.current = null;
     revealSnapshotPalette(body, revealId, { center: wasCollapsed && !workspaceChanged });
-  }, [manualPlayingSnapshotIds, playingSnapshotId, selectedSnapshotMarker, snapshotPaletteCollapsed, snapshots, workspaceTab]);
+  }, [manualPlayingSnapshotIds, playingSnapshotId, selectedSnapshotMarker, sequencePlayhead.stepIndex, snapshotPaletteCollapsed, snapshots, workspaceTab]);
 
   const appendSequenceSnapshot = useCallback(
     (notes = []) => {
@@ -2480,6 +2482,14 @@ const App = () => {
       const arpeggiate = articulation === "arpeggiate";
       const snapshotArpeggiationEnabled = manualArpeggiation.mode !== "off";
       decayManualSnapshotGesturesForNextTrigger(manualArpeggiation);
+      const registerPositionRelease = () => {
+        if (!options.onReleaseReady) return;
+        const position = sequencePlayheadRef.current;
+        options.onReleaseReady(() => {
+          if (sequencePlayheadRef.current === position && !Number.isFinite(timedPlaybackUiRef.current.clockSeconds))
+            stopHeldSnapshotRef.current?.();
+        });
+      };
       if (!snapshotArpeggiationEnabled) {
         // A plain manual snapshot is a chord transaction, just like a cue.
         // Keeping it out of the per-note gesture scheduler ensures every
@@ -2498,12 +2508,7 @@ const App = () => {
         } else {
           applySequencePlayback(stepIndex, safeMarkerIndex, notes);
         }
-        if (options.onReleaseReady && notes.length) {
-          const position = sequencePlayheadRef.current;
-          options.onReleaseReady(() => {
-            if (sequencePlayheadRef.current === position && !Number.isFinite(timedPlaybackUiRef.current.clockSeconds)) stopHeldSnapshotRef.current?.();
-          });
-        }
+        registerPositionRelease();
         return stepIndex;
       }
       if (!notes.length) {
@@ -2518,6 +2523,7 @@ const App = () => {
         };
         if (deferUi) scheduleManualCueUiCommit(payload);
         else commitSequencePlaybackUi(payload);
+        registerPositionRelease();
         return stepIndex;
       }
       const plan = planManualSnapshotFormation(notes, {
@@ -4973,7 +4979,7 @@ const App = () => {
       const active = keybindings.bindings.some(({ source, target }) => {
         if (source.type !== "Exquis button" || source.number !== 5 || (source.port !== undefined && source.port !== exquisBindingPort)) return false;
         if (["recall:transport:timed-play", "recall:transport:timed-stop"].includes(target.id)) return timedRunning;
-        if (["recall:transport:play", "recall:transport:stop"].includes(target.id)) return playingSnapshotId != null && !timedRunning;
+        if (["recall:transport:play", "recall:transport:stop"].includes(target.id)) return transportPlaying && !transportPaused && !timedRunning;
         return false;
       });
       playFeedbackRef.current = active;
@@ -4982,7 +4988,7 @@ const App = () => {
     sync();
     keybindings.changes.addEventListener("change", sync);
     return () => keybindings.changes.removeEventListener("change", sync);
-  }, [keybindings, exquisBindingPort, timedRunning, playingSnapshotId]);
+  }, [keybindings, exquisBindingPort, timedRunning, transportPlaying, transportPaused]);
   const exquisLifecycleRef = useRef(null);
   if (!exquisLifecycleRef.current) {
     exquisLifecycleRef.current = createExquisAppModeLifecycle({
@@ -6110,12 +6116,15 @@ const App = () => {
                     ? snap.id === timedPaletteSnapshotRef.current
                     : snap.id === playingSnapshotId || manualPlayingSnapshotIds.includes(snap.id);
                 const isEmpty = !Array.isArray(snap.notes) || snap.notes.length === 0;
+                const currentEmpty = isEmpty && !Number.isFinite(timedPlaybackUiRef.current.clockSeconds) &&
+                  index === sequencePlayhead.stepIndex;
                 const isDragOver = dragOverId === snap.id;
                 return (
                   <div
                     key={snap.id}
                     data-snapshot-id={String(snap.id)}
-                    class={`snapshot-row${isPlaying ? " snapshot-playing" : ""}${isDragOver ? " snapshot-drag-over" : ""}`}
+                    data-empty={isEmpty ? "true" : undefined}
+                    class={`snapshot-row${isPlaying || currentEmpty ? " snapshot-playing" : ""}${isDragOver ? " snapshot-drag-over" : ""}`}
                     draggable={true}
                     onDragStart={(e) => {
                       dragIdRef.current = snap.id;
@@ -6171,7 +6180,7 @@ const App = () => {
                       class="snapshot-play-btn snapshot-stop-btn"
                       title="Stop snapshot"
                       aria-label={`Stop snapshot ${index + 1}`}
-                      disabled={!isPlaying}
+                      disabled={isEmpty || !isPlaying}
                       onPointerDown={(e) => {
                         e.preventDefault();
                         e.stopPropagation();

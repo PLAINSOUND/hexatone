@@ -5,10 +5,10 @@ import { createManualTransportActions, stopTimedTransportBefore } from "./transp
 export function createTransportCommands(state, playFromTarget, onTargetChange) {
   const { timedTransportUiState: timed, sequenceCueGroups: cues, snapshots, playheadIsOff,
     playheadIsEnd, onTimedTransportStop, terminalSequenceTarget } = state;
-  const manual = state.manualTransport ?? { origin: null };
-  const { runTransportAction, triggerManualTarget, captureHandoff } = createManualTransportActions({
+  const session = state.transportSession ?? { stopTarget: null, manualPaused: false };
+  const { runTransportAction, triggerManualTarget, captureHandoff, timedPosition } = createManualTransportActions({
     ...state, runEditAwareTransportAction: state.runTransportAction,
-    onManualHandoff: origin => { manual.origin = origin; },
+    onManualHandoff: origin => { session.stopTarget = origin; },
   });
   // Several MIDI bindings can fire before the next UI render.
   let cueValue = state.cueSelectValue;
@@ -18,10 +18,13 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
   };
   const hasNotes = snapshots.length > 0;
   function stepAvailability(selection) {
+    if (timed?.running || timed?.paused || canStopTimed()) return {
+      "step-back": hasNotes, "marker-back": hasNotes, "step-forward": hasNotes, "marker-forward": hasNotes,
+    };
     const canStepBack = hasNotes && !selection.playhead?.preStart;
     return {
-      "step-back": canStepBack && (timed?.running || selection.impliedPendingSnapshotIndex !== "0"),
-      "marker-back": canStepBack && (timed?.running || selection.impliedPendingCueIndex !== "0"),
+      "step-back": canStepBack && selection.impliedPendingSnapshotIndex !== "0",
+      "marker-back": canStepBack && selection.impliedPendingCueIndex !== "0",
       "step-forward": hasNotes && !(selection.playheadIsOff &&
         (selection.nextSnapshotIndexFromBar < 0 || selection.nextSnapshotIndexFromBar >= snapshots.length)),
       "marker-forward": hasNotes && !(selection.playheadIsOff && selection.nextCueIndexFromBar < 0),
@@ -39,14 +42,25 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     const position = state.getLiveNavigation?.()?.playhead ?? state.playhead;
     return !canStopTimed() && !timed?.running && position?.stopped === false;
   }
-  function rememberStart(kind) {
-    if (manual.origin) return;
+  // The active transport supplies the musical cursor. Read the live selection
+  // before the rendered menu so rapid controller presses see the same position.
+  function playPosition(kind) {
+    const timedIndex = timedPosition(kind);
+    if (timedIndex != null) return timedIndex;
     const nav = state.getLiveNavigation?.();
     const pending = nav?.pendingTransportSelection ?? state.pendingTransportSelection;
     const position = nav?.playhead ?? state.playhead;
-    const index = kind === "cue" ? pending?.cueIndex ?? position?.markerIndex :
+    const selected = kind === "cue" ? pending?.cueIndex ?? position?.markerIndex :
       pending?.snapshotIndex ?? position?.stepIndex;
-    manual.origin = Number.isInteger(index) && index >= 0 &&
+    if (Number.isInteger(selected) && selected >= 0) return selected;
+    const displayed = kind === "cue" ? cueValue : state.snapshotSelectValue;
+    return displayed == null || displayed === "" ? null : Number(displayed);
+  }
+  function rememberStart(kind) {
+    const switchingManualMode = kind !== playFromTarget && (manualPlaying() || session.manualPaused);
+    if (session.stopTarget && !switchingManualMode) return;
+    const index = playPosition(kind);
+    session.stopTarget = Number.isInteger(index) && index >= 0 &&
       index < (kind === "cue" ? cues.length : snapshots.length)
       ? { kind, index } : { kind: "start" };
   }
@@ -54,24 +68,32 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     rememberStart(playFromTarget);
     runTransportAction(() => {
       state.onStopSnapshot?.(null, { armCurrentPosition: true });
-      manual.paused = true;
+      session.manualPaused = true;
     });
+  }
+  function emptyPlayFromTarget() {
+    const cue = playFromTarget === "cue";
+    const value = playPosition(playFromTarget);
+    if (value == null || value === "") return false;
+    const notes = cue ? state.playbackNotesByCueIndex?.[value] : snapshots[value]?.notes;
+    return notes?.length === 0;
   }
   const enabled = {
     ...stepAvailability(state),
     start: hasNotes || !playheadIsOff, end: hasNotes || !playheadIsEnd,
-    play: hasNotes, "play-snapshot": hasNotes,
-    get stop() { return !!manual.origin || canStopTimed() || atEnd() || state.getLiveNavigation?.()?.playhead?.stopped === false || !!state.playingSnapshotId; },
+    get play() { return hasNotes && !emptyPlayFromTarget(); },
+    "play-snapshot": hasNotes,
+    get stop() { return emptyPlayFromTarget() || !!session.stopTarget || canStopTimed() || atEnd() || state.getLiveNavigation?.()?.playhead?.stopped === false || !!state.playingSnapshotId; },
     "stop-playback": true,
     "timed-play": !!timed?.canPlay,
-    get "timed-stop"() { return !!manual.origin || atEnd() || canStopTimed(); },
+    get "timed-stop"() { return !!session.stopTarget || atEnd() || canStopTimed(); },
   };
   function step(kind, direction, selection) {
-    manual.paused = false;
     rememberStart(kind);
+    session.manualPaused = false;
     setPlayFromTarget(kind);
     const snapshot = kind === "snapshot";
-    if (selection.playheadIsEnd && direction > 0)
+    if (selection.playheadIsEnd && direction > 0 && !canStopTimed() && !timed?.running && !timed?.paused)
       return runTransportAction(() => (snapshot ? state.onJumpSequenceSnapshot : state.onJumpSequenceCue)?.(0));
     triggerManualTarget(kind, () => (snapshot ? state.onStepSequence : state.onStepSequenceMarker)?.(direction), direction);
   }
@@ -83,29 +105,28 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
   };
   const resetToStart = () => runTransportAction(() => state.onResetSequencePlayhead?.());
   function stop() {
-    manual.paused = false;
+    session.manualPaused = false;
     if (canStopTimed() || state.getTimedTransportStatus?.() === "finished") {
-      manual.origin = null;
       return onTimedTransportStop?.();
     }
-    const origin = manual.origin;
-    manual.origin = null;
+    const origin = session.stopTarget;
+    session.stopTarget = null;
     if (origin && origin.kind !== "start") return runTransportAction(() => {
       setPlayFromTarget(origin.kind === "snapshot" ? "snapshot" : "cue");
       if (origin.kind === "cue") cueValue = String(origin.index);
       if (origin.kind === "bar") state.onSelectSequenceBar?.(origin.index);
       else (origin.kind === "cue" ? state.armPendingCue : state.armPendingSnapshot)?.(String(origin.index));
     });
-    if (origin || atEnd()) return resetToStart();
+    if (origin || atEnd() || emptyPlayFromTarget()) return resetToStart();
     if (manualPlaying() || state.playingSnapshotId != null || state.playingSnapshotIds?.length)
       return runTransportAction(() => state.onStopSnapshot?.(null, { armCurrentPosition: true }));
   }
   const actions = {
-    start: () => { manual.paused = false; manual.origin = null; return resetToStart(); },
-    end: () => { manual.paused = false; return runTransportAction(() => state.onJumpSequenceEnd?.()); },
+    start: () => { session.manualPaused = false; session.stopTarget = null; return resetToStart(); },
+    end: () => { session.manualPaused = false; return runTransportAction(() => state.onJumpSequenceEnd?.()); },
     stop,
     "play-snapshot": () => {
-      manual.paused = false;
+      session.manualPaused = false;
       let held = true;
       let release;
       const handoffIndex = captureHandoff("snapshot");
@@ -119,19 +140,17 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     },
     play: () => {
       if (manualPlaying()) return pauseManual();
-      manual.paused = false;
+      session.manualPaused = false;
       rememberStart(playFromTarget);
       return triggerManualTarget(playFromTarget, () => {
-        const pendingCue = state.getLiveNavigation?.()?.pendingTransportSelection?.cueIndex;
-        const index = pendingCue ?? Number(cueValue);
-        if (playFromTarget === "cue" && (pendingCue != null || cueValue !== "") && Number.isInteger(index) &&
+        const index = playPosition(playFromTarget);
+        if (playFromTarget === "cue" && Number.isInteger(index) &&
             index >= 0 && index < cues.length && state.onPlayCue) return state.onPlayCue(index);
         state.onPlaySequence?.();
       });
     },
     "timed-play": () => {
-      manual.paused = false;
-      manual.origin = null;
+      session.manualPaused = false;
       return state.onTimedTransportPlayPause?.();
     },
     "timed-stop": stop,
@@ -139,7 +158,7 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
       const status = state.getTimedTransportStatus?.();
       if (status === "running" || (status == null && timed?.running))
         return state.onTimedTransportPlayPause?.();
-      if (!canStopTimed() && !manual.paused && (manualPlaying() || state.playingSnapshotIds?.length ||
+      if (!canStopTimed() && !session.manualPaused && (manualPlaying() || state.playingSnapshotIds?.length ||
         state.playingSnapshotId != null)) return pauseManual();
       return stop();
     },
@@ -153,8 +172,8 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     stopTimedTransportBefore(() => {
       if (field === "cue") cueValue = value;
       if (terminal) return;
-      manual.paused = false;
-      manual.origin = { kind: field, index };
+      session.manualPaused = false;
+      session.stopTarget = { kind: field, index };
       if (field === "bar") state.onSelectSequenceBar?.(index);
       else (field === "snapshot" ? state.armPendingSnapshot : state.armPendingCue)?.(String(index));
     }, timed, onTimedTransportStop);

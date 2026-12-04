@@ -55,8 +55,8 @@ it.each([["cue", "play"], ["snapshot", "play"], ["cue", "stop-playback"], ["snap
   expect([index, stopped]).toEqual([1, true]);
 });
 
-it.each(["stop", "timed-stop"])("%s restores the sounding timed cue after manual stepping", stop => {
-  let status = "running";
+it.each([["stop", "running"], ["timed-stop", "running"], ["stop", "paused"], ["timed-stop", "paused"]])("%s restores the %s timed cue after manual stepping", (stop, initialStatus) => {
+  let status = initialStatus;
   const arm = vi.fn();
   const jump = vi.fn();
   const commands = createTransportCommands({
@@ -78,4 +78,34 @@ it.each(["stop", "timed-stop"])("%s restores the sounding timed cue after manual
   commands.run("marker-forward");
   commands.run(stop);
   expect(arm).toHaveBeenCalledExactlyOnceWith("4");
+});
+
+it.each(["cue", "snapshot"])("disables only manual Play/Pause for an empty %s", kind => {
+  const commands = createTransportCommands({
+    snapshots: [{ notes: [] }], sequenceCueGroups: [{}], playbackNotesByCueIndex: [[]],
+    snapshotSelectValue: "0", cueSelectValue: "0", timedTransportUiState: { canPlay: true },
+  }, kind, () => {});
+  expect(commands.enabled.play).toBe(false);
+  expect(commands.enabled.stop).toBe(true);
+  expect(commands.enabled["timed-play"]).toBe(true);
+});
+
+it("updates the shared Stop target on switching from cue to snapshot and keeps it through pause", () => {
+  const session = { stopTarget: { kind: "cue", index: 0 } };
+  const playhead = { stepIndex: 2, markerIndex: 3, stopped: false };
+  const arm = vi.fn();
+  const commands = createTransportCommands({
+    snapshots: Array.from({ length: 5 }, () => ({ notes: [{}] })),
+    sequenceCueGroups: Array.from({ length: 5 }, (_, n) => ({ snapshotIndex: n })),
+    transportSession: session, playhead,
+    onStepSequence: () => { playhead.stepIndex++; },
+    onStopSnapshot: () => { playhead.stopped = true; },
+    armPendingSnapshot: arm, runTransportAction: action => action(),
+  }, "cue", () => {});
+  commands.run("step-forward");
+  expect(session.stopTarget).toEqual({ kind: "snapshot", index: 2 });
+  commands.run("play");
+  expect(playhead.stepIndex).toBe(3);
+  commands.run("timed-stop");
+  expect(arm).toHaveBeenCalledExactlyOnceWith("2");
 });

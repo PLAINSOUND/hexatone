@@ -74,7 +74,7 @@ export function buildCommittedSequencePlaybackState({
       barIndex,
       stepIndex: safeStepIndex,
       markerIndex: safeMarkerIndex,
-      stopped: (normalizedNotes?.length ?? 0) === 0,
+      stopped: false,
     },
   };
 }

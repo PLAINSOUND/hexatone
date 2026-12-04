@@ -24,14 +24,16 @@ export function createManualTransportActions({
     return status == null ? timedTransportUiState?.running || timedTransportUiState?.paused :
       status === "running" || status === "paused";
   }
-  function captureHandoff(target) {
-    const status = getTimedTransportStatus?.();
-    if (!(status == null ? timedTransportUiState?.running : status === "running")) return null;
+  function timedPosition(target) {
+    if (!timedActive()) return null;
     const cueIndex = getTimedTransportDisplay?.()?.activeCueIndex;
     const cue = Number.isInteger(cueIndex) ? sequenceCueGroups[cueIndex] : null;
     if (!cue) return null;
-    const index = target === "snapshot" ? cue.snapshotIndex : cueIndex;
-    onManualHandoff?.({ kind: target, index });
+    return target === "snapshot" ? cue.snapshotIndex : cueIndex;
+  }
+  function captureHandoff(target) {
+    const index = timedPosition(target);
+    if (index != null) onManualHandoff?.({ kind: target, index });
     return index;
   }
   const runTransportAction = (action, preserveSoundingNotes = false) => {
@@ -48,5 +50,5 @@ export function createManualTransportActions({
       else onJumpSequenceCue?.(index + direction);
     }, target === "cue" && direction !== 0);
   };
-  return { runTransportAction, triggerManualTarget, captureHandoff };
+  return { runTransportAction, triggerManualTarget, captureHandoff, timedPosition };
 }

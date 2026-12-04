@@ -887,7 +887,7 @@ const Sequencer = ({
       snapshots,
     });
 
-  const sequencePlaybackActive = !!playingSnapshotId && playhead?.stopped !== true;
+  const sequencePlaybackActive = playhead?.stopped === false || (playhead?.stopped == null && playingSnapshotId != null);
   const soundingAttackEventIds = useMemo(() => {
     return deriveSoundingAttackEventIds({
       sequencePlaybackActive,
@@ -932,6 +932,7 @@ const Sequencer = ({
 
   const presentTimedCue = timedVisualUpdates.present;
 
+  const transportSession = useMemo(() => ({ stopTarget: null, manualPaused: false }), [playbackRuntimeToken]);
   const readRenderedNavigation = useCallback(() => ({
     pendingTransportSelection, snapshotCount: snapshots.length,
     playhead: { stepIndex: playhead?.stepIndex ?? -1, markerIndex: playheadMarkerIndex,
@@ -946,6 +947,7 @@ const Sequencer = ({
     previewTimedTransportSpeed,
     recordTimedTransportDiagnostic,
   } = useTimedTransportController({
+    transportSession,
     getLiveNavigation: getLiveNavigation ?? readRenderedNavigation,
     timedPlaybackBursts,
     timedCueTriggers,
@@ -2184,10 +2186,12 @@ const Sequencer = ({
     };
   }
   const timedTransportFieldValues = timedTransportFieldValuesRef.current;
-  const displayedSnapshotSelectValue = timedTransportOwnsReadout
+  const pausedCueIndex = timedTransportUiState.paused ? getTimedTransportDisplay().activeCueIndex : null;
+  const pausedCue = sequenceCueGroups[pausedCueIndex];
+  const displayedSnapshotSelectValue = pausedCue ? String(pausedCue.snapshotIndex) : timedTransportOwnsReadout
     ? timedTransportFieldValues.snapshot
     : (manualReadoutRef.current?.snapshot ?? snapshotSelectValue);
-  const displayedCueSelectValue = timedTransportOwnsReadout
+  const displayedCueSelectValue = pausedCue ? String(pausedCueIndex) : timedTransportOwnsReadout
     ? timedTransportFieldValues.cue
     : (manualReadoutRef.current?.cue ?? cueSelectValue);
   const refreshManualReadout = useCallback(() => {
@@ -3089,16 +3093,16 @@ const Sequencer = ({
   );
 
   const [playFromTarget, setPlayFromTarget] = useState(() => Number.isFinite(playhead?.markerIndex) ? "cue" : "snapshot");
-  const manualTransport = useMemo(() => ({ origin: null }), [playbackRuntimeToken]);
   const transportPaused = timedTransportUiState.paused ||
-    (manualTransport.paused === true && playhead?.stopped === true && !timedTransportUiState.running);
+    (transportSession.manualPaused === true && playhead?.stopped === true && !timedTransportUiState.running);
   useLayoutEffect(() => { onTransportPausedChange?.(transportPaused); }, [onTransportPausedChange, transportPaused]);
   useLayoutEffect(() => () => onTransportPausedChange?.(false), [onTransportPausedChange]);
 
   const commands = createTransportCommands({
-    manualTransport, pendingTransportSelection,
+    transportSession, pendingTransportSelection,
     getLiveNavigation, snapshots, sortedBars, sequenceCueGroups, playhead, playheadIsOff, playheadIsEnd, playingSnapshotId,
     impliedPendingSnapshotIndex, impliedPendingCueIndex, nextSnapshotIndexFromBar, nextCueIndexFromBar,
+    snapshotSelectValue: displayedSnapshotSelectValue, playbackNotesByCueIndex: sequenceRuntime.playbackNotesByCueIndex,
     cueSelectValue: displayedCueSelectValue, terminalSequenceTarget, timedTransportUiState,
     getTimedTransportDisplay, getTimedTransportStatus, playingSnapshotIds, runTransportAction, onPlaySequence, onStopSnapshot,
     onJumpSequenceSnapshot: controllerOnly ? onJumpSequenceSnapshot : jumpSequenceSnapshotWithAutoscroll,

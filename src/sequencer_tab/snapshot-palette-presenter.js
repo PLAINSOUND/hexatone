@@ -53,7 +53,7 @@ export function presentSnapshotPalette(body, snapshotId) {
   if (target) {
     target.classList.add("snapshot-playing");
     const stop = target.querySelector(".snapshot-stop-btn");
-    if (stop) stop.disabled = false;
+    if (stop) stop.disabled = target.dataset.empty === "true";
   }
   scheduleReveal(body, target ? snapshotId : null);
 }

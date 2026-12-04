@@ -36,7 +36,16 @@ import { clampSequencePlaybackSpeed } from "./playback-modifiers-runtime.js";
 
 const TIMED_TRANSPORT_WAKE_SLICE_MS = 25;
 
+function currentCueBurst(bursts, playbackIndex) {
+  // Bar and tempo events can advance the clock between musical cues.
+  for (let index = playbackIndex; index >= 0; index--) {
+    if (Number.isFinite(bursts[index]?.sourceCueIndex)) return bursts[index];
+  }
+  return null;
+}
+
 export default function useTimedTransportController({
+  transportSession,
   timedPlaybackBursts,
   timedCueTriggers,
   timedCueTriggerBySourceIndex,
@@ -62,7 +71,6 @@ export default function useTimedTransportController({
   const timedTransportStateRef = useRef(createTimedTransportState([]));
   const timedTransportSchedulerTokenRef = useRef(0);
   const timedTransportTimeoutRef = useRef(null);
-  const timedTransportStartTargetRef = useRef(null);
   const onPlayCueRef = useRef(onPlayCue);
   const onPlayTimedCueRef = useRef(onPlayTimedCue);
   const onPresentTimedCueRef = useRef(onPresentTimedCue);
@@ -236,7 +244,8 @@ export default function useTimedTransportController({
   );
 
   const restoreTimedTransportStartTarget = useCallback(() => {
-    const target = timedTransportStartTargetRef.current;
+    const target = transportSession.stopTarget;
+    transportSession.stopTarget = null;
     if (!target) return;
     if (target.kind === "cue") {
       onCueSequenceCue?.(target.index);
@@ -247,7 +256,7 @@ export default function useTimedTransportController({
       return;
     }
     onSelectSequenceBar?.(target.index);
-  }, [onCueSequenceCue, onCueSequenceSnapshot, onSelectSequenceBar]);
+  }, [onCueSequenceCue, onCueSequenceSnapshot, onSelectSequenceBar, transportSession]);
 
   const readStart = useCallback(
     () => resolveTimedPlaybackStart(timedPlaybackBursts, getLiveNavigation(), sortedBars),
@@ -563,8 +572,8 @@ export default function useTimedTransportController({
   const replayPausedTimedTransportCue = useCallback((state) => {
     const playbackIndex = Number(state?.lastDispatchedPlaybackIndex);
     if (!Number.isFinite(playbackIndex) || playbackIndex < 0) return;
-    const burst = timedPlaybackBurstsRef.current[playbackIndex] ?? null;
-    if (!burst || !Number.isFinite(burst?.sourceCueIndex)) return;
+    const burst = currentCueBurst(timedPlaybackBurstsRef.current, playbackIndex);
+    if (!burst) return;
     const cueIndex = Number(burst.sourceCueIndex) - 1;
     const trigger =
       timedCueTriggerBySourceIndexRef.current.get(Number(burst.sourceCueIndex)) ?? null;
@@ -708,7 +717,7 @@ export default function useTimedTransportController({
       transportStatus: startedState.status,
       detail: "Started timed transport with current playback runtime token",
     });
-    timedTransportStartTargetRef.current = deriveTimedTransportStartTarget(
+    transportSession.stopTarget = deriveTimedTransportStartTarget(
       startIndex < 0 ? 0 : startIndex,
     );
     activePlaybackRuntimeTokenRef.current = playbackRuntimeToken;
@@ -736,6 +745,7 @@ export default function useTimedTransportController({
   }, [
     armNextTimedCueDispatch,
     deriveTimedTransportStartTarget,
+    transportSession,
     clearScheduledTimedCueCallbacks,
     dispatchTimedCueBurst,
     getTimedTransportClockSeconds,
@@ -839,11 +849,10 @@ export default function useTimedTransportController({
       queuedBurst?.sequenceTime ??
       (Number(sortedBars[selectedBarIndex]?.position) || 1);
 
+    const cue = currentCueBurst(timedPlaybackBurstsRef.current, currentState.lastDispatchedPlaybackIndex);
     return {
       clock: formatTransportClock(runningElapsed),
-      activeCueIndex: Number.isFinite(lastDispatchedBurst?.sourceCueIndex)
-        ? Number(lastDispatchedBurst.sourceCueIndex) - 1
-        : null,
+      activeCueIndex: cue ? cue.sourceCueIndex - 1 : null,
       barBeat: formatTransportBarBeat(displaySequenceTime),
       tempo:
         describeTransportTempo?.(

@@ -149,6 +149,7 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
         .replace(/[^ -~]/g, " ").trim();
       if (source.channel === 16 && source.number >= 5 && source.number <= 36) next.set(source.number, name);
       if (source.channel === 1) buttonLabels.set(source.number, { name, index: switchTargets.indexOf(target.id),
+        transportStop: target.id === "recall:transport:stop-playback",
         octave: target.id === "recall:canvas:octave-up" || target.id === "recall:canvas:octave-down" });
     }
     for (let cc = 5; cc <= 36; cc++) {
@@ -205,6 +206,10 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
   let displayTimer;
   const showButton = button => {
     let name = button.octave ? `Octave ${octave > 0 ? "+" : ""}${octave}` : button.name;
+    if (button.transportStop) {
+      if (stopState === "playing") return;
+      name = stopState === "paused" ? "Paused" : "Stopped";
+    }
     if (button.index >= 0) {
       const enabled = switchEnabled(button.index);
       const layer = layerSwitches.includes(switchTargets[button.index]);
@@ -239,7 +244,7 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     if (status === 0xb0 && value > 0 && buttonLabels.has(cc)) {
       clearTimeout(displayTimer);
       const button = buttonLabels.get(cc);
-      pendingButton = button.octave || button.index >= 0 ? button : null;
+      pendingButton = button.transportStop || button.octave || button.index >= 0 ? button : null;
       if (pendingButton) {
         // A synchronous binding can update the mask before or after this listener.
         displayTimer = setTimeout(() => {
@@ -279,6 +284,14 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
   }, setStopState(next) {
     if (next === stopState) return;
     stopState = next;
+    const stopButton = buttonLabels.get(50);
+    if (pendingButton?.transportStop || stopButton?.transportStop) {
+      if (pendingButton?.transportStop) {
+        clearTimeout(displayTimer);
+        pendingButton = null;
+      }
+      showButton({ transportStop: true });
+    }
     clearInterval(pauseTimer);
     pauseBright = next === "paused";
     paintStop();

@@ -76,3 +76,15 @@ it("tolerates a collapsed palette and deleted targets", () => {
   const body = document.createElement("div");
   expect(() => presentSnapshotPalette(body, 1)).not.toThrow();
 });
+
+it("marks the current empty snapshot without enabling its stop button", () => {
+  const body = palette();
+  const row = body.children[1];
+  row.dataset.empty = "true";
+  row.innerHTML = '<button class="snapshot-stop-btn" disabled></button>';
+  presentSnapshotPalette(body, 2);
+  expect(row.classList.contains("snapshot-playing")).toBe(true);
+  expect(row.firstChild.disabled).toBe(true);
+  presentSnapshotPalette(body, 3);
+  expect(row.classList.contains("snapshot-playing")).toBe(false);
+});

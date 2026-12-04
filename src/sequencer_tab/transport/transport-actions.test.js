@@ -57,7 +57,7 @@ it.each(["cue", "snapshot"])("captures sounding %s before stop and deferred edit
 });
 
 it.each([
-  [{ paused: true }, 0],
+  [{ paused: true }, undefined],
   [{}, 0],
   [{ running: true }, undefined],
   [{ running: true }, 99],

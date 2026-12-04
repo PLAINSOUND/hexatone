@@ -898,6 +898,11 @@ a:hover {
   box-shadow: none;
 }
 
+.snapshot-palette-body .snapshot-playing[data-empty="true"] .snapshot-play-btn {
+  outline: 1px solid #aa0000;
+  outline-offset: 1px;
+}
+
 .snapshot-del-btn {
   width: 1.25em;
   min-width: 1.25em;
