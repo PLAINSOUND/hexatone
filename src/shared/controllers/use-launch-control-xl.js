@@ -3,12 +3,14 @@ import { isXlDawSource, openXlDaw, xlPorts } from "./launch-control-xl.js";
 
 import { masterMute, readMasterOutput, subscribeMasterOutput } from "../audio/master-output.js";
 
-export function useLaunchControlXL(midi, midiTick, manager, running, settings, layers, snap, octave) {
+export function useLaunchControlXL(midi, midiTick, manager, running, settings, layers, snap, octave, stopButtonState) {
   const light = useRef(null);
   const octaveRef = useRef(octave);
   octaveRef.current = octave;
   const snapping = useRef(snap);
   snapping.current = snap;
+  const stopStateRef = useRef(stopButtonState);
+  stopStateRef.current = stopButtonState;
   const playing = useRef(running);
   playing.current = running;
   const engineMask = Number(!!settings.output_dsf) | (Number(!!settings.output_sample) << 1) | (Number(!!settings.output_fluidsynth) << 2);
@@ -36,6 +38,7 @@ export function useLaunchControlXL(midi, midiTick, manager, running, settings, l
       if (wanted && input && output) {
         if (light.current && event?.detail === "preset-selected") light.current.activate();
         light.current ??= openXlDaw(input, output, playing.current, midi.sysexEnabled, mask.current, snapping.current, octaveRef.current);
+        light.current.setStopState(stopStateRef.current);
         light.current.setBindings(manager.bindings);
       } else stop();
     };
@@ -52,5 +55,6 @@ export function useLaunchControlXL(midi, midiTick, manager, running, settings, l
   }, [input, output, manager, midi]);
   useEffect(() => light.current?.setOctave(octave), [octave]);
   useEffect(() => light.current?.setSnap(snap), [snap]);
+  useEffect(() => light.current?.setStopState(stopButtonState), [stopButtonState]);
   useEffect(() => light.current?.setPlaying(running), [running]);
 }

@@ -93,6 +93,7 @@ const Sequencer = ({
   transportCommandsRef,
   getLiveNavigation,
   onTimedRunningChange,
+  onTransportPausedChange,
   controllerOnly = false,
   snapshots,
   runtimeModel = null,
@@ -933,9 +934,9 @@ const Sequencer = ({
 
   const readRenderedNavigation = useCallback(() => ({
     pendingTransportSelection, snapshotCount: snapshots.length,
-    playhead: { stepIndex: playheadStepIndex, markerIndex: playheadMarkerIndex,
+    playhead: { stepIndex: playhead?.stepIndex ?? -1, markerIndex: playheadMarkerIndex,
       barIndex: selectedBarIndex, stopped: !sequencePlaybackActive },
-  }), [pendingTransportSelection, snapshots.length, playheadStepIndex, playheadMarkerIndex,
+  }), [pendingTransportSelection, snapshots.length, playhead?.stepIndex, playheadMarkerIndex,
     selectedBarIndex, sequencePlaybackActive]);
   const {
     timedTransportUiState,
@@ -3088,7 +3089,14 @@ const Sequencer = ({
   );
 
   const [playFromTarget, setPlayFromTarget] = useState(() => Number.isFinite(playhead?.markerIndex) ? "cue" : "snapshot");
+  const manualTransport = useMemo(() => ({ origin: null }), [playbackRuntimeToken]);
+  const transportPaused = timedTransportUiState.paused ||
+    (manualTransport.paused === true && playhead?.stopped === true && !timedTransportUiState.running);
+  useLayoutEffect(() => { onTransportPausedChange?.(transportPaused); }, [onTransportPausedChange, transportPaused]);
+  useLayoutEffect(() => () => onTransportPausedChange?.(false), [onTransportPausedChange]);
+
   const commands = createTransportCommands({
+    manualTransport, pendingTransportSelection,
     getLiveNavigation, snapshots, sortedBars, sequenceCueGroups, playhead, playheadIsOff, playheadIsEnd, playingSnapshotId,
     impliedPendingSnapshotIndex, impliedPendingCueIndex, nextSnapshotIndexFromBar, nextCueIndexFromBar,
     cueSelectValue: displayedCueSelectValue, terminalSequenceTarget, timedTransportUiState,

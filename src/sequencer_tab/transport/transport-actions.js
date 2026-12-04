@@ -13,30 +13,40 @@ export function createManualTransportActions({
   onTimedTransportStop,
   runEditAwareTransportAction,
   getTimedTransportDisplay,
+  getTimedTransportStatus,
+  onManualHandoff,
   sequenceCueGroups = [],
   onJumpSequenceSnapshot,
   onJumpSequenceCue,
 }) {
+  function timedActive() {
+    const status = getTimedTransportStatus?.();
+    return status == null ? timedTransportUiState?.running || timedTransportUiState?.paused :
+      status === "running" || status === "paused";
+  }
+  function captureHandoff(target) {
+    const status = getTimedTransportStatus?.();
+    if (!(status == null ? timedTransportUiState?.running : status === "running")) return null;
+    const cueIndex = getTimedTransportDisplay?.()?.activeCueIndex;
+    const cue = Number.isInteger(cueIndex) ? sequenceCueGroups[cueIndex] : null;
+    if (!cue) return null;
+    const index = target === "snapshot" ? cue.snapshotIndex : cueIndex;
+    onManualHandoff?.({ kind: target, index });
+    return index;
+  }
   const runTransportAction = (action, preserveSoundingNotes = false) => {
-    stopTimedTransportBefore(
-      () => runEditAwareTransportAction(action),
-      timedTransportUiState,
-      preserveSoundingNotes
-        ? (options) => onTimedTransportStop?.({ ...options, preserveSoundingNotes: true })
-        : onTimedTransportStop,
-    );
+    if (timedActive()) onTimedTransportStop?.(preserveSoundingNotes
+      ? { restoreStartTarget: false, preserveSoundingNotes: true }
+      : { restoreStartTarget: false });
+    runEditAwareTransportAction(action);
   };
   const triggerManualTarget = (target, fallback, direction = 0) => {
-    // Capture before stopping: PLAY FROM can still show the original origin.
-    const cueIndex = timedTransportUiState?.running
-      ? getTimedTransportDisplay?.()?.activeCueIndex
-      : null;
-    const cue = Number.isInteger(cueIndex) ? sequenceCueGroups[cueIndex] : null;
-    if (!cue) return runTransportAction(fallback);
+    const index = captureHandoff(target);
+    if (index == null) return runTransportAction(fallback);
     runTransportAction(() => {
-      if (target === "snapshot") onJumpSequenceSnapshot?.(cue.snapshotIndex + direction);
-      else onJumpSequenceCue?.(cueIndex + direction);
+      if (target === "snapshot") onJumpSequenceSnapshot?.(index + direction);
+      else onJumpSequenceCue?.(index + direction);
     }, target === "cue" && direction !== 0);
   };
-  return { runTransportAction, triggerManualTarget };
+  return { runTransportAction, triggerManualTarget, captureHandoff };
 }

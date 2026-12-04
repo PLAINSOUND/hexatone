@@ -214,13 +214,14 @@ The HEJI workspace has also been expanded significantly. Spelling is now tied to
   - start repeat and end repeat markers may be placed anywhere in sequence position space
   - end-repeat markers carry repeat counts, defaulting to `2x`
   - `Play Repeats` option allows repeat playback to be bypassed
-- `PLAY FROM` provides bar, snapshot, and cue navigation with stepping and play/retrigger/stop controls
+- `PLAY FROM` provides bar, snapshot, and cue navigation with manual stepping and Play/Pause controls
   - selecting a snapshot or using the snapshot arrows arms Snapshot playback
   - selecting a cue, choosing a bar, or using the cue arrows arms Cue playback
   - a highlight shows which target the PLAY button will trigger
   - cue rows provide immediate play and stop controls
   - stepping beyond the end returns the transport to the sequence start
 - `TIMED PLAYBACK` provides start, play/pause, stop, and end controls, following the sequence‘s bars, tempo markings, and repeats
+- either Stop button returns to the selected start or the most recent manual/timed handoff point. In both Novation XL3 setups, button 14 pauses on the first press and returns there on the second
 - `Auto-Scroll` keeps the event list aligned with manual navigation and timed playback
 - tempo markers have editable beat units and bpm, supporting immediate and gradual tempo changes
 - `SPEED` scales the tempo of timed playback from `0.5x` to `2x`, while `PITCH` transposes by up to `±1200 cents`

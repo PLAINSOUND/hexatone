@@ -2,6 +2,7 @@
 // It advances, pauses, resumes, seeks, and normalizes the transport cursor
 // against the derived playback timeline without touching UI or synth code.
 
+import { isSequenceEnd } from "./transport-selection.js";
 import { clampSequencePlaybackSpeed } from "./playback-modifiers-runtime.js";
 
 function normalizePlaybackIndex(value, playbackBursts) {
@@ -49,6 +50,8 @@ export function resolveTimedPlaybackStart(bursts, { playhead, pendingTransportSe
   let selector;
   if (Number.isInteger(cue)) selector = { cueIndex: cue + 1 };
   else if (Number.isInteger(snapshot)) selector = { snapshotIndex: snapshot };
+  else if (isSequenceEnd(playhead.stepIndex, snapshotCount))
+    return { playbackIndex: bursts.length ? 0 : -1, alreadySounding: false };
   else if (Number.isInteger(playhead.markerIndex)) selector = { cueIndex: playhead.markerIndex + 1 };
   else if (playhead.stepIndex >= 0 && playhead.stepIndex < snapshotCount)
     selector = { snapshotIndex: playhead.stepIndex };

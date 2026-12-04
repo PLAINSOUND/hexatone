@@ -882,14 +882,14 @@ const SequenceControls = ({
               <button
                 type="button"
                 class="snapshot-play-btn"
-                title={`Play highlighted ${playFromTarget} target`}
+                title={commands.manualPlaying ? `Pause current ${playFromTarget}` : `Play highlighted ${playFromTarget} target`}
                 data-binding-target="recall:transport:play"
-                aria-label="play current sequence position"
+                aria-label={commands.manualPlaying ? "pause current sequence position" : "play current sequence position"}
                 disabled={!commands.enabled["play"]}
                 onClick={() => commands.run("play")}
               >
                 <span
-                  className="snapshot-play-glyph snapshot-play-glyph--play"
+                  className={commands.manualPlaying ? "sequencer-pause-glyph" : "snapshot-play-glyph snapshot-play-glyph--play"}
                   aria-hidden="true"
                 />
               </button>

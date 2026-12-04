@@ -30,6 +30,7 @@ describe("timed transport runtime", () => {
     expect(start(1, 0, { cueIndex: 0, snapshotIndex: 1 })).toEqual({ playbackIndex: 0, alreadySounding: false });
     expect(start(1, 0, { snapshotIndex: 1 })).toEqual({ playbackIndex: 2, alreadySounding: false });
     expect(start(null, 0)).toEqual({ playbackIndex: 0, alreadySounding: false });
+    expect(start(3, 3)).toEqual({ playbackIndex: 0, alreadySounding: false });
     expect(start(null, -1)).toEqual({ playbackIndex: 3, alreadySounding: false });
   });
 

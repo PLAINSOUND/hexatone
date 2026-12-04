@@ -72,7 +72,8 @@ export function launchControlPreset(daw) {
       "Buttons 9–10 (blue) — Previous / next snapshot",
       "Buttons 11–12 (amber) — Previous / next cue",
       "Buttons 13 and 16 (white) — Go to start / end",
-      "Button 14 — Stop timed playback, cue or snapshot (red)",
+      "Button 14 — Pause playback, then press again to return to the start or handoff point",
+      ...(daw ? ["Button 14 LED — bright red when stopped, dim while playing, flashing while paused"] : []),
       "Button 15 — Timed Play/Pause",
     ].join("\n"),
     bindings: [
@@ -173,6 +174,16 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     if (cc === 50 && sysexEnabled) rgbLight(cc, pressed ? [88, 0, 0] : [24, 0, 0]);
     else light(cc, flashes.get(cc)[Number(pressed)]);
   };
+  let pauseTimer = null;
+  let stopState = running ? "playing" : "stopped";
+  let pauseBright = false;
+  let stopPressed = false;
+  const paintStop = () => {
+    if (stopPressed) {
+      if (sysexEnabled) rgbLight(50, [127, 0, 0]);
+      else light(50, 5);
+    } else paintMomentary(50, stopState === "paused" ? pauseBright : stopState === "stopped");
+  };
   const flashTimers = new Map();
   const paintArrow = cc => {
     const pressed = flashTimers.has(cc);
@@ -209,6 +220,7 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     if (sysexEnabled) for (const cc of knobColours.keys()) paintKnob(cc, values.get(cc) ?? 0);
     for (const cc of flashes.keys()) {
       if ([102, 103, 106, 107].includes(cc)) paintArrow(cc);
+      else if (cc === 50) paintStop();
       else paintMomentary(cc, false);
     }
     paintPlay(116, sidePlayPressed);
@@ -241,6 +253,9 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     } else if (status === 0xb0 && cc === 116) {
       sidePlayPressed = value > 0;
       paintPlay(116, sidePlayPressed);
+    } else if (status === 0xb0 && cc === 50) {
+      stopPressed = value > 0;
+      paintStop();
     } else if (status === 0xb0 && flashes.has(cc)) paintMomentary(cc, value > 0);
   };
   input.addEventListener("midimessage", receive);
@@ -261,6 +276,16 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     }
     paintArrow(106);
     paintArrow(107);
+  }, setStopState(next) {
+    if (next === stopState) return;
+    stopState = next;
+    clearInterval(pauseTimer);
+    pauseBright = next === "paused";
+    paintStop();
+    pauseTimer = pauseBright ? setInterval(() => {
+      pauseBright = !pauseBright;
+      paintStop();
+    }, 350) : null;
   }, setPlaying(value) {
     if (playing !== value) { playing = value; paintPlay(51, playing); }
   }, setSnap(next) {
@@ -278,6 +303,7 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     }
     for (let i = 0; i < 8; i++) if (changed & (1 << i)) paintSwitch(i);
   }, close() {
+    clearInterval(pauseTimer);
     clearTimeout(displayTimer);
     for (const timer of flashTimers.values()) clearTimeout(timer);
     input.removeEventListener("midimessage", receive);

@@ -6240,6 +6240,7 @@ describe("Sequencer", () => {
 
   it("queues the first snapshot and cue again at the terminal sequence end slot", () => {
     const onJumpSequenceSnapshot = vi.fn();
+    const onResetSequencePlayhead = vi.fn();
     const onJumpSequenceCue = vi.fn();
 
     render(
@@ -6278,7 +6279,7 @@ describe("Sequencer", () => {
         onJumpSequenceCue={onJumpSequenceCue}
         onPlaySequence={vi.fn()}
         onPlayCue={vi.fn()}
-        onResetSequencePlayhead={vi.fn()}
+        onResetSequencePlayhead={onResetSequencePlayhead}
         onAddBar={vi.fn()}
         onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
@@ -6305,6 +6306,11 @@ describe("Sequencer", () => {
     expect(cueTargetSelect.value).toBe("__end__");
     expect(screen.getByLabelText("next sequence step").disabled).toBe(false);
     expect(screen.getByLabelText("next sequence marker").disabled).toBe(false);
+
+    fireEvent.click(screen.getByLabelText("stop timed transport"));
+    expect(onResetSequencePlayhead).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByLabelText("stop sequence playback"));
+    expect(onResetSequencePlayhead).toHaveBeenCalledTimes(2);
 
     fireEvent.click(screen.getByLabelText("next sequence step"));
     expect(onJumpSequenceSnapshot).toHaveBeenCalledWith(0);

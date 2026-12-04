@@ -6,6 +6,10 @@
 
 export const TERMINAL_SEQUENCE_TARGET = "__end__";
 
+export function isSequenceEnd(stepIndex, snapshotCount) {
+  return snapshotCount > 0 && Number.isFinite(stepIndex) && stepIndex >= snapshotCount;
+}
+
 export function findSnapshotIndexById(snapshotId, snapshots = []) {
   if (snapshotId == null) return -1;
   return snapshots.findIndex((snapshot) => snapshot?.id === snapshotId);
@@ -101,7 +105,7 @@ export function deriveTransportSelectionState({
   const rawPlayheadStepIndex = Number.isFinite(playhead?.stepIndex) ? playhead.stepIndex : -1;
   const playheadIsOff = rawPlayheadStepIndex < 0 || snapshots.length === 0;
   const playheadIsPreStart = playheadIsOff && playhead?.preStart === true;
-  const playheadIsEnd = !playheadIsOff && rawPlayheadStepIndex >= snapshots.length;
+  const playheadIsEnd = isSequenceEnd(rawPlayheadStepIndex, snapshots.length);
   const playheadStepIndex =
     playheadIsOff || playheadIsEnd
       ? -1

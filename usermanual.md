@@ -411,19 +411,14 @@ The control shapes rather than replaces the saved values: 0 moves timbre to its 
 
 ### Transport
 
-- `PLAY FROM`
-  - transport row for selecting a starting point by `BAR`, `SNAPSHOT`, and `CUE`; choosing by bar or cue lines up a cue, choosing by snapshot lines up a snapshot, and the next event up for playback is gently highlighted
-  - choosing a destination queues it in brackets until stepped with the arrows or playback controls
-  - controls to play/retrigger/stop each snapshot or cue; a highlight indicates which type of event will be triggered
-  - only a snapshot played manually observes arpeggiation; cues and timed playback do not
+In **PLAY FROM**, choose a starting bar, snapshot, or cue. A number in brackets shows the queued position. Choosing a bar or cue prepares a cue. Choosing a snapshot prepares that snapshot. Press **Play** or use the snapshot or cue arrows to play manually. The Play button then shows **Pause**. Pause silences the current item and keeps it selected. Press Play again to hear that item again. Manual snapshot playback follows the Snapshot Arpeggiation settings.
 
-- `TIMED PLAYBACK`
-  - transport row with clock and bar/beat readouts
-  - start, play/pause, stop, and end controls trigger an automated playback of cues including tempo changes and enabled repeats
-  - live `SPEED` scaling from 0.5×–2× and displayed effective tempo
-  - live `PITCH` transposition up to ±1200 cents
-  - Auto-Scroll keeps the event list aligned with playback
-  - arpeggiation is NOT applied in this mode
+In **TIMED PLAYBACK**, Play follows the sequence clock, tempo changes, and enabled repeats. Pause holds the elapsed time. Play resumes from that time. The clock and bar/beat readouts show the position. **SPEED** scales the tempo from 0.5× to 2× and **PITCH** transposes playback by up to ±1200 cents. From `(end)`, timed Play starts at the beginning.
+
+**Both Stop buttons return to the same position** and leave playback stopped. Initially this is the starting position you selected. Switching between manual and timed playback sets a new return point. Subsequent steps or timed cues keep that return point until the next handoff.
+
+- **Manual to timed.** Select cue 3, step to cue 5, then start timed playback. Either Stop button returns to cue 5.
+- **Timed to manual.** While timed playback is on cue 5, press Next Cue. Cue 6 plays. Either Stop button returns to cue 5, even after further manual steps.
 
 ### Event Row Editing
 
@@ -708,6 +703,8 @@ The pedal/wheel option is independent of `Sequencer Timbre Control`: it controls
 Click a fader to focus it. Use the arrow keys to adjust it and Esc to release focus. A bound fader has a green knob. A bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold **Shift** while moving for fine adjustment. With **Soft pickup** checked, after releasing Shift the controller takes over when it crosses the adjusted value. For a full 0–1 or 0–100 mapping, CC 14 reaches minimum, CC 64 reaches midpoint, and CC 114 reaches maximum.
 
 In **SOUNDS**, bind the User Sounds menu to step forward or backward through the sounds in menu order. In **HEXATONE**, each tuning menu offers next, previous, and recall of its selected tuning. Stepping wraps within that library. Esc closes an open TuneCell candidate list. In **SEQUENCER**, bind PLAY FROM navigation, a selected bar, snapshot or cue number, TIMED PLAYBACK buttons, and the SPEED and PITCH faders.
+
+In both **Novation Launch Control XL 3** setups, button **14** is bound to **Pause playback / Return to start or handoff**. While a cue, snapshot, or timed sequence is playing, press once to pause in place. Press again while paused to return to the same position as either onscreen Stop button. In **DAW** mode the button is bright red when stopped, dim red while playing, and flashes red while paused. Holding it gives immediate full-red feedback. The **Standalone** setup uses its preset LED colours.
 
 ### Save, recall, and reassign
 

@@ -34,7 +34,7 @@ it("enters DAW Control, follows playback state and releases the DAW port", () =>
   expect(output.send).toHaveBeenLastCalledWith([0xb0, 51, 21]);
   driver.setPlaying(false);
   expect(output.send).toHaveBeenLastCalledWith([0xb0, 51, 27]);
-  for (const [value, colour] of [[127, 6], [0, 7]]) {
+  for (const [value, colour] of [[127, 5], [0, 6]]) {
     input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [0xb0, 50, value] }));
     expect(output.send).toHaveBeenLastCalledWith([0xb0, 50, colour]);
   }
@@ -261,4 +261,33 @@ it("reactivates DAW Control on reselecting the current preset", () => {
   expect(output.send.mock.calls.slice(0, 2)).toEqual([[[159, 12, 127]], [[182, 30, 2]]]);
   expect(output.send.mock.calls.some(([msg]) => msg[6] === 6 && msg[7] === 12)).toBe(true);
   driver.close();
+});
+
+it("flashes button 14 while paused and restores steady red on return", () => {
+  vi.useFakeTimers();
+  const output = port("out", "LCXL3 DAW");
+  const input = port("in", "LCXL3 DAW");
+  const driver = openXlDaw(input, output, false);
+  try {
+    driver.setStopState("playing");
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 50, 7]);
+    driver.setStopState("paused");
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 50, 6]);
+    vi.advanceTimersByTime(350);
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 50, 7]);
+    vi.advanceTimersByTime(350);
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 50, 6]);
+    input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [0xb0, 50, 127] }));
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 50, 5]);
+    driver.setStopState("stopped");
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 50, 5]);
+    input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [0xb0, 50, 0] }));
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 50, 6]);
+    output.send.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(output.send).not.toHaveBeenCalled();
+  } finally {
+    driver.close();
+    vi.useRealTimers();
+  }
 });

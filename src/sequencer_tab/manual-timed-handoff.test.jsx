@@ -88,14 +88,15 @@ it.each([
 
 it("routes Stop to the live transport even before the next render", () => {
   let status = "running";
-  const onTimedTransportStop = vi.fn(), onStopSnapshot = vi.fn();
+  const onTimedTransportPlayPause = vi.fn(), onTimedTransportStop = vi.fn(), onStopSnapshot = vi.fn();
   const commands = createTransportCommands({ snapshots: [], getTimedTransportStatus: () => status,
     getLiveNavigation: () => ({ playhead: { stopped: false, stepIndex: 2 } }),
-    onTimedTransportStop, onStopSnapshot, runTransportAction: action => action() });
+    onTimedTransportPlayPause, onTimedTransportStop, onStopSnapshot, runTransportAction: action => action() });
   commands.run("stop-playback");
   status = "paused";
   commands.run("stop-playback");
-  expect(onTimedTransportStop).toHaveBeenCalledTimes(2);
+  expect(onTimedTransportPlayPause).toHaveBeenCalledOnce();
+  expect(onTimedTransportStop).toHaveBeenCalledOnce();
   expect(onStopSnapshot).not.toHaveBeenCalled();
   status = "stopped";
   commands.run("stop-playback");

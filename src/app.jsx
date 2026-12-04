@@ -177,7 +177,7 @@ import {
 } from "./sequencer_tab/runtime-pitch-map.js";
 import { createSequenceRuntimeModelBuilder } from "./sequencer_tab/runtime-model.js";
 import { buildCueExpandedSnapshotIdsAt } from "./sequencer_tab/view-runtime.js";
-import { clearPendingTransportSelection } from "./sequencer_tab/transport/transport-selection.js";
+import { clearPendingTransportSelection, isSequenceEnd } from "./sequencer_tab/transport/transport-selection.js";
 import {
   buildCommittedSequencePlaybackState,
   buildStoppedSequenceTransportState,
@@ -3074,7 +3074,7 @@ const App = () => {
         }
 
         const atOff = playheadStepIndex == null || playheadStepIndex < 0;
-        const atEnd = playheadStepIndex != null && playheadStepIndex >= snapshots.length;
+        const atEnd = isSequenceEnd(playheadStepIndex, snapshots.length);
         let nextCue = currentCueIndex;
         const queuedCueIndex = pendingTransportSelectionRef.current.cueIndex;
         if (direction < 0 && livePlayhead.stopped === true && queuedCueIndex === 0) return;
@@ -4509,7 +4509,10 @@ const App = () => {
   }, [exquisRawPorts?.input, midi, midiTick]);
   useLayoutEffect(() => keybindings.setExquisPort(exquisBindingPort), [keybindings, exquisBindingPort]);
   const [timedRunning, setTimedRunning] = useState(false);
-  useLaunchControlXL(midi, midiTick, keybindings, timedRunning, settings, oscLayerSwitches, snapSequenceToCurrentTuning, octaveTranspose);
+  const [transportPaused, setTransportPaused] = useState(false);
+  const transportPlaying = timedRunning || sequencePlayhead.stopped === false || manualPlayingSnapshotIds.length > 0;
+  const stopButtonState = transportPaused ? "paused" : transportPlaying ? "playing" : "stopped";
+  useLaunchControlXL(midi, midiTick, keybindings, timedRunning, settings, oscLayerSwitches, snapSequenceToCurrentTuning, octaveTranspose, stopButtonState);
   const [boundTransport, setBoundTransport] = useState(false);
   useLayoutEffect(() => {
     const sync = () => setBoundTransport(keybindings.bindings.some(({ target }) =>
@@ -6602,6 +6605,7 @@ const App = () => {
                     onPlaySnapshot={onPlaySnapshot}
                     onStopSnapshot={onStopSnapshot}
                     onTimedRunningChange={setTimedRunning}
+                    onTransportPausedChange={setTransportPaused}
                     timedTransportStopRef={timedTransportStopRef}
                     onSelectSequenceBar={onSelectSequenceBar}
                     onCueSequenceSnapshot={onCueSequenceSnapshot}
