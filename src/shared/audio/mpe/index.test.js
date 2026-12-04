@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { applyInputBend } from "../../input/bend-bypass.js";
 import { create_mpe_synth } from "./index.js";
 import { playSnapshot, stopSnapshot } from "../../../sequencer_tab/snapshots.js";
 
@@ -22,6 +23,17 @@ beforeEach(() => {
 });
 
 describe("mpe_synth startup state", () => {
+  it("sends per-note input bend on the sounding MPE member channel", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12, "standard", 48);
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, 0, 100, 60, 80);
+    const attack = output.send.mock.calls.map(([data]) => data).find(data => (data[0] & 0xf0) === 0x90);
+    output.send.mockClear();
+    applyInputBend({ inputRuntime: {} }, hex, hex.cents + 1200, { mpe: true });
+    expect(output.send.mock.calls.map(([data]) => data)).toEqual([[0xe0 | (attack[0] & 15), 0, 80]]);
+    synth.shutdown();
+  });
+
   it("restores the selected timbre through the Eagan mapping when enabled", async () => {
     const output = { send: vi.fn() };
     const synth = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12);

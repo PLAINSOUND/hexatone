@@ -21,6 +21,14 @@ it("forwards high resolution pressure, timbre, foot and release velocity per voi
   note.cc74(32, 4064);
   note.noteOn();
   expect(mocks.messages.at(-1)).toMatchObject({ command: "start", pressure: 0.5, timbre: 0.25 });
+  // Adjacent substeps at high pressure share the same 7-bit data byte.
+  for (const fine of [37, 38]) {
+    const raw = (120 << 7) | fine;
+    note.aftertouch(120, raw);
+    expect(mocks.messages.at(-1)).toMatchObject({ command: "expression", pressure: raw / 16256 });
+    note.polyTimbre(120, raw);
+    expect(mocks.messages.at(-1)).toMatchObject({ command: "expression", timbre: raw / 16256 });
+  }
   note.aftertouch(127);
   expect(mocks.messages.at(-1)).toMatchObject({ command: "expression", pressure: 1 });
   note.expression(127);

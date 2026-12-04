@@ -21,7 +21,7 @@ it("replaces the ISO checkbox with a persisted percentage fader", () => {
   fireEvent.keyDown(slider, { key: "End" });
   expect(onChange).toHaveBeenLastCalledWith("dsf_iso226", 1);
 });
-it.each([["Pressure (Z)", "pressureZ"], ["Expression (Y/Mod/Foot)", "expressionY"]])(
+it.each([["Pressure → Volume", "pressureToVolume"], ["Pressure → Timbre", "pressureToTimbre"], ["Expression (Y/Mod/Foot)", "expressionY"]])(
   "replaces %s with a persisted amount fader", (label, key) => {
     const onChange = vi.fn();
     render(<DsfSettings settings={{ output_dsf: true, [`dsf_${key}`]: .37 }} onChange={onChange} />);
@@ -32,7 +32,7 @@ it.each([["Pressure (Z)", "pressureZ"], ["Expression (Y/Mod/Foot)", "expressionY
     expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, 0);
     expect(localStorage.getItem(`dsf_${key}`)).toBe("0");
     fireEvent.keyDown(slider, { key: "End" });
-    expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, 1);
+    expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, key === "expressionY" ? 1 : 2);
     localStorage.removeItem(`dsf_${key}`);
   },
 );
@@ -90,10 +90,10 @@ it("saves release velocity independently from velocity", () => {
   expect(localStorage.getItem("dsf_releaseVelocityToRelease")).toBe("0");
   localStorage.removeItem("dsf_releaseVelocityToRelease");
 });
-it("uses direct expression controls without the Eagan-specific generator", () => {
+it("offers generated YZ alongside the expression controls", () => {
   render(<DsfSettings settings={{ output_dsf: true, dsf_generateYZ: true }} onChange={vi.fn()} />);
-  expect(screen.queryByRole("checkbox", { name: "Generate YZ" })).toBeNull();
-  expect(screen.getByRole("slider", { name: "DSF Pressure (Z)" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Generate YZ" }).checked).toBe(true);
+  expect(screen.getByRole("slider", { name: "DSF Pressure → Volume" })).toBeTruthy();
   expect(screen.getByRole("slider", { name: "DSF Expression (Y/Mod/Foot)" })).toBeTruthy();
 });
 
@@ -139,7 +139,7 @@ it("shows the requested default sound and decimal volume range", () => {
     "Timbre peak offset": -.5, "Timbre attack": 750, "Timbre decay": 5000,
     "Timbre sustain offset": -.75, "Timbre release": 2,
     "Velocity → Volume": .5, "Velocity → Timbre": .5, "Velocity → Attack": .5,
-    "Release Velocity → Release": .5, "Pressure (Z)": .5, "Expression (Y/Mod/Foot)": .5 };
+    "Release Velocity → Release": .5, "Pressure → Volume": .5, "Pressure → Timbre": .5, "Expression (Y/Mod/Foot)": .5 };
   for (const [label, value] of Object.entries(expected))
     expect(Number(screen.getByRole("slider", { name: `DSF ${label}` }).getAttribute("aria-valuenow"))).toBeCloseTo(value, 12);
   expect(screen.getByRole("checkbox", { name: "Volume Envelope" }).checked).toBe(true);
@@ -157,9 +157,9 @@ it("defaults to the compact controls, uses the shared animated toggle and rememb
   expect(toggle.querySelector(".disclosure-toggle-glyph--collapsed")).toBeTruthy();
   expect(screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"))).toEqual([
     "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre",
-    "DSF Pressure (Z)", "DSF Expression (Y/Mod/Foot)",
+    "DSF Pressure → Volume", "DSF Pressure → Timbre", "DSF Timbre Lag", "DSF Release Amount", "DSF Release Speed", "DSF Release Duration", "DSF Expression (Y/Mod/Foot)",
   ]);
-  expect(screen.getByRole("slider", { name: "DSF Pressure (Z)" })).toBeTruthy();
+  expect(screen.getByRole("slider", { name: "DSF Pressure → Volume" })).toBeTruthy();
   expect(screen.getByRole("slider", { name: "DSF Expression (Y/Mod/Foot)" })).toBeTruthy();
   expect(screen.queryByRole("checkbox", { name: "Volume Envelope" })).toBeNull();
   fireEvent.click(toggle);

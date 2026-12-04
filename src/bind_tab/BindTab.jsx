@@ -20,7 +20,7 @@ const destinations = {
   MIDI: ["recall:filter:lumatone", "recall:filter:hakenaudio", ...Object.keys(midiSettingBindings)],
   SOUNDS: [masterVolume, masterMute, "recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
     "partials", "timbre", "timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease",
-    ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressureZ", "expressionY"].map(key => "dsf_" + key),
+    ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressureToVolume", "pressureToTimbre", "timbreLag", "releaseAmount", "releaseSpeed", "releaseDuration", "expressionY"].map(key => "dsf_" + key),
     "output_sample", "select:instrument", "synth_volume", "output_fluidsynth", "select:fluid-program", FLUID_VOLUME_KEY, REVERB_KEY,
     "output_osc", ...OSC_LAYER_KEYS, ...layerSwitches, "osc_brightness", ...Object.keys(releaseControls)],
 };

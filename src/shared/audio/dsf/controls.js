@@ -1,12 +1,15 @@
 // Saved sound controls, shared by the UI, adapter and worklet.
 export const dsfEnvelopeStep = value => value <= 100 ? 1 : value <= 500 ? 5 : value <= 1000 ? 10 : 20;
-export const DSF_DEFAULTS = Object.freeze({ partials: 1024, timbre: 0.25, attack: 12, decay: 1500, sustain: 1.5, release: 120,
+export const DSF_DEFAULTS = Object.freeze({ partials: 1024, timbre: 0.25, timbreLag: 0, releaseAmount: 0, releaseSpeed: 8, releaseDuration: 180, attack: 12, decay: 1500, sustain: 1.5, release: 120,
   volumeEnvelope: true, timbreEnvelope: true,
   timbrePeakOffset: -0.5, timbreAttack: 750, timbreDecay: 5000, timbreSustainOffset: -0.75, timbreRelease: 2,
-  volume: 0.25, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureZ: 0.5, expressionY: 0.5, iso226: 0 });
+  volume: 0.25, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureToVolume: 0.5, pressureToTimbre: 0.5, expressionY: 0.5, iso226: 0, bypassEnvelopesAndVelocity: false, generateYZ: false });
 // The editor and the engine accept the same runtime ranges. Percent scaling
 // belongs to presentation and the User Sound file format.
 const DSF_RANGES = {
+  releaseSpeed: [0, 50], releaseDuration: [0, 300],
+  timbreLag: [0, 1000],
+  pressureToVolume: [0, 2], pressureToTimbre: [0, 2],
   attack: [0, 2000], decay: [0, 5000], sustain: [0, 2], release: [0, 4000],
   timbreAttack: [0, 2000], timbreDecay: [0, 5000], timbreRelease: [0, 4000],
   timbrePeakOffset: [-1, 1], timbreSustainOffset: [-1, 1], partials: [1, 1024],
@@ -30,8 +33,14 @@ export function normalizeDsfControls(values = {}) {
   const velocity = velocityToVolume > 0 || velocityToTimbre > 0 || velocityToAttack > 0;
   const control = key => bounded(values[key], DSF_DEFAULTS[key], ...dsfRange(key));
   return {
+    bypassEnvelopesAndVelocity: values.bypassEnvelopesAndVelocity === true,
+    generateYZ: values.generateYZ === true,
     partials: Math.round(control("partials")),
     timbre: control("timbre"),
+    timbreLag: control("timbreLag"),
+    releaseAmount: control("releaseAmount"),
+    releaseSpeed: control("releaseSpeed"),
+    releaseDuration: control("releaseDuration"),
     attack: control("attack"),
     decay: control("decay"),
     sustain: control("sustain"),
@@ -48,7 +57,8 @@ export function normalizeDsfControls(values = {}) {
     // each sound destination uses its independent compiled route amount.
     velocity, velocityToVolume, velocityToTimbre, velocityToAttack,
     releaseVelocity: releaseVelocityToRelease > 0, releaseVelocityToRelease,
-    pressureZ: bounded(values.pressureZ === "true" ? 1 : values.pressureZ === "false" ? 0 : values.pressureZ, DSF_DEFAULTS.pressureZ, 0, 1),
+    pressureToVolume: bounded(values.pressureToVolume === "true" ? 1 : values.pressureToVolume === "false" ? 0 : values.pressureToVolume, DSF_DEFAULTS.pressureToVolume, ...dsfRange("pressureToVolume")),
+    pressureToTimbre: bounded(values.pressureToTimbre === "true" ? 1 : values.pressureToTimbre === "false" ? 0 : values.pressureToTimbre, DSF_DEFAULTS.pressureToTimbre, ...dsfRange("pressureToTimbre")),
     expressionY: bounded(values.expressionY === "true" ? 1 : values.expressionY === "false" ? 0 : values.expressionY, DSF_DEFAULTS.expressionY, 0, 1),
     iso226: bounded(values.iso226 === "true" ? 1 : values.iso226 === "false" ? 0 : values.iso226, DSF_DEFAULTS.iso226, 0, 1),
   };

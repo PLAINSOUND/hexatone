@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 let Processor;
 const neutral = { partials: 1024, timbre: 0, attack: 0, decay: 0, sustain: 1, release: 80, volume: 0.2,
-  timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureZ: false, expressionY: false, iso226: false };
+  timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureToVolume: false, pressureToTimbre: false, expressionY: false, iso226: false };
 beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal("sampleRate", 48000);
@@ -64,7 +64,7 @@ it("allows an immediate zero-millisecond attack at phase zero", () => {
   expect(p.voices.get(1).gain).toBe(1);
   expect(p.voices.get(1).remaining).toBe(0);
   expect(samples[0]).toBe(0);
-  expect(samples[1]).toBeCloseTo(.125 * .2 * Math.sin(2 * Math.PI * 440 / 48000), 9);
+  expect(samples[1]).toBeCloseTo(.25 * .2 * Math.sin(2 * Math.PI * 440 / 48000), 9);
 });
 it("allows an immediate zero-millisecond release", () => {
   const p = new Processor();
@@ -361,7 +361,7 @@ it("keeps volume and envelope controls out of spectral and compensation updates"
 });
 it("does not restart pressure ramps on timbre updates or repeated expression values", () => {
   const p = new Processor();
-  send(p, { command: "controls", controls: { pressureZ: true, expressionY: true } });
+  send(p, { command: "controls", controls: { pressureToVolume: true, pressureToTimbre: true, expressionY: true } });
   send(p, { command: "start", id: 1, frequency: 440 });
   render(p, 1);
   send(p, { command: "expression", id: 1, pressure: .8 });
@@ -374,18 +374,19 @@ it("does not restart pressure ramps on timbre updates or repeated expression val
   send(p, { command: "expression", id: 1, timbre: 64 / 127, pressure: .8 });
   render(p, 240);
   expect(voice.expressionRemaining).toBe(0);
-  expect(voice.expressionGain).toBeCloseTo(1 + 3 * .8 ** 3, 12);
+  expect(voice.expressionGain).toBeCloseTo(.8, 12);
 });
 it("reuses the crossfade oscillator and evaluates ISO only for pitch or ISO changes", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { iso226: 1, expressionY: true, timbre: .25 } });
-  send(p, { command: "start", id: 1, frequency: 440 });
+  send(p, { command: "start", id: 1, frequency: 440, timbre: 0 });
   render(p, 1);
   const voice = p.voices.get(1), compensation = vi.spyOn(p, "compensationFor");
   send(p, { command: "expression", id: 1, timbre: 64 / 127 });
   render(p, 480);
   const spare = voice.spareOscillator;
-  send(p, { command: "expression", id: 1, timbre: 1 });
+  expect(spare).toBeDefined();
+  send(p, { command: "expression", id: 1, timbre: 0 });
   render(p, 480);
   expect(voice.spareOscillator).toBe(spare);
   expect(voice.osc.timbre).toBeCloseTo(.8125);
@@ -400,12 +401,12 @@ it("reuses the crossfade oscillator and evaluates ISO only for pitch or ISO chan
 it("cancels a superseded pending spectral change when expression returns to the current target", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { expressionY: true, timbre: .25 } });
-  send(p, { command: "start", id: 1, frequency: 440 });
+  send(p, { command: "start", id: 1, frequency: 440, timbre: 0 });
   render(p, 1);
   send(p, { command: "expression", id: 1, timbre: 64 / 127 });
   render(p, 1);
   const voice = p.voices.get(1);
-  send(p, { command: "expression", id: 1, timbre: 1 });
+  send(p, { command: "expression", id: 1, timbre: 0 });
   render(p, 1);
   expect(voice.pendingTransition).toBe(true);
   send(p, { command: "expression", id: 1, timbre: 64 / 127 });
@@ -762,4 +763,25 @@ it("keeps time-route amount changes independent of active envelope and spectrum 
   expect(voice.timbreEnvelope.remaining).toBe(timbreRemaining);
   expect(envelope).not.toHaveBeenCalled();
   expect(configure).not.toHaveBeenCalled();
+});
+
+it("sums DSF voices linearly across the boosted fader range", () => {
+  const p = new Processor();
+  // Identical full-amplitude samples model the worst-case alignment of voices.
+  let sample = 1;
+  p.voiceSample = () => sample;
+  const output = new Float32Array(1);
+  function peak(voices, volume) {
+    p.voices = new Map(Array.from({ length: voices }, (_, id) => [id, {}]));
+    p.volume = volume;
+    p.process([], [[output]]);
+    return output[0];
+  }
+  expect(peak(1, .5)).toBe(.125);
+  expect(peak(1, 1)).toBe(.25);
+  expect(peak(2, 1)).toBe(.5);
+  expect(peak(3, 1)).toBe(.75);
+  expect(peak(8, 1)).toBe(2);
+  sample = -1;
+  expect(peak(8, 1)).toBe(-2);
 });

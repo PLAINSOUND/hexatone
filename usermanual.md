@@ -503,7 +503,7 @@ Enable `Use Oscillator` for a polyphonic additive sound. The fieldset arrow reve
 - **Volume Envelope** enables attack, decay, sustain, and release (ADSR). Sustain can reach 200%; turning the envelope off keeps its saved settings.
 - **Timbre ADSR** shapes brightness independently. Peak and sustain offsets are relative to the main Timbre value: negative values darken the sound and positive values brighten it.
 - **Velocity → Volume**, **Velocity → Timbre**, **Velocity → Attack**, and **Release Velocity → Release** set how playing dynamics affect the sound.
-- **Pressure (Z)** adds level and brightness; **Expression (Y/Mod/Foot)** changes timbre. Set an amount to 0% to disable that response.
+- **Pressure → Volume** and **Pressure → Timbre** independently control how Z changes level and brightness; **Expression (Y/Mod/Foot)** changes timbre. Set an amount to 0% to disable that response. With Bypass Envelopes and Velocity unchecked, each enabled pressure route scales the current envelope-shaped level, or the base level when its ADSR is off. At 100% response, full pressure reaches that level and half pressure gives half. With bypass checked, pressure directly sets the level and the pressure-controlled timbre.
 
 Times are in milliseconds. Hold Shift while dragging an envelope-time fader for finer adjustment.
 

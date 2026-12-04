@@ -148,7 +148,7 @@ describe("session-defaults fallback when key absent", () => {
     expect(sessionDefaults.midi_velocity).toBe(72);
   });
 });
-it.each(["dsf_iso226", "dsf_pressureZ", "dsf_expressionY"].flatMap(key =>
+it.each(["dsf_iso226", "dsf_pressureToVolume", "dsf_pressureToTimbre", "dsf_expressionY"].flatMap(key =>
   [["true", 1], ["false", 0], ["0", 0], ["0.37", .37], ["1", 1]].map(([raw, expected]) => [key, raw, expected])))(
   "restores %s from saved %s", async (key, raw, expected) => {
     const previous = localStorage.getItem(key);

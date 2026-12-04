@@ -10,12 +10,12 @@ const fields = [
   ["useDsfOscillator", "output_dsf"], ["useInternalSounds", "output_sample"],
   ["useFluidSynth", "output_fluidsynth"], ["useSuperCollider", "output_osc"],
   ["internalInstrument", "instrument"],
-  ...["volume", "volumeEnvelope", "partials", "timbre", "timbreEnvelope"]
+  ...["volume", "volumeEnvelope", "bypassEnvelopesAndVelocity", "generateYZ", "partials", "timbre", "timbreEnvelope"]
     .map(key => ["dsf_" + key, "dsf_" + key]),
-  ...["attack", "decay", "release", "timbreAttack", "timbreDecay", "timbreRelease"]
+  ...["attack", "decay", "release", "timbreLag", "releaseSpeed", "releaseDuration", "timbreAttack", "timbreDecay", "timbreRelease"]
     .map(key => ["dsf_" + key + "Ms", "dsf_" + key]),
   ...["iso226", "sustain", "timbrePeakOffset", "timbreSustainOffset", "velocityToVolume",
-    "velocityToTimbre", "velocityToAttack", "releaseVelocityToRelease", "pressureZ", "expressionY"]
+    "velocityToTimbre", "velocityToAttack", "releaseVelocityToRelease", "pressureToVolume", "pressureToTimbre", "releaseAmount", "expressionY"]
     .map(key => ["dsf_" + key + "Percent", "dsf_" + key, 100]),
   ["sc_brightnessPercent", "osc_brightness", 100], ["sc_releaseEnvelopePercent", "osc_releaseEnvelope", 100],
   ["sc_releaseTimeMs", "osc_releaseTime", 1000],

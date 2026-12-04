@@ -49,6 +49,7 @@ describe("SuperCollider scsynth settings", () => {
       expect(label.classList.contains("scsynth-layer-label--muted")).toBe(false);
       fireEvent.keyDown(slider, { key: "Home" });
       expect(label.classList.contains("scsynth-layer-label--muted")).toBe(true);
+      expect(label.closest("label").querySelector(".settings-form__range-value").textContent.trim()).toBe("Off");
       fireEvent.keyDown(slider, { key: "ArrowRight" });
       expect(label.classList.contains("scsynth-layer-label--muted")).toBe(false);
     }

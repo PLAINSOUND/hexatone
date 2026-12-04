@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { normalizeDsfControls } from "./controls.js";
 import { DSF_RESPONSE_PROFILE, DSF_MODULATION_ROUTES, compileDsfModulation,
   velocityCurve, gentleVelocityCurve, velocityMultiplier, relativeTimbreOffset,
-  expressionYTimbre, pressureGain, pressureBite } from "./modulation.js";
+  expressionYTimbre } from "./modulation.js";
 
 it.each([0, .25, .5, 1])("preserves the musical response curves at amount %f", amount => {
   const c = compileDsfModulation(normalizeDsfControls({ velocityToVolume: amount,
@@ -23,7 +23,7 @@ it.each([0, .25, .5, 1])("preserves the musical response curves at amount %f", a
 it("keeps disabled routes neutral while other sources remain active", () => {
   const c = compileDsfModulation(normalizeDsfControls({ velocityToVolume: 0,
     velocityToTimbre: 0, velocityToAttack: 0, releaseVelocityToRelease: 0,
-    pressureZ: false, expressionY: false }));
+    pressureToVolume: false, pressureToTimbre: false, expressionY: false }));
   for (const velocity of [0, 64, 127]) {
     expect(velocityMultiplier(c.volume, velocityCurve(velocity))).toBe(1);
     expect(velocityMultiplier(c.attack, velocityCurve(velocity))).toBe(1);
@@ -31,22 +31,15 @@ it("keeps disabled routes neutral while other sources remain active", () => {
     expect(c.timbreDepth * gentleVelocityCurve(velocity)).toBeCloseTo(0, 14);
   }
   for (const value of [0, .04, .3, .5, 1]) {
-    expect(pressureGain(c, value)).toBe(1);
-    expect(pressureBite(c, value)).toBe(0);
     expect(expressionYTimbre(c, value)).toBeCloseTo(0, 14);
   }
 });
 
-it("retains the pressure range and increases the Expression Y range and pressure bite shoulders", () => {
-  const c = compileDsfModulation(normalizeDsfControls({ pressureZ: 1, expressionY: 1 }));
+it("maps Expression Y across its full range", () => {
+  const c = compileDsfModulation(normalizeDsfControls({ pressureToVolume: 1, pressureToTimbre: 1, expressionY: 1 }));
   for (let i = 0; i <= 100; i++) {
     const p = i / 100;
-    expect(pressureGain(c, p)).toBeCloseTo(1 + 3 * p ** 3, 14);
-    expect(expressionYTimbre(c, p)).toBeCloseTo((p - 64 / 127) * (p < 64 / 127 ? .5 / (64 / 127) : .75 / (63 / 127)), 14);
-    const smooth = t => t * t * (3 - 2 * t);
-    const bite = p <= 0 || p >= .3 ? 0 : p < .04
-      ? .06 * smooth(p / .04) : .06 * (1 - smooth((p - .04) / .26));
-    expect(pressureBite(c, p)).toBeCloseTo(bite, 14);
+    expect(expressionYTimbre(c, p)).toBeCloseTo((p - 64 / 127) * (p < 64 / 127 ? -.75 / (64 / 127) : 0), 14);
   }
 });
 
@@ -57,13 +50,11 @@ it("keeps relative envelope offsets within the base timbre's available range", (
     expect(base + relativeTimbreOffset(base, 1)).toBe(1);
   }
 });
-it.each([0, .25, .5, 1])("scales Y/Z contributions independently at amount %f", amount => {
-  const c = compileDsfModulation(normalizeDsfControls({ pressureZ: amount, expressionY: amount }));
-  expect(pressureGain(c, 1)).toBe(1 + 3 * amount);
-  expect(pressureBite(c, .04)).toBeCloseTo(.06 * amount, 14);
-  expect(expressionYTimbre(c, 0)).toBeCloseTo(-.5 * amount, 14);
+it.each([0, .25, .5, 1])("scales Expression Y at amount %f", amount => {
+  const c = compileDsfModulation(normalizeDsfControls({ pressureToVolume: amount, pressureToTimbre: amount, expressionY: amount }));
+  expect(expressionYTimbre(c, 0)).toBeCloseTo(.75 * amount, 14);
   expect(expressionYTimbre(c, 64 / 127)).toBe(0);
-  expect(expressionYTimbre(c, 1)).toBeCloseTo(.75 * amount, 14);
+  expect(expressionYTimbre(c, 1)).toBe(0);
 });
 
 it("allows a different response profile without changing source or renderer code", () => {

@@ -6,7 +6,7 @@ export function writeInputBend(hex, cents, { value14 = 8192, value21 = null, sta
   hex._lastPitchBend21 = value21;
   if (mpe && applyTransferredPitchBend(hex, { cents, value14, value21 })) return;
   if (standard && hex.standardWheelRetune) hex.standardWheelRetune(cents);
-  else if (!hex.standardWheelPassthroughOnly) {
+  else if (mpe || !hex.standardWheelPassthroughOnly) {
     if (value21 != null) hex.retune?.(cents, true, value21);
     else hex.retune?.(cents, true);
   }

@@ -8,7 +8,12 @@ import { DSF_DEFAULTS, dsfControlsFromSettings, dsfEnvelopeStep, dsfRange } from
 
 const FADER_HELP = Object.freeze({
   ...Object.fromEntries(DSF_AMOUNT_ROUTES.map(route => [route.control, modulationRouteDescription(route.control)])),
-  pressureZ: modulationRouteDescription("pressureZ"),
+  releaseAmount: "Brightness added as falling pressure reaches MIDI 24 or below. Zero turns the release accent off.",
+  releaseSpeed: "Time for the release brightness to rise.",
+  releaseDuration: "Time for the released note to fade to silence.",
+  timbreLag: "Time for pressure-driven timbre to travel its full range. In bypass mode the Timbre fader and pressure boost set that range. Smaller changes take proportionally less time.",
+  pressureToVolume: modulationRouteDescription("pressureToVolume"),
+  pressureToTimbre: modulationRouteDescription("pressureToTimbre"),
   expressionY: modulationRouteDescription("expressionY"),
   timbrePeakOffset: "Attack peak offset relative to the Timbre setting. −100% reaches 0, +100% reaches 1, and 0% stays at the base setting. Sustain is independent; release returns to base.",
   timbreSustainOffset: "Independent sustain offset relative to the Timbre setting: −100% reaches 0, +100% reaches 1, and 0% stays at base. Can lie above or below the peak.",
@@ -37,13 +42,15 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     ["timbreSustainOffset", "Timbre sustain offset", 0.01, `${Math.round(controls.timbreSustainOffset * 100)}%`],
     ["timbreRelease", "Timbre release", dsfEnvelopeStep, `${controls.timbreRelease} ms`],
   ];
+  const showEnvelopes = !collapsed && !controls.bypassEnvelopesAndVelocity;
   const volumeKeys = ["attack", "decay", "sustain", "release"];
   const timbreKeys = ["timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease"];
-  const timeKeys = ["attack", "decay", "release", "timbreAttack", "timbreDecay", "timbreRelease"];
+  const timeKeys = ["timbreLag", "attack", "decay", "release", "timbreAttack", "timbreDecay", "timbreRelease"];
   const renderFader = ([key, label, step, display]) => <label
+    class={display === "Off" ? "dsf-pressure-off" : undefined}
     title={FADER_HELP[key] ?? (timeKeys.includes(key) ? "Hold Shift while dragging for fine adjustment." : undefined)}>
     {label}<span class="sidebar-input settings-form__range-row">
-      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
+      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={display === "Off" ? display : undefined} min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
         exponent={key === "partials" ? 2 : 1}
         fineDrag={timeKeys.includes(key)}
         knee={timeKeys.includes(key) ? { value: 100, position: 0.4, exponent: 2 } : undefined}
@@ -77,20 +84,36 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
         onChange={event => save("output_dsf", event.currentTarget.checked)} />
     </label>
     {settings.output_dsf && <>
-      {faders.filter(([key]) => (!volumeKeys.includes(key) || (!collapsed && controls.volumeEnvelope)) &&
-        (!timbreKeys.includes(key) || (!collapsed && controls.timbreEnvelope))).map(fader => <Fragment key={fader[0]}>
+      {faders.filter(([key]) => (!volumeKeys.includes(key) || (showEnvelopes && controls.volumeEnvelope)) &&
+        (!timbreKeys.includes(key) || (showEnvelopes && controls.timbreEnvelope))).map(fader => <Fragment key={fader[0]}>
         {renderFader(fader)}
         {["release", "timbreRelease"].includes(fader[0]) && <hr class="dsf-envelope-divider" />}
-        {!collapsed && fader[0] === "iso226" && envelopeToggle("volumeEnvelope", "ADSR")}
-        {!collapsed && fader[0] === "timbre" && envelopeToggle("timbreEnvelope", "ADSR")}
-        {((fader[0] === "iso226" && (collapsed || !controls.volumeEnvelope)) ||
-          (fader[0] === "timbre" && (collapsed || !controls.timbreEnvelope))) && <hr class="dsf-envelope-divider" />}
+        {showEnvelopes && fader[0] === "iso226" && envelopeToggle("volumeEnvelope", "ADSR")}
+        {showEnvelopes && fader[0] === "timbre" && envelopeToggle("timbreEnvelope", "ADSR")}
+        {((fader[0] === "iso226" && (!showEnvelopes || !controls.volumeEnvelope)) ||
+          (fader[0] === "timbre" && (!showEnvelopes || !controls.timbreEnvelope))) && <hr class="dsf-envelope-divider" />}
       </Fragment>)}
-      {!collapsed && DSF_AMOUNT_ROUTES.map(({ control, label }) => <Fragment key={control}>
+      <label class="settings-form__checkbox-row">
+        <input type="checkbox" name="dsf_bypassEnvelopesAndVelocity" checked={controls.bypassEnvelopesAndVelocity}
+          onChange={event => save("dsf_bypassEnvelopesAndVelocity", event.currentTarget.checked)} />
+        Bypass Envelopes and Velocity
+      </label>
+      {showEnvelopes && DSF_AMOUNT_ROUTES.map(({ control, label }) => <Fragment key={control}>
         {renderFader([control, label, 0.01, `${Math.round(controls[control] * 100)}%`])}
       </Fragment>)}
-      {renderFader(["pressureZ", "Pressure (Z)", 0.01, `${Math.round(controls.pressureZ * 100)}%`])}
+      {[["pressureToVolume", "Pressure → Volume"], ["pressureToTimbre", "Pressure → Timbre"]].map(([key, label]) =>
+        <Fragment key={key}>{renderFader([key, label, 0.01, controls.bypassEnvelopesAndVelocity && controls[key] === 0
+          ? "Off" : `${Math.round(controls[key] * 100)}%`])}</Fragment>)}
+      {renderFader(["timbreLag", "Timbre Lag", dsfEnvelopeStep, `${controls.timbreLag} ms`])}
+      {renderFader(["releaseAmount", "Release Amount", .01, controls.releaseAmount ? `${Math.round(controls.releaseAmount * 100)}%` : "Off"])}
+      {renderFader(["releaseSpeed", "Release Speed", .1, `${Math.round(controls.releaseSpeed)} ms`])}
+      {renderFader(["releaseDuration", "Release Duration", .1, `${Math.round(controls.releaseDuration)} ms`])}
       {renderFader(["expressionY", "Expression (Y/Mod/Foot)", 0.01, `${Math.round(controls.expressionY * 100)}%`])}
+      <label class="settings-form__checkbox-row" title="Generate per-note Y and Z from attack velocity and aftertouch using the EaganMatrix output mapping.">
+        <input type="checkbox" name="dsf_generateYZ" checked={controls.generateYZ}
+          onChange={event => save("dsf_generateYZ", event.currentTarget.checked)} />
+        Generate YZ
+      </label>
     </>}
   </fieldset>;
 }

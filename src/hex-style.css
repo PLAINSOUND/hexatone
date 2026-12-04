@@ -296,7 +296,8 @@ a:hover {
 /* ── 5. Bottom controls bar ───────────────────────────────── */
 /* → app.jsx */
 
-.scsynth-layer-label--muted {
+.scsynth-layer-label--muted,
+label.dsf-pressure-off {
   color: #888;
 }
 

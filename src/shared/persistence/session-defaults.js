@@ -89,7 +89,7 @@ function restoreLocal(entry) {
   if (entry.key === "dsf_releaseVelocity" && localStorage.getItem(entry.key) === null)
     return localBool("dsf_velocity", entry.default);
   // These amount controls previously used on/off switches.
-  if (["dsf_iso226", "dsf_pressureZ", "dsf_expressionY"].includes(entry.key)) {
+  if (["dsf_iso226", "dsf_pressureToVolume", "dsf_pressureToTimbre", "dsf_expressionY"].includes(entry.key)) {
     const raw = localStorage.getItem(entry.key);
     if (raw === "true" || raw === "false") return raw === "true" ? 1 : 0;
   }

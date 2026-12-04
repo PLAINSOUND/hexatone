@@ -2,10 +2,10 @@ import { expect, it } from "vitest";
 import { DSF_DEFAULTS, dsfControlsFromSettings, normalizeDsfControls } from "./controls.js";
 import { REGISTRY_BY_KEY } from "../../persistence/settings-registry.js";
 it("uses the requested DSF preset consistently in the engine and saved settings", () => {
-  expect(DSF_DEFAULTS).toEqual({ volume: 0.25, partials: 1024, timbre: 0.25,
+  expect(DSF_DEFAULTS).toEqual({ volume: 0.25, partials: 1024, timbre: 0.25, timbreLag: 0, releaseAmount: 0, releaseSpeed: 8, releaseDuration: 180,
     volumeEnvelope: true, timbreEnvelope: true,
     timbrePeakOffset: -0.5, timbreAttack: 750, timbreDecay: 5000, timbreSustainOffset: -0.75, timbreRelease: 2,
-    attack: 12, decay: 1500, sustain: 1.5, release: 120, velocity: true, velocityToVolume: .5, velocityToTimbre: .5, velocityToAttack: .5, releaseVelocity: true, releaseVelocityToRelease: .5, pressureZ: .5, expressionY: .5, iso226: 0 });
+    attack: 12, decay: 1500, sustain: 1.5, release: 120, velocity: true, velocityToVolume: .5, velocityToTimbre: .5, velocityToAttack: .5, releaseVelocity: true, releaseVelocityToRelease: .5, pressureToVolume: .5, pressureToTimbre: .5, expressionY: .5, iso226: 0, bypassEnvelopesAndVelocity: false, generateYZ: false });
   expect(normalizeDsfControls()).toEqual(DSF_DEFAULTS);
   expect(dsfControlsFromSettings()).toEqual(DSF_DEFAULTS);
   expect(REGISTRY_BY_KEY.output_dsf.default).toBe(true);
@@ -14,8 +14,8 @@ it("uses the requested DSF preset consistently in the engine and saved settings"
 });
 it("preserves saved zero times and disabled response options", () => {
   expect(dsfControlsFromSettings({ dsf_attack: 0, dsf_release: 0, dsf_velocity: false,
-    dsf_pressureZ: false, dsf_expressionY: false, dsf_iso226: false })).toMatchObject({
-    attack: 0, release: 0, velocity: false, pressureZ: 0, expressionY: 0, iso226: 0,
+    dsf_pressureToVolume: false, dsf_pressureToTimbre: false, dsf_expressionY: false, dsf_iso226: false })).toMatchObject({
+    attack: 0, release: 0, velocity: false, pressureToVolume: 0, pressureToTimbre: 0, expressionY: 0, iso226: 0,
   });
 });
 it("bounds ADSR values and preserves a saved zero sustain", () => {
@@ -27,8 +27,8 @@ it("accepts ISO amounts and the previous checkbox values", () => {
   for (const [value, expected] of [[true, 1], [false, 0], ["true", 1], ["false", 0], [.35, .35], [-1, 0], [2, 1]])
     expect(normalizeDsfControls({ iso226: value }).iso226).toBe(expected);
 });
-it.each(["pressureZ", "expressionY"])("migrates and bounds the %s amount", key => {
-  for (const [value, expected] of [[true, 1], [false, 0], ["true", 1], ["false", 0], [.35, .35], [-1, 0], [2, 1]]) {
+it.each(["pressureToVolume", "pressureToTimbre", "expressionY"])("migrates and bounds the %s amount", key => {
+  for (const [value, expected] of [[true, 1], [false, 0], ["true", 1], ["false", 0], [.35, .35], [-1, 0], [3, key === "expressionY" ? 1 : 2]]) {
     expect(normalizeDsfControls({ [key]: value })[key]).toBe(expected);
     expect(dsfControlsFromSettings({ [`dsf_${key}`]: value })[key]).toBe(expected);
   }
@@ -40,8 +40,8 @@ it("bounds and restores the independent timbre ADSR", () => {
   expect(dsfControlsFromSettings({ dsf_timbrePeakOffset: -.4, dsf_timbreAttack: 0,
     dsf_timbreSustainOffset: 0 })).toMatchObject({ timbrePeakOffset: -.4, timbreAttack: 0, timbreSustainOffset: 0 });
 });
-it("ignores the obsolete DSF Generate YZ setting", () => {
-  expect(normalizeDsfControls({ generateYZ: true })).not.toHaveProperty("generateYZ");
+it("restores the DSF Generate YZ setting", () => {
+  expect(normalizeDsfControls({ generateYZ: true })).toHaveProperty("generateYZ", true);
 });
 
 it("migrates the release switch and bounds the independent release amount", () => {

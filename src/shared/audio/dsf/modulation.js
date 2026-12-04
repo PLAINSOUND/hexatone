@@ -6,25 +6,22 @@ export const DSF_RESPONSE_PROFILE = Object.freeze({
   velocityToTimbre: Object.freeze({ depth: 0.25, linearWeight: 0.5 }),
   velocityToAttack: Object.freeze({ low: 4, high: 0.25 }),
   releaseVelocityToRelease: Object.freeze({ low: 4, high: 0.25 }),
-  pressureVolume: Object.freeze({ boost: 3, exponent: 3 }),
-  pressureTimbre: Object.freeze({ depth: 0.06, peak: 0.04, end: 0.3 }),
-  expressionYTimbre: Object.freeze({ center: 64 / 127, low: -0.5, high: 0.75 }),
+  expressionYTimbre: Object.freeze({ center: 64 / 127, low: 0.75 }),
 });
 
 const route = (control, label, source, destinations, operation, curve, timing) => Object.freeze({
   control, label, source, destinations: Object.freeze(destinations), operation, curve, timing,
 });
 
-// Source/destination vocabulary for future matrix editing. Pressure's volume
-// and bite routes share one amount; every other control has its own amount.
+// Each destination has an independent modulation amount.
 export const DSF_MODULATION_ROUTES = Object.freeze([
   route("velocityToVolume", "Velocity → Volume", "velocity", ["volume"], "multiply", "cubic", "note-on/live"),
   route("velocityToTimbre", "Velocity → Timbre", "velocity", ["timbre"], "add", "gentle", "note-on/live"),
   route("velocityToAttack", "Velocity → Attack", "velocity", ["volumeAttack", "timbreAttack"], "multiply", "cubic", "note-on"),
   route("releaseVelocityToRelease", "Release Velocity → Release", "releaseVelocity", ["volumeRelease", "timbreRelease"], "multiply", "cubic", "note-off"),
-  route("pressureZ", "Pressure (Z)", "pressure", ["volume"], "multiply", "power", "control"),
-  route("pressureZ", "Pressure bite", "pressure", ["timbre"], "add", "bite", "control"),
-  route("expressionY", "Expression (Y)", "expressionY", ["timbre"], "add", "split-linear", "control"),
+  route("pressureToVolume", "Pressure → Volume", "pressure", ["volume"], "multiply", "power", "control"),
+  route("pressureToTimbre", "Pressure → Timbre", "pressure", ["timbre"], "multiply", "power", "control"),
+  route("expressionY", "Expression (Y)", "expressionY", ["timbre"], "add", "low-Y lift", "control"),
 ]);
 export const DSF_AMOUNT_ROUTES = Object.freeze(DSF_MODULATION_ROUTES.slice(0, 4));
 
@@ -51,13 +48,7 @@ export function compileDsfModulation(controls, profile = DSF_RESPONSE_PROFILE) {
     timbreLinearWeight: profile.velocityToTimbre.linearWeight,
     attack: multiplier(profile.velocityToAttack, amount(controls, "velocityToAttack", "velocity")),
     release: multiplier(profile.releaseVelocityToRelease, amount(controls, "releaseVelocityToRelease", "releaseVelocity")),
-    pressureBoost: controls.pressureZ * profile.pressureVolume.boost,
-    pressureExponent: profile.pressureVolume.exponent,
-    biteDepth: controls.pressureZ * profile.pressureTimbre.depth,
-    bitePeak: profile.pressureTimbre.peak,
-    biteEnd: profile.pressureTimbre.end,
     yLowSlope: controls.expressionY * -profile.expressionYTimbre.low / profile.expressionYTimbre.center,
-    yHighSlope: controls.expressionY * profile.expressionYTimbre.high / (1 - profile.expressionYTimbre.center),
     yCenter: profile.expressionYTimbre.center,
   };
 }
@@ -65,27 +56,15 @@ export function compileDsfModulation(controls, profile = DSF_RESPONSE_PROFILE) {
 export const velocityMultiplier = (coefficients, curve) => 1 + curve * (curve < 0 ? coefficients.low : coefficients.high);
 export const relativeTimbreOffset = (base, offset) => offset * (offset < 0 ? base : 1 - base);
 export function expressionYTimbre(compiled, value) {
-  if (!compiled.yLowSlope && !compiled.yHighSlope) return 0;
-  return (value - compiled.yCenter) * (value < compiled.yCenter ? compiled.yLowSlope : compiled.yHighSlope);
+  if (value >= compiled.yCenter || !compiled.yLowSlope) return 0;
+  return (value - compiled.yCenter) * compiled.yLowSlope;
 }
-export const pressureGain = (compiled, pressure) => compiled.pressureBoost
-  ? 1 + compiled.pressureBoost * pressure ** compiled.pressureExponent : 1;
-const smooth = value => value * value * (3 - 2 * value);
-export function pressureBite(compiled, pressure) {
-  if (!compiled.biteDepth || pressure <= 0 || pressure >= compiled.biteEnd) return 0;
-  if (pressure < compiled.bitePeak) return compiled.biteDepth * smooth(pressure / compiled.bitePeak);
-  return compiled.biteDepth * (1 - smooth((pressure - compiled.bitePeak) / (compiled.biteEnd - compiled.bitePeak)));
-}
-
 export function modulationRouteDescription(control, profile = DSF_RESPONSE_PROFILE) {
-  if (control === "pressureZ") {
-    const boostDb = (20 * Math.log10(1 + profile.pressureVolume.boost)).toFixed(0);
-    const bite = profile.pressureTimbre;
-    return `At 100%, pressure adds up to ${boostDb} dB, mostly toward full pressure. Light pressure adds up to ${bite.depth * 100} percentage points of timbre bite, fading along an S-curve by ${bite.end * 100}% pressure. At 0%, both routes are off.`;
-  }
+  if (control === "pressureToVolume") return "Pressure scales the current volume envelope level, or the base volume with its ADSR off. In bypass mode, 0% mutes the oscillator. Smoothing rises from 1 ms at 1% to 10 ms at 10%, stays at 10 ms through 100%, then increases gradually to 20 ms at 200%. In bypass mode, zero pressure is silent. Lower amounts keep light touches closer to full volume. At 100%, amplitude follows pressure linearly. Higher settings boost the upper half of pressure travel, reaching up to twice the Oscillator Volume level at full pressure.";
+  if (control === "pressureToTimbre") return "Pressure shapes timbre relative to the Y-adjusted Timbre setting. With bypass off, pressure scales the timbre after envelope and velocity adjustments. At 100% the response is linear; above 100% it gains extra brightness at high pressure.";
   if (control === "expressionY") {
     const range = profile.expressionYTimbre;
-    return `At 100%, Expression Y moves base timbre ${-range.low * 100}% of the available range toward 0 at MIDI 0, leaves it unchanged at MIDI ${Math.round(range.center * 127)}, and moves it ${range.high * 100}% toward 1 at MIDI 127. The timbre envelope uses this adjusted base. At 0%, this route is off.`;
+    return `Low Y brightens the Timbre setting before pressure and envelopes are applied. At full Expression Y, MIDI 0 moves it ${range.low * 100}% of the way toward 1. MIDI ${Math.round(range.center * 127)} through 127 leave the Timbre setting unchanged.`;
   }
   if (control === "velocityToTimbre") {
     const depth = profile.velocityToTimbre.depth * 100;
