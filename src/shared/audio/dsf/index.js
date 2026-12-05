@@ -6,7 +6,7 @@ import { createRecoveryGate } from "../recovery-gate.js";
 import { audioAttackAllowed } from "../attack-gate.js";
 import { normalizeDsfControls } from "./controls.js";
 import { recordTouchAudio } from "../runtime-diagnostics.js";
-import { readSnapshotExpression } from "../../../sequencer_tab/snapshot-expression.js";
+import { hasSnapshotPressure, readSnapshotExpression } from "../../../sequencer_tab/snapshot-expression.js";
 
 const normalized = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 const midiExpression = (value, value14) => normalized(Number.isFinite(value14) ? value14 / 16256 : value / 127);
@@ -143,7 +143,7 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
       _bend, _ratio, playbackOptions = {}) {
       let id = 0;
       const hex = {
-        pressureValue: 0, timbreValue: globalTimbre,
+        pressureValue: undefined, timbreValue: globalTimbre,
         coords, cents, release: false, note_played: notePlayed, velocity: velocityPlayed,
         velocity_played: velocityPlayed, _onVel: velocityPlayed, sounding: false,
         sequence: Number.isFinite(playbackOptions.absoluteMidicents),
@@ -189,14 +189,17 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
         prepareNormalizedSnapshotPressure(value) { this.pressureValue = normalized(value); },
         prepareSnapshotPressure(value, value14) { this.pressureValue = midiExpression(value, value14); },
         prepareSnapshotExpression(note) {
-          if (note.expression) {
-            const values = readSnapshotExpression(note);
-            this.pressureValue = normalized(values.pressure);
-            this.timbreValue = normalized(values.timbre);
-          } else {
-            this.pressureValue = midiExpression(note.pressure, note.pressure14);
-            this.timbreValue = midiExpression(note.timbre, note.timbre14);
+          const values = readSnapshotExpression(note);
+          this.pressureValue = hasSnapshotPressure(note) ? values.pressure : undefined;
+          this.timbreValue = values.timbre;
+        },
+        transitionSnapshotExpression(note) {
+          this.prepareSnapshotExpression(note);
+          if (this.sounding && !this.release && this.voiceEpoch === epoch) {
+            post({ command: "expression", id, pressure: this.pressureValue ?? null, timbre: this.timbreValue,
+              frame: Math.max(this.attackFrame, frameAt()) });
           }
+          return true;
         },
         pressure(value, value14) { this.applyNormalizedSnapshotPressure(midiExpression(value, value14)); },
         aftertouch(value, value14) { this.pressure(value, value14); },

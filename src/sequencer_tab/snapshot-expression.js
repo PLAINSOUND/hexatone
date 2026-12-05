@@ -29,11 +29,20 @@ export function readSnapshotExpression(note) {
   };
 }
 
+export function hasSnapshotPressure(note) {
+  return note?.expression ? note.expression.pressure != null : note?.pressure != null || note?.pressure14 != null;
+}
+
+function recordedExpression(note) {
+  const values = readSnapshotExpression(note);
+  return hasSnapshotPressure(note) ? values : { timbre: values.timbre };
+}
+
 export function normalizeNoteExpression(note) {
   if (!note || !["expression", "pressure", "pressure14", "timbre", "timbre14"].some(key => key in note)) return note;
   const { pressure: _pressure, pressure14: _pressure14, timbre: _timbre,
     timbre14: _timbre14, ...rest } = note;
-  return { ...rest, expression: readSnapshotExpression(note) };
+  return { ...rest, expression: recordedExpression(note) };
 }
 
 export function normalizeSnapshotExpression(snapshot) {
@@ -46,8 +55,8 @@ export function normalizeSnapshotExpression(snapshot) {
 export function snapshotMidiExpression(note) {
   if (!note?.expression) return note;
   const { pressure, timbre } = readSnapshotExpression(note);
-  return { ...note, pressure: expressionToMidi(pressure),
-    pressure14: expressionToMidi(pressure, MIDI_EXPRESSION_14_MAX),
+  return { ...note, ...(hasSnapshotPressure(note) ? { pressure: expressionToMidi(pressure),
+    pressure14: expressionToMidi(pressure, MIDI_EXPRESSION_14_MAX) } : {}),
     timbre: expressionToMidi(timbre),
     timbre14: expressionToMidi(timbre, MIDI_EXPRESSION_14_MAX) };
 }
@@ -55,7 +64,7 @@ export function snapshotMidiExpression(note) {
 // Derived event rows retain legacy fields for old callers, but modern events
 // carry only normalized expression. UI display and backend conversion are separate.
 export function snapshotExpressionFields(note) {
-  if (note?.expression) return { expression: readSnapshotExpression(note) };
-  return { pressure: note?.pressure ?? 0, pressure14: note?.pressure14 ?? null,
+  if (note?.expression) return { expression: recordedExpression(note) };
+  return { pressure: note?.pressure, pressure14: note?.pressure14 ?? null,
     timbre: note?.timbre ?? 0, timbre14: note?.timbre14 ?? null };
 }

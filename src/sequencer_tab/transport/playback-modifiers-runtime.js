@@ -145,7 +145,7 @@ export function applySequenceTimbreModWheelToNote(note, modWheel) {
     const source = note.sequenceSourceExpressionTimbre ?? expression.timbre;
     const wheel = clampSequenceTimbreModWheel(modWheel);
     const timbre = wheel <= 64 ? source * wheel / 64 : source + (1 - source) * (wheel - 64) / 63;
-    return { ...note, expression: { ...expression, timbre }, sequenceSourceExpressionTimbre: source };
+    return { ...note, expression: { ...note.expression, timbre }, sequenceSourceExpressionTimbre: source };
   }
   const rawSourceTimbre = note.sequenceSourceTimbre ?? note.timbre;
   const rawSourceTimbre14 = note.sequenceSourceTimbre14 ?? note.timbre14;

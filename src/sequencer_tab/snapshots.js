@@ -117,7 +117,6 @@ export function captureSnapshot(runtime) {
       releaseVelocity: release,
       // Backward-compatible alias for older snapshot consumers.
       velocity: attack,
-      pressure: 0,
       timbre: 0,
     };
 
@@ -178,7 +177,6 @@ export function captureSnapshot(runtime) {
       attackVelocity: attack,
       releaseVelocity: release,
       velocity: attack,
-      pressure: 0,
       timbre: 0,
     };
 
@@ -266,7 +264,7 @@ function applyLegatoSnapshotExpression(runtime, hex, note, transitionMs) {
 }
 
 function applySnapshotExpression(runtime, hex, note) {
-  if (note.expression && hex.applyNormalizedSnapshotPressure) {
+  if (note.expression?.pressure != null && hex.applyNormalizedSnapshotPressure) {
     hex.applyNormalizedSnapshotPressure(readSnapshotExpression(note).pressure);
     applySnapshotTimbre(runtime, hex, note);
     return;
@@ -457,7 +455,7 @@ function commitPreparedSnapshotHexesInTransaction(runtime, prepared, commitTimes
   // /s_new bundle. Other synth families simply omit this optional hook.
   for (const { hex, note } of prepared) {
     hex.prepareSnapshotExpression?.(note);
-    if (note.expression && hex.prepareNormalizedSnapshotPressure) {
+    if (note.expression?.pressure != null && hex.prepareNormalizedSnapshotPressure) {
       hex.prepareNormalizedSnapshotPressure(readSnapshotExpression(note).pressure);
       continue;
     }

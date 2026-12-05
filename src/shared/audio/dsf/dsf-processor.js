@@ -151,6 +151,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
 
   pressureTimbreTarget(voice) {
     const z = (voice.generatedValues ?? voice).pressure;
+    if (z == null) return this.controls.bypassEnvelopesAndVelocity ? 0 : 1;
     const depth = this.controls.pressureToTimbre;
     // Spread the extra light-touch brightness across the stroke. The maximum
     // slope below unity depth is two, even at the first positive Z value.
@@ -214,7 +215,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
 
   pressureLevel(voice) {
     const pressure = (voice.generatedValues ?? voice).pressure;
-    if (!this.controls.pressureToVolume && !this.controls.bypassEnvelopesAndVelocity) return 1;
+    if (!this.controls.bypassEnvelopesAndVelocity && (pressure == null || !this.controls.pressureToVolume)) return 1;
     return pressureResponse(this.controls.pressureToVolume, pressure);
   }
 
@@ -230,7 +231,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
   }
 
   addReleasePluck(voice, previousPressure, pressure) {
-    if (!this.controls.releaseAmount) return;
+    if (!this.controls.releaseAmount || previousPressure == null || pressure == null) return;
     if (pressure >= RELEASE_REARM_PRESSURE && voice.pluckLowWater != null) {
       // Abandoning a lift fades its held accent once as the gesture rearms.
       if (voice.pluckEnd === Infinity) {
@@ -258,7 +259,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
   }
 
   expressiveGain(voice) {
-    if (voice.pluckReleaseOwnsGain) return;
+    if (voice.releaseOwnsGain) return;
     const target = this.pressureLevel(voice);
     if (!this.pressureRampFrames) {
       voice.expressionGain = voice.expressionTarget = target;
@@ -438,13 +439,14 @@ export class DsfProcessor extends AudioWorkletProcessor {
       }
       const osc = new DsfOscillator(sampleRate);
       const voice = { id: event.id, osc, frequency: event.frequency,
-        pressure: this.normalized(event.pressure), timbre: this.normalized(event.timbre),
+        pressure: Number.isFinite(event.pressure) ? this.normalized(event.pressure) : undefined, timbre: this.normalized(event.timbre),
         velocity: Math.max(0, Math.min(127, event.velocity ?? 72)), gain: 0, released: false,
         stage: this.controls.volumeEnvelope === false ? "sustain" : "attack" };
       voice.velocityCurve = velocityCurve(voice.velocity);
       this.initGenerated(voice);
       this.initTimbreEnvelope(voice);
-      voice.mappedPressureTimbre = this.controls.timbreLag ? 0 : this.pressureTimbreTarget(voice);
+      const hasPressure = voice.generatedValues != null || voice.pressure != null;
+      voice.mappedPressureTimbre = this.controls.timbreLag && hasPressure ? 0 : this.pressureTimbreTarget(voice);
       osc.configure(event.frequency, this.controls.bypassEnvelopesAndVelocity ? 0 :
         this.timbreFor(voice, voice.mappedPressureTimbre), this.controls.partials);
       if (this.controls.bypassEnvelopesAndVelocity || this.controls.timbreLag) this.transition(voice, event.frequency);
@@ -462,7 +464,9 @@ export class DsfProcessor extends AudioWorkletProcessor {
       if (!voice) return;
       if (event.command === "frequency" && !voice.released) this.transition(voice, event.frequency);
       if (event.command === "expression" && !voice.released) {
-        const pressure = Number.isFinite(event.pressure) ? this.normalized(event.pressure) : voice.pressure;
+        // A legato snapshot can explicitly clear Z. A Y-only event preserves it.
+        const pressure = event.pressure === null ? undefined :
+          Number.isFinite(event.pressure) ? this.normalized(event.pressure) : voice.pressure;
         const timbre = Number.isFinite(event.timbre) ? this.normalized(event.timbre) : voice.timbre;
         const pressureChanged = pressure !== voice.pressure;
         const timbreChanged = timbre !== voice.timbre;
@@ -473,7 +477,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
         voice.pressure = pressure;
         voice.timbre = timbre;
         if (voice.generated) {
-          if (pressureChanged) voice.generated.pressure(pressure, this.frame * 1000 / sampleRate);
+          if (pressureChanged && pressure != null) voice.generated.pressure(pressure, this.frame * 1000 / sampleRate);
           return;
         }
         if (pressureChanged && (this.controls.bypassEnvelopesAndVelocity || this.controls.pressureToVolume > 0)) this.expressiveGain(voice);
@@ -492,13 +496,13 @@ export class DsfProcessor extends AudioWorkletProcessor {
         const gateReleaseMs = this.controls.bypassEnvelopesAndVelocity ? this.pressureRampFrames * 1000 / sampleRate : 4;
         const releaseMs = this.controls.volumeEnvelope === false ? gateReleaseMs : this.controls.release * releaseScale;
         const pluckTailMs = Math.max(0, (voice.pluckVolumeEnd ?? 0) - this.frame) * 1000 / sampleRate;
-        const pluckRelease = event.fadeMs == null && this.controls.releaseAmount > 0 && voice.pluckVolumeEnd != null;
+        const pluckRelease = !this.controls.volumeEnvelope && event.fadeMs == null && this.controls.releaseAmount > 0 && voice.pluckVolumeEnd != null;
         const continuingLift = pluckRelease && voice.pluckFadeLength > 0 &&
           voice.expressionRemaining === Math.max(0, voice.pluckVolumeEnd - this.frame);
-        if (pluckRelease) {
-          // A finger lift followed by note-off should have a single amplitude decay.
+        if (pluckRelease || this.controls.volumeEnvelope) {
+          // Freeze the current pressure gain when the ADSR takes over the release.
           if (!continuingLift) voice.expressionRemaining = 0;
-          voice.pluckReleaseOwnsGain = true;
+          voice.releaseOwnsGain = true;
         }
         this.envelope(voice, continuingLift ? voice.gain : 0, event.fadeMs ?? (pluckRelease ? pluckTailMs : releaseMs));
         if (pluckRelease) voice.envelopeCurve = "pluck";

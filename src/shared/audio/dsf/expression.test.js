@@ -83,7 +83,7 @@ it("adds pressure gain and a small timbre boost independently per voice", () => 
   const p = new Processor();
   send(p, { command: "controls", controls: { timbre: 0.4, pressureToVolume: true, pressureToTimbre: true, expressionY: true } });
   send(p, { command: "start", id: 1, frequency: 220 });
-  send(p, { command: "start", id: 2, frequency: 440 });
+  send(p, { command: "start", id: 2, frequency: 440, pressure: 0 });
   render(p);
   send(p, { command: "expression", id: 1, pressure: 1, timbre: 1 });
   render(p);
@@ -690,4 +690,59 @@ it("lets release brightness rise on its own clock during a long timbre slew", ()
   render(p, 30000);
   expect(voice.mappedPressureTimbre).toBe(0);
   expect(voice.osc.timbre).toBe(0);
+});
+
+it("plays velocity-only notes and recognizes the first explicit zero pressure on a held note", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { timbre: .3, pressureToVolume: 1.86,
+    pressureToTimbre: .33, timbreLag: 350 } });
+  send(p, { command: "start", id: 1, frequency: 440 });
+  render(p);
+  const voice = p.voices.get(1);
+  expect(voice.expressionGain).toBe(1);
+  expect(voice.osc.timbre).toBeCloseTo(.3);
+  send(p, { command: "expression", id: 1, pressure: 0 });
+  render(p, 20000);
+  expect(voice.expressionGain).toBe(0);
+  expect(voice.osc.timbre).toBe(0);
+});
+
+it.each([false, true])("hands note-off to the volume ADSR from the live level, preceding lift %s", lift => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { pressureToVolume: 1, releaseAmount: .3,
+    releaseDuration: 125, release: 120, releaseVelocityToRelease: 1 } });
+  send(p, { command: "start", id: 1, frequency: 440, pressure: .8 });
+  render(p);
+  if (lift) {
+    send(p, { command: "expression", id: 1, pressure: 0 });
+    render(p, 120);
+  }
+  const voice = p.voices.get(1);
+  const level = voice.gain * voice.expressionGain;
+  expect(level).toBeGreaterThan(0);
+  p.apply({ command: "stop", id: 1, velocity: 127 });
+  expect(voice.gain * voice.expressionGain).toBe(level);
+  expect(voice.expressionRemaining).toBe(0);
+  expect(voice.remaining).toBe(1440);
+  render(p, 1439);
+  expect(p.voices.has(1)).toBe(true);
+  render(p, 1);
+  expect(p.voices.has(1)).toBe(false);
+});
+
+it("keeps the settled volume and timbre of a held note across bypass changes", () => {
+  const p = new Processor();
+  const controls = { volumeEnvelope: false, timbreEnvelope: false, pressureToVolume: 1.86,
+    pressureToTimbre: .33, timbre: .3, expressionY: .65 };
+  send(p, { command: "controls", controls });
+  send(p, { command: "start", id: 1, frequency: 440, pressure: .8, timbre: .2 });
+  render(p);
+  const voice = p.voices.get(1);
+  const level = voice.gain * voice.expressionGain, timbre = voice.osc.timbre;
+  for (const bypassEnvelopesAndVelocity of [true, false]) {
+    send(p, { command: "controls", controls: { ...controls, bypassEnvelopesAndVelocity } });
+    render(p);
+    expect(voice.gain * voice.expressionGain).toBeCloseTo(level, 12);
+    expect(voice.osc.timbre).toBeCloseTo(timbre, 12);
+  }
 });

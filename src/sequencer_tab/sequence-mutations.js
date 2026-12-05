@@ -310,8 +310,9 @@ export function updateEventFieldInSnapshot(snapshot, noteKey, field, rawValue) {
           ...readSnapshotExpression(note), pressure: clampExpression(numeric) } };
       }
       if (field === "timbre") {
-        return { ...normalizeNoteExpression(note), expression: {
-          ...readSnapshotExpression(note), timbre: clampExpression(numeric) } };
+        const normalized = normalizeNoteExpression(note);
+        return { ...normalized, expression: {
+          ...normalized.expression, timbre: clampExpression(numeric) } };
       }
       return note;
     }),

@@ -92,3 +92,13 @@ it("all built-in sequence notes contain only valid normalized expression", () =>
   }
   expect(count).toBeGreaterThan(1000);
 });
+
+it("keeps a timbre-only snapshot pressure-free through storage, cue derivation and MIDI projection", () => {
+  const note = normalizeNoteExpression({ id: "a", midicents: 69, timbre: 80 });
+  const group = deriveSnapshotTriggerGroups({ id: 1, length: 1, notes: [note] })[0];
+  const played = applySequenceTimbreModWheelToNote(group.events[0], 32);
+  expect(played.expression.timbre).toBeGreaterThan(0);
+  expect(played.expression).not.toHaveProperty("pressure");
+  expect(snapshotMidiExpression(played)).not.toHaveProperty("pressure14");
+  expect(normalizeNoteExpression({ ...note, expression: { pressure: 0, timbre: .5 } }).expression.pressure).toBe(0);
+});

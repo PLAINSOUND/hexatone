@@ -76,7 +76,7 @@ describe("sequencer snapshots", () => {
         attackVelocity: 113,
         releaseVelocity: 113,
         velocity: 113,
-        expression: { pressure: 0, timbre: 0 },
+        expression: { timbre: 0 },
       },
     ]);
   });
@@ -92,7 +92,7 @@ describe("sequencer snapshots", () => {
       attackVelocity: 101,
       releaseVelocity: 35,
       velocity: 101,
-      expression: { pressure: 0, timbre: 0 },
+      expression: { timbre: 0 },
     });
   });
 
@@ -274,7 +274,7 @@ describe("sequencer snapshots", () => {
         attackVelocity: 120,
         releaseVelocity: 120,
         velocity: 120,
-        expression: { pressure: 0, timbre: 0 },
+        expression: { timbre: 0 },
       },
     ]);
   });

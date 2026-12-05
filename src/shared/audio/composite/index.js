@@ -10,7 +10,7 @@ import { stopRetiredSuperSonicOutputs } from "../supersonic/transport.js";
 import { PATCH_FADE_MS, stopFadingOutputToggles } from "../output-toggle.js";
 
 import { outputAttackGroup } from "../../midi/output-transaction.js";
-import { expressionToMidi, MIDI_EXPRESSION_14_MAX, readSnapshotExpression, snapshotMidiExpression } from "../../../sequencer_tab/snapshot-expression.js";
+import { expressionToMidi, MIDI_EXPRESSION_14_MAX, hasSnapshotPressure, readSnapshotExpression, snapshotMidiExpression } from "../../../sequencer_tab/snapshot-expression.js";
 
 const expressionStateBySynths = new WeakMap();
 const pitchReferenceBySynth = new WeakMap();
@@ -242,11 +242,12 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
           hexes[i] = child;
           child.prepareSnapshotExpression?.(note);
           const expression = readSnapshotExpression(note);
-          if (child.prepareNormalizedSnapshotPressure) child.prepareNormalizedSnapshotPressure(expression.pressure);
-          else child.prepareSnapshotPressure?.(expressionToMidi(expression.pressure), expressionToMidi(expression.pressure, MIDI_EXPRESSION_14_MAX));
+          const hasPressure = hasSnapshotPressure(note);
+          if (hasPressure && child.prepareNormalizedSnapshotPressure) child.prepareNormalizedSnapshotPressure(expression.pressure);
+          else if (hasPressure) child.prepareSnapshotPressure?.(expressionToMidi(expression.pressure), expressionToMidi(expression.pressure, MIDI_EXPRESSION_14_MAX));
           child._attackGroup = this._attackGroup;
           child.noteOn?.(timestamp);
-          child.applyNormalizedSnapshotPressure?.(expression.pressure);
+          if (hasPressure) child.applyNormalizedSnapshotPressure?.(expression.pressure);
           child.applyNormalizedSnapshotTimbre?.(expression.timbre);
           recovered = true;
         }
@@ -390,10 +391,10 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
       transitionSnapshotExpression(note, durationMs) {
         const canonical = note.expression ? readSnapshotExpression(note) : null;
         if (canonical) {
-          this._compositeNormalizedPressure = canonical.pressure;
+          this._compositeNormalizedPressure = note.expression.pressure == null ? null : canonical.pressure;
           this._compositeNormalizedTimbre = canonical.timbre;
-          this._compositeLastPressure = expressionToMidi(canonical.pressure);
-          this._compositeLastPressure14 = expressionToMidi(canonical.pressure, MIDI_EXPRESSION_14_MAX);
+          this._compositeLastPressure = note.expression.pressure == null ? null : expressionToMidi(canonical.pressure);
+          this._compositeLastPressure14 = note.expression.pressure == null ? null : expressionToMidi(canonical.pressure, MIDI_EXPRESSION_14_MAX);
           this._compositeLastTimbre = expressionToMidi(canonical.timbre);
           this._compositeLastTimbre14 = expressionToMidi(canonical.timbre, MIDI_EXPRESSION_14_MAX);
         }

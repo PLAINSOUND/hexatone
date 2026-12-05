@@ -10,7 +10,7 @@ const FADER_HELP = Object.freeze({
   ...Object.fromEntries(DSF_AMOUNT_ROUTES.map(route => [route.control, modulationRouteDescription(route.control)])),
   releaseAmount: "Brightness added as falling pressure reaches MIDI 24 or below. Zero turns the release accent off.",
   releaseSpeed: "Time for the release brightness to rise.",
-  releaseDuration: "Time for the released note to fade to silence.",
+  releaseDuration: "Duration of the pressure lift. On note-off, an enabled volume ADSR uses its own Release time.",
   timbreLag: "Time for pressure-driven timbre to travel its full range. In bypass mode the Timbre fader and pressure boost set that range. Smaller changes take proportionally less time.",
   pressureToVolume: modulationRouteDescription("pressureToVolume"),
   pressureToTimbre: modulationRouteDescription("pressureToTimbre"),

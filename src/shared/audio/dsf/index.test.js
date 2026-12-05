@@ -64,3 +64,15 @@ it("broadcasts wheel and foot timbre to held voices and remembers it for new not
   synth.makeHex(null, 2400).noteOn();
   expect(mocks.messages.at(-1)).toMatchObject({ command: "start", timbre: 1 });
 });
+
+it("preserves absent and explicit zero pressure on snapshot attacks and legato handoffs", async () => {
+  const synth = await createDsfSynth();
+  const hex = synth.makeHex(null, 0);
+  hex.prepareSnapshotExpression({ expression: { timbre: .3 } });
+  hex.noteOn();
+  expect(mocks.messages.at(-1)).toMatchObject({ command: "start", pressure: undefined, timbre: .3 });
+  hex.transitionSnapshotExpression({ expression: { pressure: 0, timbre: .6 } });
+  expect(mocks.messages.at(-1)).toMatchObject({ command: "expression", pressure: 0, timbre: .6 });
+  hex.transitionSnapshotExpression({ expression: { timbre: .5 } });
+  expect(mocks.messages.at(-1)).toMatchObject({ command: "expression", pressure: null, timbre: .5 });
+});
