@@ -116,22 +116,27 @@ export function applyTimbreCC74(hex, value, value14 = null) {
   if (!hex || hex.release) return;
   const rawCC74 = Math.max(0, Math.min(127, Number(value) || 0));
   const exquis = this.controller?.id === "exquis";
+  const reverseHakenY = this.controller?.id === "hakenaudio" && this.inputRuntime?.hakenReverseY;
   if (exquis) hex._exquisRawCC74 = rawCC74;
-  const cc74 = exquis ? shapeExquisExpressionY(rawCC74,
+  const inputCC74 = reverseHakenY ? 127 - rawCC74 : rawCC74;
+  const cc74 = exquis ? shapeExquisExpressionY(inputCC74,
     this.exquisExpressionYCenter ?? this.settings?.osc_brightness ?? 0.2) : rawCC74;
   const cc7414 = Number.isFinite(value14)
-    ? exquis ? cc74 * 128 : Math.max(0, Math.min(16256, Number(value14))) : null;
+    ? exquis ? cc74 * 128 : reverseHakenY
+      ? 16256 - Math.max(0, Math.min(16256, Number(value14)))
+      : Math.max(0, Math.min(16256, Number(value14))) : null;
+  const outputCC74 = reverseHakenY && !exquis ? inputCC74 : cc74;
   const polyphonicTimbre = !!this.inputRuntime?.mpeInput;
-  hex._lastCC74 = cc74;
+  hex._lastCC74 = outputCC74;
   hex._lastCC7414 = cc7414;
-  if (applyTransferredCC74(hex, cc74, { polyTimbre: polyphonicTimbre })) return;
+  if (applyTransferredCC74(hex, outputCC74, { polyTimbre: polyphonicTimbre })) return;
   if (polyphonicTimbre) {
-    if (cc7414 != null) hex.polyTimbre?.(cc74, cc7414);
-    else hex.polyTimbre?.(cc74);
+    if (cc7414 != null) hex.polyTimbre?.(outputCC74, cc7414);
+    else hex.polyTimbre?.(outputCC74);
     return;
   }
-  if (cc7414 != null) hex.cc74?.(cc74, cc7414);
-  else hex.cc74?.(cc74);
+  if (cc7414 != null) hex.cc74?.(outputCC74, cc7414);
+  else hex.cc74?.(outputCC74);
 }
 
 export function normalizePitchBend14(value) {

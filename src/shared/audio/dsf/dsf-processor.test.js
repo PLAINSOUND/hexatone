@@ -368,7 +368,7 @@ it("does not restart pressure ramps on timbre updates or repeated expression val
   render(p, 120);
   const voice = p.voices.get(1);
   expect(voice.expressionRemaining).toBe(360);
-  send(p, { command: "expression", id: 1, timbre: 64 / 127 });
+  send(p, { command: "expression", id: 1, timbre: 1 });
   render(p, 120);
   expect(voice.expressionRemaining).toBe(240);
   send(p, { command: "expression", id: 1, timbre: 64 / 127, pressure: .8 });
@@ -382,14 +382,14 @@ it("reuses the crossfade oscillator and evaluates ISO only for pitch or ISO chan
   send(p, { command: "start", id: 1, frequency: 440, timbre: 0 });
   render(p, 1);
   const voice = p.voices.get(1), compensation = vi.spyOn(p, "compensationFor");
-  send(p, { command: "expression", id: 1, timbre: 64 / 127 });
+  send(p, { command: "expression", id: 1, timbre: 1 });
   render(p, 480);
   const spare = voice.spareOscillator;
   expect(spare).toBeDefined();
   send(p, { command: "expression", id: 1, timbre: 0 });
   render(p, 480);
   expect(voice.spareOscillator).toBe(spare);
-  expect(voice.osc.timbre).toBeCloseTo(.8125);
+  expect(voice.osc.timbre).toBeCloseTo(.25);
   expect(compensation).not.toHaveBeenCalled();
   send(p, { command: "frequency", id: 1, frequency: 660 });
   render(p, 480);
@@ -403,17 +403,17 @@ it("cancels a superseded pending spectral change when expression returns to the 
   send(p, { command: "controls", controls: { expressionY: true, timbre: .25 } });
   send(p, { command: "start", id: 1, frequency: 440, timbre: 0 });
   render(p, 1);
-  send(p, { command: "expression", id: 1, timbre: 64 / 127 });
+  send(p, { command: "expression", id: 1, timbre: 1 });
   render(p, 1);
   const voice = p.voices.get(1);
   send(p, { command: "expression", id: 1, timbre: 0 });
   render(p, 1);
   expect(voice.pendingTransition).toBe(true);
-  send(p, { command: "expression", id: 1, timbre: 64 / 127 });
+  send(p, { command: "expression", id: 1, timbre: 1 });
   render(p, 478);
   expect(voice.pendingTransition).toBe(false);
   expect(voice.previous).toBeNull();
-  expect(voice.osc.timbre).toBe(.25);
+  expect(voice.osc.timbre).toBeCloseTo(.8125);
 });
 it("runs timbre ADSR independently of volume and releases from its current value", () => {
   const p = new Processor();

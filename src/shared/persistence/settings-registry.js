@@ -228,6 +228,14 @@ export const SETTINGS_REGISTRY = [
       "Haken Continuum X glide mode: Rastered Attack + Pitch Bend (pitch_bending) or Rastered Notes (raster_to_notes)",
   },
   {
+    key: "hakenaudio_reverse_y",
+    tier: "local",
+    type: "bool",
+    default: false,
+    perController: true,
+    description: "Reverse incoming Haken Continuum Y/timbre values, including MPE+ 14-bit CC74",
+  },
+  {
     key: "hakenaudio_glide_flip_cc",
     tier: "local",
     type: "int",

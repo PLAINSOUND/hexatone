@@ -1189,6 +1189,7 @@ MIDIio.propTypes = {
     midiin_bend_flip: PropTypes.bool,
     hakenaudio_x_glide_shaping: PropTypes.number,
     hakenaudio_x_glide_mode: PropTypes.string,
+    hakenaudio_reverse_y: PropTypes.bool,
     hakenaudio_pressure_velocity: PropTypes.number,
     hakenaudio_note_off_delay: PropTypes.number,
     hakenaudio_raster_throttle_ms: PropTypes.number,

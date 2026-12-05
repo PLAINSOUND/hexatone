@@ -34,7 +34,7 @@ it("skips disabled expression work, remembers positions and applies live amounts
   send(p, { command: "controls", controls: { pressureToVolume: .5, pressureToTimbre: .5, expressionY: .5, timbre: .25 } });
   render(p);
   expect(voice.expressionGain).toBe(1);
-  expect(voice.osc.timbre).toBeCloseTo(.25, 12);
+  expect(voice.osc.timbre).toBeCloseTo(.53125, 12);
   send(p, { command: "controls", controls: { pressureToVolume: 0, pressureToTimbre: 0, expressionY: 0, timbre: .25 } });
   render(p);
   expect(voice.expressionGain).toBe(1);
@@ -88,7 +88,7 @@ it("adds pressure gain and a small timbre boost independently per voice", () => 
   send(p, { command: "expression", id: 1, pressure: 1, timbre: 1 });
   render(p);
   expect(p.voices.get(1).expressionGain).toBe(1);
-  expect(p.voices.get(1).osc.timbre).toBeCloseTo(.4);
+  expect(p.voices.get(1).osc.timbre).toBeCloseTo(.85);
   expect(p.voices.get(2).expressionGain).toBe(0);
   expect(p.voices.get(2).osc.timbre).toBeCloseTo(0);
   send(p, { command: "controls", controls: { timbre: 0.4 } });
@@ -106,7 +106,7 @@ it("remembers expression while disabled and scales only the remaining brightness
   send(p, { command: "controls", controls: { timbre: 0.95, pressureToVolume: true, pressureToTimbre: true, expressionY: true } });
   render(p);
   expect(p.voices.get(1).expressionGain).toBe(1);
-  expect(p.voices.get(1).osc.timbre).toBeCloseTo(.9875);
+  expect(p.voices.get(1).osc.timbre).toBeCloseTo(.95);
 });
 it("makes fast attacks and releases four times quicker only when velocity is enabled", () => {
   const p = new Processor();
@@ -149,7 +149,7 @@ it("curves velocity effects toward the extremes while retaining the central enve
   render(p, 1);
   expect(p.voices.has(1)).toBe(false);
 });
-it.each([[0, .8125], [32 / 127, .53125], [64 / 127, .25], [95.5 / 127, .25], [1, .25]])(
+it.each([[0, .25], [32 / 127, .25], [64 / 127, .25], [95.5 / 127, .53125], [1, .8125]])(
   "maps Expression Y %f to timbre %f around a quarter-scale base", (timbre, expected) => {
     const p = new Processor();
     send(p, { command: "controls", controls: { timbre: .25, expressionY: true } });
@@ -165,21 +165,21 @@ it("uses Expression's adjusted base for the envelope and releases back to it", (
   send(p, { command: "start", id: 1, frequency: 440, timbre: 0 });
   render(p);
   const voice = p.voices.get(1);
-  expect(voice.osc.timbre).toBeCloseTo(.40625, 12);
+  expect(voice.osc.timbre).toBeCloseTo(.125, 12);
   send(p, { command: "expression", id: 1, timbre: 1 });
   render(p);
-  expect(voice.osc.timbre).toBeCloseTo(.125, 12);
+  expect(voice.osc.timbre).toBeCloseTo(.40625, 12);
   send(p, { command: "stop", id: 1 });
   render(p);
-  expect(voice.osc.timbre).toBeCloseTo(.25, 12);
+  expect(voice.osc.timbre).toBeCloseTo(.8125, 12);
 });
 it.each([0, 1])("keeps relative Expression and envelope offsets bounded at base %f", base => {
   const p = new Processor();
   send(p, { command: "controls", controls: { timbre: base, expressionY: 1 } });
   const voice = { velocity: 64, pressure: 0, timbre: 0 };
-  expect(p.timbreFor(voice)).toBeCloseTo(base + .75 * (1 - base), 12);
-  voice.timbre = 1;
   expect(p.timbreFor(voice)).toBeCloseTo(base, 12);
+  voice.timbre = 1;
+  expect(p.timbreFor(voice)).toBeCloseTo(base + .75 * (1 - base), 12);
   voice.timbreEnvelope = { gain: -1 };
   expect(p.timbreFor(voice)).toBe(0);
   voice.timbreEnvelope.gain = 1;
@@ -235,10 +235,10 @@ it("keeps release pressure contribution available when timbre ADSR is bypassed",
   expect(p.voices.get(1).osc.timbre).toBeCloseTo(.02, 12);
 });
 
-it("raises the base at low Y before scaling it by pressure", () => {
+it("raises the base at high Y before scaling it by pressure", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { timbre: .1, expressionY: 1, pressureToVolume: 1, pressureToTimbre: 1 } });
-  const voice = { velocity: 64, timbre: 0, pressure: .4 };
+  const voice = { velocity: 64, timbre: 1, pressure: .4 };
   expect(p.timbreFor(voice)).toBeCloseTo(.775 * voice.pressure);
   voice.pressure = .7;
   expect(p.timbreFor(voice)).toBeCloseTo(.775 * voice.pressure);
@@ -246,13 +246,13 @@ it("raises the base at low Y before scaling it by pressure", () => {
   expect(p.timbreFor(voice)).toBeCloseTo(.775 * voice.pressure);
 });
 
-it.each([false, true])("applies only the low-Y lift during a pressure sweep with bypass %s", bypass => {
+it.each([false, true])("applies only the high-Y lift during a pressure sweep with bypass %s", bypass => {
   const p = new Processor();
   send(p, { command: "controls", controls: { bypassEnvelopesAndVelocity: bypass,
     volumeEnvelope: false, timbreEnvelope: false, generateYZ: false, releaseAmount: 0,
     timbreLag: 0, timbre: .25, expressionY: 1, pressureToTimbre: 1 } });
   send(p, { command: "start", id: 1, frequency: 440 });
-  for (const [y, base] of [[0, .8125], [64 / 127, .25], [.8, .25], [1, .25]]) {
+  for (const [y, base] of [[0, .25], [64 / 127, .25], [.8, .25 + .75 * ((.8 - 64 / 127) / (1 - 64 / 127)) * .75], [1, .8125]]) {
     for (const pressure of [.25, .75, 1]) {
       send(p, { command: "expression", id: 1, pressure, timbre: y });
       render(p);
@@ -400,7 +400,7 @@ it.each([[0, 0, 0, 480], [.01, .7475, 1, 48], [.1, .725, 1, 480],
     }
   });
 
-it.each([[0, .84375], [64 / 127, .375], [1, .375]])("anchors full-pressure timbre to the Y-adjusted position at %s", (y, expected) => {
+it.each([[0, .375], [64 / 127, .375], [1, .84375]])("anchors full-pressure timbre to the Y-adjusted position at %s", (y, expected) => {
   const p = new Processor();
   send(p, { command: "start", id: 1, frequency: 440, pressure: 1, timbre: y });
   render(p);

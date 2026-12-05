@@ -52,6 +52,18 @@ describe("input/keys-expression-runtime timbre routing", () => {
     expect(cc74).not.toHaveBeenCalled();
   });
 
+  it("reverses Haken Expression Y for both 7-bit and 14-bit MPE+ values", () => {
+    const polyTimbre = vi.fn();
+    const hex = { release: false, polyTimbre };
+    const keys = { controller: { id: "hakenaudio" }, inputRuntime: { mpeInput: true, hakenReverseY: true } };
+
+    applyTimbreCC74.call(keys, hex, 20, 2560);
+
+    expect(hex._lastCC74).toBe(107);
+    expect(hex._lastCC7414).toBe(13696);
+    expect(polyTimbre).toHaveBeenCalledWith(107, 13696);
+  });
+
   it("keeps non-MPE CC74 on the generic cc74 path", () => {
     const polyTimbre = vi.fn();
     const cc74 = vi.fn();

@@ -290,6 +290,13 @@ const HakenContinuumSettings = ({
         }}
       />
 
+      <label title="Reverse incoming MPE+ Y/timbre values only. This applies to 7-bit and 14-bit CC74 and does not change X glide or pitch bend.">
+        Reverse Y Response
+        <input type="checkbox" checked={!!settings.hakenaudio_reverse_y}
+          onChange={event => updateHakenPref("hakenaudio_reverse_y", event.currentTarget.checked,
+            { hakenaudio_reverse_y: event.currentTarget.checked })} />
+      </label>
+
       <label title="Controls how Continuum X-axis finger movement is translated. Rastered Attack + Pitch Bend snaps the attack and then applies continuous bend that follows the Hexatone scale. Rastered Notes turns the glide into a cascade of discrete note retriggering: each time the bend crosses a new note boundary a note-off and a fresh note-on are emitted.">
         Continuum X Glide
         <select

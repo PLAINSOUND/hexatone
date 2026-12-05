@@ -6,6 +6,21 @@ import {
 } from "../../shared/controllers/continuum-raster-filters.js";
 
 describe("HakenContinuumSettings", () => {
+  it("places Reverse Y Response before Continuum X Glide and saves the preference", () => {
+    const onChange = vi.fn();
+    const saveControllerPref = vi.fn();
+    render(<HakenContinuumSettings ctrl={{ id: "hakenaudio" }} settings={{}}
+      onChange={onChange} saveControllerPref={saveControllerPref} />);
+
+    const reverse = screen.getByRole("checkbox", { name: "Reverse Y Response" });
+    const glide = screen.getByRole("combobox", { name: "Continuum X Glide" });
+    expect(reverse.closest("label").compareDocumentPosition(glide.closest("label")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(reverse);
+    expect(onChange).toHaveBeenCalledWith("hakenaudio_reverse_y", true);
+    expect(saveControllerPref).toHaveBeenCalledWith(expect.anything(), "hakenaudio_reverse_y", true,
+      expect.anything(), { hakenaudio_reverse_y: true });
+  });
+
   it("shows default attack suppression and off at zero", () => {
     const props = {
       ctrl: { id: "hakenaudio" },
