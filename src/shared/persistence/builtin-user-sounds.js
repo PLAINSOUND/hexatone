@@ -168,7 +168,7 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
         dsf_velocityToAttackPercent: 0,
         dsf_releaseVelocityToReleasePercent: 0,
         dsf_pressureToVolumePercent: 0,
-        dsf_pressureToTimbrePercent: 0,
+        dsf_pressureToTimbrePercent: 50,
         dsf_expressionYPercent: 0,
       },
     },

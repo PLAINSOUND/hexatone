@@ -6,6 +6,8 @@ export const DSF_RESPONSE_PROFILE = Object.freeze({
   velocityToTimbre: Object.freeze({ depth: 0.25, linearWeight: 0.5 }),
   velocityToAttack: Object.freeze({ low: 4, high: 0.25 }),
   releaseVelocityToRelease: Object.freeze({ low: 4, high: 0.25 }),
+  pressureToVolume: Object.freeze({ maximumDb: 12 }),
+  pressureToTimbre: Object.freeze({ depth: 0.5 }),
   expressionYTimbre: Object.freeze({ center: 64 / 127, high: 0.75 }),
 });
 const VELOCITY_TAN_STEEPNESS = 1.2;
@@ -20,8 +22,8 @@ export const DSF_MODULATION_ROUTES = Object.freeze([
   route("velocityToTimbre", "Velocity → Timbre", "velocity", ["timbre"], "add", "tangent", "note-on/live"),
   route("velocityToAttack", "Velocity → Attack", "velocity", ["volumeAttack", "timbreAttack"], "multiply", "tangent", "note-on"),
   route("releaseVelocityToRelease", "Release Velocity → Release", "releaseVelocity", ["volumeRelease", "timbreRelease"], "multiply", "tangent", "note-off"),
-  route("pressureToVolume", "Pressure → Volume", "pressure", ["volume"], "multiply", "power", "control"),
-  route("pressureToTimbre", "Pressure → Timbre", "pressure", ["timbre"], "multiply", "power", "control"),
+  route("pressureToVolume", "Pressure → Volume", "pressure", ["volume"], "multiply", "cubic", "control"),
+  route("pressureToTimbre", "Pressure → Timbre", "pressure", ["timbre"], "add", "cubic", "control"),
   route("expressionY", "Expression (Y)", "expressionY", ["timbre"], "add", "high-Y lift", "control"),
 ]);
 export const DSF_AMOUNT_ROUTES = Object.freeze(DSF_MODULATION_ROUTES.slice(0, 4));
@@ -62,6 +64,25 @@ export function velocityTimbreDepth(depth, profile = DSF_RESPONSE_PROFILE) {
   const amount = Number.isFinite(Number(depth)) ? Math.max(0, Math.min(1, Number(depth))) : 0;
   return amount * profile.velocityToTimbre.depth;
 }
+export function pressureVolumeBoostDb(depth, profile = DSF_RESPONSE_PROFILE) {
+  const amount = Number.isFinite(Number(depth)) ? Math.max(0, Math.min(2, Number(depth))) : 0;
+  return profile.pressureToVolume.maximumDb * amount / 2;
+}
+export function pressureVolumeCurve(pressure) {
+  const amount = unitValue(pressure);
+  return amount * amount * amount;
+}
+export function pressureVolumeMultiplier(depth, pressure, profile = DSF_RESPONSE_PROFILE) {
+  const db = pressureVolumeBoostDb(depth, profile) * pressureVolumeCurve(pressure);
+  return 10 ** (db / 20);
+}
+export function pressureTimbreDepth(depth, profile = DSF_RESPONSE_PROFILE) {
+  const amount = Number.isFinite(Number(depth)) ? Math.max(0, Math.min(1, Number(depth))) : 0.5;
+  return profile.pressureToTimbre.depth * (2 * amount - 1);
+}
+export function pressureTimbreOffset(depth, pressure, profile = DSF_RESPONSE_PROFILE) {
+  return pressureTimbreDepth(depth, profile) * pressureVolumeCurve(pressure);
+}
 export function velocityTimeFactor(depth, range) {
   const amount = Number.isFinite(Number(depth)) ? Math.max(0, Math.min(1, Number(depth))) : 0;
   return range.low ** amount;
@@ -100,8 +121,8 @@ export function expressionYTimbre(compiled, value) {
   return (value - compiled.yCenter) * compiled.yHighSlope;
 }
 export function modulationRouteDescription(control, profile = DSF_RESPONSE_PROFILE) {
-  if (control === "pressureToVolume") return "When this route is active, pressure scales the current volume envelope level, or the base volume with its ADSR off. Smoothing rises from 1 ms at 1% to 10 ms at 10%, stays at 10 ms through 100%, then increases gradually to 20 ms at 200%. Lower amounts keep light touches closer to full volume. At 100%, amplitude follows pressure linearly. Higher settings boost the upper half of pressure travel, reaching up to twice the Oscillator Volume level at full pressure. This route is inactive in Bypass.";
-  if (control === "pressureToTimbre") return "When this route is active, pressure shapes timbre relative to the Y-adjusted Timbre setting, after envelope and velocity adjustments. At 100% the response is linear; above 100% it gains extra brightness at high pressure. This route is inactive in Bypass.";
+  if (control === "pressureToVolume") return `The readout shows the maximum boost in decibels: 0–200% maps to 0–${profile.pressureToVolume.maximumDb} dB. Pressure 0 adds no gain; deeper pressure adds more, reaching the selected boost at MIDI 127 through a cubic curve. The gain multiplies the current Volume envelope level, or the base level when its ADSR is off. Smoothing rises from 1 ms at 1% to 10 ms at 10%, then gradually to 20 ms at 200%. This route is inactive in Bypass.`;
+  if (control === "pressureToTimbre") return `The fader is bipolar: its center value (50%, the default) does nothing, the left end lowers Timbre, and the right end raises it. Pressure 0 has no effect; the selected signed offset is reached at MIDI 127 through the same deep-pressure cubic curve. The endpoints are −${profile.pressureToTimbre.depth} at the left and +${profile.pressureToTimbre.depth} at the right. This route is inactive in Bypass.`;
   if (control === "expressionY") {
     const range = profile.expressionYTimbre;
     return `High Y brightens the Timbre setting before pressure and envelopes are applied. At full Expression Y, MIDI ${Math.round(range.center * 127)} is neutral and MIDI 127 moves it ${range.high * 100}% of the way toward 1.`;

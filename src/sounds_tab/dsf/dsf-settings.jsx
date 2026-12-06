@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { useWorkingSoundSettings } from "../../shared/audio/use-sound-session.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
-import { DSF_AMOUNT_ROUTES, modulationRouteDescription, velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
+import { DSF_AMOUNT_ROUTES, modulationRouteDescription, pressureTimbreDepth, pressureVolumeBoostDb, velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings, dsfEnvelopeStep, dsfRange } from "../../shared/audio/dsf/controls.js";
 import { DSF_EXPRESSION_PROFILE_KEYS, dsfExpressionProfileFromControls, readDsfExpressionProfiles, writeDsfExpressionProfiles } from "../../shared/audio/dsf/expression-profiles.js";
 
@@ -27,6 +27,14 @@ const velocityVolumeBoostLabel = amount => {
 const velocityTimbreDepthLabel = amount => `±${velocityTimbreDepth(amount).toFixed(2)}`;
 const velocityAttackFactorLabel = amount => `×/÷${velocityAttackFactor(amount).toFixed(2)}`;
 const velocityReleaseFactorLabel = amount => `×/÷${velocityReleaseFactor(amount).toFixed(2)}`;
+const pressureVolumeBoostLabel = amount => {
+  const db = pressureVolumeBoostDb(amount);
+  return db === 0 ? "0.0 dB" : `+${db.toFixed(1)} dB`;
+};
+const pressureTimbreDepthLabel = amount => {
+  const offset = pressureTimbreDepth(amount);
+  return offset < 0 ? `−${Math.abs(offset).toFixed(2)}` : offset > 0 ? `+${offset.toFixed(2)}` : "0.00";
+};
 const velocityRouteValue = (control, controls) => {
   if (control === "velocityToVolume") return velocityVolumeBoostLabel(controls.velocityToVolume);
   if (control === "velocityToTimbre") return velocityTimbreDepthLabel(controls.velocityToTimbre);
@@ -83,16 +91,20 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
   const bypassControls = new Set(["volume", "iso226", "partials", "timbre"]);
   const volumeKeys = ["attack", "decay", "sustain", "release"];
   const timbreKeys = ["timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease"];
-  const timeKeys = ["timbreLag", "attack", "decay", "release", "timbreAttack", "timbreDecay", "timbreRelease"];
+  const timeKeys = ["attack", "decay", "release", "timbreAttack", "timbreDecay", "timbreRelease"];
+  const fineTimeKeys = [...timeKeys, "timbreLag"];
+  const faderDefaultValue = key => key === "timbreLag" ? 500
+    : key === "pressureToVolume" ? 1
+      : (fineTimeKeys.includes(key) || key === "partials") ? undefined : DSF_DEFAULTS[key];
   const renderFader = ([key, label, step, display]) => <label
     class={display === "Off" ? "dsf-pressure-off" : undefined}
     title={FADER_HELP[key] ?? (timeKeys.includes(key) ? "Hold Shift while dragging for fine adjustment." : undefined)}>
     {label}<span class="sidebar-input settings-form__range-row">
-      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={key === "velocityToVolume" || key === "velocityToTimbre" || key === "velocityToAttack" || key === "releaseVelocityToRelease" || display === "Off" ? display : undefined} min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
+      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={key === "velocityToVolume" || key === "velocityToTimbre" || key === "velocityToAttack" || key === "releaseVelocityToRelease" || key === "pressureToVolume" || key === "pressureToTimbre" || display === "Off" ? display : undefined} min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
         exponent={key === "partials" ? 2 : 1}
-        fineDrag={timeKeys.includes(key)}
+        fineDrag={fineTimeKeys.includes(key)}
         knee={timeKeys.includes(key) ? { value: 100, position: 0.4, exponent: 2 } : undefined}
-        defaultValue={(timeKeys.includes(key) || key === "partials") ? undefined : DSF_DEFAULTS[key]} value={controls[key]}
+        defaultValue={faderDefaultValue(key)} value={controls[key]}
         onInputValue={value => soundSession ? soundSession.setParameter(`dsf_${key}`, value) : save(`dsf_${key}`, value)}
         onCommitValue={soundSession?.flush} />
       <span class="settings-form__range-value">{display}</span>
@@ -147,7 +159,9 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
           velocityRouteValue(control, controls)])}
       </Fragment>)}
       {!isBypass && [["pressureToVolume", "Pressure → Volume"], ["pressureToTimbre", "Pressure → Timbre"]].map(([key, label]) =>
-        <Fragment key={key}>{renderFader([key, label, 0.01, `${Math.round(controls[key] * 100)}%`])}</Fragment>)}
+        <Fragment key={key}>{renderFader([key, label, 0.01, key === "pressureToVolume"
+          ? pressureVolumeBoostLabel(controls.pressureToVolume)
+          : pressureTimbreDepthLabel(controls.pressureToTimbre)])}</Fragment>)}
       {!isBypass && <>
         {renderFader(["timbreLag", "Timbre Lag", dsfEnvelopeStep, `${controls.timbreLag} ms`])}
         {renderFader(["releaseAmount", "Release Amount", .01, controls.releaseAmount ? `${Math.round(controls.releaseAmount * 100)}%` : "Off"])}

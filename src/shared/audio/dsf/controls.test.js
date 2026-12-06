@@ -15,7 +15,7 @@ it("uses the requested DSF preset consistently in the engine and saved settings"
 it("preserves saved zero times and disabled response options", () => {
   expect(dsfControlsFromSettings({ dsf_attack: 0, dsf_release: 0, dsf_velocity: false,
     dsf_pressureToVolume: false, dsf_pressureToTimbre: false, dsf_expressionY: false, dsf_iso226: false })).toMatchObject({
-    attack: 0, release: 0, velocity: false, pressureToVolume: 0, pressureToTimbre: 0, expressionY: 0, iso226: 0,
+    attack: 0, release: 0, velocity: false, pressureToVolume: 0, pressureToTimbre: .5, expressionY: 0, iso226: 0,
   });
 });
 it("bounds ADSR values and preserves a saved zero sustain", () => {
@@ -28,7 +28,9 @@ it("accepts ISO amounts and the previous checkbox values", () => {
     expect(normalizeDsfControls({ iso226: value }).iso226).toBe(expected);
 });
 it.each(["pressureToVolume", "pressureToTimbre", "expressionY"])("migrates and bounds the %s amount", key => {
-  for (const [value, expected] of [[true, 1], [false, 0], ["true", 1], ["false", 0], [.35, .35], [-1, 0], [3, key === "expressionY" ? 1 : 2]]) {
+  const disabled = key === "pressureToTimbre" ? .5 : 0;
+  for (const [value, expected] of [[true, 1], [false, disabled], ["true", 1], ["false", disabled], [.35, .35], [-1, 0],
+    [3, key === "pressureToVolume" ? 2 : 1]]) {
     expect(normalizeDsfControls({ [key]: value })[key]).toBe(expected);
     expect(dsfControlsFromSettings({ [`dsf_${key}`]: value })[key]).toBe(expected);
   }

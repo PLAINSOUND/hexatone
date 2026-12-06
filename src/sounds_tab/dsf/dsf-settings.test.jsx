@@ -32,7 +32,7 @@ it.each([["Pressure → Volume", "pressureToVolume"], ["Pressure → Timbre", "p
     expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, 0);
     expect(localStorage.getItem(`dsf_${key}`)).toBe("0");
     fireEvent.keyDown(slider, { key: "End" });
-    expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, key === "expressionY" ? 1 : 2);
+    expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, ["pressureToTimbre", "expressionY"].includes(key) ? 1 : 2);
     localStorage.removeItem(`dsf_${key}`);
   },
 );

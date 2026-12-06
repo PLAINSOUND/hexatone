@@ -5,17 +5,13 @@ import { normalizeDsfControls } from "./controls.js";
 import {
   compileDsfModulation, tangentVelocityCurve, velocityVolumeMultiplier,
   velocityAttackMultiplier, velocityReleaseMultiplier, relativeTimbreOffset,
+  pressureVolumeMultiplier, pressureTimbreDepth, pressureTimbreOffset,
   expressionYTimbre, unitValue,
 } from "./modulation.js";
 
 const MAX_VOICES = 64;
 const MAX_QUEUE = 4096;
 const TRANSITION_SECONDS = 0.01;
-function pressureResponse(depth, pressure) {
-  if (!depth || !pressure) return 0;
-  if (depth <= 1) return 1 - depth * (1 - pressure);
-  return pressure + (depth - 1) * Math.max(0, 2 * pressure - 1) ** 3;
-}
 
 function pressureRampFrames(depth) {
   const scale = depth > 0 ? Math.min(1, 10 * depth) + Math.max(0, depth - 1) : 1;
@@ -158,18 +154,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
 
   pressureTimbreTarget(voice) {
     const z = (voice.generatedValues ?? voice).pressure;
-    if (this.controls.bypassEnvelopesAndVelocity) return 1;
-    if (z == null) return 1;
-    const depth = this.controls.pressureToTimbre;
-    // Spread the extra light-touch brightness across the stroke. The maximum
-    // slope below unity depth is two, even at the first positive Z value.
-    if (depth > 0 && depth < 1) return z + (1 - depth) * z * (1 - z);
-    if (depth > 1) {
-      // Keep the half-pressure anchor and full boost, easing into both ends.
-      const upper = Math.max(0, 2 * z - 1);
-      return z + (depth - 1) * upper * upper * (3 - 2 * upper);
-    }
-    return pressureResponse(depth, z);
+    if (this.controls.bypassEnvelopesAndVelocity || z == null) return 0;
+    return pressureTimbreOffset(this.controls.pressureToTimbre, z);
   }
 
   timbreFor(voice, mapped = this.pressureTimbreTarget(voice)) {
@@ -184,7 +170,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     const envelopeOffset = relativeTimbreOffset(base, envelopeTimbre);
     const velocityOffset = this.modulation.timbreDepth * tangentVelocityCurve(voice.velocity);
     const shaped = unitValue(base + envelopeOffset + velocityOffset);
-    return unitValue(shaped * (this.controls.pressureToTimbre ? mapped : 1));
+    return unitValue(shaped + mapped);
   }
 
   prepareControls() {
@@ -224,7 +210,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     if (this.controls.bypassEnvelopesAndVelocity) return 1;
     const pressure = (voice.generatedValues ?? voice).pressure;
     if (!this.controls.bypassEnvelopesAndVelocity && (pressure == null || !this.controls.pressureToVolume)) return 1;
-    return pressureResponse(this.controls.pressureToVolume, pressure);
+    return pressureVolumeMultiplier(this.controls.pressureToVolume, pressure);
   }
 
   pluckLevelAt(voice, frame) {
@@ -385,14 +371,14 @@ export class DsfProcessor extends AudioWorkletProcessor {
     if (delta) {
       // Keep the intended smoothing time, but render it in short crossfades.
       // A newer MIDI value can redirect the next segment from its live position.
-      const range = Math.max(1, this.controls.pressureToTimbre);
       if (voice.pressureRampTarget !== target || voice.pressureRampLag !== this.controls.timbreLag ||
           voice.pressureRampTime !== this.timbreRampFrames) {
         let travel = this.timbreRampFrames;
         if (this.controls.timbreLag) {
           const start = this.timbreFor(voice, voice.mappedPressureTimbre);
           const end = this.timbreFor(voice, target);
-          const available = this.timbreFor(voice, range) - this.timbreFor(voice, 0);
+          const endpoint = pressureTimbreDepth(this.controls.pressureToTimbre);
+          const available = Math.abs(this.timbreFor(voice, endpoint) - this.timbreFor(voice, 0));
           const distance = available > 0 ? Math.min(1, Math.abs(end - start) / available) : 0;
           // Extra lag must never shorten normal expression smoothing to a
           // fraction of a MIDI interval on small successive changes.
@@ -486,7 +472,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
           return;
         }
         if (pressureChanged && (this.controls.bypassEnvelopesAndVelocity || this.controls.pressureToVolume > 0)) this.expressiveGain(voice);
-        if ((pressureChanged && (this.controls.pressureToTimbre > 0 || this.controls.releaseAmount > 0)) ||
+        if ((pressureChanged && (!this.controls.bypassEnvelopesAndVelocity && pressureTimbreDepth(this.controls.pressureToTimbre) !== 0 || this.controls.releaseAmount > 0)) ||
             (timbreChanged && this.controls.expressionY > 0)) this.transition(voice, voice.frequency);
       }
       if (event.command === "stop" && !voice.released) {

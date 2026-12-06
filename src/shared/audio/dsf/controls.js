@@ -10,7 +10,7 @@ export const DSF_DEFAULTS = Object.freeze({ partials: 1024, timbre: 0.25, timbre
 const DSF_RANGES = {
   releaseSpeed: [0, 50], releaseDuration: [0, 300],
   timbreLag: [0, 1000],
-  pressureToVolume: [0, 2], pressureToTimbre: [0, 2],
+  pressureToVolume: [0, 2], pressureToTimbre: [0, 1],
   attack: [0, 2000], decay: [0, 5000], sustain: [0, 2], release: [0, 4000],
   timbreAttack: [0, 2000], timbreDecay: [0, 5000], timbreRelease: [0, 4000],
   timbrePeakOffset: [-1, 1], timbreSustainOffset: [-1, 1], partials: [1, 1024],
@@ -63,7 +63,9 @@ export function normalizeDsfControls(values = {}) {
     velocity, velocityToVolume, velocityToTimbre, velocityToAttack,
     releaseVelocity: releaseVelocityToRelease > 0, releaseVelocityToRelease,
     pressureToVolume: bounded(values.pressureToVolume === "true" ? 1 : values.pressureToVolume === "false" ? 0 : values.pressureToVolume, DSF_DEFAULTS.pressureToVolume, ...dsfRange("pressureToVolume")),
-    pressureToTimbre: bounded(values.pressureToTimbre === "true" ? 1 : values.pressureToTimbre === "false" ? 0 : values.pressureToTimbre, DSF_DEFAULTS.pressureToTimbre, ...dsfRange("pressureToTimbre")),
+    pressureToTimbre: bounded(values.pressureToTimbre === true || values.pressureToTimbre === "true" ? 1
+      : values.pressureToTimbre === false || values.pressureToTimbre === "false" ? DSF_DEFAULTS.pressureToTimbre
+        : values.pressureToTimbre, DSF_DEFAULTS.pressureToTimbre, ...dsfRange("pressureToTimbre")),
     expressionY: bounded(values.expressionY === "true" ? 1 : values.expressionY === "false" ? 0 : values.expressionY, DSF_DEFAULTS.expressionY, 0, 1),
     iso226: bounded(values.iso226 === "true" ? 1 : values.iso226 === "false" ? 0 : values.iso226, DSF_DEFAULTS.iso226, 0, 1),
   };
