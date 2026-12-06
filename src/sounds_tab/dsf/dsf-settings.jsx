@@ -88,8 +88,8 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
         (!timbreKeys.includes(key) || (showEnvelopes && controls.timbreEnvelope))).map(fader => <Fragment key={fader[0]}>
         {renderFader(fader)}
         {["release", "timbreRelease"].includes(fader[0]) && <hr class="dsf-envelope-divider" />}
-        {showEnvelopes && fader[0] === "iso226" && envelopeToggle("volumeEnvelope", "ADSR")}
-        {showEnvelopes && fader[0] === "timbre" && envelopeToggle("timbreEnvelope", "ADSR")}
+        {showEnvelopes && fader[0] === "iso226" && envelopeToggle("volumeEnvelope", "ADSR (Volume)")}
+        {showEnvelopes && fader[0] === "timbre" && envelopeToggle("timbreEnvelope", "ADSR (Timbre)")}
         {((fader[0] === "iso226" && (!showEnvelopes || !controls.volumeEnvelope)) ||
           (fader[0] === "timbre" && (!showEnvelopes || !controls.timbreEnvelope))) && <hr class="dsf-envelope-divider" />}
       </Fragment>)}
