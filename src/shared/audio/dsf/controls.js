@@ -1,9 +1,10 @@
 // Saved sound controls, shared by the UI, adapter and worklet.
 export const dsfEnvelopeStep = value => value <= 100 ? 1 : value <= 500 ? 5 : value <= 1000 ? 10 : 20;
+export const DSF_EXPRESSION_MODES = Object.freeze(["bypass", "envelopes", "pressure", "handoff"]);
 export const DSF_DEFAULTS = Object.freeze({ partials: 1024, timbre: 0.25, timbreLag: 0, releaseAmount: 0, releaseSpeed: 8, releaseDuration: 180, attack: 12, decay: 1500, sustain: 1.5, release: 120,
   volumeEnvelope: true, timbreEnvelope: true,
   timbrePeakOffset: -0.5, timbreAttack: 750, timbreDecay: 5000, timbreSustainOffset: -0.75, timbreRelease: 2,
-  volume: 0.25, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureToVolume: 0.5, pressureToTimbre: 0.5, expressionY: 0.5, iso226: 0, bypassEnvelopesAndVelocity: false, generateYZ: false });
+  volume: 0.25, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureToVolume: 0.5, pressureToTimbre: 0.5, expressionY: 0.5, iso226: 0, expressionMode: "envelopes", bypassEnvelopesAndVelocity: false, generateYZ: false });
 // The editor and the engine accept the same runtime ranges. Percent scaling
 // belongs to presentation and the User Sound file format.
 const DSF_RANGES = {
@@ -20,6 +21,8 @@ const bounded = (value, fallback, low, high) => Number.isFinite(Number(value))
   ? Math.max(low, Math.min(high, Number(value))) : fallback;
 const legacyAmount = (value, fallback) => value === false ? 0 : value === true ? 1 : fallback;
 export function normalizeDsfControls(values = {}) {
+  const expressionMode = DSF_EXPRESSION_MODES.includes(values.expressionMode) ? values.expressionMode :
+    values.expressionMode == null && values.bypassEnvelopesAndVelocity === true ? "bypass" : DSF_DEFAULTS.expressionMode;
   const legacyRelease = legacyAmount(values.releaseVelocity, DSF_DEFAULTS.releaseVelocityToRelease);
   const releaseVelocityToRelease = bounded(values.releaseVelocityToRelease ?? legacyRelease, legacyRelease, 0, 1);
   const legacyVelocity = values.velocity;
@@ -33,7 +36,9 @@ export function normalizeDsfControls(values = {}) {
   const velocity = velocityToVolume > 0 || velocityToTimbre > 0 || velocityToAttack > 0;
   const control = key => bounded(values[key], DSF_DEFAULTS[key], ...dsfRange(key));
   return {
-    bypassEnvelopesAndVelocity: values.bypassEnvelopesAndVelocity === true,
+    expressionMode,
+    // Kept as a processor-internal alias while the mode paths are being wired.
+    bypassEnvelopesAndVelocity: expressionMode === "bypass",
     generateYZ: values.generateYZ === true,
     partials: Math.round(control("partials")),
     timbre: control("timbre"),

@@ -167,7 +167,7 @@ export const SETTINGS_IMPACT_IGNORED_FIELDS = {
     "dsf_partials", "dsf_timbre", "dsf_attack", "dsf_decay", "dsf_sustain", "dsf_release",
     "dsf_volumeEnvelope", "dsf_timbreEnvelope",
     "dsf_timbrePeakOffset", "dsf_timbreLag", "dsf_releaseAmount", "dsf_releaseSpeed", "dsf_releaseDuration", "dsf_timbreAttack", "dsf_timbreDecay", "dsf_timbreSustainOffset", "dsf_timbreRelease",
-    "dsf_volume", "dsf_velocity", "dsf_velocityToVolume", "dsf_velocityToTimbre", "dsf_velocityToAttack", "dsf_releaseVelocity", "dsf_releaseVelocityToRelease", "dsf_iso226", "dsf_bypassEnvelopesAndVelocity", "dsf_generateYZ", "dsf_pressureToVolume", "dsf_pressureToTimbre", "dsf_expressionY",
+    "dsf_volume", "dsf_velocity", "dsf_velocityToVolume", "dsf_velocityToTimbre", "dsf_velocityToAttack", "dsf_releaseVelocity", "dsf_releaseVelocityToRelease", "dsf_iso226", "dsf_expressionMode", "dsf_expressionProfiles", "dsf_bypassEnvelopesAndVelocity", "dsf_generateYZ", "dsf_pressureToVolume", "dsf_pressureToTimbre", "dsf_expressionY",
     "osc_volume_pluck",
     "osc_volume_buzz",
     "osc_volume_formant",

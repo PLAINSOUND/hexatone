@@ -2,7 +2,7 @@ import { createDsfYzEnvelope } from "./generated-yz.js";
 import { DsfOscillator } from "./dsf-oscillator.js";
 import { dsfLoudnessGain } from "./equal-loudness.js";
 import { normalizeDsfControls } from "./controls.js";
-import { compileDsfModulation, velocityCurve, gentleVelocityCurve, velocityMultiplier,
+import { compileDsfModulation, velocityCurve, tangentVelocityCurve, velocityVolumeMultiplier, velocityMultiplier,
   relativeTimbreOffset, expressionYTimbre, unitValue } from "./modulation.js";
 
 const MAX_VOICES = 64;
@@ -73,6 +73,10 @@ export class DsfProcessor extends AudioWorkletProcessor {
       if (controls.bypassEnvelopesAndVelocity) {
         controls.volumeEnvelope = controls.timbreEnvelope = false;
         controls.velocityToVolume = controls.velocityToTimbre = controls.velocityToAttack = controls.releaseVelocityToRelease = 0;
+        controls.velocity = controls.releaseVelocity = false;
+        controls.pressureToVolume = controls.pressureToTimbre = controls.expressionY = 0;
+        controls.generateYZ = false;
+        controls.releaseAmount = controls.timbreLag = 0;
       }
       const sustainChanged = this.controls.sustain !== controls.sustain;
       const velocityChanged = this.controls.velocityToVolume !== controls.velocityToVolume;
@@ -146,12 +150,13 @@ export class DsfProcessor extends AudioWorkletProcessor {
   }
 
   attackLevel(voice) {
-    return velocityMultiplier(this.modulation.volume, voice.velocityCurve ?? velocityCurve(voice.velocity));
+    return velocityVolumeMultiplier(this.modulation.volumeMaximum, tangentVelocityCurve(voice.velocity));
   }
 
   pressureTimbreTarget(voice) {
     const z = (voice.generatedValues ?? voice).pressure;
-    if (z == null) return this.controls.bypassEnvelopesAndVelocity ? 0 : 1;
+    if (this.controls.bypassEnvelopesAndVelocity) return 1;
+    if (z == null) return 1;
     const depth = this.controls.pressureToTimbre;
     // Spread the extra light-touch brightness across the stroke. The maximum
     // slope below unity depth is two, even at the first positive Z value.
@@ -168,14 +173,13 @@ export class DsfProcessor extends AudioWorkletProcessor {
     const expression = voice.generatedValues ?? voice;
     const yOffset = expressionYTimbre(this.modulation, expression.timbre);
     const base = this.controls.timbre + relativeTimbreOffset(this.controls.timbre, yOffset);
-    if (this.controls.bypassEnvelopesAndVelocity) return unitValue(base * mapped);
+    if (this.controls.bypassEnvelopesAndVelocity) return unitValue(base);
     const envelopeTimbre = this.controls.timbreEnvelope && voice.timbreEnvelope
       ? voice.timbreEnvelope.gain : 0;
     // Expression shifts the base first; the envelope then spans the available
     // room on either side of that base and releases back to it.
     const envelopeOffset = relativeTimbreOffset(base, envelopeTimbre);
-    const velocityOffset = this.modulation.timbreDepth *
-      gentleVelocityCurve(voice.velocity, this.modulation.timbreLinearWeight);
+    const velocityOffset = this.modulation.timbreDepth * tangentVelocityCurve(voice.velocity);
     const shaped = unitValue(base + envelopeOffset + velocityOffset);
     return unitValue(shaped * (this.controls.pressureToTimbre ? mapped : 1));
   }
@@ -214,6 +218,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
   }
 
   pressureLevel(voice) {
+    if (this.controls.bypassEnvelopesAndVelocity) return 1;
     const pressure = (voice.generatedValues ?? voice).pressure;
     if (!this.controls.bypassEnvelopesAndVelocity && (pressure == null || !this.controls.pressureToVolume)) return 1;
     return pressureResponse(this.controls.pressureToVolume, pressure);
@@ -447,12 +452,10 @@ export class DsfProcessor extends AudioWorkletProcessor {
       this.initTimbreEnvelope(voice);
       const hasPressure = voice.generatedValues != null || voice.pressure != null;
       voice.mappedPressureTimbre = this.controls.timbreLag && hasPressure ? 0 : this.pressureTimbreTarget(voice);
-      osc.configure(event.frequency, this.controls.bypassEnvelopesAndVelocity ? 0 :
-        this.timbreFor(voice, voice.mappedPressureTimbre), this.controls.partials);
-      if (this.controls.bypassEnvelopesAndVelocity || this.controls.timbreLag) this.transition(voice, event.frequency);
-      voice.expressionGain = this.controls.bypassEnvelopesAndVelocity ? 0 : this.pressureLevel(voice);
+      osc.configure(event.frequency, this.timbreFor(voice, voice.mappedPressureTimbre), this.controls.partials);
+      if (!this.controls.bypassEnvelopesAndVelocity && this.controls.timbreLag) this.transition(voice, event.frequency);
+      voice.expressionGain = this.pressureLevel(voice);
       voice.expressionTarget = voice.expressionGain;
-      if (this.controls.bypassEnvelopesAndVelocity) this.expressiveGain(voice);
       voice.compensation = this.compensationFor(event.frequency);
       voice.compensationTarget = voice.compensation;
       this.envelope(voice, this.attackLevel(voice), this.controls.volumeEnvelope === false

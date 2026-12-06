@@ -405,6 +405,8 @@ export const SETTINGS_REGISTRY = [
   { key: "dsf_timbreSustainOffset", tier: "local", type: "float", default: DSF_DEFAULTS.timbreSustainOffset, perController: false },
   { key: "dsf_timbreRelease", tier: "local", type: "float", default: DSF_DEFAULTS.timbreRelease, perController: false },
   { key: "dsf_volume", tier: "local", type: "float", default: DSF_DEFAULTS.volume, perController: false },
+  { key: "dsf_expressionMode", tier: "local", type: "string", default: DSF_DEFAULTS.expressionMode, perController: false },
+  { key: "dsf_expressionProfiles", tier: "local", type: "string", default: "{}", perController: false },
   { key: "dsf_velocity", tier: "local", type: "bool", default: DSF_DEFAULTS.velocity, perController: false },
   { key: "dsf_velocityToVolume", tier: "local", type: "float", default: DSF_DEFAULTS.velocityToVolume, perController: false },
   { key: "dsf_velocityToTimbre", tier: "local", type: "float", default: DSF_DEFAULTS.velocityToTimbre, perController: false },

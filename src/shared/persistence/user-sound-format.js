@@ -10,7 +10,8 @@ const fields = [
   ["useDsfOscillator", "output_dsf"], ["useInternalSounds", "output_sample"],
   ["useFluidSynth", "output_fluidsynth"], ["useSuperCollider", "output_osc"],
   ["internalInstrument", "instrument"],
-  ...["volume", "volumeEnvelope", "bypassEnvelopesAndVelocity", "generateYZ", "partials", "timbre", "timbreEnvelope"]
+  ["dsf_expressionProfiles", "dsf_expressionProfiles", "json"],
+  ...["volume", "volumeEnvelope", "bypassEnvelopesAndVelocity", "generateYZ", "expressionMode", "partials", "timbre", "timbreEnvelope"]
     .map(key => ["dsf_" + key, "dsf_" + key]),
   ...["attack", "decay", "release", "timbreLag", "releaseSpeed", "releaseDuration", "timbreAttack", "timbreDecay", "timbreRelease"]
     .map(key => ["dsf_" + key + "Ms", "dsf_" + key]),
@@ -29,6 +30,11 @@ export function readSoundFileSettings(settings) {
   for (const [name, value] of Object.entries(settings)) {
     const field = fileFields.get(name);
     if (!field) throw new Error(`Unknown User Sound setting: ${name}`);
+    if (field.scale === "json") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Expected an object for ${name}`);
+      values[field.key] = JSON.stringify(value);
+      continue;
+    }
     if (field.scale && !Number.isFinite(value)) throw new Error(`Expected a number for ${name}`);
     if (field.key === "instrument") values.instrument = sampleIds.get(value) ?? value;
     else values[field.key] = field.scale ? value / field.scale : value;
@@ -41,7 +47,10 @@ export function toUserSoundFile(record) {
   for (const [name, key, scale] of fields) {
     const value = record.settings[key];
     // Remove binary arithmetic noise from displayed percentages and times.
-    if (key === "instrument") settings[name] = sampleNames.get(value) ?? value;
+    if (scale === "json") {
+      try { settings[name] = JSON.parse(value || "{}"); } catch { settings[name] = {}; }
+    }
+    else if (key === "instrument") settings[name] = sampleNames.get(value) ?? value;
     else settings[name] = scale ? Number((value * scale).toPrecision(15)) : value;
   }
   return { ...record, version: 2, settings };
