@@ -5,7 +5,7 @@ it("uses the requested DSF preset consistently in the engine and saved settings"
   expect(DSF_DEFAULTS).toEqual({ volume: 0.25, partials: 1024, timbre: 0.25, timbreLag: 0, releaseAmount: 0, releaseSpeed: 8, releaseDuration: 180,
     volumeEnvelope: true, timbreEnvelope: true,
     timbrePeakOffset: -0.5, timbreAttack: 750, timbreDecay: 5000, timbreSustainOffset: -0.75, timbreRelease: 2,
-    attack: 12, decay: 1500, sustain: 1.5, release: 120, velocity: true, velocityToVolume: .5, velocityToTimbre: .5, velocityToAttack: .5, releaseVelocity: true, releaseVelocityToRelease: .5, pressureToVolume: .5, pressureToTimbre: .5, expressionY: .5, iso226: 0, bypassEnvelopesAndVelocity: false, generateYZ: false });
+    attack: 12, decay: 1500, sustain: 1.5, release: 120, velocity: true, velocityToVolume: .5, velocityToTimbre: .5, velocityToAttack: .5, releaseVelocity: true, releaseVelocityToRelease: .5, pressureToVolume: .5, pressureToTimbre: .5, expressionY: .5, iso226: 0, expressionMode: "envelopes", bypassEnvelopesAndVelocity: false, generateYZ: false });
   expect(normalizeDsfControls()).toEqual(DSF_DEFAULTS);
   expect(dsfControlsFromSettings()).toEqual(DSF_DEFAULTS);
   expect(REGISTRY_BY_KEY.output_dsf.default).toBe(true);
@@ -17,6 +17,15 @@ it("preserves saved zero times and disabled response options", () => {
     dsf_pressureToVolume: false, dsf_pressureToTimbre: false, dsf_expressionY: false, dsf_iso226: false })).toMatchObject({
     attack: 0, release: 0, velocity: false, pressureToVolume: 0, pressureToTimbre: .5, expressionY: 0, iso226: 0,
   });
+});
+it("normalizes the functional expression modes and migrates the legacy bypass flag", () => {
+  expect(normalizeDsfControls()).toMatchObject({ expressionMode: "envelopes", bypassEnvelopesAndVelocity: false });
+  expect(normalizeDsfControls({ expressionMode: "bypass" }))
+    .toMatchObject({ expressionMode: "bypass", bypassEnvelopesAndVelocity: true });
+  expect(normalizeDsfControls({ bypassEnvelopesAndVelocity: true }))
+    .toMatchObject({ expressionMode: "bypass", bypassEnvelopesAndVelocity: true });
+  expect(normalizeDsfControls({ expressionMode: "envelopes", bypassEnvelopesAndVelocity: true }))
+    .toMatchObject({ expressionMode: "envelopes", bypassEnvelopesAndVelocity: false });
 });
 it("bounds ADSR values and preserves a saved zero sustain", () => {
   expect(normalizeDsfControls({ decay: 6000, sustain: -1 })).toMatchObject({ decay: 5000, sustain: 0 });

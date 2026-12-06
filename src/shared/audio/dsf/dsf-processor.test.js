@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { pressureVolumeMultiplier, tangentVelocityCurve } from "./modulation.js";
 let Processor;
 const neutral = { partials: 1024, timbre: 0, attack: 0, decay: 0, sustain: 1, release: 80, volume: 0.2,
   timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureToVolume: false, pressureToTimbre: false, expressionY: false, iso226: false };
@@ -27,6 +28,29 @@ it("starts silent and advances its diagnostic render clock", () => {
   const p = new Processor();
   for (let n = 0; n < 32; n++) expect(render(p).every(x => x === 0)).toBe(true);
   expect(p.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "stats", blocks: 32, frame: 4096 }));
+});
+it("keeps Bypass fixed while suppressing envelope, velocity and expression routes", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "bypass", attack: 100,
+    volumeEnvelope: true, timbreEnvelope: true, velocityToVolume: 1, velocityToTimbre: 1,
+    velocityToAttack: 1, releaseVelocityToRelease: 1, pressureToVolume: 2,
+    pressureToTimbre: 1, expressionY: 1, generateYZ: true, releaseAmount: 1, timbreLag: 500 } });
+  expect(p.controls).toMatchObject({ expressionMode: "bypass", bypassEnvelopesAndVelocity: true,
+    volumeEnvelope: false, timbreEnvelope: false, velocityToVolume: 0, velocityToTimbre: 0,
+    velocityToAttack: 0, releaseVelocityToRelease: 0, pressureToVolume: 0,
+    pressureToTimbre: 0, expressionY: 0, generateYZ: false, releaseAmount: 0, timbreLag: 0 });
+  send(p, { command: "start", id: 1, frequency: 440, velocity: 127, pressure: 0, timbre: 0 });
+  render(p, 1);
+  const voice = p.voices.get(1);
+  expect(voice.gain).toBe(1);
+  expect(voice.expressionGain).toBe(1);
+  expect(voice.timbreEnvelope).toBeFalsy();
+  expect(voice.generated).toBeNull();
+  send(p, { command: "expression", id: 1, pressure: 1, timbre: 1 });
+  render(p, 480);
+  expect(voice.gain).toBe(1);
+  expect(voice.expressionGain).toBe(1);
+  expect(voice.osc.timbre).toBeCloseTo(p.controls.timbre, 12);
 });
 it("renders independently releasable voices, with sample-counted attack/release", () => {
   const p = new Processor();
@@ -374,7 +398,7 @@ it("does not restart pressure ramps on timbre updates or repeated expression val
   send(p, { command: "expression", id: 1, timbre: 64 / 127, pressure: .8 });
   render(p, 240);
   expect(voice.expressionRemaining).toBe(0);
-  expect(voice.expressionGain).toBeCloseTo(.8, 12);
+  expect(voice.expressionGain).toBeCloseTo(pressureVolumeMultiplier(1, .8), 12);
 });
 it("reuses the crossfade oscillator and evaluates ISO only for pitch or ISO changes", () => {
   const p = new Processor();
@@ -624,7 +648,7 @@ it("allows note-on velocity with release velocity disabled", () => {
   send(p, { command: "start", id: 1, frequency: 440, velocity: 127 });
   render(p, 1);
   const voice = p.voices.get(1);
-  expect(voice.gain).toBe(4);
+  expect(voice.gain).toBeCloseTo(10 ** (12 / 20), 12);
   p.apply({ command: "stop", id: 1, velocity: 127, frame: p.frame });
   expect(voice.remaining).toBe(4800);
   expect(voice.timbreEnvelope.remaining).toBe(4800);
@@ -633,18 +657,18 @@ it("allows note-on velocity with release velocity disabled", () => {
 it("scales velocity volume and timbre independently and updates held voices", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { velocityToVolume: 1, velocityToTimbre: 0 } });
-  expect(p.attackLevel({ velocity: 0 })).toBeCloseTo(.25, 12);
+  expect(p.attackLevel({ velocity: 0 })).toBeCloseTo(10 ** (-12 / 20), 12);
   expect(p.attackLevel({ velocity: 64 })).toBe(1);
-  expect(p.attackLevel({ velocity: 127 })).toBe(4);
+  expect(p.attackLevel({ velocity: 127 })).toBeCloseTo(10 ** (12 / 20), 12);
   send(p, { command: "start", id: 1, frequency: 440, velocity: 127 });
   render(p, 1);
   const voice = p.voices.get(1);
-  expect(voice.gain).toBe(4);
+  expect(voice.gain).toBeCloseTo(10 ** (12 / 20), 12);
   expect(voice.osc.timbre).toBe(0);
   const configure = vi.spyOn(voice.osc, "configure");
   send(p, { command: "controls", controls: { velocityToVolume: .5, velocityToTimbre: 0 } });
   render(p, 480);
-  expect(voice.gain).toBe(2.5);
+  expect(voice.gain).toBeCloseTo(10 ** (6 / 20), 12);
   expect(configure).not.toHaveBeenCalled();
   send(p, { command: "controls", controls: { velocityToVolume: 0, velocityToTimbre: .5 } });
   render(p, 480);
@@ -658,8 +682,9 @@ it("scales velocity volume and timbre independently and updates held voices", ()
 it("centres velocity timbre at MIDI 64 and scales both signed endpoints", () => {
   const p = new Processor();
   send(p, { command: "controls", controls: { timbre: .5, velocityToVolume: 0, velocityToTimbre: 1 } });
-  for (const [velocity, expected] of [[0, .25], [32, .40625], [64, .5], [95.5, .59375], [127, .75]])
-    expect(p.timbreFor({ velocity, pressure: 0, timbre: .5 })).toBeCloseTo(expected, 12);
+  for (const velocity of [0, 32, 64, 95.5, 127])
+    expect(p.timbreFor({ velocity, pressure: 0, timbre: .5 }))
+      .toBeCloseTo(.5 + .25 * tangentVelocityCurve(velocity), 12);
   send(p, { command: "controls", controls: { timbre: .5, velocityToVolume: 0, velocityToTimbre: .5 } });
   expect(p.timbreFor({ velocity: 0, pressure: 0, timbre: .5 })).toBeCloseTo(.375, 12);
   expect(p.timbreFor({ velocity: 127, pressure: 0, timbre: .5 })).toBeCloseTo(.625, 12);

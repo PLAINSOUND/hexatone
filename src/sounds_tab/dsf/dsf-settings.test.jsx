@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { useState } from "preact/hooks";
 import { useSoundSession } from "../../shared/audio/use-sound-session.js";
 import { loadUserSounds, USER_SOUNDS_KEY } from "../../shared/persistence/user-sounds.js";
 import UserSounds from "../user-sounds.jsx";
 import DsfSettings from "./dsf-settings.jsx";
 
 beforeEach(() => sessionStorage.setItem("hexatone_dsf_collapsed", "false"));
-afterEach(() => { cleanup(); localStorage.removeItem("dsf_iso226"); sessionStorage.removeItem("hexatone_dsf_collapsed"); });
+afterEach(() => {
+  cleanup();
+  for (const key of ["dsf_iso226", "dsf_expressionMode", "dsf_expressionProfiles"])
+    localStorage.removeItem(key);
+  sessionStorage.removeItem("hexatone_dsf_collapsed");
+});
 it("replaces the ISO checkbox with a persisted percentage fader", () => {
   const onChange = vi.fn();
   const view = render(<DsfSettings settings={{ output_dsf: true, dsf_iso226: .5 }} onChange={onChange} />);
@@ -56,6 +62,30 @@ it("persists signed timbre envelope amount and independent zero-time stages", ()
   localStorage.removeItem("dsf_timbreSustainOffset");
   localStorage.removeItem("dsf_timbrePeakOffset");
 });
+it("double-clicks Pressure to 6 dB, centers pressure timbre and resets Timbre Lag to 500 ms", () => {
+  const initial = { output_dsf: true, dsf_pressureToVolume: .25,
+    dsf_pressureToTimbre: 1, dsf_timbreLag: 800 };
+  function Harness() {
+    const [settings, setSettings] = useState(initial);
+    return <DsfSettings settings={settings} onChange={(key, value) =>
+      setSettings(current => ({ ...current, [key]: value }))} />;
+  }
+  render(<Harness />);
+  const pressure = screen.getByRole("slider", { name: "DSF Pressure → Volume" });
+  fireEvent(pressure, new MouseEvent("dblclick", { bubbles: true }));
+  expect(localStorage.getItem("dsf_pressureToVolume")).toBe("1");
+  expect(pressure.getAttribute("aria-valuetext")).toBe("+6.0 dB");
+  const timbrePressure = screen.getByRole("slider", { name: "DSF Pressure → Timbre" });
+  fireEvent(timbrePressure, new MouseEvent("dblclick", { bubbles: true }));
+  expect(localStorage.getItem("dsf_pressureToTimbre")).toBe("0.5");
+  expect(timbrePressure.getAttribute("aria-valuetext")).toBe("0.00");
+  const lag = screen.getByRole("slider", { name: "DSF Timbre Lag" });
+  expect(lag.querySelector(".settings-range-slider__thumb").style.left).toBe("80%");
+  fireEvent(lag, new MouseEvent("dblclick", { bubbles: true }));
+  expect(localStorage.getItem("dsf_timbreLag")).toBe("500");
+  expect(lag.getAttribute("aria-valuenow")).toBe("500");
+  expect(lag.querySelector(".settings-range-slider__thumb").style.left).toBe("50%");
+});
 it("places each envelope under its fader and hides bypassed controls without erasing them", () => {
   const onChange = vi.fn();
   const settings = { output_dsf: true, dsf_attack: 75, dsf_timbrePeakOffset: .4 };
@@ -78,6 +108,41 @@ it("places each envelope under its fader and hides bypassed controls without era
   expect(Number(screen.getByRole("slider", { name: "DSF Timbre peak offset" }).getAttribute("aria-valuenow"))).toBeCloseTo(.4, 12);
   localStorage.removeItem("dsf_volumeEnvelope");
   localStorage.removeItem("dsf_timbreEnvelope");
+});
+it("keeps collapsed Envelopes controls as compact as Bypass and restores its profile", () => {
+  sessionStorage.setItem("hexatone_dsf_collapsed", "false");
+  const initial = { output_dsf: true, dsf_expressionMode: "envelopes", dsf_attack: 320,
+    dsf_timbreAttack: 455, dsf_volumeEnvelope: true, dsf_timbreEnvelope: true };
+  function Harness() {
+    const [settings, setSettings] = useState(initial);
+    return <DsfSettings settings={settings} onChange={(key, value) =>
+      setSettings(current => ({ ...current, [key]: value }))} />;
+  }
+  render(<Harness />);
+  const compactSliders = ["DSF Volume", "DSF ISO-226 compensation amount",
+    "DSF Number of harmonic partials", "DSF Timbre"];
+  const compact = () => screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"));
+  const mode = screen.getByRole("combobox", { name: "Expression" });
+  expect(mode.value).toBe("envelopes");
+  fireEvent.click(screen.getByRole("button", { name: "Hide DSF settings" }));
+  expect(compact()).toEqual(compactSliders);
+  expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);
+  expect(screen.queryByRole("slider", { name: "DSF Pressure → Volume" })).toBeNull();
+  expect(screen.queryByRole("slider", { name: "DSF Timbre Lag" })).toBeNull();
+
+  fireEvent.change(mode, { target: { value: "bypass" } });
+  expect(mode.value).toBe("bypass");
+  expect(compact()).toEqual(compactSliders);
+  expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);
+  const profiles = JSON.parse(localStorage.getItem("dsf_expressionProfiles"));
+  expect(profiles.envelopes).toMatchObject({ attack: 320, timbreAttack: 455,
+    volumeEnvelope: true, timbreEnvelope: true });
+
+  fireEvent.change(mode, { target: { value: "envelopes" } });
+  expect(mode.value).toBe("envelopes");
+  fireEvent.click(screen.getByRole("button", { name: "Show DSF settings" }));
+  expect(screen.getByRole("slider", { name: "DSF Attack" }).getAttribute("aria-valuenow")).toBe("320");
+  expect(screen.getByRole("slider", { name: "DSF Timbre attack" }).getAttribute("aria-valuenow")).toBe("455");
 });
 it("saves release velocity independently from velocity", () => {
   const onChange = vi.fn();
@@ -157,10 +222,11 @@ it("defaults to the compact controls, uses the shared animated toggle and rememb
   expect(toggle.querySelector(".disclosure-toggle-glyph--collapsed")).toBeTruthy();
   expect(screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"))).toEqual([
     "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre",
-    "DSF Pressure → Volume", "DSF Pressure → Timbre", "DSF Timbre Lag", "DSF Release Amount", "DSF Release Speed", "DSF Release Duration", "DSF Expression (Y/Mod/Foot)",
   ]);
-  expect(screen.getByRole("slider", { name: "DSF Pressure → Volume" })).toBeTruthy();
-  expect(screen.getByRole("slider", { name: "DSF Expression (Y/Mod/Foot)" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("envelopes");
+  expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);
+  expect(screen.queryByRole("slider", { name: "DSF Pressure → Volume" })).toBeNull();
+  expect(screen.queryByRole("slider", { name: "DSF Expression (Y/Mod/Foot)" })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: "Volume Envelope" })).toBeNull();
   fireEvent.click(toggle);
   expect(screen.getByRole("button", { name: "Hide DSF settings" }).getAttribute("aria-expanded")).toBe("true");

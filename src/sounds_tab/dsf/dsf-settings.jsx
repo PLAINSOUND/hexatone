@@ -87,6 +87,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     ["timbreRelease", "Timbre release", dsfEnvelopeStep, `${controls.timbreRelease} ms`],
   ];
   const isBypass = controls.expressionMode === "bypass";
+  const compactControls = isBypass || collapsed;
   const showEnvelopes = !collapsed && !isBypass;
   const bypassControls = new Set(["volume", "iso226", "partials", "timbre"]);
   const volumeKeys = ["attack", "decay", "sustain", "release"];
@@ -144,25 +145,25 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
           <option value="handoff">Handoff</option>
         </select>
       </label>
-      {faders.filter(([key]) => isBypass ? bypassControls.has(key) :
+      {faders.filter(([key]) => compactControls ? bypassControls.has(key) :
         (!volumeKeys.includes(key) || (showEnvelopes && controls.volumeEnvelope)) &&
         (!timbreKeys.includes(key) || (showEnvelopes && controls.timbreEnvelope))).map(fader => <Fragment key={fader[0]}>
         {renderFader(fader)}
         {["release", "timbreRelease"].includes(fader[0]) && <hr class="dsf-envelope-divider" />}
         {showEnvelopes && fader[0] === "iso226" && envelopeToggle("volumeEnvelope", "ADSR (Volume)")}
         {showEnvelopes && fader[0] === "timbre" && envelopeToggle("timbreEnvelope", "ADSR (Timbre)")}
-        {!isBypass && ((fader[0] === "iso226" && (!showEnvelopes || !controls.volumeEnvelope)) ||
-          (fader[0] === "timbre" && (!showEnvelopes || !controls.timbreEnvelope))) && <hr class="dsf-envelope-divider" />}
+        {showEnvelopes && ((fader[0] === "iso226" && !controls.volumeEnvelope) ||
+          (fader[0] === "timbre" && !controls.timbreEnvelope)) && <hr class="dsf-envelope-divider" />}
       </Fragment>)}
       {!isBypass && showEnvelopes && DSF_AMOUNT_ROUTES.map(({ control, label }) => <Fragment key={control}>
         {renderFader([control, label, control === "velocityToVolume" ? velocityVolumeFaderStep() : 0.01,
           velocityRouteValue(control, controls)])}
       </Fragment>)}
-      {!isBypass && [["pressureToVolume", "Pressure → Volume"], ["pressureToTimbre", "Pressure → Timbre"]].map(([key, label]) =>
+      {!compactControls && [["pressureToVolume", "Pressure → Volume"], ["pressureToTimbre", "Pressure → Timbre"]].map(([key, label]) =>
         <Fragment key={key}>{renderFader([key, label, 0.01, key === "pressureToVolume"
           ? pressureVolumeBoostLabel(controls.pressureToVolume)
           : pressureTimbreDepthLabel(controls.pressureToTimbre)])}</Fragment>)}
-      {!isBypass && <>
+      {!compactControls && <>
         {renderFader(["timbreLag", "Timbre Lag", dsfEnvelopeStep, `${controls.timbreLag} ms`])}
         {renderFader(["releaseAmount", "Release Amount", .01, controls.releaseAmount ? `${Math.round(controls.releaseAmount * 100)}%` : "Off"])}
         {renderFader(["releaseSpeed", "Release Speed", .1, `${Math.round(controls.releaseSpeed)} ms`])}
