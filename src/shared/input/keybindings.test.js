@@ -1,6 +1,7 @@
 import { exquisButtonInput } from "./exquis-control-bindings.js";
 import { expect, it, vi } from "vitest";
-import { createKeybindings, midiBindingInput } from "./keybindings.js";
+import { createKeybindings, describeSource, midiBindingInput } from "./keybindings.js";
+import { launchControlPreset } from "../controllers/launch-control-xl.js";
 
 const timbre = { id: "dsf_timbre", label: "DSF Timbre", min: 0, max: 1, step: 0.001 };
 const cc = (value, port = "A", channel = 1) =>
@@ -12,6 +13,16 @@ function setup() {
   const make = () => createKeybindings(localStorage, apply, () => 0.8);
   return { manager: make(), apply, make };
 }
+
+it("uses compact XL3 labels for the DAW keybinding preset", () => {
+  const preset = launchControlPreset(true);
+  const button = preset.bindings.find(binding => binding.source.number === 107);
+  const encoder = preset.bindings.find(binding => binding.source.number === 13);
+  expect(describeSource(button.source)).toBe("XL3 - Ch 1 - CC 107");
+  expect(describeSource(encoder.source)).toBe("XL3 - Ch 16 - CC 13");
+  const standaloneFader = launchControlPreset(false).bindings.find(binding => binding.source.number === 5);
+  expect(describeSource(standaloneFader.source)).toBe("Launch Control XL 3 MIDI · Ch 1 · CC 5");
+});
 
 it("learns without applying, maps only matching MIDI input, and restores edits on reopen", () => {
   const { manager, apply, make } = setup();

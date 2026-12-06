@@ -32,6 +32,8 @@ export function describeSource(source) {
   if (!source) return "";
   if (source.type === "Key") return source.code;
   if (source.type === "Exquis button") return [source.device, exquisPanelButtons.get(source.number)].join(" · ");
+  if (source.controller === "xl3-daw")
+    return `XL3 - Ch ${source.channel} - ${source.type}${source.number == null ? "" : ` ${source.number}`}`;
   return [source.device, `Ch ${source.channel}`, [source.type, source.number].filter(v => v != null).join(" ")].join(" · ");
 }
 
