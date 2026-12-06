@@ -2,8 +2,11 @@ import { createDsfYzEnvelope } from "./generated-yz.js";
 import { DsfOscillator } from "./dsf-oscillator.js";
 import { dsfLoudnessGain } from "./equal-loudness.js";
 import { normalizeDsfControls } from "./controls.js";
-import { compileDsfModulation, velocityCurve, tangentVelocityCurve, velocityVolumeMultiplier, velocityMultiplier,
-  relativeTimbreOffset, expressionYTimbre, unitValue } from "./modulation.js";
+import {
+  compileDsfModulation, tangentVelocityCurve, velocityVolumeMultiplier,
+  velocityAttackMultiplier, velocityReleaseMultiplier, relativeTimbreOffset,
+  expressionYTimbre, unitValue,
+} from "./modulation.js";
 
 const MAX_VOICES = 64;
 const MAX_QUEUE = 4096;
@@ -117,7 +120,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
         if (!voice.released && volumeEnvelopeChanged) {
           voice.stage = controls.volumeEnvelope ? "attack" : "sustain";
           this.envelope(voice, this.attackLevel(voice), controls.volumeEnvelope
-            ? this.envelopeTime(controls.attack, voice.velocity, voice.velocityCurve) : TRANSITION_SECONDS * 1000);
+            ? this.envelopeTime(controls.attack, voice.velocity) : TRANSITION_SECONDS * 1000);
           this.advanceEnvelopeStage(voice);
         } else if (!voice.released && (velocityChanged || (controls.volumeEnvelope && sustainChanged && voice.stage !== "attack"))) {
           const target = this.attackLevel(voice) * (!controls.volumeEnvelope || voice.stage === "attack" ? 1 : this.controls.sustain);
@@ -203,7 +206,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     if (!this.controls.timbreEnvelope || (!this.controls.timbrePeakOffset && !this.controls.timbreSustainOffset)) return;
     // Here gain is a signed relative offset, not an amplitude multiplier.
     const state = { gain: 0, stage: "attack" };
-    this.envelope(state, this.controls.timbrePeakOffset, this.envelopeTime(this.controls.timbreAttack, voice.velocity, voice.velocityCurve));
+    this.envelope(state, this.controls.timbrePeakOffset, this.envelopeTime(this.controls.timbreAttack, voice.velocity));
     this.advanceEnvelopeStage(state, this.timbreEnvelopeControls, this.controls.timbrePeakOffset);
     voice.timbreEnvelope = state;
     voice.nextTimbreFrame = this.frame + Math.max(1, Math.round(sampleRate * 0.002));
@@ -447,7 +450,6 @@ export class DsfProcessor extends AudioWorkletProcessor {
         pressure: Number.isFinite(event.pressure) ? this.normalized(event.pressure) : undefined, timbre: this.normalized(event.timbre),
         velocity: Math.max(0, Math.min(127, event.velocity ?? 72)), gain: 0, released: false,
         stage: this.controls.volumeEnvelope === false ? "sustain" : "attack" };
-      voice.velocityCurve = velocityCurve(voice.velocity);
       this.initGenerated(voice);
       this.initTimbreEnvelope(voice);
       const hasPressure = voice.generatedValues != null || voice.pressure != null;
@@ -459,7 +461,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       voice.compensation = this.compensationFor(event.frequency);
       voice.compensationTarget = voice.compensation;
       this.envelope(voice, this.attackLevel(voice), this.controls.volumeEnvelope === false
-        ? (this.controls.bypassEnvelopesAndVelocity ? 0 : 1) : this.envelopeTime(this.controls.attack, voice.velocity, voice.velocityCurve));
+        ? (this.controls.bypassEnvelopesAndVelocity ? 0 : 1) : this.envelopeTime(this.controls.attack, voice.velocity));
       this.advanceEnvelopeStage(voice);
       this.voices.set(event.id, voice);
     } else {
@@ -495,7 +497,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
         voice.generated?.release(event.velocity ?? 0, this.frame * 1000 / sampleRate);
         voice.released = true;
         voice.stage = "release";
-        const releaseScale = velocityMultiplier(this.modulation.release, velocityCurve(event.velocity));
+        const releaseScale = velocityReleaseMultiplier(this.modulation.releaseFactor, tangentVelocityCurve(event.velocity));
         const gateReleaseMs = this.controls.bypassEnvelopesAndVelocity ? this.pressureRampFrames * 1000 / sampleRate : 4;
         const releaseMs = this.controls.volumeEnvelope === false ? gateReleaseMs : this.controls.release * releaseScale;
         const pluckTailMs = Math.max(0, (voice.pluckVolumeEnd ?? 0) - this.frame) * 1000 / sampleRate;
@@ -520,8 +522,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
 
   normalized(value) { return unitValue(value); }
 
-  envelopeTime(milliseconds, velocity, curve = velocityCurve(velocity)) {
-    return milliseconds * velocityMultiplier(this.modulation.attack, curve);
+  envelopeTime(milliseconds, velocity) {
+    return milliseconds * velocityAttackMultiplier(this.modulation.attackFactor, tangentVelocityCurve(velocity));
   }
 
   voiceSample(voice) {

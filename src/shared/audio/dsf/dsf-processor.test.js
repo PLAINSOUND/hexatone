@@ -665,7 +665,7 @@ it("centres velocity timbre at MIDI 64 and scales both signed endpoints", () => 
   expect(p.timbreFor({ velocity: 127, pressure: 0, timbre: .5 })).toBeCloseTo(.625, 12);
 });
 
-it.each([[0, 1, 4], [64, 1, 1], [127, 1, .25], [0, .5, 2.5], [127, .5, .625], [0, 0, 1], [127, 0, 1]])(
+it.each([[0, 1, 4], [64, 1, 1], [127, 1, .25], [0, .5, 2], [127, .5, .5], [0, 0, 1], [127, 0, 1]])(
   "scales both enabled ADSR attacks at velocity %i and amount %f by %f", (velocity, amount, factor) => {
     const p = new Processor();
     send(p, { command: "controls", controls: { velocityToVolume: 0, velocityToTimbre: 0,
@@ -695,7 +695,7 @@ it("keeps zero attacks immediate and envelope bypass attacks fixed with velocity
 });
 
 it.each([[0, 1, 4, 4], [64, 1, 1, 1], [127, 1, .25, .25],
-  [0, .5, 2.5, 2.5], [127, .5, .625, .625], [0, 0, 1, 1], [127, 0, 1, 1]])(
+  [0, .5, 2, 2], [127, .5, .5, .5], [0, 0, 1, 1], [127, 0, 1, 1]])(
   "scales both releases at velocity %i and amount %f", (velocity, amount, volumeFactor, timbreFactor) => {
     const p = new Processor();
     send(p, { command: "controls", controls: { releaseVelocityToRelease: amount,

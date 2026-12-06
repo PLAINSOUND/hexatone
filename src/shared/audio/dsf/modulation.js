@@ -18,8 +18,8 @@ const route = (control, label, source, destinations, operation, curve, timing) =
 export const DSF_MODULATION_ROUTES = Object.freeze([
   route("velocityToVolume", "Velocity → Volume", "velocity", ["volume"], "multiply", "tangent", "note-on/live"),
   route("velocityToTimbre", "Velocity → Timbre", "velocity", ["timbre"], "add", "tangent", "note-on/live"),
-  route("velocityToAttack", "Velocity → Attack", "velocity", ["volumeAttack", "timbreAttack"], "multiply", "cubic", "note-on"),
-  route("releaseVelocityToRelease", "Release Velocity → Release", "releaseVelocity", ["volumeRelease", "timbreRelease"], "multiply", "cubic", "note-off"),
+  route("velocityToAttack", "Velocity → Attack", "velocity", ["volumeAttack", "timbreAttack"], "multiply", "tangent", "note-on"),
+  route("releaseVelocityToRelease", "Release Velocity → Release", "releaseVelocity", ["volumeRelease", "timbreRelease"], "multiply", "tangent", "note-off"),
   route("pressureToVolume", "Pressure → Volume", "pressure", ["volume"], "multiply", "power", "control"),
   route("pressureToTimbre", "Pressure → Timbre", "pressure", ["timbre"], "multiply", "power", "control"),
   route("expressionY", "Expression (Y)", "expressionY", ["timbre"], "add", "high-Y lift", "control"),
@@ -62,12 +62,23 @@ export function velocityTimbreDepth(depth, profile = DSF_RESPONSE_PROFILE) {
   const amount = Number.isFinite(Number(depth)) ? Math.max(0, Math.min(1, Number(depth))) : 0;
   return amount * profile.velocityToTimbre.depth;
 }
+export function velocityTimeFactor(depth, range) {
+  const amount = Number.isFinite(Number(depth)) ? Math.max(0, Math.min(1, Number(depth))) : 0;
+  return range.low ** amount;
+}
+export const velocityTimeMultiplier = (factor, curve) => factor ** -curve;
+export const velocityAttackFactor = (depth, profile = DSF_RESPONSE_PROFILE) => velocityTimeFactor(depth, profile.velocityToAttack);
+export const velocityAttackMultiplier = velocityTimeMultiplier;
+export const velocityReleaseFactor = (depth, profile = DSF_RESPONSE_PROFILE) => velocityTimeFactor(depth, profile.releaseVelocityToRelease);
+export const velocityReleaseMultiplier = velocityTimeMultiplier;
 
 // Compile once per controls update. No route lookup, temporary arrays or profile
 // construction happens in the sample loop. Off routes compile to neutral values.
 export function compileDsfModulation(controls, profile = DSF_RESPONSE_PROFILE) {
   const volumeAmount = amount(controls, "velocityToVolume", "velocity");
   const timbreAmount = amount(controls, "velocityToTimbre", "velocity");
+  const attackAmount = amount(controls, "velocityToAttack", "velocity");
+  const releaseAmount = amount(controls, "releaseVelocityToRelease", "releaseVelocity");
   return {
     // Keep the legacy coefficient pair for diagnostics while the renderer uses
     // a reciprocal, dB-symmetric multiplier derived from the upper endpoint.
@@ -75,8 +86,8 @@ export function compileDsfModulation(controls, profile = DSF_RESPONSE_PROFILE) {
     volumeMaximum: profile.velocityToVolume.high ** volumeAmount,
     timbreDepth: velocityTimbreDepth(timbreAmount, profile),
     timbreLinearWeight: profile.velocityToTimbre.linearWeight,
-    attack: multiplier(profile.velocityToAttack, amount(controls, "velocityToAttack", "velocity")),
-    release: multiplier(profile.releaseVelocityToRelease, amount(controls, "releaseVelocityToRelease", "releaseVelocity")),
+    attackFactor: velocityAttackFactor(attackAmount, profile),
+    releaseFactor: velocityReleaseFactor(releaseAmount, profile),
     yHighSlope: controls.expressionY * profile.expressionYTimbre.high / (1 - profile.expressionYTimbre.center),
     yCenter: profile.expressionYTimbre.center,
   };
@@ -101,6 +112,14 @@ export function modulationRouteDescription(control, profile = DSF_RESPONSE_PROFI
   }
   if (control === "velocityToVolume")
     return `The readout shows the symmetric dB offset at MIDI 1 and 127. The fader scales that offset linearly in 0.1 dB steps, so its midpoint is ±6.0 dB and its endpoint is ±12.0 dB. At 100%, velocity maps from ×${profile.velocityToVolume.low.toFixed(2)} at MIDI 1 to ×${profile.velocityToVolume.high.toFixed(2)} at MIDI 127, with MIDI 64 unchanged. The tangent-shaped response is gentler around MIDI 64 and steeper toward both ends. At 0%, velocity does not change volume.`;
+  if (control === "velocityToAttack") {
+    const factor = profile.velocityToAttack.low;
+    return `The readout shows the attack-time factor for both Volume and Timbre ADSRs. At 100%, MIDI 1 multiplies attack time by ×${factor} and MIDI 127 divides it by ÷${factor}; MIDI 64 uses the specified time exactly. The same tangent curve is used, with a shallower middle and steeper ends. At 0%, velocity does not change attack time.`;
+  }
+  if (control === "releaseVelocityToRelease") {
+    const factor = profile.releaseVelocityToRelease.low;
+    return `The readout shows the release-time factor for both Volume and Timbre ADSRs. At 100%, minimum release velocity multiplies release time by ×${factor} and maximum release velocity divides it by ÷${factor}; MIDI 64 uses the specified time exactly. The same tangent curve is used, with a shallower middle and steeper ends. At 0%, release velocity does not change release time.`;
+  }
   const range = profile[control];
   const destination = control === "velocityToVolume" ? "volume" : control === "velocityToAttack" ? "both ADSR attack times" : "both ADSR release times";
   return `At 100%, velocity scales ${destination} from ×${range.low} at minimum to ×${range.high} at maximum, with MIDI 64 unchanged. At 0%, this route has no effect.${control === "velocityToVolume" ? "" : " Zero-time stages stay immediate; changes apply to new stages."}`;

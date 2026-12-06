@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { useWorkingSoundSettings } from "../../shared/audio/use-sound-session.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
-import { DSF_AMOUNT_ROUTES, modulationRouteDescription, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
+import { DSF_AMOUNT_ROUTES, modulationRouteDescription, velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings, dsfEnvelopeStep, dsfRange } from "../../shared/audio/dsf/controls.js";
 import { DSF_EXPRESSION_PROFILE_KEYS, dsfExpressionProfileFromControls, readDsfExpressionProfiles, writeDsfExpressionProfiles } from "../../shared/audio/dsf/expression-profiles.js";
 
@@ -25,6 +25,15 @@ const velocityVolumeBoostLabel = amount => {
   return `±${(20 * Math.log10(high)).toFixed(1)} dB`;
 };
 const velocityTimbreDepthLabel = amount => `±${velocityTimbreDepth(amount).toFixed(2)}`;
+const velocityAttackFactorLabel = amount => `×/÷${velocityAttackFactor(amount).toFixed(2)}`;
+const velocityReleaseFactorLabel = amount => `×/÷${velocityReleaseFactor(amount).toFixed(2)}`;
+const velocityRouteValue = (control, controls) => {
+  if (control === "velocityToVolume") return velocityVolumeBoostLabel(controls.velocityToVolume);
+  if (control === "velocityToTimbre") return velocityTimbreDepthLabel(controls.velocityToTimbre);
+  if (control === "velocityToAttack") return velocityAttackFactorLabel(controls.velocityToAttack);
+  if (control === "releaseVelocityToRelease") return velocityReleaseFactorLabel(controls.releaseVelocityToRelease);
+  return `${Math.round(controls[control] * 100)}%`;
+};
 
 export default function DsfSettings({ settings, onChange, soundSession }) {
   const workingSettings = useWorkingSoundSettings(soundSession, settings, "dsf_");
@@ -79,7 +88,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     class={display === "Off" ? "dsf-pressure-off" : undefined}
     title={FADER_HELP[key] ?? (timeKeys.includes(key) ? "Hold Shift while dragging for fine adjustment." : undefined)}>
     {label}<span class="sidebar-input settings-form__range-row">
-      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={key === "velocityToVolume" || key === "velocityToTimbre" || display === "Off" ? display : undefined} min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
+      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={key === "velocityToVolume" || key === "velocityToTimbre" || key === "velocityToAttack" || key === "releaseVelocityToRelease" || display === "Off" ? display : undefined} min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
         exponent={key === "partials" ? 2 : 1}
         fineDrag={timeKeys.includes(key)}
         knee={timeKeys.includes(key) ? { value: 100, position: 0.4, exponent: 2 } : undefined}
@@ -134,10 +143,8 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
           (fader[0] === "timbre" && (!showEnvelopes || !controls.timbreEnvelope))) && <hr class="dsf-envelope-divider" />}
       </Fragment>)}
       {!isBypass && showEnvelopes && DSF_AMOUNT_ROUTES.map(({ control, label }) => <Fragment key={control}>
-        {renderFader([control, label, control === "velocityToVolume" ? velocityVolumeFaderStep() : 0.01, control === "velocityToVolume"
-          ? velocityVolumeBoostLabel(controls.velocityToVolume)
-          : control === "velocityToTimbre" ? velocityTimbreDepthLabel(controls.velocityToTimbre)
-            : `${Math.round(controls[control] * 100)}%`])}
+        {renderFader([control, label, control === "velocityToVolume" ? velocityVolumeFaderStep() : 0.01,
+          velocityRouteValue(control, controls)])}
       </Fragment>)}
       {!isBypass && [["pressureToVolume", "Pressure → Volume"], ["pressureToTimbre", "Pressure → Timbre"]].map(([key, label]) =>
         <Fragment key={key}>{renderFader([key, label, 0.01, `${Math.round(controls[key] * 100)}%`])}</Fragment>)}

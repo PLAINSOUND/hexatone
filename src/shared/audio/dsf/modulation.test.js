@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { normalizeDsfControls } from "./controls.js";
 import { DSF_RESPONSE_PROFILE, DSF_MODULATION_ROUTES, compileDsfModulation,
-  velocityCurve, gentleVelocityCurve, velocityMultiplier, relativeTimbreOffset,
+  velocityCurve, tangentVelocityCurve, gentleVelocityCurve, velocityMultiplier,
+  velocityAttackMultiplier, velocityReleaseMultiplier, relativeTimbreOffset,
   expressionYTimbre } from "./modulation.js";
 
 it.each([0, .25, .5, 1])("preserves the musical response curves at amount %f", amount => {
@@ -12,9 +13,10 @@ it.each([0, .25, .5, 1])("preserves the musical response curves at amount %f", a
     const curve = offset ** 3;
     expect(velocityMultiplier(c.volume, velocityCurve(velocity)))
       .toBeCloseTo(1 + amount * curve * (curve < 0 ? .75 : 3), 14);
-    const time = 1 - amount * curve * (curve < 0 ? 3 : .75);
-    expect(velocityMultiplier(c.attack, velocityCurve(velocity))).toBeCloseTo(time, 14);
-    expect(velocityMultiplier(c.release, velocityCurve(velocity))).toBeCloseTo(time, 14);
+    expect(velocityAttackMultiplier(c.attackFactor, tangentVelocityCurve(velocity)))
+      .toBeCloseTo(DSF_RESPONSE_PROFILE.velocityToAttack.low ** (amount * -tangentVelocityCurve(velocity)), 14);
+    expect(velocityReleaseMultiplier(c.releaseFactor, tangentVelocityCurve(velocity)))
+      .toBeCloseTo(DSF_RESPONSE_PROFILE.releaseVelocityToRelease.low ** (amount * -tangentVelocityCurve(velocity)), 14);
     expect(c.timbreDepth * gentleVelocityCurve(velocity, c.timbreLinearWeight))
       .toBeCloseTo(.25 * amount * offset * (.5 + .5 * Math.abs(offset)), 14);
   }
@@ -26,8 +28,8 @@ it("keeps disabled routes neutral while other sources remain active", () => {
     pressureToVolume: false, pressureToTimbre: false, expressionY: false }));
   for (const velocity of [0, 64, 127]) {
     expect(velocityMultiplier(c.volume, velocityCurve(velocity))).toBe(1);
-    expect(velocityMultiplier(c.attack, velocityCurve(velocity))).toBe(1);
-    expect(velocityMultiplier(c.release, velocityCurve(velocity))).toBe(1);
+    expect(velocityAttackMultiplier(c.attackFactor, tangentVelocityCurve(velocity))).toBe(1);
+    expect(velocityReleaseMultiplier(c.releaseFactor, tangentVelocityCurve(velocity))).toBe(1);
     expect(c.timbreDepth * gentleVelocityCurve(velocity)).toBeCloseTo(0, 14);
   }
   for (const value of [0, .04, .3, .5, 1]) {
@@ -59,12 +61,16 @@ it.each([0, .25, .5, 1])("scales Expression Y at amount %f", amount => {
 
 it("allows a different response profile without changing source or renderer code", () => {
   const profile = { ...DSF_RESPONSE_PROFILE, velocityToVolume: { low: .5, high: 2 },
-    velocityToTimbre: { depth: .1, linearWeight: 1 }, velocityToAttack: { low: 2, high: .5 } };
-  const c = compileDsfModulation(normalizeDsfControls({ velocityToVolume: 1, velocityToTimbre: 1, velocityToAttack: 1 }), profile);
+    velocityToTimbre: { depth: .1, linearWeight: 1 }, velocityToAttack: { low: 2, high: .5 },
+    releaseVelocityToRelease: { low: 2, high: .5 } };
+  const c = compileDsfModulation(normalizeDsfControls({ velocityToVolume: 1, velocityToTimbre: 1,
+    velocityToAttack: 1, releaseVelocityToRelease: 1 }), profile);
   expect(velocityMultiplier(c.volume, velocityCurve(0))).toBe(.5);
   expect(velocityMultiplier(c.volume, velocityCurve(127))).toBe(2);
-  expect(velocityMultiplier(c.attack, velocityCurve(0))).toBe(2);
-  expect(velocityMultiplier(c.attack, velocityCurve(127))).toBe(.5);
+  expect(velocityAttackMultiplier(c.attackFactor, tangentVelocityCurve(0))).toBe(2);
+  expect(velocityAttackMultiplier(c.attackFactor, tangentVelocityCurve(127))).toBe(.5);
+  expect(velocityReleaseMultiplier(c.releaseFactor, tangentVelocityCurve(0))).toBe(2);
+  expect(velocityReleaseMultiplier(c.releaseFactor, tangentVelocityCurve(127))).toBe(.5);
   expect(c.timbreDepth * gentleVelocityCurve(32, c.timbreLinearWeight)).toBe(-.05);
   expect(DSF_RESPONSE_PROFILE.velocityToVolume.high).toBe(4);
 });
@@ -79,4 +85,5 @@ it("identifies each route's source, destinations, operation and update timing", 
   }
   expect(DSF_MODULATION_ROUTES.find(route => route.control === "velocityToAttack").destinations)
     .toEqual(["volumeAttack", "timbreAttack"]);
+  expect(DSF_MODULATION_ROUTES.find(route => route.control === "releaseVelocityToRelease")).toMatchObject({ curve: "tangent", timing: "note-off" });
 });
