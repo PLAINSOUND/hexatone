@@ -4,7 +4,7 @@
  * restore is disabled, without deleting saved controller preference profiles.
  */
 
-import { SETTINGS_REGISTRY, SOUND_PRESET_SETTING_KEYS } from "./settings-registry.js";
+import { SETTINGS_REGISTRY } from "./settings-registry.js";
 
 // Legacy preference is a fallback until each new preference has been chosen.
 export const IO_RESTORE_KEY = "hexatone_restore_io_on_reload";
@@ -34,7 +34,7 @@ export const IO_SETTING_KEYS = new Set(
 );
 
 export const SOUND_SETTING_KEYS = new Set([
-  ...SOUND_PRESET_SETTING_KEYS,
+  ...SETTINGS_REGISTRY.filter(entry => entry.soundEngine).map(entry => entry.key),
   "fluidsynth_preset",
   "fluidsynth_runtime_revision",
 ]);

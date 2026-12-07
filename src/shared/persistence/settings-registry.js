@@ -708,10 +708,6 @@ export const REGISTRY_BY_KEY = Object.fromEntries(
   SETTINGS_REGISTRY.map((entry) => [entry.key, entry]),
 );
 
-/** Registry fields captured as part of a named sound, grouped by engine. */
-export const SOUND_PRESET_SETTING_ENTRIES = SETTINGS_REGISTRY.filter(entry => entry.soundEngine);
-export const SOUND_PRESET_SETTING_KEYS = Object.freeze(SOUND_PRESET_SETTING_ENTRIES.map(entry => entry.key));
-
 /** Keys that are synced via useQuery (URL + localStorage). */
 export const URL_KEYS = SETTINGS_REGISTRY.filter((e) => e.tier === "url").map((e) => e.key);
 

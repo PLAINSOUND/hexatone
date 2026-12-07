@@ -2,7 +2,7 @@ import { readSoundFileSettings } from "./user-sound-format.js";
 import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
-import { SOUND_PRESET_SETTING_ENTRIES, SOUND_PRESET_SETTING_KEYS } from "./settings-registry.js";
+import { SETTINGS_REGISTRY } from "./settings-registry.js";
 import { dsfControlsFromSettings } from "../audio/dsf/controls.js";
 import { alignDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
@@ -15,8 +15,8 @@ export const USER_SOUNDS_KEY = "hexatone_user_sounds";
 const MAX_SOUND_NAME_LENGTH = 200;
 const normalizeSoundName = name => name.trim().slice(0, MAX_SOUND_NAME_LENGTH).trimEnd();
 const normalizeSoundId = id => typeof id === "string" && id.trim() && id.length <= 160 ? id.trim() : undefined;
-const entries = SOUND_PRESET_SETTING_ENTRIES;
-const captureKeys = [...SOUND_PRESET_SETTING_KEYS, "fluidsynth_preset", "fluidsynth_runtime_revision"];
+const entries = SETTINGS_REGISTRY.filter(entry => entry.soundEngine);
+const captureKeys = [...entries.map(entry => entry.key), "fluidsynth_preset", "fluidsynth_runtime_revision"];
 
 export function sameSoundSettings(previous, next) {
   return previous === next || captureKeys.every(key => previous[key] === next[key]);
