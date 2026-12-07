@@ -13,10 +13,12 @@ const patchPolicy = () => localStorage.getItem(PATCH_REARTICULATION_KEY) === "tr
 function storeSoundPatch(updates, sound) {
   try {
     for (const [key, value] of Object.entries(updates)) {
-      sessionStorage.setItem(key, String(value));
+      if (value == null) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, String(value));
       if (key.startsWith("dsf_") || key.startsWith("osc_")) {
         localStorage.setItem(key, String(value));
       }
+      if (key.startsWith("sample_")) localStorage.removeItem(key);
     }
     localStorage.setItem("synth_volume", String(sound.sampleVolume));
     localStorage.setItem("fluidsynth_internal_volume", String(sound.soundfont.volume));

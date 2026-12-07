@@ -5,10 +5,38 @@
  */
 
 import { selectInternalInstrument } from "../../shared/audio/sound-selector.js";
+import {
+  SAMPLE_ENVELOPE_LIMITS,
+  sampleEnvelopeControlsFromSettings,
+} from "../../shared/audio/sample/envelope.js";
+import { useWorkingSoundSettings } from "../../shared/audio/use-sound-session.js";
+import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import MixerFader from "../mixer-fader.jsx";
 import PropTypes from "prop-types";
 
 const Sample = (props) => {
+  const workingSettings = useWorkingSoundSettings(props.soundSession, props.settings, "sample_");
+  const envelope = sampleEnvelopeControlsFromSettings(workingSettings);
+  const faders = [
+    ["sample_attack_ms", "Attack", envelope.attackMs],
+    ["sample_release_ms", "Release", envelope.releaseMs],
+  ];
+  const renderEnvelopeFader = ([key, label, value]) => {
+    const { min, max, step, fineStep } = SAMPLE_ENVELOPE_LIMITS[key];
+    return <label title="Hold Shift while dragging or using arrow keys for 1 ms fine control.">
+      {label}<span class="sidebar-input settings-form__range-row">
+        <CustomRangeSlider bindingTarget={key} bindingLabel={`Internal Sound ${label}`}
+          ariaLabel={`Internal Sound ${label}`} ariaValueText={`${Math.round(value)} ms`}
+          min={min} max={max} step={step} knee={{ value: 100, position: 0.4, exponent: 2 }}
+          fineDrag fineStep={fineStep} value={value}
+          onInputValue={next => props.soundSession
+            ? props.soundSession.setParameter(key, next)
+            : props.onChange(key, next)}
+          onCommitValue={props.soundSession?.flush} />
+        <span class="settings-form__range-value">{Math.round(value)} ms</span>
+      </span>
+    </label>;
+  };
   return (
     <>
       <label>
@@ -20,6 +48,7 @@ const Sample = (props) => {
         />
       </label>
       <MixerFader session={props.soundSession} parameter="synth_volume" label="Volume" />
+      {faders.map(renderEnvelopeFader)}
     </>
   );
 };
@@ -31,6 +60,8 @@ Sample.propTypes = {
   instruments: PropTypes.array,
   settings: PropTypes.shape({
     instrument: PropTypes.string,
+    sample_attack_ms: PropTypes.number,
+    sample_release_ms: PropTypes.number,
   }),
 };
 

@@ -31,6 +31,7 @@ export default function CustomRangeSlider({
   value,
   disabled = false,
   defaultValue,
+  fineStep,
   exponent = 1,
   logarithmic = false,
   knee,
@@ -49,20 +50,22 @@ export default function CustomRangeSlider({
   const safeMin = Number(min);
   const safeMax = Number(max);
   const safeStep = typeof step === "function" ? step : Number(step);
+  const safeFineStep = Number(fineStep);
   const safeExponent = Number.isFinite(exponent) && exponent > 0 ? exponent : 1;
   const hasKnee = knee && knee.value > safeMin && knee.value < safeMax &&
     knee.position > 0 && knee.position < 1;
   const kneeExponent = Number.isFinite(knee?.exponent) && knee.exponent > 0 ? knee.exponent : 1;
   const clampedValue = useMemo(
     () => clamp(Number.isFinite(defaultValue) && Number(value) === defaultValue
-      ? defaultValue : snapToStep(Number(value), safeMin, safeStep), safeMin, safeMax),
-    [value, safeMin, safeMax, safeStep, defaultValue],
+      ? defaultValue : snapToStep(Number(value), safeMin, safeFineStep > 0 ? safeFineStep : safeStep), safeMin, safeMax),
+    [value, safeMin, safeMax, safeStep, safeFineStep, defaultValue],
   );
 
-  const commitNumericValue = (nextValue, commit = false) => {
+  const commitNumericValue = (nextValue, commit = false, useFineStep = false) => {
+    const activeStep = useFineStep && safeFineStep > 0 ? safeFineStep : safeStep;
     const snappedValue = Number.isFinite(defaultValue) && nextValue === defaultValue
       ? clamp(defaultValue, safeMin, safeMax)
-      : clamp(snapToStep(Number(nextValue), safeMin, safeStep), safeMin, safeMax);
+      : clamp(snapToStep(Number(nextValue), safeMin, activeStep), safeMin, safeMax);
     onInputValue?.(snappedValue);
     if (commit) onCommitValue?.(snappedValue);
     return snappedValue;
@@ -118,13 +121,15 @@ export default function CustomRangeSlider({
     lockRef.current = Number.isFinite(defaultValue) &&
       Math.abs(clampedValue - defaultValue) <= (safeMax - safeMin) * 0.01;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    commitNumericValue(valueFromClientX(event.clientX, event.shiftKey));
+    commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), false,
+      event.shiftKey && fineDrag && safeFineStep > 0);
   };
 
   const moveDrag = (event) => {
     if (!draggingRef.current || disabled) return;
     if (pointerIdRef.current != null && event.pointerId !== pointerIdRef.current) return;
-    commitNumericValue(valueFromClientX(event.clientX, event.shiftKey));
+    commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), false,
+      event.shiftKey && fineDrag && safeFineStep > 0);
   };
 
   const endDrag = (event) => {
@@ -132,7 +137,8 @@ export default function CustomRangeSlider({
     if (pointerIdRef.current != null && event.pointerId !== pointerIdRef.current) return;
     const nextValue = disabled
       ? clampedValue
-      : commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), true);
+      : commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), true,
+        event.shiftKey && fineDrag && safeFineStep > 0);
     draggingRef.current = false;
     pointerIdRef.current = null;
     dragPositionRef.current = null;
@@ -146,7 +152,10 @@ export default function CustomRangeSlider({
     if (disabled) return;
     let nextValue = clampedValue;
     const direction = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 1;
-    const keyStep = typeof safeStep === "function" ? safeStep(clampedValue + direction * 1e-6) : safeStep;
+    const useFineStep = event.shiftKey && safeFineStep > 0;
+    const keyStep = useFineStep
+      ? safeFineStep
+      : typeof safeStep === "function" ? safeStep(clampedValue + direction * 1e-6) : safeStep;
     if (event.key === "ArrowLeft" || event.key === "ArrowDown") nextValue -= keyStep || 1;
     else if (event.key === "ArrowRight" || event.key === "ArrowUp") nextValue += keyStep || 1;
     else if (event.key === "Home") nextValue = safeMin;
@@ -158,7 +167,7 @@ export default function CustomRangeSlider({
       nextValue = (direction > 0 ? Math.floor(current) + 1 : Math.ceil(current) - 1) * coarseStep;
     }
     event.preventDefault();
-    commitNumericValue(nextValue, true);
+    commitNumericValue(nextValue, true, useFineStep);
   };
 
   const position = logarithmic
@@ -175,7 +184,7 @@ export default function CustomRangeSlider({
       ref={trackRef}
       data-binding-target={bindingTarget}
       data-binding-label={bindingLabel}
-      data-binding-step={bindingTarget && typeof step === "number" ? step : undefined}
+      data-binding-step={bindingTarget && (typeof step === "number" ? step : safeFineStep > 0 ? safeFineStep : undefined)}
       role="slider"
       tabIndex={disabled ? -1 : 0}
       aria-label={ariaLabel}
@@ -211,6 +220,7 @@ CustomRangeSlider.propTypes = {
   value: PropTypes.oneOfType([PropTypes.number, PropTypes.string]).isRequired,
   disabled: PropTypes.bool,
   defaultValue: PropTypes.number,
+  fineStep: PropTypes.number,
   exponent: PropTypes.number,
   logarithmic: PropTypes.bool,
   fineDrag: PropTypes.bool,

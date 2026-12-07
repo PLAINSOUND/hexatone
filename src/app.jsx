@@ -1138,6 +1138,7 @@ const App = () => {
     toggleOctaveDeferred,
     onVolumeChange,
     applyDsfControls,
+    applySampleEnvelope,
     oscLayerSwitches, onOscLayerVolumeChange,
     oscBrightness,
     onOscBrightnessChange,
@@ -4399,6 +4400,7 @@ const App = () => {
   }, [onOscBrightnessChange, applySequenceModWheelChange]);
   const soundSession = useSoundSession(settings, onAtomicChange, applyDsfControls, {
     oscBrightness, applyBrightness,
+    applySampleEnvelope,
     releaseHandlers: { osc_releaseEnvelope: onOscReleaseEnvelopeChange, osc_releaseTime: onOscReleaseTimeChange },
     applyMixer: (key, value) => applyMixerParameter(key, value, {
       sample: onVolumeChange, layer: onOscLayerVolumeChange, recall: soundRecall,

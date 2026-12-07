@@ -1,10 +1,12 @@
 import { releaseControls } from "./supercollider-release-controls.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings } from "./dsf/controls.js";
+import { SAMPLE_ENVELOPE_LIMITS, sampleEnvelopeControlsFromSettings } from "./sample/envelope.js";
 import { isMixerParameter, mixerValue, readMixerValue } from "./sound-mixer.js";
 import { countAudioTestEvent } from "./runtime-diagnostics.js";
 
 export const isSoundParameter = key => key === "osc_brightness" || Object.hasOwn(releaseControls, key) ||
-  isMixerParameter(key) || (key.startsWith("dsf_") && typeof DSF_DEFAULTS[key.slice(4)] === "number");
+  Object.hasOwn(SAMPLE_ENVELOPE_LIMITS, key) || isMixerParameter(key) ||
+  (key.startsWith("dsf_") && typeof DSF_DEFAULTS[key.slice(4)] === "number");
 
 // Live controls are independent of the sidebar and the persisted settings.
 // Keep committed previews until App acknowledges them on its next render.
@@ -21,9 +23,15 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
     return mixer.get(key);
   };
 
-  const readParameter = key => isMixerParameter(key) ? readMixer(key) :
-    pending[key] ?? committed[key] ?? getBindings().settings[key] ?? releaseControls[key]?.defaultValue ??
-    (key === "osc_brightness" ? 0.2 : DSF_DEFAULTS[key.slice(4)]);
+  const readParameter = key => {
+    if (isMixerParameter(key)) return readMixer(key);
+    const settings = getBindings().settings;
+    const sampleEnvelope = Object.hasOwn(SAMPLE_ENVELOPE_LIMITS, key)
+      ? sampleEnvelopeControlsFromSettings(settings)[key === "sample_attack_ms" ? "attackMs" : "releaseMs"]
+      : undefined;
+    return pending[key] ?? committed[key] ?? settings[key] ?? releaseControls[key]?.defaultValue ??
+      sampleEnvelope ?? (key === "osc_brightness" ? 0.2 : DSF_DEFAULTS[key.slice(4)]);
+  };
 
   const workingSettings = base =>
     Object.keys(committed).length || Object.keys(pending).length
@@ -81,6 +89,16 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
         if ((base[key] ?? 0.2) === next) return;
         pending[key] = next;
         countAudioTestEvent("oscBrightnessEdits");
+      } else if (Object.hasOwn(SAMPLE_ENVELOPE_LIMITS, key)) {
+        const { min, max } = SAMPLE_ENVELOPE_LIMITS[key];
+        if (!Number.isFinite(value)) return;
+        const next = Math.max(min, Math.min(max, value));
+        if (readParameter(key) === next) return;
+        const base = workingSettings(bindings.settings);
+        pending[key] = next;
+        bindings.applySampleEnvelope?.(
+          sampleEnvelopeControlsFromSettings({ ...base, [key]: next }),
+        );
       } else {
         const base = workingSettings(bindings.settings);
         if (dsfSettings !== bindings.settings || !dsfControls) {

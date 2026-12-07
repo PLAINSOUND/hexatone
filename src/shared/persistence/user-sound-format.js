@@ -10,6 +10,7 @@ const fields = [
   ["useDsfOscillator", "output_dsf"], ["useInternalSounds", "output_sample"],
   ["useFluidSynth", "output_fluidsynth"], ["useSuperCollider", "output_osc"],
   ["internalInstrument", "instrument"],
+  ["internalAttackMs", "sample_attack_ms"], ["internalReleaseMs", "sample_release_ms"],
   ["dsf_expressionProfiles", "dsf_expressionProfiles", "json"],
   ...["volume", "volumeEnvelope", "generateYZ", "expressionMode", "partials", "timbre", "timbreEnvelope", "timbreTiltFrequency", "timbreTiltAmount"]
     .map(key => ["dsf_" + key, "dsf_" + key]),
@@ -46,6 +47,7 @@ export function toUserSoundFile(record) {
   const settings = {};
   for (const [name, key, scale] of fields) {
     const value = record.settings[key];
+    if (["sample_attack_ms", "sample_release_ms"].includes(key) && value == null) continue;
     // Remove binary arithmetic noise from displayed percentages and times.
     if (scale === "json") {
       try { settings[name] = JSON.parse(value || "{}"); } catch { settings[name] = {}; }

@@ -6,10 +6,11 @@ import { DEFAULT_BRIDGE_URL } from "./osc/bridge-auth.js";
  * use-synth-wiring, so these plans neither open ports nor send messages.
  */
 import { scalaToCents } from "../tuning/parse-scale.js";
+import { sampleEnvelopeControlsFromSettings } from "./sample/envelope.js";
 
 export function sampleOutputConfig(settings, tuning) {
   const args = [settings.instrument, settings.fundamental, tuning.referenceDegree, tuning.scale];
-  return { key: JSON.stringify(args), args };
+  return { key: JSON.stringify(args), args, controls: sampleEnvelopeControlsFromSettings(settings) };
 }
 
 export function monoOutputConfig(settings, tuning, output, portIdentity) {

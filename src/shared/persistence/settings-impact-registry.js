@@ -171,6 +171,8 @@ export const SETTINGS_IMPACT_IGNORED_FIELDS = {
   inputUiOnly: [],
   synthRuntimeOnly: [
     ...dsfRuntimeOnlyFields,
+    "sample_attack_ms",
+    "sample_release_ms",
     "osc_volume_pluck",
     "osc_volume_buzz",
     "osc_volume_formant",

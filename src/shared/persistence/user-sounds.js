@@ -38,10 +38,16 @@ export function normalizeUserSound(record) {
   const input = record.version === 2 ? readSoundFileSettings(record.settings) : record.settings;
   const settings = {};
   for (const entry of entries) {
-    const value = input[entry.key] ?? entry.default;
+    if (["sample_attack_ms", "sample_release_ms"].includes(entry.key) && input[entry.key] == null) {
+      settings[entry.key] = null;
+      continue;
+    }
+    const fallback = entry.default;
+    const value = input[entry.key] ?? fallback;
     settings[entry.key] = entry.type === "bool" ? value === true
       : entry.type === "string" ? (typeof value === "string" ? value : entry.default)
-      : bounded(value, entry.default, releaseControls[entry.key]?.min ?? 0, releaseControls[entry.key]?.max ?? 1);
+      : bounded(value, fallback, entry.min ?? releaseControls[entry.key]?.min ?? 0,
+        entry.max ?? releaseControls[entry.key]?.max ?? 1);
   }
   const dsf = dsfControlsFromSettings(input);
   for (const [key, value] of Object.entries(dsf)) settings[`dsf_${key}`] = value;

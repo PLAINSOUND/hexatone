@@ -25,8 +25,12 @@ export function selectActiveProgram(engine, preset, recall, onChange, settings) 
 }
 
 export function selectInternalInstrument(instrument, settings, recall, onChange) {
-  if (settings.output_sample && recall?.applyInstrumentChange) recall.applyInstrumentChange({ instrument });
-  else onChange("instrument", instrument);
+  const updates = {
+    instrument,
+    ...(instrument !== "OFF" ? { sample_attack_ms: null, sample_release_ms: null } : {}),
+  };
+  if (settings.output_sample && recall?.applyInstrumentChange) recall.applyInstrumentChange(updates);
+  else for (const [key, value] of Object.entries(updates)) onChange(key, value);
   sessionStorage.setItem("instrument", instrument);
 }
 

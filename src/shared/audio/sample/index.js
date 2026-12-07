@@ -276,8 +276,6 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
 
     const {
       gain: sampleGain,
-      attack: sampleAttack,
-      release: sampleRelease,
       loop: sampleLoop,
       velocity: velocity_response,
       velocity_floor = 0.15,
@@ -290,6 +288,8 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
       filter_tracking = 0,
       filter_reference_hz = 400,
     } = instrument;
+    let sampleAttack = Number.isFinite(instrument.attack) ? instrument.attack : 0;
+    let sampleRelease = Number.isFinite(instrument.release) ? instrument.release : 4.0;
 
     // Fit a quadratic through (0→low, 64→mid, 127→high) in log2-frequency space.
     // If the three-point spec is absent, fall back to fully open filter (no sweep).
@@ -459,6 +459,11 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
         if (masterGain) {
           masterGain.gain.setTargetAtTime(masterVolume, sharedAudioContext.currentTime, 0.02);
         }
+      },
+
+      setEnvelope: ({ attackMs, releaseMs } = {}) => {
+        if (Number.isFinite(attackMs)) sampleAttack = Math.max(0, Math.min(1000, attackMs)) / 1000;
+        if (Number.isFinite(releaseMs)) sampleRelease = Math.max(0, Math.min(4000, releaseMs)) / 1000;
       },
 
       ensureAwake: async () => {
@@ -774,6 +779,10 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
   source.playbackRate.value = freq / sampleFreq;
   this.sampleFreq = sampleFreq; // stored so retune() can ramp playbackRate
 
+  // Keep the note envelope separate from expression gain. MIDI aftertouch can
+  // arrive throughout the attack; sharing one AudioParam would replace the
+  // scheduled attack ramp whenever pressure changes.
+  const envelopeNode = this.audioContext.createGain();
   const gainNode = this.audioContext.createGain();
 
   // Lowpass filter — cc74 (slide/timbre) and mod wheel sweep the cutoff.
@@ -795,7 +804,8 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
     filterNode.frequency.value = 20000;
   }
 
-  source.connect(gainNode);
+  source.connect(envelopeNode);
+  envelopeNode.connect(gainNode);
   gainNode.connect(filterNode);
   // Keep the patch fade downstream of both expression automation and filter ringing.
   const gate = this.audioContext.createGain();
@@ -803,7 +813,7 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
   gate.connect(this.masterGain || this.audioContext.destination);
   this.patchGate = gate;
 
-  gainNode.gain.value = 0;
+  envelopeNode.gain.value = 0;
   const start = scheduledOutputTime(this.audioContext, timestamp);
   this.patchRiseTime = patchAttack ? 0.001 : 0;
   gate.gain.value = patchAttack ? 0 : 1;
@@ -820,13 +830,19 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
     gate.disconnect();
     if (this.source === source) this._onSourceEnded?.();
   };
-  gainNode.gain.setTargetAtTime(
-    this.sampleGain * vol,
-    start,
-    this.sampleAttack,
-  );
+  const attackGain = this.sampleGain * vol;
+  gainNode.gain.value = attackGain;
+  if (Number.isFinite(this.sampleAttack) && this.sampleAttack > 0) {
+    envelopeNode.gain.setValueAtTime(0, start);
+    envelopeNode.gain.linearRampToValueAtTime(1, start + this.sampleAttack);
+  } else {
+    // A zero attack is an intentional step. Use an explicit value event rather
+    // than relying on a zero time constant being handled consistently.
+    envelopeNode.gain.setValueAtTime(1, start);
+  }
   this.source = source;
   this.gainNode = gainNode;
+  this.envelopeNode = envelopeNode;
   this.filterNode = filterNode;
 };
 
@@ -949,23 +965,27 @@ ActiveHex.prototype.noteOff = function (_release_velocity, timestamp, fadeMs) {
       this.source.stop(end);
       return;
     }
-    const releaseTime = this.sampleRelease || 4.0;
+    const releaseTime = Number.isFinite(this.sampleRelease)
+      ? Math.max(0, this.sampleRelease)
+      : 4.0;
 
-    if (this.gainNode.gain.cancelAndHoldAtTime) {
-      this.gainNode.gain.cancelAndHoldAtTime(now);
-    } else {
-      this.gainNode.gain.cancelScheduledValues(now);
-      this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
-    }
+    // Release on the per-voice gate downstream of the filter. Its starting
+    // level is known from the optional patch rise, so note release does not
+    // depend on cancelAndHoldAtTime or on reading a computed AudioParam value.
+    // This also fades any filter output already ringing at note-off.
+    const gain = this.patchGate.gain;
+    const gateLevel = this.patchRiseTime
+      ? Math.max(0, Math.min(1, (now - this.attackTime) / this.patchRiseTime))
+      : 1;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gateLevel, now);
 
-    // Use exponentialRampToValueAtTime for smooth fade to silence
-    // Must use a value > 0 (0.0001) because exponential ramp can't reach 0
-    this.gainNode.gain.exponentialRampToValueAtTime(0.0001, now + releaseTime);
-
-    // Stop the source slightly after the fade completes
-    if (this.source) {
-      this.source.stop(now + releaseTime + 0.05);
-    }
+    // The configured release is the full fade duration. A linear ramp reaches
+    // silence exactly at its endpoint instead of stopping at a nonzero gain.
+    const end = now + releaseTime;
+    if (releaseTime === 0) gain.setValueAtTime(0, now);
+    else gain.linearRampToValueAtTime(0, end);
+    if (this.source) this.source.stop(end);
   }
 };
 
@@ -978,6 +998,16 @@ ActiveHex.prototype.allSoundOff = function () {
     this.gainNode.gain.cancelScheduledValues?.(now);
     this.gainNode.gain.setValueAtTime?.(0, now);
     this.gainNode.gain.value = 0;
+  }
+  if (this.envelopeNode) {
+    this.envelopeNode.gain.cancelScheduledValues?.(now);
+    this.envelopeNode.gain.setValueAtTime?.(0, now);
+    this.envelopeNode.gain.value = 0;
+  }
+  if (this.patchGate) {
+    this.patchGate.gain.cancelScheduledValues?.(now);
+    this.patchGate.gain.setValueAtTime?.(0, now);
+    this.patchGate.gain.value = 0;
   }
   if (this.source) {
     try {

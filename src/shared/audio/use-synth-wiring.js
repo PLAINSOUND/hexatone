@@ -24,6 +24,7 @@ import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "./fluidsynth/in
 import { traceAudioImport } from "./runtime-diagnostics.js";
 import { dsfControlsFromSettings } from "./dsf/controls.js";
 import { readSampleVolume } from "./sample-volume.js";
+import { sampleEnvelopeControlsFromSettings } from "./sample/envelope.js";
 import { blocksCanvasKeyboard } from "../ui/canvas-keyboard-focus.js";
 import { detectController, getControllerById } from "../controllers/registry.js";
 import {
@@ -613,6 +614,10 @@ const useSynthWiring = (
   const oscSynthRef = useRef({ key: null, synth: null });
   const warmOscSynthRef = useRef({ key: null, synth: null });
   const warmSampleSynthRef = useRef({ key: null, synth: null });
+  const applySampleEnvelope = useCallback((controls) => {
+    sampleSynthRef.current.synth?.setEnvelope?.(controls);
+    warmSampleSynthRef.current.synth?.setEnvelope?.(controls);
+  }, []);
   const unavailablePatchBankRef = useRef(null);
   const warmFluidSynthRef = useRef({ key: null, synth: null });
   const midiRequestRef = useRef(null);
@@ -1238,6 +1243,7 @@ const useSynthWiring = (
     const sampleKey = sampleConfig.key;
     if (wantSample && warmSampleSynthRef.current.synth) {
       if (warmSampleSynthRef.current.key === sampleKey) {
+        warmSampleSynthRef.current.synth.setEnvelope?.(sampleConfig.controls);
         sampleSynthRef.current = warmSampleSynthRef.current;
         warmSampleSynthRef.current = { key: null, synth: null };
       } else clearOutputRef(warmSampleSynthRef);
@@ -1249,6 +1255,7 @@ const useSynthWiring = (
     if (wantSample) {
       if (sampleSynthRef.current.key === sampleKey && sampleSynthRef.current.synth) {
         const retained = sampleSynthRef.current.synth;
+        retained.setEnvelope?.(sampleConfig.controls);
         promises.push(Promise.resolve(retained.resumeOutput?.()).then(() => retained));
       } else {
         promises.push(
@@ -1266,6 +1273,7 @@ const useSynthWiring = (
               // resolves, so instrument selection never creates a silent gap.
               prepare: userHasInteracted ? (candidate) => candidate.prepare?.() : undefined,
               adopt: (s) => {
+                s?.setEnvelope?.(sampleConfig.controls);
                 adoptSampleOutput(sampleSynthRef, retiringSampleSynthsRef, sampleKey, s);
               },
             },
@@ -1617,6 +1625,13 @@ const useSynthWiring = (
   ]);
 
   // ── Imperative propagation ──────────────────────────────────────────────────
+  useEffect(() => {
+    applySampleEnvelope(
+      sampleEnvelopeControlsFromSettings(soundSessionRef?.current?.settings(settings) ?? settings),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- soundSessionRef is stable; sample envelope fields only.
+  }, [settings.instrument, settings.sample_attack_ms, settings.sample_release_ms, applySampleEnvelope]);
+
   useEffect(() => {
     monoSynthRef.current.synth?.setPortamento(
       !!settings.mono_portamento,
@@ -2116,6 +2131,7 @@ const useSynthWiring = (
     toggleOctaveDeferred,
     onVolumeChange,
     applyDsfControls,
+    applySampleEnvelope,
     oscLayerSwitches: oscSwitches.current,
     onOscLayerVolumeChange,
     oscBrightness,

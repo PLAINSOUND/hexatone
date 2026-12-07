@@ -58,6 +58,7 @@ import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
 
 import { EXQUIS_LAYOUT_DEFAULTS } from "../controllers/exquis-layout.js";
 import { DSF_DEFAULTS } from "../audio/dsf/controls.js";
+import { SAMPLE_ENVELOPE_LIMITS } from "../audio/sample/envelope.js";
 
 const dsfSettingEntries = Object.entries(DSF_DEFAULTS).map(([name, value]) => ({
   key: `dsf_${name}`,
@@ -402,6 +403,16 @@ export const SETTINGS_REGISTRY = [
   // ── Sample synth ─────────────────────────────────────────────────────────────
   { key: "output_sample", tier: "url", type: "bool", default: false, soundEngine: "sample" },
   { key: "instrument", tier: "url", type: "string", default: "WMRIByzantineST", soundEngine: "sample" },
+  ...Object.entries(SAMPLE_ENVELOPE_LIMITS).map(([key, range]) => ({
+    key,
+    tier: "session",
+    type: "float",
+    default: null,
+    min: range.min,
+    max: range.max,
+    perController: false,
+    soundEngine: "sample",
+  })),
 
   // ── In-browser FluidSynth ───────────────────────────────────────────────────
   { key: "output_fluidsynth", tier: "session", type: "bool", default: true, soundEngine: "fluidsynth" },

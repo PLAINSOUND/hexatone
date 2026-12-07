@@ -184,6 +184,23 @@ describe("sample_synth modwheel", () => {
     );
   });
 
+  it("keeps MIDI aftertouch automation separate from the sample attack envelope", async () => {
+    const synth = await create_sample_synth("rhodes", 440, 0, [0, 100, 200]);
+    await synth.prepare();
+
+    const hex = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
+    hex.noteOn();
+    hex.aftertouch(96, 96 << 7);
+    hex.aftertouch(112, 112 << 7);
+
+    expect(hex.envelopeNode.gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+      1,
+      hex.attackTime + hex.sampleAttack,
+    );
+    expect(hex.envelopeNode.gain.setTargetAtTime).not.toHaveBeenCalled();
+    expect(hex.gainNode.gain.setTargetAtTime).toHaveBeenCalledTimes(2);
+  });
+
   it("applies one zone-wide CC1 dispatch to every active sample voice", async () => {
     const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
     await synth.prepare();
@@ -234,7 +251,7 @@ describe("sample_synth modwheel", () => {
     const previous = context.currentTime;
     context.currentTime = hex.attackTime + 0.1;
     hex.noteOff(0);
-    expect(hex.source.stop.mock.calls[0][0]).toBeCloseTo(context.currentTime + 0.15, 12);
+    expect(hex.source.stop.mock.calls[0][0]).toBeCloseTo(context.currentTime + 0.1, 12);
 
     synth.allSoundOff();
 
@@ -242,6 +259,54 @@ describe("sample_synth modwheel", () => {
     expect(hex.gainNode.gain.cancelScheduledValues).toHaveBeenLastCalledWith(context.currentTime);
     expect(hex.gainNode.gain.setValueAtTime).toHaveBeenLastCalledWith(0, context.currentTime);
     context.currentTime = previous;
+  });
+
+  it("uses the configured release as a full linear fade for ten rapid same-note retriggers", async () => {
+    const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
+    await synth.prepare();
+    const context = synth.getAudioContext();
+    const voices = [];
+    const releaseEnds = [];
+
+    for (let index = 0; index < 10; index++) {
+      context.currentTime = index * 0.02;
+      const voice = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
+      voice.sampleRelease = 0.5;
+      voice.noteOn();
+      context.currentTime += 0.005;
+      releaseEnds.push(context.currentTime + voice.sampleRelease);
+      voice.noteOff(0);
+      voices.push(voice);
+    }
+
+    expect(voices).toHaveLength(10);
+    for (const [index, voice] of voices.entries()) {
+      const releaseEnd = releaseEnds[index];
+      expect(voice.source.start).toHaveBeenCalledOnce();
+      expect(voice.patchGate.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, releaseEnd);
+      expect(voice.gainNode.gain.exponentialRampToValueAtTime).not.toHaveBeenCalled();
+      expect(voice.source.stop).toHaveBeenCalledWith(releaseEnd);
+    }
+
+    synth.allSoundOff();
+  });
+
+  it("treats a configured zero release as immediate silence", async () => {
+    const synth = await create_sample_synth("hammond", 440, 0, [0, 100, 200]);
+    await synth.prepare();
+    const voice = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
+    voice.sampleRelease = 0;
+    voice.noteOn();
+    const context = synth.getAudioContext();
+    context.currentTime = voice.attackTime + 0.01;
+
+    voice.noteOff(0);
+
+    expect(voice.patchGate.gain.setValueAtTime).toHaveBeenLastCalledWith(0, context.currentTime);
+    expect(voice.source.stop).toHaveBeenCalledWith(context.currentTime);
+    expect(voice.patchGate.gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(voice.gainNode.gain.exponentialRampToValueAtTime).not.toHaveBeenCalled();
+    synth.allSoundOff();
   });
 
   it("pitch-tracks the Reed filter around its unchanged 400 Hz reference", async () => {

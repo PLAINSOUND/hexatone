@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { isMixerParameter } from "./sound-mixer.js";
 import { createSoundRecall } from "./sound-recall.js";
 import { createSoundSession } from "./sound-session.js";
+import { REGISTRY_BY_KEY } from "../persistence/settings-registry.js";
 
 export function useSoundSession(settings, commit, applyDsf, runtime) {
   const bindings = useRef(null);
@@ -11,7 +12,9 @@ export function useSoundSession(settings, commit, applyDsf, runtime) {
     applyDsf,
     commit(updates) {
       try {
-        for (const [key, value] of Object.entries(updates)) localStorage.setItem(key, String(value));
+        for (const [key, value] of Object.entries(updates)) {
+          if (REGISTRY_BY_KEY[key]?.tier !== "session") localStorage.setItem(key, String(value));
+        }
       } catch { /* Keep the live edit when browser storage is unavailable. */ }
       const settingsUpdates = Object.fromEntries(Object.entries(updates).filter(([key]) => !isMixerParameter(key)));
       if (Object.keys(settingsUpdates).length) commit(settingsUpdates);
