@@ -221,6 +221,7 @@ it("maps Exquis CC41 to master volume and toggles mute once per CC21 press", () 
   const apply = vi.fn((id, value) => values.set(id, value));
   const manager = createKeybindings(localStorage, apply, id => values.get(id) ?? 0);
   manager.setExquisPort("ex");
+  manager.selectPreset("Exquis", true);
   const send = (cc, value) => manager.input(midiBindingInput({ id: "ex" }, [0xb0, cc, value]));
   send(41, 0);
   expect(apply).toHaveBeenLastCalledWith("master:volume", -48.1);
@@ -256,6 +257,7 @@ it("keeps the built-in default over an empty workspace but retains a chosen user
 it("routes F1 through F4 to the four engine switches in the Exquis setup", () => {
   const { manager, apply } = setup();
   manager.setExquisPort("ex");
+  manager.selectPreset("Exquis", true);
   for (const code of ["F1", "F2", "F3", "F4"])
     manager.input({ source: { type: "Key", code }, value: 1 });
   expect(apply.mock.calls.map(([id]) => id)).toEqual(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);

@@ -62,10 +62,10 @@ it("uses pressure as the volume envelope in Pressure mode while retaining veloci
     timbrePeakOffset: .8, timbreSustainOffset: .8 } });
   expect(p.controls).toMatchObject({ expressionMode: "pressure", volumeEnvelope: false,
     timbreEnvelope: false, velocityToVolume: 1, velocityToTimbre: 1,
-    velocityToAttack: 0, releaseVelocityToRelease: 0, pressureToVolume: 1,
+    velocityToAttack: 0, releaseVelocityToRelease: 1, pressureToVolume: 1,
     pressureToVolumeCurve: .5, pressureToTimbre: .5 });
   expect(p.modulation.attackFactor).toBe(1);
-  expect(p.modulation.releaseFactor).toBe(1);
+  expect(p.modulation.releaseFactor).toBe(4);
   expect(p.attackLevel({ velocity: 127 })).toBeCloseTo(10 ** (12 / 20), 12);
 
   send(p, { command: "start", id: 1, frequency: 440, velocity: 127, pressure: 0 });

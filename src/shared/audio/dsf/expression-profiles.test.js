@@ -21,9 +21,10 @@ it("keeps Pressure profiles limited to controls active in Pressure mode", () => 
     pressureToTimbre: .25 });
   expect(Object.keys(pressure)).toEqual(dsfExpressionProfileKeys("pressure"));
   expect(pressure).toMatchObject({ velocityToVolume: .7, velocityToTimbre: .8,
-    pressureToVolume: 1.5, pressureToVolumeCurve: .8, pressureToTimbre: .25 });
+    releaseVelocityToRelease: .6, pressureToVolume: 1.5, pressureToVolumeCurve: .8,
+    pressureToTimbre: .25 });
   for (const unused of ["volumeEnvelope", "timbreEnvelope", "attack", "timbreAttack",
-    "velocityToAttack", "releaseVelocityToRelease"])
+    "velocityToAttack"])
     expect(pressure).not.toHaveProperty(unused);
 });
 it("does not assign expression profile controls to Bypass", () => {

@@ -193,10 +193,15 @@ describe("sample_synth modwheel", () => {
     hex.aftertouch(96, 96 << 7);
     hex.aftertouch(112, 112 << 7);
 
-    expect(hex.envelopeNode.gain.linearRampToValueAtTime).toHaveBeenCalledWith(
-      1,
-      hex.attackTime + hex.sampleAttack,
-    );
+    if (hex.sampleAttack > 0) {
+      expect(hex.envelopeNode.gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+        1,
+        hex.attackTime + hex.sampleAttack,
+      );
+    } else {
+      expect(hex.envelopeNode.gain.setValueAtTime).toHaveBeenCalledWith(1, hex.attackTime);
+      expect(hex.envelopeNode.gain.linearRampToValueAtTime).not.toHaveBeenCalled();
+    }
     expect(hex.envelopeNode.gain.setTargetAtTime).not.toHaveBeenCalled();
     expect(hex.gainNode.gain.setTargetAtTime).toHaveBeenCalledTimes(2);
   });
@@ -208,13 +213,25 @@ describe("sample_synth modwheel", () => {
     const hex = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
     hex.noteOn();
 
-    const initialGain = hex.expressionGainState.target;
     hex.aftertouch(127);
-    const pressureTarget = hex.expressionGainState.target;
-    context.currentTime = hex.attackTime + 0.02;
-    const expectedReleaseStart = pressureTarget +
-      (initialGain - pressureTarget) * Math.exp(-0.02 / 0.04);
+    context.currentTime += 0.01;
+    const firstPressureState = { ...hex.expressionGainState };
+    const firstPressureElapsed = Math.max(0, context.currentTime - firstPressureState.startTime);
+    const expectedBetweenPressures = firstPressureState.target +
+      (firstPressureState.from - firstPressureState.target) *
+        Math.exp(-firstPressureElapsed / firstPressureState.timeConstant);
+    hex.aftertouch(32);
+    expect(hex.gainNode.gain.setValueAtTime).toHaveBeenLastCalledWith(
+      expectedBetweenPressures,
+      context.currentTime,
+    );
+
+    context.currentTime += 0.02;
     const releaseStart = context.currentTime;
+    const pressureState = { ...hex.expressionGainState };
+    const elapsed = Math.max(0, releaseStart - pressureState.startTime);
+    const expectedReleaseStart = pressureState.target +
+      (pressureState.from - pressureState.target) * Math.exp(-elapsed / pressureState.timeConstant);
 
     hex.noteOff(0);
 

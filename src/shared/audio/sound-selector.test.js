@@ -8,7 +8,11 @@ vi.mock("./fluidsynth/index.js", () => ({ peekFluidSynthEngine: vi.fn() }));
 it("selects samples in menu order without enabling the engine", () => {
   const change = vi.fn();
   soundSelector("select:instrument", {}, null, change, 127);
-  expect(change).toHaveBeenCalledExactlyOnceWith("instrument", instruments.at(-1).instruments.at(-1).fileName);
+  expect(change.mock.calls).toEqual([
+    ["instrument", instruments.at(-1).instruments.at(-1).fileName],
+    ["sample_attack_ms", null],
+    ["sample_release_ms", null],
+  ]);
 });
 
 it("selects a current bank's sparse programs in menu order and ignores a pending recall", () => {

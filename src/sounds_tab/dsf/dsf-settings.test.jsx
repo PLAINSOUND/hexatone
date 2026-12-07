@@ -159,8 +159,9 @@ it("shows the pressure envelope controls without ADSRs or inactive velocity rout
   for (const name of ["DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release",
     "DSF Timbre peak offset", "DSF Timbre attack", "DSF Timbre decay",
     "DSF Timbre sustain offset", "DSF Timbre release", "DSF Velocity → Attack",
-    "DSF Release Velocity → Release", "DSF Pressure → Volume"])
+    "DSF Pressure → Volume"])
     expect(screen.queryByRole("slider", { name })).toBeNull();
+  expect(screen.getByRole("slider", { name: "DSF Release Velocity → Release" })).toBeTruthy();
   expect(screen.getByRole("slider", { name: "DSF Pressure → Volume (Peak)" })).toBeTruthy();
   const divider = document.querySelector(".dsf-envelope-divider");
   const velocityVolume = screen.getByRole("slider", { name: "DSF Velocity → Volume" });
@@ -225,9 +226,10 @@ it("keeps ADSR settings in Envelopes and saves only active controls to the Press
   expect(mode.value).toBe("pressure");
   const profiles = JSON.parse(localStorage.getItem("dsf_expressionProfiles"));
   expect(profiles.envelopes).toMatchObject({ attack: 320, timbreAttack: 455 });
-  expect(profiles.pressure).toMatchObject({ pressureToVolume: 1.5, pressureToVolumeCurve: .75 });
+  expect(profiles.pressure).toMatchObject({ pressureToVolume: 1.5, pressureToVolumeCurve: .75,
+    releaseVelocityToRelease: .5 });
   for (const unused of ["volumeEnvelope", "timbreEnvelope", "attack", "timbreAttack",
-    "velocityToAttack", "releaseVelocityToRelease"])
+    "velocityToAttack"])
     expect(profiles.pressure).not.toHaveProperty(unused);
   expect(screen.queryByRole("slider", { name: "DSF Attack" })).toBeNull();
   expect(screen.getByRole("slider", { name: "DSF Pressure → Volume (Curve)" })).toBeTruthy();
