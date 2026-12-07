@@ -188,7 +188,8 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
       </button>
       {sounds.some(sound => `user:${sound.name}` === selected) && <button type="button" class="delete-btn preset-utility-btn" onClick={() => attempt(() => {
         setSounds(saveUserSounds(sounds.filter(sound => `user:${sound.name}` !== selected)));
-        updateSelection(defaultSelection, defaultSound.name, defaultSound.description);
+        if (!recall(defaultSelection))
+          updateSelection(defaultSelection, defaultSound.name, defaultSound.description);
       })}>Delete</button>}
     </div>
     <div class="settings-form__action-row settings-form__action-row--top">
