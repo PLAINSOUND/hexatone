@@ -9,9 +9,9 @@ import { prepareDsfExpressionModeChange, writeDsfExpressionProfiles } from "../.
 
 const FADER_HELP = Object.freeze({
   ...Object.fromEntries(DSF_AMOUNT_ROUTES.map(route => [route.control, modulationRouteDescription(route.control)])),
-  releaseAmount: "Brightness added as falling pressure reaches MIDI 24 or below. Zero turns the release accent off.",
-  releaseSpeed: "Time for the release brightness to rise.",
-  releaseDuration: "Duration of the pressure lift. On note-off, an enabled volume ADSR uses its own Release time.",
+  releaseAmount: "Brightness added as falling pressure reaches MIDI 24 or below. Zero turns the release accent off. Release Velocity → Release increases this amount at high release velocity.",
+  releaseSpeed: "Time for the release brightness to rise. Release Velocity → Release shortens this time at high release velocity.",
+  releaseDuration: "Duration of the pressure lift. Release Velocity → Release shortens this duration at high release velocity. On note-off, an enabled volume ADSR uses its own Release time.",
   timbreLag: "Time for pressure-driven timbre to travel its full range. Smaller changes take proportionally less time.",
   timbreTiltFrequency: "Frequency where the smooth logarithmic timbre tilt is neutral.",
   timbreTiltAmount: "Maximum frequency-dependent Timbre offset, up to 0.5. Positive values brighten higher notes and darken lower notes; negative values do the reverse.",
@@ -28,7 +28,7 @@ const VOLUME_ENVELOPE_CONTROLS = new Set(["attack", "decay", "sustain", "release
 const TIMBRE_ENVELOPE_CONTROLS = new Set(["timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease"]);
 const ENVELOPE_TIME_CONTROLS = new Set(["attack", "decay", "release", "timbreAttack", "timbreDecay", "timbreRelease"]);
 const FINE_DRAG_CONTROLS = new Set([...ENVELOPE_TIME_CONTROLS, "timbreLag"]);
-const PRESSURE_VELOCITY_CONTROLS = new Set(["velocityToVolume", "velocityToTimbre"]);
+const PRESSURE_MODE_AMOUNT_ROUTES = new Set(["velocityToVolume", "velocityToTimbre", "releaseVelocityToRelease"]);
 const VALUE_TEXT_CONTROLS = new Set(["velocityToVolume", "velocityToTimbre", "velocityToAttack",
   "releaseVelocityToRelease", "pressureToVolume", "pressureToVolumeCurve", "pressureToTimbre"]);
 const ENVELOPE_DIVIDER_CONTROLS = new Set(["release", "timbreRelease"]);
@@ -175,7 +175,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
       </Fragment>)}
       {!isBypass && !collapsed && isPressureControlMode && <hr class="dsf-envelope-divider" />}
       {!isBypass && !collapsed && (isPressure
-        ? DSF_AMOUNT_ROUTES.filter(({ control }) => PRESSURE_VELOCITY_CONTROLS.has(control))
+        ? DSF_AMOUNT_ROUTES.filter(({ control }) => PRESSURE_MODE_AMOUNT_ROUTES.has(control))
         : showEnvelopes ? DSF_AMOUNT_ROUTES : []).map(({ control, label }) => <Fragment key={control}>
         {renderFader([control, label, control === "velocityToVolume" ? velocityVolumeFaderStep() : 0.01,
           velocityRouteValue(control, controls)])}

@@ -14,17 +14,18 @@ export function useLaunchControlXL(midi, midiTick, manager, running, settings, l
   const playing = useRef(running);
   playing.current = running;
   const engineMask = Number(!!settings.output_dsf) | (Number(!!settings.output_sample) << 1) | (Number(!!settings.output_fluidsynth) << 2);
+  const oscEnabled = !!settings.output_osc;
   const mask = useRef(0);
   useEffect(() => {
     const update = () => {
       mask.current = engineMask | (readMasterOutput(masterMute) << 7);
-      for (let i = 0; i < 4; i++) if (layers?.read(i)) mask.current |= 1 << (3 + i);
+      for (let i = 0; i < 4; i++) if (oscEnabled && layers?.read(i)) mask.current |= 1 << (3 + i);
       light.current?.setSwitchMask(mask.current);
     };
     update();
     const cleanups = [subscribeMasterOutput(update), ...[0, 1, 2, 3].map(i => layers?.subscribe(i, update))];
     return () => cleanups.forEach(cleanup => cleanup?.());
-  }, [engineMask, layers]);
+  }, [engineMask, oscEnabled, layers]);
   const [inputs, outputs] = useMemo(() => [xlPorts(midi?.inputs), xlPorts(midi?.outputs)],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Web MIDI mutates port maps in place.
     [midi, midiTick]);

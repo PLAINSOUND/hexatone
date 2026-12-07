@@ -62,7 +62,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     if (record) recall.recall(record);
   }, id =>
     isSoundSelector(id) ? controls.current.selectSoundOption(id) :
-    layerSwitches.includes(id) ? Number(controls.current.layerEnabled(layerSwitches.indexOf(id))) :
+    layerSwitches.includes(id) ? Number(Boolean(latest.current.output_osc) && controls.current.layerEnabled(layerSwitches.indexOf(id))) :
     id === masterVolume || id === masterMute ? readMasterOutput(id) :
     id === "sequencer:snap" ? Number(controls.current.snap) :
     Object.hasOwn(midiSettingBindings, id) ? readMidiBindingSetting(id, latest.current) :

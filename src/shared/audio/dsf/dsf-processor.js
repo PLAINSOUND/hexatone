@@ -99,9 +99,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
         controls.releaseAmount = controls.timbreLag = 0;
       } else if (controls.expressionMode === "pressure") {
         controls.volumeEnvelope = controls.timbreEnvelope = false;
-        controls.velocityToAttack = controls.releaseVelocityToRelease = 0;
+        controls.velocityToAttack = 0;
         controls.velocity = controls.velocityToVolume > 0 || controls.velocityToTimbre > 0;
-        controls.releaseVelocity = false;
       }
       const sustainChanged = this.controls.sustain !== controls.sustain;
       const velocityChanged = this.controls.velocityToVolume !== controls.velocityToVolume;
@@ -291,6 +290,10 @@ export class DsfProcessor extends AudioWorkletProcessor {
     return unitValue(shaped + mapped + tilt);
   }
 
+  releaseAmountFor(voice) {
+    return unitValue(this.controls.releaseAmount * (voice.releaseAmountScale ?? 1));
+  }
+
   prepareControls() {
     const c = this.controls;
     this.modulation = compileDsfModulation(c);
@@ -352,7 +355,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
   }
 
   addReleasePluck(voice, previousPressure, pressure) {
-    if (!this.controls.releaseAmount || previousPressure == null || pressure == null) return;
+    if (!this.releaseAmountFor(voice) || previousPressure == null || pressure == null) return;
     if (pressure >= RELEASE_REARM_PRESSURE && voice.pluckLowWater != null) {
       // Abandoning a lift fades its held accent once as the gesture rearms.
       if (voice.pluckEnd === Infinity) {
@@ -363,7 +366,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       voice.pluckLowWater = undefined;
     }
     if (pressure >= previousPressure) return;
-    voice.pluckVolumeEnd = this.frame + this.pluckVolumeFrames;
+    voice.pluckVolumeEnd = this.frame + (voice.releasePluckDurationFrames ?? this.pluckVolumeFrames);
     if (pressure >= RELEASE_PRESSURE_BAND) return;
     // A wobble back over pressure already traversed adds no new accent.
     const from = Math.min(previousPressure, voice.pluckLowWater ?? RELEASE_PRESSURE_BAND);
@@ -374,7 +377,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     voice.pluckStart = this.frame;
     const position = (voice.pluckEntryPressure - pressure) / RELEASE_PRESSURE_BAND;
     voice.pluckPeak = Math.max(voice.pluckFrom, position * position);
-    voice.pluckPeakFrame = this.frame + this.pluckAttackFrames;
+    voice.pluckPeakFrame = this.frame + (voice.releasePluckSpeedFrames ?? this.pluckAttackFrames);
     // Hold each position. The S-shaped decay begins only at finger-off.
     voice.pluckEnd = pressure === 0 ? voice.pluckPeakFrame + this.pluckFrames : Infinity;
   }
@@ -481,7 +484,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
       this.compensate(voice);
     }
     if (voice.transitionRemaining) { voice.pendingTransition = true; return; }
-    const plucking = voice.pluckEnd > frame && this.controls.releaseAmount > 0;
+    const releaseAmount = this.releaseAmountFor(voice);
+    const plucking = voice.pluckEnd > frame && releaseAmount > 0;
     // During a release gesture the accent owns the pressure-driven part of
     // the spectrum. Anchor it to the current slew position; on completion
     // start a fresh slew to the latest pressure, never an old queued target.
@@ -492,8 +496,9 @@ export class DsfProcessor extends AudioWorkletProcessor {
     let duration = this.timbreRampFrames;
     if (plucking) {
       const boundary = frame < voice.pluckPeakFrame ? voice.pluckPeakFrame : voice.pluckEnd;
+      const attackFrames = voice.releasePluckSpeedFrames ?? this.pluckAttackFrames;
       const segment = frame < voice.pluckPeakFrame
-        ? Math.min(sampleRate * .001, this.pluckAttackFrames / 4) : sampleRate * .001;
+        ? Math.min(sampleRate * .001, attackFrames / 4) : sampleRate * .001;
       duration = Math.min(duration, Math.max(1, Math.round(segment)), boundary - frame);
     }
     if (delta) {
@@ -531,7 +536,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     voice.mappedPressureTimbre = mapped;
     let timbre = this.timbreFor(voice, mapped);
     if (plucking) {
-      timbre += (1 - timbre) * this.controls.releaseAmount * this.pluckLevelAt(voice, frame + duration);
+      timbre += (1 - timbre) * releaseAmount * this.pluckLevelAt(voice, frame + duration);
       if (frame + duration < voice.pluckPeakFrame || Number.isFinite(voice.pluckEnd)) voice.pendingTransition = true;
     }
     if (!voice.pendingTransition && voice.osc.frequency === frequency && voice.osc.timbre === timbre &&
@@ -617,14 +622,19 @@ export class DsfProcessor extends AudioWorkletProcessor {
             (timbreChanged && this.controls.expressionY > 0)) this.transition(voice, voice.frequency);
       }
       if (event.command === "stop" && !voice.released) {
-        if (event.fadeMs == null && this.controls.releaseAmount) {
+        const releaseScale = velocityReleaseMultiplier(this.modulation.releaseFactor, tangentVelocityCurve(event.velocity));
+        voice.releaseAmountScale = 1 / releaseScale;
+        voice.releasePluckSpeedFrames = Math.max(1,
+          Math.round(sampleRate * this.controls.releaseSpeed * releaseScale / 1000));
+        voice.releasePluckDurationFrames = Math.round(
+          sampleRate * this.controls.releaseDuration * releaseScale / 1000);
+        if (event.fadeMs == null && this.releaseAmountFor(voice)) {
           this.addReleasePluck(voice, (voice.generatedValues ?? voice).pressure, 0);
           if (voice.pluckEnd > this.frame) this.transition(voice, voice.frequency);
         }
         voice.generated?.release(event.velocity ?? 0, this.frame * 1000 / sampleRate);
         voice.released = true;
         voice.stage = "release";
-        const releaseScale = velocityReleaseMultiplier(this.modulation.releaseFactor, tangentVelocityCurve(event.velocity));
         const gateReleaseMs = isBypassMode(this.controls.expressionMode) ? this.pressureRampFrames * 1000 / sampleRate : 4;
         const releaseMs = this.controls.volumeEnvelope === false ? gateReleaseMs : this.controls.release * releaseScale;
         const pluckTailMs = Math.max(0, (voice.pluckVolumeEnd ?? 0) - this.frame) * 1000 / sampleRate;

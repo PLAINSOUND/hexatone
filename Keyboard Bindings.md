@@ -58,7 +58,9 @@ On a focused sound fader, **← / ↓** decrease the value and **→ / ↑** inc
 
 **Esc** cancels the binding dialog. While **Listen for keybinding…** is active, press a supported physical key to capture it. For linear and reverse MIDI CC bindings, hold **Shift** while moving the controller for one-tenth-speed adjustment. This works across tabs.
 
-**Built-in commands** uses the on-screen controls, keyboard shortcuts and controller-specific MIDI handling without adding assignments in BIND.
+**Built-in Commands** uses the on-screen controls, keyboard shortcuts and controller-specific MIDI handling without adding assignments in BIND.
+
+On a fresh load, **Built-in Commands** is selected by default. Connecting a controller does not change the selected preset.
 
 The optional **Engine Switches** preset assigns **F1** to DSF, **F2** to Internal Sounds, **F3** to FluidSynth, and **F4** to SuperCollider. These assignments apply when that binding setup is active. **F8** is the built-in sustain toggle.
 

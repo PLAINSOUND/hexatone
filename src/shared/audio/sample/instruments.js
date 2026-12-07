@@ -121,7 +121,7 @@ export const instruments = [
         name: "Hammond (9 Harmonics)",
         gain: 0.55,
         attack: 0,
-        release: 0.008,
+        release: 0.001,
         loop: true,
         velocity: true,
         velocity_floor: 0.6,

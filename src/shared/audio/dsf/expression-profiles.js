@@ -12,6 +12,7 @@ const envelopesProfileKeys = Object.freeze([
 const pressureProfileKeys = Object.freeze([
   "velocityToVolume", "velocityToTimbre", "pressureToVolume", "pressureToVolumeCurve",
   "pressureToTimbre", "expressionY", "generateYZ",
+  "releaseVelocity", "releaseVelocityToRelease",
   "timbreLag", "releaseAmount", "releaseSpeed", "releaseDuration",
 ]);
 const handoffProfileKeys = Object.freeze([

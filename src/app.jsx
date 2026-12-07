@@ -4485,6 +4485,14 @@ const App = () => {
     selectSoundOption: (id, value) => soundSelector(id, settings, soundRecall, onChange, value),
     layerEnabled: index => oscLayerSwitches.read(index),
     setLayerEnabled(index, on) {
+      if (on && !settings.output_osc) {
+        for (let layer = 0; layer < OSC_LAYER_KEYS.length; layer++) {
+          oscLayerSwitches.set(layer, layer === index);
+          onOscLayerVolumeChange(layer, soundSession.readMixer(OSC_LAYER_KEYS[layer]));
+        }
+        setBoundEngine("output_osc", true);
+        return;
+      }
       oscLayerSwitches.set(index, on);
       onOscLayerVolumeChange(index, soundSession.readMixer(OSC_LAYER_KEYS[index]));
     },

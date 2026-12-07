@@ -182,9 +182,13 @@ it.each([5, 8, 9])("restores an Exquis button binding for its own port (%i)", nu
   expect(apply).toHaveBeenCalledTimes(1);
 });
 
-it("uses the Exquis defaults on first connection and preserves the working setup on reconnect", () => {
+it("keeps Built-in Commands on Exquis connection and preserves an explicitly selected setup", () => {
   const { manager, make, apply } = setup();
+  expect(manager.selected).toBe("Built-in Commands");
+  expect(manager.dirty).toBe(false);
   manager.setExquisPort("first");
+  expect(manager.selected).toBe("Built-in Commands");
+  manager.selectPreset("Exquis", true);
   expect(manager.selected).toBe("Exquis");
   expect(manager.dirty).toBe(false);
   for (const number of [5, 8, 9]) manager.input(exquisButtonInput({ id: "first" }, number));
@@ -204,10 +208,10 @@ it("uses the Exquis defaults on first connection and preserves the working setup
   expect(restored.input(exquisButtonInput({ id: "second" }, 5))).toBe(false);
   expect(restored.input(exquisButtonInput({ id: "second" }, 8))).toBe(true);
   expect(restored.input(exquisButtonInput({ id: "first" }, 8))).toBe(false);
-  restored.selectPreset("Built-in commands", true);
+  restored.selectPreset("Built-in Commands", true);
   const empty = make();
   empty.setExquisPort("first");
-  expect(empty.selected).toBe("Built-in commands");
+  expect(empty.selected).toBe("Built-in Commands");
   expect(empty.bindings).toHaveLength(0);
 });
 
@@ -234,12 +238,13 @@ it("maps Exquis CC41 to master volume and toggles mute once per CC21 press", () 
   expect(apply.mock.calls).toEqual([["master:mute", 1], ["master:mute", 0]]);
 });
 
-it("loads Exquis over an empty workspace but retains a chosen user setup", () => {
+it("keeps the built-in default over an empty workspace but retains a chosen user setup", () => {
   const { make } = setup();
   localStorage.setItem("hexatone_keybindings_v1", JSON.stringify({ bindings: [], presets: [] }));
   const manager = make();
   manager.setExquisPort("connected");
-  expect(manager.selected).toBe("Exquis");
+  expect(manager.selected).toBe("Built-in Commands");
+  manager.selectPreset("Exquis", true);
   manager.savePreset("My keys", true);
   manager.remove(manager.bindings[0]);
   const restored = make();
@@ -256,11 +261,11 @@ it("routes F1 through F4 to the four engine switches in the Exquis setup", () =>
   expect(apply.mock.calls.map(([id]) => id)).toEqual(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
 });
 
-it.each(["Built-in only", "No bindings"])("restores %s as Built-in commands", selected => {
+it.each(["Built-in only", "No bindings"])("restores %s as Built-in Commands", selected => {
   localStorage.clear();
   localStorage.setItem("hexatone_keybindings_v1", JSON.stringify({ builtin: true, selected,
     bindings: [], metadata: { name: selected }, builtinEdited: false }));
   const manager = createKeybindings(localStorage, vi.fn(), () => 0);
-  expect(manager.selected).toBe("Built-in commands");
+  expect(manager.selected).toBe("Built-in Commands");
   expect(manager.dirty).toBe(false);
 });

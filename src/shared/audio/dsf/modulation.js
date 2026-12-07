@@ -21,7 +21,7 @@ export const DSF_MODULATION_ROUTES = Object.freeze([
   route("velocityToVolume", "Velocity → Volume", "velocity", ["volume"], "multiply", "tangent", "note-on/live"),
   route("velocityToTimbre", "Velocity → Timbre", "velocity", ["timbre"], "add", "tangent", "note-on/live"),
   route("velocityToAttack", "Velocity → Attack", "velocity", ["volumeAttack", "timbreAttack"], "multiply", "tangent", "note-on"),
-  route("releaseVelocityToRelease", "Release Velocity → Release", "releaseVelocity", ["volumeRelease", "timbreRelease"], "multiply", "tangent", "note-off"),
+  route("releaseVelocityToRelease", "Release Velocity → Release", "releaseVelocity", ["volumeRelease", "timbreRelease", "releaseAmount", "releaseSpeed", "releaseDuration"], "multiply", "tangent", "note-off"),
   route("pressureToVolume", "Pressure → Volume (Peak)", "pressure", ["volume"], "multiply", "cubic", "control"),
   route("pressureToTimbre", "Pressure → Timbre", "pressure", ["timbre"], "add", "smoothstep", "control"),
   route("expressionY", "Expression (Y)", "expressionY", ["timbre"], "add", "high-Y lift", "control"),
@@ -177,7 +177,7 @@ export function modulationRouteDescription(control, profile = DSF_RESPONSE_PROFI
   }
   if (control === "releaseVelocityToRelease") {
     const factor = profile.releaseVelocityToRelease.low;
-    return `The readout shows the release-time factor for both Volume and Timbre ADSRs. At 100%, minimum release velocity multiplies release time by ×${factor} and maximum release velocity divides it by ÷${factor}; MIDI 64 uses the specified time exactly. The same tangent curve is used, with a shallower middle and steeper ends. At 0%, release velocity does not change release time.`;
+    return `The readout shows the release-time factor for Volume and Timbre ADSRs and the Release Speed and Duration controls. At 100%, minimum release velocity multiplies those times by ×${factor} and divides Release Amount by ${factor}; maximum release velocity divides those times by ${factor} and multiplies Release Amount by ×${factor}. MIDI 64 uses each specified value exactly. The same tangent curve is used, with a shallower middle and steeper ends. Release Amount remains within 0–100%. At 0%, release velocity does not change these controls.`;
   }
   const range = profile[control];
   const destination = control === "velocityToVolume" ? "volume" : control === "velocityToAttack" ? "both ADSR attack times" : "both ADSR release times";

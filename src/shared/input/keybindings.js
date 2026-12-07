@@ -71,7 +71,7 @@ const engineSwitches = [...engines].map((id, index) => ({
 }));
 
 export const builtinKeybindings = [
-  { name: "Built-in commands", description: [
+  { name: "Built-in Commands", description: [
     "On screen, play the canvas by touch or mouse and use OCT, MOD, SUSTAIN, PANIC and Snapshot.",
     "On the computer keyboard, note keys play the canvas. Hold Space to sustain and use Shift + ↑ or ↓ to change octave.",
     "PANIC — Shift + Backspace (Shift + Delete ⌫ on Mac). Snapshot — Shift + Enter. MOD — Shift + Backquote (the key left of 1), or Shift + the extra key beside left Shift on ISO keyboards.",
@@ -108,9 +108,9 @@ export function createKeybindings(storage, apply, read) {
   let xlInputs = {};
   let bindings = [];
   let presets = [];
-  let selected = "";
-  let builtin = false;
-  let metadata = { name: "", description: "" };
+  let selected = "Built-in Commands";
+  let builtin = true;
+  let metadata = { name: selected, description: builtinKeybindings[0].description };
   const current = () => (builtin ? builtinKeybindings : presets).find(p => p.name === selected);
   try {
     const saved = JSON.parse(storage.getItem(storageKey));
@@ -120,13 +120,18 @@ export function createKeybindings(storage, apply, read) {
       .filter(p => typeof p?.name === "string" && Array.isArray(p.bindings))
       .map(p => ({ name: p.name, description: typeof p.description === "string" ? p.description : "", bindings: p.bindings.filter(valid).map(migrateBinding) }));
     builtin = saved?.builtin === true;
-    selected = saved?.selected ?? "";
-    if (builtin && ["No bindings", "Built-in only"].includes(selected)) selected = "Built-in commands";
+    selected = saved?.selected ?? (Array.isArray(saved) || bindings.length ? "" : "Built-in Commands");
+    if (builtin && ["No bindings", "Built-in only"].includes(selected)) selected = "Built-in Commands";
     if (builtin && selected === "Engine switches") selected = "Engine Switches";
-    if (!current()) { selected = ""; builtin = false; }
+    if (!current()) {
+      selected = bindings.length || selected === "" ? "" : "Built-in Commands";
+      builtin = selected === "Built-in Commands";
+    }
     metadata = { name: saved?.metadata?.name ?? selected, description: saved?.metadata?.description ?? current()?.description ?? "" };
-    if (builtin && selected !== saved.selected && metadata.name === saved.selected) metadata.name = selected;
-    if (builtin && selected === "Built-in commands" && metadata.description === "An empty setup.") metadata.description = current().description;
+    if (builtin && selected === "Built-in Commands" && saved?.selected == null)
+      metadata = { name: selected, description: current().description };
+    if (builtin && selected !== saved?.selected && metadata.name === saved?.selected) metadata.name = selected;
+    if (builtin && selected === "Built-in Commands" && metadata.description === "An empty setup.") metadata.description = current().description;
     if (builtin && current()) {
       // Older versions stored a full copy even when the factory preset was untouched.
       const legacyDescription = "Play pauses or resumes timed playback. Back and Forward step through cues.";
@@ -184,8 +189,8 @@ export function createKeybindings(storage, apply, read) {
     setExquisPort(port) {
       if (port === exquisPort) return;
       exquisPort = port;
-      if (port && !selected && !bindings.length && !metadata.name && !metadata.description && !draft) this.selectPreset("Exquis", true);
-      else { indexBindings(); publish(); }
+      indexBindings();
+      publish();
     },
     editMetadata(update) { commit(bindings, presets, selected, builtin, { ...metadata, ...update }); },
     get dirty() {
