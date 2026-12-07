@@ -33,6 +33,7 @@ import { debugLog, errorLog, warnLog } from "../../../debug/logging.js";
 // resolves, causing the first note to be silent (the user would only hear the
 // previous note's decaying release tail — a short "peep").
 const MiB = 1024 * 1024;
+const AFTERTOUCH_TIME_CONSTANT = 0.04;
 const mobile = isMobileDevice();
 const decodedBufferCache = createSampleBufferCache((mobile ? 48 : 128) * MiB,
   buffers => buffers.reduce((total, buffer) => total + buffer.length * buffer.numberOfChannels * 4, 0));
@@ -731,6 +732,26 @@ function filterCutoffForVoice(filterCoeffs, position, playedFrequency, audioCont
   return Math.max(20, Math.min(maximum, baseCutoff * trackingRatio));
 }
 
+function expressionGainAt(state, time) {
+  const elapsed = Math.max(0, time - state.startTime);
+  return state.target + (state.from - state.target) * Math.exp(-elapsed / state.timeConstant);
+}
+
+function holdExpressionGain(voice, time) {
+  if (!voice.gainNode || !voice.expressionGainState) return;
+  const state = voice.expressionGainState;
+  const value = expressionGainAt(state, time);
+  const gain = voice.gainNode.gain;
+  gain.cancelScheduledValues(time);
+  gain.setValueAtTime(value, time);
+  voice.expressionGainState = {
+    from: value,
+    target: value,
+    startTime: time,
+    timeConstant: state.timeConstant,
+  };
+}
+
 ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
   // Guard: prepare() may not have completed yet if the user is very fast
   if (!this.sampleBuffer || !this.audioContext) return;
@@ -832,6 +853,12 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
   };
   const attackGain = this.sampleGain * vol;
   gainNode.gain.value = attackGain;
+  this.expressionGainState = {
+    from: attackGain,
+    target: attackGain,
+    startTime: this.audioContext.currentTime,
+    timeConstant: AFTERTOUCH_TIME_CONSTANT,
+  };
   if (Number.isFinite(this.sampleAttack) && this.sampleAttack > 0) {
     envelopeNode.gain.setValueAtTime(0, start);
     envelopeNode.gain.linearRampToValueAtTime(1, start + this.sampleAttack);
@@ -903,7 +930,18 @@ ActiveHex.prototype.aftertouch = function (value, value14 = null) {
     ? Math.max(0, Math.min(16256, value14)) / 16256
     : Math.max(0, Math.min(127, value)) / 127;
   const targetGain = this.sampleGain * this.base_vol * (1 + this.aftertouch_amount * pressure);
-  this.gainNode.gain.setTargetAtTime(targetGain, this.audioContext.currentTime, 0.04);
+  const now = outputAudioTime(this.audioContext);
+  const state = this.expressionGainState;
+  const currentGain = state ? expressionGainAt(state, now) : this.gainNode.gain.value;
+  this.gainNode.gain.cancelScheduledValues(now);
+  this.gainNode.gain.setValueAtTime(currentGain, now);
+  this.gainNode.gain.setTargetAtTime(targetGain, now, AFTERTOUCH_TIME_CONSTANT);
+  this.expressionGainState = {
+    from: currentGain,
+    target: targetGain,
+    startTime: now,
+    timeConstant: AFTERTOUCH_TIME_CONSTANT,
+  };
 };
 
 // pressure: same as aftertouch for the sample engine (gain modulation).
@@ -954,6 +992,10 @@ ActiveHex.prototype.noteOff = function (_release_velocity, timestamp, fadeMs) {
       this.source.stop(now);
       return;
     }
+    // Freeze the smoothed aftertouch gain at its value at note-off. The
+    // downstream release gate can then fade from that exact level without a
+    // later pressure ramp continuing to change the release tail.
+    holdExpressionGain(this, now);
     if (fadeMs != null) {
       const gain = this.patchGate.gain;
       const level = this.patchRiseTime ? Math.min(1, (now - this.attackTime) / this.patchRiseTime) : 1;

@@ -201,6 +201,41 @@ describe("sample_synth modwheel", () => {
     expect(hex.gainNode.gain.setTargetAtTime).toHaveBeenCalledTimes(2);
   });
 
+  it("starts release at the current aftertouch level and ignores later pressure changes", async () => {
+    const synth = await create_sample_synth("rhodes", 440, 0, [0, 100, 200]);
+    await synth.prepare();
+    const context = synth.getAudioContext();
+    const hex = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
+    hex.noteOn();
+
+    const initialGain = hex.expressionGainState.target;
+    hex.aftertouch(127);
+    const pressureTarget = hex.expressionGainState.target;
+    context.currentTime = hex.attackTime + 0.02;
+    const expectedReleaseStart = pressureTarget +
+      (initialGain - pressureTarget) * Math.exp(-0.02 / 0.04);
+    const releaseStart = context.currentTime;
+
+    hex.noteOff(0);
+
+    expect(hex.gainNode.gain.cancelScheduledValues).toHaveBeenLastCalledWith(releaseStart);
+    expect(hex.gainNode.gain.setValueAtTime).toHaveBeenLastCalledWith(
+      expectedReleaseStart,
+      releaseStart,
+    );
+    expect(hex.expressionGainState.from).toBe(expectedReleaseStart);
+    expect(hex.expressionGainState.target).toBe(expectedReleaseStart);
+    const pressureEventsAtRelease = hex.gainNode.gain.setTargetAtTime.mock.calls.length;
+    hex.aftertouch(0);
+    expect(hex.gainNode.gain.setTargetAtTime).toHaveBeenCalledTimes(pressureEventsAtRelease);
+    expect(hex.patchGate.gain.linearRampToValueAtTime).toHaveBeenCalledWith(
+      0,
+      releaseStart + hex.sampleRelease,
+    );
+
+    synth.allSoundOff();
+  });
+
   it("applies one zone-wide CC1 dispatch to every active sample voice", async () => {
     const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
     await synth.prepare();
