@@ -3,9 +3,9 @@ import { useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { useWorkingSoundSettings } from "../../shared/audio/use-sound-session.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
-import { DSF_AMOUNT_ROUTES, modulationRouteDescription, pressureTimbreDepth, pressureVolumeBoostDb, velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
+import { DSF_AMOUNT_ROUTES, modulationRouteDescription, pressureTimbreDepth, pressureVolumeBoostDb, pressureVolumeCurveExponent, velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings, dsfEnvelopeStep, dsfRange } from "../../shared/audio/dsf/controls.js";
-import { DSF_EXPRESSION_PROFILE_KEYS, dsfExpressionProfileFromControls, readDsfExpressionProfiles, writeDsfExpressionProfiles } from "../../shared/audio/dsf/expression-profiles.js";
+import { alignDsfExpressionProfiles, dsfExpressionProfileFromControls, dsfExpressionProfileKeys, writeDsfExpressionProfiles } from "../../shared/audio/dsf/expression-profiles.js";
 
 const FADER_HELP = Object.freeze({
   ...Object.fromEntries(DSF_AMOUNT_ROUTES.map(route => [route.control, modulationRouteDescription(route.control)])),
@@ -13,7 +13,10 @@ const FADER_HELP = Object.freeze({
   releaseSpeed: "Time for the release brightness to rise.",
   releaseDuration: "Duration of the pressure lift. On note-off, an enabled volume ADSR uses its own Release time.",
   timbreLag: "Time for pressure-driven timbre to travel its full range. Smaller changes take proportionally less time.",
+  timbreTiltFrequency: "Frequency where the smooth logarithmic timbre tilt is neutral.",
+  timbreTiltAmount: "Maximum frequency-dependent Timbre offset, up to 0.5. Positive values brighten higher notes and darken lower notes; negative values do the reverse.",
   pressureToVolume: modulationRouteDescription("pressureToVolume"),
+  pressureToVolumeCurve: modulationRouteDescription("pressureToVolumeCurve"),
   pressureToTimbre: modulationRouteDescription("pressureToTimbre"),
   expressionY: modulationRouteDescription("expressionY"),
   timbrePeakOffset: "Attack peak offset relative to the Timbre setting. −100% reaches 0, +100% reaches 1, and 0% stays at the base setting. Sustain is independent; release returns to base.",
@@ -35,6 +38,9 @@ const pressureTimbreDepthLabel = amount => {
   const offset = pressureTimbreDepth(amount);
   return offset < 0 ? `−${Math.abs(offset).toFixed(2)}` : offset > 0 ? `+${offset.toFixed(2)}` : "0.00";
 };
+const timbreTiltAmountLabel = amount => amount < 0 ? `−${Math.abs(amount).toFixed(2)}` : amount > 0 ? `+${amount.toFixed(2)}` : "0.00";
+const pressureVolumeCurveLabel = amount => amount <= 0 ? "Favours low" : amount >= 1 ? "Favours high"
+  : amount === .5 ? "Linear" : `Exp ${pressureVolumeCurveExponent(amount).toFixed(2)}`;
 const velocityRouteValue = (control, controls) => {
   if (control === "velocityToVolume") return velocityVolumeBoostLabel(controls.velocityToVolume);
   if (control === "velocityToTimbre") return velocityTimbreDepthLabel(controls.velocityToTimbre);
@@ -56,15 +62,15 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     const nextMode = event.currentTarget.value;
     const currentMode = controls.expressionMode;
     if (nextMode === currentMode) return;
-    const profiles = readDsfExpressionProfiles(workingSettings.dsf_expressionProfiles);
-    if (currentMode !== "bypass") profiles[currentMode] = dsfExpressionProfileFromControls(controls);
+    const profiles = alignDsfExpressionProfiles(workingSettings.dsf_expressionProfiles, controls, currentMode);
     if (nextMode !== "bypass") {
-      const seed = profiles[nextMode] ?? profiles.envelopes ?? dsfExpressionProfileFromControls(controls);
-      profiles[nextMode] = { ...seed };
+      const fallback = dsfExpressionProfileFromControls(controls, nextMode);
+      const seed = profiles[nextMode] ?? profiles.envelopes ?? {};
+      profiles[nextMode] = dsfExpressionProfileFromControls({ ...fallback, ...seed }, nextMode);
     }
     save("dsf_expressionProfiles", writeDsfExpressionProfiles(profiles, controls));
     if (nextMode !== "bypass") {
-      for (const key of DSF_EXPRESSION_PROFILE_KEYS) {
+      for (const key of dsfExpressionProfileKeys(nextMode)) {
         const value = profiles[nextMode][key];
         if (controls[key] !== value) save(`dsf_${key}`, value);
       }
@@ -80,6 +86,8 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     ["release", "Release", dsfEnvelopeStep, `${controls.release} ms`],
     ["partials", "Number of harmonic partials", 1, controls.partials],
     ["timbre", "Timbre", 0.001, controls.timbre.toFixed(2)],
+    ["timbreTiltFrequency", "Timbre Tilt Frequency", 1, `${Math.round(controls.timbreTiltFrequency)} Hz`],
+    ["timbreTiltAmount", "Timbre Tilt Amount", 0.01, timbreTiltAmountLabel(controls.timbreTiltAmount)],
     ["timbrePeakOffset", "Timbre peak offset", 0.01, `${Math.round(controls.timbrePeakOffset * 100)}%`],
     ["timbreAttack", "Timbre attack", dsfEnvelopeStep, `${controls.timbreAttack} ms`],
     ["timbreDecay", "Timbre decay", dsfEnvelopeStep, `${controls.timbreDecay} ms`],
@@ -87,22 +95,27 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     ["timbreRelease", "Timbre release", dsfEnvelopeStep, `${controls.timbreRelease} ms`],
   ];
   const isBypass = controls.expressionMode === "bypass";
+  const isPressure = controls.expressionMode === "pressure";
+  const isHandoff = controls.expressionMode === "handoff";
+  const isPressureControlMode = isPressure || isHandoff;
   const compactControls = isBypass || collapsed;
-  const showEnvelopes = !collapsed && !isBypass;
-  const bypassControls = new Set(["volume", "iso226", "partials", "timbre"]);
+  const showEnvelopes = !collapsed && !isBypass && !isPressure;
+  const bypassControls = new Set(["volume", "iso226", "partials", "timbre", "timbreTiltFrequency", "timbreTiltAmount"]);
   const volumeKeys = ["attack", "decay", "sustain", "release"];
   const timbreKeys = ["timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease"];
   const timeKeys = ["attack", "decay", "release", "timbreAttack", "timbreDecay", "timbreRelease"];
   const fineTimeKeys = [...timeKeys, "timbreLag"];
   const faderDefaultValue = key => key === "timbreLag" ? 500
     : key === "pressureToVolume" ? 1
+      : key === "pressureToVolumeCurve" ? .5
       : (fineTimeKeys.includes(key) || key === "partials") ? undefined : DSF_DEFAULTS[key];
   const renderFader = ([key, label, step, display]) => <label
     class={display === "Off" ? "dsf-pressure-off" : undefined}
     title={FADER_HELP[key] ?? (timeKeys.includes(key) ? "Hold Shift while dragging for fine adjustment." : undefined)}>
     {label}<span class="sidebar-input settings-form__range-row">
-      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={key === "velocityToVolume" || key === "velocityToTimbre" || key === "velocityToAttack" || key === "releaseVelocityToRelease" || key === "pressureToVolume" || key === "pressureToTimbre" || display === "Off" ? display : undefined} min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
+      <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={key === "velocityToVolume" || key === "velocityToTimbre" || key === "velocityToAttack" || key === "releaseVelocityToRelease" || key === "pressureToVolume" || key === "pressureToVolumeCurve" || key === "pressureToTimbre" || display === "Off" ? display : undefined} min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
         exponent={key === "partials" ? 2 : 1}
+        logarithmic={key === "timbreTiltFrequency"}
         fineDrag={fineTimeKeys.includes(key)}
         knee={timeKeys.includes(key) ? { value: 100, position: 0.4, exponent: 2 } : undefined}
         defaultValue={faderDefaultValue(key)} value={controls[key]}
@@ -145,21 +158,31 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
           <option value="handoff">Handoff</option>
         </select>
       </label>
-      {faders.filter(([key]) => compactControls ? bypassControls.has(key) :
-        (!volumeKeys.includes(key) || (showEnvelopes && controls.volumeEnvelope)) &&
-        (!timbreKeys.includes(key) || (showEnvelopes && controls.timbreEnvelope))).map(fader => <Fragment key={fader[0]}>
+      {faders.filter(([key]) => compactControls ? bypassControls.has(key) : isPressure
+        ? !volumeKeys.includes(key) && !timbreKeys.includes(key)
+        : (!volumeKeys.includes(key) || (showEnvelopes && controls.volumeEnvelope)) &&
+          (!timbreKeys.includes(key) || (showEnvelopes && controls.timbreEnvelope))).map(fader => <Fragment key={fader[0]}>
         {renderFader(fader)}
         {["release", "timbreRelease"].includes(fader[0]) && <hr class="dsf-envelope-divider" />}
         {showEnvelopes && fader[0] === "iso226" && envelopeToggle("volumeEnvelope", "ADSR (Volume)")}
-        {showEnvelopes && fader[0] === "timbre" && envelopeToggle("timbreEnvelope", "ADSR (Timbre)")}
+        {showEnvelopes && fader[0] === "timbreTiltAmount" && envelopeToggle("timbreEnvelope", "ADSR (Timbre)")}
         {showEnvelopes && ((fader[0] === "iso226" && !controls.volumeEnvelope) ||
-          (fader[0] === "timbre" && !controls.timbreEnvelope)) && <hr class="dsf-envelope-divider" />}
+          (fader[0] === "timbreTiltAmount" && !controls.timbreEnvelope)) && <hr class="dsf-envelope-divider" />}
       </Fragment>)}
-      {!isBypass && showEnvelopes && DSF_AMOUNT_ROUTES.map(({ control, label }) => <Fragment key={control}>
+      {!isBypass && !collapsed && isPressureControlMode && <hr class="dsf-envelope-divider" />}
+      {!isBypass && !collapsed && (isPressure
+        ? DSF_AMOUNT_ROUTES.filter(({ control }) => ["velocityToVolume", "velocityToTimbre"].includes(control))
+        : showEnvelopes ? DSF_AMOUNT_ROUTES : []).map(({ control, label }) => <Fragment key={control}>
         {renderFader([control, label, control === "velocityToVolume" ? velocityVolumeFaderStep() : 0.01,
           velocityRouteValue(control, controls)])}
       </Fragment>)}
-      {!compactControls && [["pressureToVolume", "Pressure → Volume"], ["pressureToTimbre", "Pressure → Timbre"]].map(([key, label]) =>
+      {!compactControls && isPressureControlMode && <>
+        {renderFader(["pressureToVolumeCurve", "Pressure → Volume (Curve)", .01,
+          pressureVolumeCurveLabel(controls.pressureToVolumeCurve)])}
+        {renderFader(["pressureToVolume", "Pressure → Volume (Peak)", .01,
+          pressureVolumeBoostLabel(controls.pressureToVolume)])}
+      </>}
+      {!compactControls && [...(isPressureControlMode ? [] : [["pressureToVolume", "Pressure → Volume (Peak)"]]), ["pressureToTimbre", "Pressure → Timbre"]].map(([key, label]) =>
         <Fragment key={key}>{renderFader([key, label, 0.01, key === "pressureToVolume"
           ? pressureVolumeBoostLabel(controls.pressureToVolume)
           : pressureTimbreDepthLabel(controls.pressureToTimbre)])}</Fragment>)}

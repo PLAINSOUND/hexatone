@@ -163,6 +163,18 @@ it.each(["dsf_iso226", "dsf_pressureToVolume", "dsf_pressureToTimbre", "dsf_expr
     }
   },
 );
+it.each([["0", 0], ["0.37", .37], ["1", 1]])("restores pressure volume curve from saved %s", async (raw, expected) => {
+  const previous = localStorage.getItem("dsf_pressureToVolumeCurve");
+  try {
+    localStorage.setItem("dsf_pressureToVolumeCurve", raw);
+    vi.resetModules();
+    const { default: defaults } = await import("./session-defaults.js");
+    expect(defaults.dsf_pressureToVolumeCurve).toBe(expected);
+  } finally {
+    if (previous === null) localStorage.removeItem("dsf_pressureToVolumeCurve");
+    else localStorage.setItem("dsf_pressureToVolumeCurve", previous);
+  }
+});
 it.each([["false", null, false], ["true", null, true], ["false", "true", true], ["true", "false", false]])(
   "restores independent release velocity with old velocity %s and new value %s", async (velocity, release, expected) => {
     const previousVelocity = localStorage.getItem("dsf_velocity");

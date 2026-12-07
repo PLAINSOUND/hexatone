@@ -4,7 +4,7 @@ import { releaseControls } from "../audio/supercollider-release-controls.js";
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
 import { SETTINGS_REGISTRY } from "./settings-registry.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings } from "../audio/dsf/controls.js";
-import { dsfExpressionProfileFromControls, readDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
+import { alignDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
 import { builtinSoundDefinitions } from "./builtin-user-sounds.js";
 import { normalizeFluidSynthSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
@@ -50,9 +50,7 @@ export function normalizeUserSound(record) {
   }
   const dsf = dsfControlsFromSettings(input);
   for (const [key, value] of Object.entries(dsf)) settings[`dsf_${key}`] = value;
-  const expressionProfiles = readDsfExpressionProfiles(input.dsf_expressionProfiles);
-  if (dsf.expressionMode !== "bypass")
-    expressionProfiles[dsf.expressionMode] = dsfExpressionProfileFromControls(dsf);
+  const expressionProfiles = alignDsfExpressionProfiles(input.dsf_expressionProfiles, dsf, dsf.expressionMode);
   settings.dsf_expressionProfiles = writeDsfExpressionProfiles(expressionProfiles, dsf);
   const fluid = record.soundfont ?? {};
   return {

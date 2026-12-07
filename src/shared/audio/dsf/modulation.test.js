@@ -4,7 +4,17 @@ import { DSF_RESPONSE_PROFILE, DSF_MODULATION_ROUTES, compileDsfModulation,
   velocityCurve, tangentVelocityCurve, gentleVelocityCurve, velocityMultiplier,
   velocityAttackMultiplier, velocityReleaseMultiplier, relativeTimbreOffset,
   expressionYTimbre, pressureVolumeBoostDb, pressureVolumeCurve, pressureVolumeMultiplier,
-  pressureTimbreDepth, pressureTimbreOffset } from "./modulation.js";
+  pressureVolumeEnvelope, pressureVolumeCurveExponent, pressureTimbreDepth, pressureTimbreOffset, timbreTiltOffset } from "./modulation.js";
+
+it("distributes the timbre tilt more gradually over log frequency", () => {
+  const pivot = Math.sqrt(20 * 20000);
+  const oneOctave = timbreTiltOffset(pivot * 2, pivot, .5);
+  const twoOctaves = timbreTiltOffset(pivot * 4, pivot, .5);
+  expect(oneOctave).toBeCloseTo(.5 * Math.tanh(.5) / Math.tanh(Math.log2(20000 / pivot) * .5), 12);
+  expect(twoOctaves).toBeGreaterThan(oneOctave);
+  expect(twoOctaves).toBeLessThan(.5);
+  expect(timbreTiltOffset(pivot, pivot, .5)).toBe(0);
+});
 
 it.each([0, .25, .5, 1])("preserves the musical response curves at amount %f", amount => {
   const c = compileDsfModulation(normalizeDsfControls({ velocityToVolume: amount,
@@ -89,6 +99,7 @@ it("identifies each route's source, destinations, operation and update timing", 
   expect(DSF_MODULATION_ROUTES.find(route => route.control === "velocityToAttack").destinations)
     .toEqual(["volumeAttack", "timbreAttack"]);
   expect(DSF_MODULATION_ROUTES.find(route => route.control === "releaseVelocityToRelease")).toMatchObject({ curve: "tangent", timing: "note-off" });
+  expect(DSF_MODULATION_ROUTES.find(route => route.control === "pressureToTimbre")).toMatchObject({ curve: "smoothstep", timing: "control" });
 });
 
 it("applies cubic pressure volume as a decibel boost with no change at zero", () => {
@@ -103,6 +114,20 @@ it("applies cubic pressure volume as a decibel boost with no change at zero", ()
   expect(pressureVolumeMultiplier(2, 1)).toBeCloseTo(10 ** (12 / 20), 14);
 });
 
+it("shapes the Pressure mode volume envelope around its linear midpoint", () => {
+  expect(pressureVolumeEnvelope(0, 0)).toBe(0);
+  expect(pressureVolumeEnvelope(1, 1)).toBe(1);
+  expect(pressureVolumeEnvelope(.25, 0)).toBe(.0625);
+  expect(pressureVolumeEnvelope(.25, .5)).toBe(.25);
+  expect(pressureVolumeEnvelope(.25, 1)).toBe(.5);
+  expect(pressureVolumeEnvelope(.75, 0)).toBe(.5625);
+  expect(pressureVolumeEnvelope(.75, .5)).toBe(.75);
+  expect(pressureVolumeEnvelope(.75, 1)).toBeCloseTo(Math.sqrt(.75), 14);
+  expect(pressureVolumeCurveExponent(0)).toBe(2);
+  expect(pressureVolumeCurveExponent(.5)).toBe(1);
+  expect(pressureVolumeCurveExponent(1)).toBe(.5);
+});
+
 it("centers signed pressure timbre and reaches half a unit at either end", () => {
   expect(pressureTimbreDepth(0)).toBe(-.5);
   expect(pressureTimbreDepth(.5)).toBe(0);
@@ -110,7 +135,7 @@ it("centers signed pressure timbre and reaches half a unit at either end", () =>
   expect(pressureTimbreOffset(0, 1)).toBe(-.5);
   expect(pressureTimbreOffset(.5, 1)).toBe(0);
   expect(pressureTimbreOffset(1, 1)).toBe(.5);
-  expect(pressureTimbreOffset(0, .5)).toBe(-.0625);
-  expect(pressureTimbreOffset(1, .5)).toBe(.0625);
+  expect(pressureTimbreOffset(0, .5)).toBe(-.25);
+  expect(pressureTimbreOffset(1, .5)).toBe(.25);
   expect(pressureTimbreOffset(1, 0)).toBe(0);
 });

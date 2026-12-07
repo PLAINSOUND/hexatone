@@ -3,7 +3,7 @@
 import { AUTO_MPE_YZ_DEFAULTS as defaults, createAutoMpeYzRampEngine,
   velocityTarget, pressureTarget, velocityRampDuration, releaseRampDuration } from "../mpe/auto-yz.js";
 
-export function createDsfYzEnvelope(velocity, at) {
+export function createDsfYzEnvelope(velocity, at, { aftertouchY = true } = {}) {
   const yBase = velocityTarget(velocity, defaults.yVelocityRange, defaults.yCenter);
   const zBase = velocityTarget(velocity, defaults.zVelocityRange, defaults.zCenter);
   const engine = createAutoMpeYzRampEngine(() => {});
@@ -13,14 +13,14 @@ export function createDsfYzEnvelope(velocity, at) {
   return {
     pressure(value, time) {
       const pressure = Math.max(0, Math.min(127, Math.round(value * 127)));
-      yActive ||= pressure > yBase;
+      yActive ||= aftertouchY && pressure > yBase;
       zActive ||= pressure > zBase;
       if (!yActive && !zActive) return;
       schedule(yActive ? pressureTarget(pressure, yBase, defaults.yAftertouchRange) : yBase,
         zActive ? pressureTarget(pressure, zBase, defaults.zAftertouchRange) : zBase,
         defaults.aftertouchRampMs, time);
     },
-    release(value, time) { schedule(0, 0, releaseRampDuration(value), time); },
+    release(value, time) { schedule(aftertouchY ? 0 : yBase, 0, releaseRampDuration(value), time); },
     sample(time) {
       const value = engine.sample(0, time);
       return { timbre: value.y / 127, pressure: value.z / 127 };

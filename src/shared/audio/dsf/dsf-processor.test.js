@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pressureVolumeMultiplier, tangentVelocityCurve } from "./modulation.js";
 let Processor;
-const neutral = { partials: 1024, timbre: 0, attack: 0, decay: 0, sustain: 1, release: 80, volume: 0.2,
+const neutral = { partials: 1024, timbre: 0, timbreTiltFrequency: 1000, timbreTiltAmount: 0,
+  attack: 0, decay: 0, sustain: 1, release: 80, volume: 0.2,
   timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureToVolume: false, pressureToTimbre: false, expressionY: false, iso226: false };
 beforeEach(async () => {
   vi.resetModules();
@@ -51,6 +52,133 @@ it("keeps Bypass fixed while suppressing envelope, velocity and expression route
   expect(voice.gain).toBe(1);
   expect(voice.expressionGain).toBe(1);
   expect(voice.osc.timbre).toBeCloseTo(p.controls.timbre, 12);
+});
+it("uses pressure as the volume envelope in Pressure mode while retaining velocity volume and timbre", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "pressure", attack: 500,
+    volumeEnvelope: true, timbreEnvelope: true, velocityToVolume: 1, velocityToTimbre: 1,
+    velocityToAttack: 1, releaseVelocityToRelease: 1, pressureToVolume: 1,
+    pressureToVolumeCurve: .5, pressureToTimbre: .5, timbre: .5,
+    timbrePeakOffset: .8, timbreSustainOffset: .8 } });
+  expect(p.controls).toMatchObject({ expressionMode: "pressure", volumeEnvelope: false,
+    timbreEnvelope: false, velocityToVolume: 1, velocityToTimbre: 1,
+    velocityToAttack: 0, releaseVelocityToRelease: 0, pressureToVolume: 1,
+    pressureToVolumeCurve: .5, pressureToTimbre: .5 });
+  expect(p.modulation.attackFactor).toBe(1);
+  expect(p.modulation.releaseFactor).toBe(1);
+  expect(p.attackLevel({ velocity: 127 })).toBeCloseTo(10 ** (12 / 20), 12);
+
+  send(p, { command: "start", id: 1, frequency: 440, velocity: 127, pressure: 0 });
+  render(p, 480);
+  const voice = p.voices.get(1);
+  expect(voice.gain).toBeCloseTo(10 ** (12 / 20), 12);
+  expect(voice.expressionGain).toBe(0);
+  expect(voice.timbreEnvelope).toBeFalsy();
+  expect(voice.osc.timbre).toBeCloseTo(.75, 12);
+  send(p, { command: "expression", id: 1, pressure: .5 });
+  render(p, 480);
+  expect(voice.expressionGain).toBeCloseTo(.5 * 10 ** (.75 / 20), 12);
+  send(p, { command: "expression", id: 1, pressure: 1 });
+  render(p, 480);
+  expect(voice.expressionGain).toBeCloseTo(10 ** (6 / 20), 12);
+});
+it("keeps generated Y from brightening Timbre with pressure in Pressure mode", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "pressure", generateYZ: true,
+    velocityToVolume: 0, velocityToTimbre: 0, expressionY: 1, pressureToTimbre: .5, timbre: .5 } });
+  send(p, { command: "start", id: 1, frequency: 440, velocity: 127, pressure: 0 });
+  render(p, 480);
+  const voice = p.voices.get(1);
+  const initialTimbre = voice.osc.timbre;
+  const generatedPressure = voice.generatedValues.pressure;
+  send(p, { command: "expression", id: 1, pressure: .25 });
+  render(p, 480);
+  expect(voice.expressionGain).toBeCloseTo(.25, 12);
+  expect(voice.generatedValues.pressure).toBeCloseTo(generatedPressure, 12);
+  send(p, { command: "expression", id: 1, pressure: 1 });
+  render(p, 4800);
+  expect(voice.expressionGain).toBeCloseTo(1, 12);
+  expect(voice.osc.timbre).toBeCloseTo(initialTimbre, 12);
+});
+it("updates generated Y behavior when a held note switches into Pressure mode", () => {
+  const p = new Processor();
+  const generated = { generateYZ: true, velocityToVolume: 0, velocityToTimbre: 0,
+    expressionY: 1, pressureToTimbre: .5, timbre: .5 };
+  send(p, { command: "controls", controls: { ...generated, expressionMode: "envelopes" } });
+  send(p, { command: "start", id: 1, frequency: 440, velocity: 0, pressure: 0 });
+  render(p, 480);
+  const voice = p.voices.get(1);
+  const initialTimbre = voice.osc.timbre;
+  send(p, { command: "controls", controls: { ...generated, expressionMode: "pressure" } });
+  render(p, 480);
+  send(p, { command: "expression", id: 1, pressure: 1 });
+  render(p, 4800);
+  expect(voice.osc.timbre).toBeCloseTo(initialTimbre, 12);
+});
+it("darkens Timbre at the left Pressure → Timbre endpoint in Pressure mode", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "pressure", generateYZ: false,
+    velocityToVolume: 0, velocityToTimbre: 0, expressionY: 0, pressureToTimbre: 0, timbre: .5 } });
+  send(p, { command: "start", id: 1, frequency: 440, velocity: 64, pressure: 0 });
+  render(p, 480);
+  const voice = p.voices.get(1);
+  expect(voice.osc.timbre).toBeCloseTo(.5, 12);
+  send(p, { command: "expression", id: 1, pressure: 1 });
+  render(p, 480);
+  expect(voice.osc.timbre).toBeCloseTo(0, 12);
+});
+it("picks Volume up when rising pressure meets the live ADSR level, then releases from the held level", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "handoff", volumeEnvelope: true,
+    timbreEnvelope: false, attack: 20, decay: 20, sustain: .5, release: 20,
+    velocityToVolume: 0, velocityToTimbre: 0, velocityToAttack: 0,
+    pressureToVolume: 0, pressureToVolumeCurve: .5, pressureToTimbre: .5 } });
+  send(p, { command: "start", id: 1, frequency: 440, velocity: 64, pressure: 0 });
+  render(p, 960);
+  const voice = p.voices.get(1);
+  expect(voice.stage).toBe("decay");
+  expect(voice.expressionGain).toBe(1);
+  send(p, { command: "expression", id: 1, pressure: .5 });
+  render(p, 480);
+  expect(voice.stage).toBe("decay");
+  expect(voice.handoffVolumeOwned).toBe(false);
+  render(p, 480);
+  expect(voice.stage).toBe("sustain");
+  expect(voice.handoffVolumeOwned).toBe(false);
+  send(p, { command: "expression", id: 1, pressure: .6 });
+  render(p, 1);
+  expect(voice.stage).toBe("handoff");
+  expect(voice.handoffVolumeOwned).toBe(true);
+  expect(voice.gain).toBe(1);
+  expect(voice.expressionGain).toBeCloseTo(.5, 2);
+  expect(voice.expressionTarget).toBeCloseTo(.6, 12);
+  send(p, { command: "expression", id: 1, pressure: .25 });
+  render(p, 480);
+  expect(voice.expressionGain).toBeCloseTo(.25, 12);
+
+  send(p, { command: "stop", id: 1 });
+  render(p, 1);
+  expect(voice.stage).toBe("release");
+  expect(voice.expressionGain).toBeCloseTo(.25, 12);
+  render(p, 960);
+  expect(voice.gain).toBe(0);
+});
+it("keeps Pressure → Timbre active over the Timbre ADSR before Volume pickup", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "handoff", volumeEnvelope: true,
+    timbreEnvelope: true, attack: 500, pressureToVolume: 0,
+    velocityToVolume: 0, velocityToTimbre: 0, pressureToTimbre: 1,
+    expressionY: 0, timbre: .5, timbrePeakOffset: .1, timbreSustainOffset: .1,
+    timbreAttack: 10, timbreDecay: 0, timbreRelease: 20 } });
+  send(p, { command: "start", id: 1, frequency: 440, velocity: 64, pressure: .5 });
+  render(p, 1200);
+  const voice = p.voices.get(1);
+  expect(voice.handoffVolumeOwned).toBe(false);
+  expect(voice.osc.timbre).toBeCloseTo(.8, 12);
+  send(p, { command: "expression", id: 1, pressure: 1 });
+  render(p, 480);
+  expect(voice.handoffVolumeOwned).toBe(false);
+  expect(voice.osc.timbre).toBeCloseTo(1, 12);
 });
 it("renders independently releasable voices, with sample-counted attack/release", () => {
   const p = new Processor();

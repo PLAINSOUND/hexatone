@@ -22,8 +22,8 @@ export const DSF_MODULATION_ROUTES = Object.freeze([
   route("velocityToTimbre", "Velocity → Timbre", "velocity", ["timbre"], "add", "tangent", "note-on/live"),
   route("velocityToAttack", "Velocity → Attack", "velocity", ["volumeAttack", "timbreAttack"], "multiply", "tangent", "note-on"),
   route("releaseVelocityToRelease", "Release Velocity → Release", "releaseVelocity", ["volumeRelease", "timbreRelease"], "multiply", "tangent", "note-off"),
-  route("pressureToVolume", "Pressure → Volume", "pressure", ["volume"], "multiply", "cubic", "control"),
-  route("pressureToTimbre", "Pressure → Timbre", "pressure", ["timbre"], "add", "cubic", "control"),
+  route("pressureToVolume", "Pressure → Volume (Peak)", "pressure", ["volume"], "multiply", "cubic", "control"),
+  route("pressureToTimbre", "Pressure → Timbre", "pressure", ["timbre"], "add", "smoothstep", "control"),
   route("expressionY", "Expression (Y)", "expressionY", ["timbre"], "add", "high-Y lift", "control"),
 ]);
 export const DSF_AMOUNT_ROUTES = Object.freeze(DSF_MODULATION_ROUTES.slice(0, 4));
@@ -72,16 +72,28 @@ export function pressureVolumeCurve(pressure) {
   const amount = unitValue(pressure);
   return amount * amount * amount;
 }
+export function pressureTimbreCurve(pressure) {
+  const amount = unitValue(pressure);
+  return amount * amount * (3 - 2 * amount);
+}
 export function pressureVolumeMultiplier(depth, pressure, profile = DSF_RESPONSE_PROFILE) {
   const db = pressureVolumeBoostDb(depth, profile) * pressureVolumeCurve(pressure);
   return 10 ** (db / 20);
+}
+export function pressureVolumeEnvelope(pressure, curve = 0.5) {
+  const level = unitValue(pressure);
+  return level ** pressureVolumeCurveExponent(curve);
+}
+export function pressureVolumeCurveExponent(curve = 0.5) {
+  const shape = Number.isFinite(Number(curve)) ? Math.max(0, Math.min(1, Number(curve))) : 0.5;
+  return 2 ** (1 - 2 * shape);
 }
 export function pressureTimbreDepth(depth, profile = DSF_RESPONSE_PROFILE) {
   const amount = Number.isFinite(Number(depth)) ? Math.max(0, Math.min(1, Number(depth))) : 0.5;
   return profile.pressureToTimbre.depth * (2 * amount - 1);
 }
 export function pressureTimbreOffset(depth, pressure, profile = DSF_RESPONSE_PROFILE) {
-  return pressureTimbreDepth(depth, profile) * pressureVolumeCurve(pressure);
+  return pressureTimbreDepth(depth, profile) * pressureTimbreCurve(pressure);
 }
 export function velocityTimeFactor(depth, range) {
   const amount = Number.isFinite(Number(depth)) ? Math.max(0, Math.min(1, Number(depth))) : 0;
@@ -116,13 +128,34 @@ export function compileDsfModulation(controls, profile = DSF_RESPONSE_PROFILE) {
 
 export const velocityMultiplier = (coefficients, curve) => 1 + curve * (curve < 0 ? coefficients.low : coefficients.high);
 export const relativeTimbreOffset = (base, offset) => offset * (offset < 0 ? base : 1 - base);
+const TIMBRE_TILT_CURVE_STEEPNESS = 0.5;
+export function timbreTiltOffset(frequency, pivotFrequency, amount) {
+  const lowFrequency = 20;
+  const highFrequency = 20000;
+  const numericFrequency = Number(frequency);
+  const numericPivot = Number(pivotFrequency);
+  const numericAmount = Number(amount);
+  if (!Number.isFinite(numericFrequency) || numericFrequency <= 0 ||
+      !Number.isFinite(numericPivot) || numericPivot <= 0 || !Number.isFinite(numericAmount)) return 0;
+  const pivot = Math.max(lowFrequency, Math.min(highFrequency, numericPivot));
+  const boundedFrequency = Math.max(lowFrequency, Math.min(highFrequency, numericFrequency));
+  if (boundedFrequency === pivot || numericAmount === 0) return 0;
+  const signedDistance = Math.log2(boundedFrequency / pivot);
+  const lowExtent = Math.tanh(Math.log2(pivot / lowFrequency) * TIMBRE_TILT_CURVE_STEEPNESS);
+  const highExtent = Math.tanh(Math.log2(highFrequency / pivot) * TIMBRE_TILT_CURVE_STEEPNESS);
+  const maximumExtent = Math.max(lowExtent, highExtent);
+  if (maximumExtent <= 0) return 0;
+  const curve = Math.tanh(signedDistance * TIMBRE_TILT_CURVE_STEEPNESS) / maximumExtent;
+  return Math.max(-0.5, Math.min(0.5, numericAmount)) * curve;
+}
 export function expressionYTimbre(compiled, value) {
   if (value <= compiled.yCenter || !compiled.yHighSlope) return 0;
   return (value - compiled.yCenter) * compiled.yHighSlope;
 }
 export function modulationRouteDescription(control, profile = DSF_RESPONSE_PROFILE) {
-  if (control === "pressureToVolume") return `The readout shows the maximum boost in decibels: 0–200% maps to 0–${profile.pressureToVolume.maximumDb} dB. Pressure 0 adds no gain; deeper pressure adds more, reaching the selected boost at MIDI 127 through a cubic curve. The gain multiplies the current Volume envelope level, or the base level when its ADSR is off. Smoothing rises from 1 ms at 1% to 10 ms at 10%, then gradually to 20 ms at 200%. This route is inactive in Bypass.`;
-  if (control === "pressureToTimbre") return `The fader is bipolar: its center value (50%, the default) does nothing, the left end lowers Timbre, and the right end raises it. Pressure 0 has no effect; the selected signed offset is reached at MIDI 127 through the same deep-pressure cubic curve. The endpoints are −${profile.pressureToTimbre.depth} at the left and +${profile.pressureToTimbre.depth} at the right. This route is inactive in Bypass.`;
+  if (control === "pressureToVolume") return `The readout shows the peak boost in decibels: 0–200% maps to 0–${profile.pressureToVolume.maximumDb} dB. Pressure 0 adds no gain; deeper pressure adds more, reaching the selected boost at MIDI 127 through a cubic curve. In Pressure mode it boosts the top end of the pressure-controlled Volume curve; in Handoff it sets the upper endpoint after pressure picks up the live envelope level, with Sustain above 100% kept within reach; in Envelopes it multiplies the current Volume envelope level. The 100% midpoint is +6 dB.`;
+  if (control === "pressureToVolumeCurve") return "In Pressure mode, Z maps Volume from silence to its velocity-adjusted maximum. In Handoff, the Volume ADSR owns first; rising pressure takes over when this curve reaches the live envelope level, then maps down to silence and up to the configured peak without a jump. The center is linear (exponent 1). Toward the left, the exponent rises to 2 and pressure needs to rise further before volume gets loud; toward the right, the exponent falls to 0.5, so intermediate pressure gives more volume and reaches the peak sooner. Intermediate positions show the curve exponent.";
+  if (control === "pressureToTimbre") return `The fader is bipolar: its center value (50%, the default) does nothing, the left end lowers Timbre, and the right end raises it. Pressure 0 has no effect; the selected signed offset is reached at MIDI 127 with a smoothstep curve, which reaches half the offset at 50% pressure and rises more quickly toward deeper pressure. The endpoints are −${profile.pressureToTimbre.depth} at the left and +${profile.pressureToTimbre.depth} at the right. This route is inactive in Bypass, controls Timbre in Pressure, and continuously modifies the Timbre envelope in Envelopes and Handoff.`;
   if (control === "expressionY") {
     const range = profile.expressionYTimbre;
     return `High Y brightens the Timbre setting before pressure and envelopes are applied. At full Expression Y, MIDI ${Math.round(range.center * 127)} is neutral and MIDI 127 moves it ${range.high * 100}% of the way toward 1.`;

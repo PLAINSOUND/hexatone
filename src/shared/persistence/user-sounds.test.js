@@ -86,7 +86,9 @@ it("round-trips all four sounds, live levels and SoundFont controls without unre
   localStorage.setItem("osc_brightness", "0.81");
   const sound = captureUserSound("  Organ and sine  ", {
     output_dsf: false, output_sample: true, output_fluidsynth: true, output_osc: true,
-    dsf_attack: 73, dsf_timbreSustainOffset: -0.8, dsf_partials: 512, instrument: "hammond",
+    dsf_attack: 73, dsf_timbreSustainOffset: -0.8, dsf_partials: 512,
+    dsf_timbreTiltFrequency: 432, dsf_timbreTiltAmount: -0.25,
+    dsf_expressionMode: "pressure", dsf_pressureToVolumeCurve: .73, instrument: "hammond",
     osc_retrigger_buzz_formant: true, osc_releaseTime: 2,
     midiin_device: "Private MIDI port", scale: [1, 2], fundamental: 123,
     osc_bridge_url: "ws://private-host", bridge_token: "secret",
@@ -99,14 +101,19 @@ it("round-trips all four sounds, live levels and SoundFont controls without unre
   expect(sound.name).toBe("Organ and sine");
   expect(sound.description).toBe("Organ layered with sine\nFor rehearsal");
   expect(sound.settings).toMatchObject({ dsf_attack: 73, dsf_timbreSustainOffset: -0.8,
-    dsf_partials: 512, osc_volume_buzz: 0.18, osc_brightness: 0.81, instrument: "hammond",
+    dsf_partials: 512, dsf_expressionMode: "pressure", dsf_pressureToVolumeCurve: .73,
+    dsf_timbreTiltFrequency: 432, dsf_timbreTiltAmount: -0.25,
+    osc_volume_buzz: 0.18, osc_brightness: 0.81, instrument: "hammond",
     output_dsf: false, osc_releaseTime: 2 });
+  expect(JSON.parse(sound.settings.dsf_expressionProfiles).pressure).not.toHaveProperty("attack");
   expect(sound.sampleVolume).toBe(0.31);
   expect(sound.soundfont).toEqual({ name: "PlainsoundOrgan.sf2", preset: "2:7", volume: 63,
     reverb: 11, smoothing: { pressureMs: 300, expressionMs: 200, minimumMs: 40 } });
   const json = JSON.stringify(sound);
   for (const excluded of ["private", "secret", "fundamental", "scale", "arrayBuffer"]) expect(json).not.toContain(excluded);
   expect(parseUserSounds(json)).toEqual([sound]);
+  expect(toUserSoundFile(sound).settings.dsf_pressureToVolumeCurvePercent).toBe(73);
+  expect(toUserSoundFile(sound).settings).toMatchObject({ dsf_timbreTiltFrequency: 432, dsf_timbreTiltAmount: -0.25 });
   saveUserSounds([sound]);
   expect(loadUserSounds()).toEqual([sound]);
 });

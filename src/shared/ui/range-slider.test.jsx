@@ -87,6 +87,21 @@ it("maps partial counts smoothly without losing integer resolution", () => {
   pointer(slider, "pointerup", 1000);
   expect(input).toHaveBeenLastCalledWith(1024);
 });
+it("maps logarithmic travel by frequency while keeping the default snap local", () => {
+  const input = vi.fn();
+  render(<CustomRangeSlider ariaLabel="frequency" min={20} max={20000} step={1}
+    value={1000} defaultValue={1000} logarithmic onInputValue={input} />);
+  const slider = screen.getByRole("slider", { name: "frequency" });
+  slider.getBoundingClientRect = () => ({ left: 0, width: 1000 });
+  const expectedPosition = 100 * Math.log(1000 / 20) / Math.log(20000 / 20);
+  expect(parseFloat(slider.querySelector(".settings-range-slider__thumb").style.left)).toBeCloseTo(expectedPosition, 10);
+  pointer(slider, "pointerdown", 500);
+  expect(input.mock.lastCall[0]).toBeLessThan(1000);
+  pointer(slider, "pointerup", 1000);
+  expect(input).toHaveBeenLastCalledWith(20000);
+  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  expect(input).toHaveBeenLastCalledWith(1001);
+});
 function pointer(slider, type, clientX, options = {}) {
   const event = new MouseEvent(type.replace("pointer", "Pointer").replace(/(down|move|up)$/, part => part[0].toUpperCase() + part.slice(1)), { bubbles: true, clientX, ...options });
   Object.defineProperty(event, "pointerId", { value: 1 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 let Processor;
 const neutral = { expressionMode: "envelopes", partials: 1024, timbre: .25,
+  timbreTiltFrequency: 1000, timbreTiltAmount: 0,
   timbreLag: 0, releaseAmount: 0, releaseSpeed: 8, releaseDuration: 180,
   attack: 0, decay: 0, sustain: 1, release: 80, volume: .2,
   volumeEnvelope: true, timbreEnvelope: true, timbrePeakOffset: 0,
@@ -55,6 +56,22 @@ it("keeps Bypass fixed and suppresses envelope, velocity, pressure and Y modulat
   expect(voice.osc.timbre).toBeCloseTo(processor.controls.timbre, 12);
 });
 
+it("tilts Timbre around the selected frequency in every expression mode", () => {
+  const processor = new Processor();
+  const pivot = Math.sqrt(20 * 20000);
+  send(processor, { command: "controls", controls: { expressionMode: "bypass", timbre: .5,
+    timbreTiltFrequency: pivot, timbreTiltAmount: .5 } });
+  expect(processor.timbreFor({ frequency: 20, velocity: 64 })).toBeCloseTo(0, 12);
+  expect(processor.timbreFor({ frequency: pivot, velocity: 64 })).toBeCloseTo(.5, 12);
+  expect(processor.timbreFor({ frequency: 20000, velocity: 64 })).toBeCloseTo(1, 12);
+
+  send(processor, { command: "controls", controls: { expressionMode: "pressure", timbre: .5,
+    timbreTiltFrequency: pivot, timbreTiltAmount: -.5 } });
+  expect(processor.timbreFor({ frequency: 20, velocity: 64, pressure: 0 })).toBeCloseTo(1, 12);
+  expect(processor.timbreFor({ frequency: pivot, velocity: 64, pressure: 0 })).toBeCloseTo(.5, 12);
+  expect(processor.timbreFor({ frequency: 20000, velocity: 64, pressure: 0 })).toBeCloseTo(0, 12);
+});
+
 it("runs both ADSRs and expression routes in Envelopes mode", () => {
   const processor = new Processor();
   send(processor, { command: "controls", controls: { expressionMode: "envelopes",
@@ -80,7 +97,7 @@ it("runs both ADSRs and expression routes in Envelopes mode", () => {
   expect(voice.timbreEnvelope.stage).toBe("release");
 });
 
-it.each([[0, .4375, 0], [.5, .5, .5], [1, .5625, 1]])(
+it.each([[0, .25, 0], [.5, .5, .5], [1, .75, 1]])(
   "uses centered signed Pressure → Timbre at fader %s", (depth, halfPressure, fullPressure) => {
     const processor = new Processor();
     send(processor, { command: "controls", controls: { timbre: .5, pressureToTimbre: depth } });

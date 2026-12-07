@@ -32,6 +32,7 @@ export default function CustomRangeSlider({
   disabled = false,
   defaultValue,
   exponent = 1,
+  logarithmic = false,
   knee,
   fineDrag = false,
   coarseStep,
@@ -78,21 +79,32 @@ export default function CustomRangeSlider({
         : shiftKey ? position : ratio;
       dragPositionRef.current = { clientX, ratio };
     }
-    const raw = hasKnee
+    const raw = logarithmic
+      ? safeMin * (safeMax / safeMin) ** ratio
+      : hasKnee
       ? ratio <= knee.position
         ? safeMin + ratio / knee.position * (knee.value - safeMin)
         : knee.value + ((ratio - knee.position) / (1 - knee.position)) ** kneeExponent * (safeMax - knee.value)
       : safeMin + ratio ** safeExponent * (safeMax - safeMin);
     if (coarseStep && shiftKey) return raw;
     if (!Number.isFinite(defaultValue)) return raw;
-    const offset = raw - defaultValue;
-    const extent = offset < 0 ? defaultValue - safeMin : safeMax - defaultValue;
-    const sticky = defaultValue + deriveStickyCenterValue(offset, {
-      lockRef, engageThreshold: (safeMax - safeMin) * 0.01,
-      releaseThreshold: (safeMax - safeMin) * (52 / 2400),
+    const defaultPosition = logarithmic
+      ? Math.log(defaultValue / safeMin) / Math.log(safeMax / safeMin)
+      : undefined;
+    const offset = logarithmic ? ratio - defaultPosition : raw - defaultValue;
+    const extent = logarithmic
+      ? (offset < 0 ? defaultPosition : 1 - defaultPosition)
+      : (offset < 0 ? defaultValue - safeMin : safeMax - defaultValue);
+    const stickyOffset = deriveStickyCenterValue(offset, {
+      lockRef,
+      engageThreshold: logarithmic ? 0.01 : (safeMax - safeMin) * 0.01,
+      releaseThreshold: logarithmic ? 52 / 2400 : (safeMax - safeMin) * (52 / 2400),
       maxAbs: extent, outputMaxAbs: extent,
     }).outputValue;
-    return coarseStep && ratio > 0 ? Math.round(sticky / coarseStep) * coarseStep : sticky;
+    const stickyValue = logarithmic
+      ? safeMin * (safeMax / safeMin) ** (defaultPosition + stickyOffset)
+      : defaultValue + stickyOffset;
+    return coarseStep && ratio > 0 ? Math.round(stickyValue / coarseStep) * coarseStep : stickyValue;
   };
 
   const beginDrag = (event) => {
@@ -149,7 +161,9 @@ export default function CustomRangeSlider({
     commitNumericValue(nextValue, true);
   };
 
-  const position = hasKnee
+  const position = logarithmic
+    ? Math.log(clampedValue / safeMin) / Math.log(safeMax / safeMin)
+    : hasKnee
     ? clampedValue <= knee.value
       ? (clampedValue - safeMin) / (knee.value - safeMin) * knee.position
       : knee.position + ((clampedValue - knee.value) / (safeMax - knee.value)) ** (1 / kneeExponent) * (1 - knee.position)
@@ -198,6 +212,7 @@ CustomRangeSlider.propTypes = {
   disabled: PropTypes.bool,
   defaultValue: PropTypes.number,
   exponent: PropTypes.number,
+  logarithmic: PropTypes.bool,
   fineDrag: PropTypes.bool,
   coarseStep: PropTypes.number,
   knee: PropTypes.shape({ value: PropTypes.number.isRequired, position: PropTypes.number.isRequired, exponent: PropTypes.number }),

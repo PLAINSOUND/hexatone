@@ -5,8 +5,9 @@ import { normalizeDsfControls } from "./controls.js";
 import {
   compileDsfModulation, tangentVelocityCurve, velocityVolumeMultiplier,
   velocityAttackMultiplier, velocityReleaseMultiplier, relativeTimbreOffset,
-  pressureVolumeMultiplier, pressureTimbreDepth, pressureTimbreOffset,
-  expressionYTimbre, unitValue,
+  pressureVolumeMultiplier, pressureVolumeEnvelope,
+  pressureTimbreDepth, pressureTimbreOffset,
+  expressionYTimbre, timbreTiltOffset, unitValue,
 } from "./modulation.js";
 
 const MAX_VOICES = 64;
@@ -19,6 +20,24 @@ function pressureRampFrames(depth) {
 }
 
 const smoothStep = t => t * t * (3 - 2 * t);
+const PICKUP_EPSILON = 1e-7;
+
+function anchoredCurveValue(position, pickupPosition, pickupValue, lowValue, highValue, curve) {
+  const amount = unitValue(position);
+  const pickup = unitValue(pickupPosition);
+  const value = curve(amount);
+  const atPickup = curve(pickup);
+  const endpoint = curve(1);
+  if (amount <= pickup) {
+    const span = atPickup;
+    const progress = span > PICKUP_EPSILON ? value / span : pickup > PICKUP_EPSILON ? amount / pickup : 0;
+    return lowValue + (pickupValue - lowValue) * unitValue(progress);
+  }
+  const span = endpoint - atPickup;
+  const progress = Math.abs(span) > PICKUP_EPSILON ? (value - atPickup) / span
+    : pickup < 1 - PICKUP_EPSILON ? (amount - pickup) / (1 - pickup) : 1;
+  return pickupValue + (highValue - pickupValue) * unitValue(progress);
+}
 
 const RELEASE_PRESSURE_BAND = 25 / 127; // Exclusive upper edge: MIDI 24 contributes.
 const RELEASE_REARM_PRESSURE = 32 / 127;
@@ -76,6 +95,11 @@ export class DsfProcessor extends AudioWorkletProcessor {
         controls.pressureToVolume = controls.pressureToTimbre = controls.expressionY = 0;
         controls.generateYZ = false;
         controls.releaseAmount = controls.timbreLag = 0;
+      } else if (controls.expressionMode === "pressure") {
+        controls.volumeEnvelope = controls.timbreEnvelope = false;
+        controls.velocityToAttack = controls.releaseVelocityToRelease = 0;
+        controls.velocity = controls.velocityToVolume > 0 || controls.velocityToTimbre > 0;
+        controls.releaseVelocity = false;
       }
       const sustainChanged = this.controls.sustain !== controls.sustain;
       const velocityChanged = this.controls.velocityToVolume !== controls.velocityToVolume;
@@ -83,11 +107,15 @@ export class DsfProcessor extends AudioWorkletProcessor {
       const timbrePeakOffsetChanged = this.controls.timbrePeakOffset !== controls.timbrePeakOffset ||
         this.controls.timbreEnvelope !== controls.timbreEnvelope;
       const timbreSustainOffsetChanged = this.controls.timbreSustainOffset !== controls.timbreSustainOffset;
+      const expressionModeChanged = controls.expressionMode !== this.controls.expressionMode;
+      const leavingHandoff = expressionModeChanged && this.controls.expressionMode === "handoff" && controls.expressionMode !== "handoff";
+      const enteringHandoff = expressionModeChanged && controls.expressionMode === "handoff";
       const generationChanged = controls.generateYZ !== this.controls.generateYZ;
-      const spectrumChanged = controls.bypassEnvelopesAndVelocity !== this.controls.bypassEnvelopesAndVelocity || generationChanged || this.controls.velocityToTimbre !== controls.velocityToTimbre || timbrePeakOffsetChanged || timbreSustainOffsetChanged ||
+      const spectrumChanged = expressionModeChanged || controls.bypassEnvelopesAndVelocity !== this.controls.bypassEnvelopesAndVelocity || generationChanged || this.controls.velocityToTimbre !== controls.velocityToTimbre || timbrePeakOffsetChanged || timbreSustainOffsetChanged ||
         this.controls.releaseAmount !== controls.releaseAmount || this.controls.timbreLag !== controls.timbreLag || this.controls.timbre !== controls.timbre || this.controls.partials !== controls.partials ||
+        this.controls.timbreTiltFrequency !== controls.timbreTiltFrequency || this.controls.timbreTiltAmount !== controls.timbreTiltAmount ||
         this.controls.pressureToTimbre !== controls.pressureToTimbre || this.controls.expressionY !== controls.expressionY;
-      const pressureChanged = controls.bypassEnvelopesAndVelocity !== this.controls.bypassEnvelopesAndVelocity || generationChanged || this.controls.pressureToVolume !== controls.pressureToVolume;
+      const pressureChanged = expressionModeChanged || controls.bypassEnvelopesAndVelocity !== this.controls.bypassEnvelopesAndVelocity || generationChanged || this.controls.pressureToVolume !== controls.pressureToVolume || this.controls.pressureToVolumeCurve !== controls.pressureToVolumeCurve;
       const compensationChanged = this.controls.iso226 !== controls.iso226;
       const volumeChanged = this.controls.volume !== controls.volume;
       this.controls = controls;
@@ -98,6 +126,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       }
       if (!spectrumChanged && !pressureChanged && !compensationChanged && !sustainChanged && !volumeEnvelopeChanged && !velocityChanged) return;
       for (const voice of this.voices.values()) {
+        if (leavingHandoff) this.clearHandoffState(voice);
         if (timbrePeakOffsetChanged || timbreSustainOffsetChanged) {
           if (!controls.timbreEnvelope || (controls.timbrePeakOffset === 0 && controls.timbreSustainOffset === 0)) voice.timbreEnvelope = null;
           else if (!voice.timbreEnvelope && !voice.released) this.initTimbreEnvelope(voice);
@@ -109,9 +138,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
         if (timbreSustainOffsetChanged && timbreEnvelope && !voice.released && timbreEnvelope.stage !== "attack")
           this.envelope(timbreEnvelope, controls.timbreSustainOffset,
             timbreEnvelope.remaining > 0 ? timbreEnvelope.remaining * 1000 / sampleRate : TRANSITION_SECONDS * 1000);
-        if (generationChanged && (!controls.generateYZ || !voice.released)) this.initGenerated(voice);
-        if (spectrumChanged) this.transition(voice, voice.frequency);
-        if (pressureChanged) this.expressiveGain(voice);
+        if ((generationChanged || expressionModeChanged) && (!controls.generateYZ || !voice.released)) this.initGenerated(voice);
+        if (enteringHandoff) this.initializeHandoffState(voice);
         if (compensationChanged) this.compensate(voice);
         if (!voice.released && volumeEnvelopeChanged) {
           voice.stage = controls.volumeEnvelope ? "attack" : "sustain";
@@ -123,6 +151,10 @@ export class DsfProcessor extends AudioWorkletProcessor {
           this.envelope(voice, target,
             voice.remaining > 0 ? voice.remaining * 1000 / sampleRate : TRANSITION_SECONDS * 1000);
         }
+        if (controls.expressionMode === "handoff") this.refreshHandoffDifferences(voice);
+        if (spectrumChanged) this.transition(voice, voice.frequency);
+        if (pressureChanged) this.expressiveGain(voice);
+        if (controls.expressionMode === "handoff") this.checkHandoffPickups(voice);
       }
       return;
     }
@@ -152,8 +184,91 @@ export class DsfProcessor extends AudioWorkletProcessor {
     return velocityVolumeMultiplier(this.modulation.volumeMaximum, tangentVelocityCurve(voice.velocity));
   }
 
+  handoffPressure(voice) {
+    return unitValue(voice.pressure ?? 0);
+  }
+
+  handoffVolumeEndpoint(voice) {
+    const peak = this.attackLevel(voice);
+    const envelopeSustain = this.controls.volumeEnvelope ? peak * Math.max(1, this.controls.sustain) : peak;
+    const pressurePeak = peak * pressureVolumeMultiplier(this.controls.pressureToVolume, 1);
+    return Math.max(envelopeSustain, pressurePeak);
+  }
+
+  handoffVolumeCurve(pressure) {
+    return pressureVolumeEnvelope(pressure, this.controls.pressureToVolumeCurve) *
+      pressureVolumeMultiplier(this.controls.pressureToVolume, pressure) /
+      pressureVolumeMultiplier(this.controls.pressureToVolume, 1);
+  }
+
+  rawHandoffVolumeLevel(voice, pressure = this.handoffPressure(voice)) {
+    return this.handoffVolumeEndpoint(voice) * this.handoffVolumeCurve(pressure);
+  }
+
+  handoffPickupPressure(voice, fromPressure, toPressure, level) {
+    let low = unitValue(fromPressure);
+    let high = unitValue(toPressure);
+    if (this.rawHandoffVolumeLevel(voice, low) >= level - PICKUP_EPSILON) return low;
+    for (let i = 0; i < 16; i++) {
+      const middle = (low + high) / 2;
+      if (this.rawHandoffVolumeLevel(voice, middle) >= level) high = middle;
+      else low = middle;
+    }
+    return high;
+  }
+
+  handoffVolumeLevel(voice, pressure = this.handoffPressure(voice)) {
+    return anchoredCurveValue(pressure, voice.handoffVolumePickupPressure, voice.handoffVolumePickupValue,
+      0, this.handoffVolumeEndpoint(voice), value => this.handoffVolumeCurve(value));
+  }
+
+  refreshHandoffDifferences(voice) {
+    if (this.controls.expressionMode !== "handoff") return;
+    const pressure = this.handoffPressure(voice);
+    voice.handoffPreviousPressure = pressure;
+    if (!voice.handoffVolumeOwned) voice.handoffVolumeDifference = this.rawHandoffVolumeLevel(voice, pressure) - voice.gain;
+  }
+
+  clearHandoffState(voice) {
+    voice.handoffVolumeOwned = false;
+    voice.handoffVolumeDifference = undefined;
+    voice.handoffVolumePickupPressure = undefined;
+    voice.handoffVolumePickupValue = undefined;
+    voice.handoffPreviousPressure = this.handoffPressure(voice);
+  }
+
+  initializeHandoffState(voice) {
+    this.clearHandoffState(voice);
+    this.refreshHandoffDifferences(voice);
+  }
+
+  checkHandoffPickups(voice) {
+    if (this.controls.expressionMode !== "handoff" || voice.released) return;
+    const pressure = this.handoffPressure(voice);
+    const pressureRising = pressure > (voice.handoffPreviousPressure ?? pressure) + PICKUP_EPSILON;
+    if (!voice.handoffVolumeOwned) {
+      const difference = this.rawHandoffVolumeLevel(voice, pressure) - voice.gain;
+      const previousDifference = voice.handoffVolumeDifference;
+      if (pressure > 0 && pressureRising && previousDifference <= PICKUP_EPSILON && difference >= -PICKUP_EPSILON) {
+        voice.handoffVolumeOwned = true;
+        voice.handoffVolumePickupPressure = this.handoffPickupPressure(voice,
+          voice.handoffPreviousPressure, pressure, voice.gain);
+        voice.handoffVolumePickupValue = voice.gain;
+        voice.expressionGain = voice.expressionTarget = voice.gain;
+        voice.expressionRemaining = 0;
+        voice.gain = voice.targetGain = 1;
+        voice.remaining = 0;
+        voice.stage = "handoff";
+        voice.handoffVolumeDifference = undefined;
+        this.expressiveGain(voice);
+      } else voice.handoffVolumeDifference = difference;
+    }
+    voice.handoffPreviousPressure = pressure;
+  }
+
   pressureTimbreTarget(voice) {
-    const z = (voice.generatedValues ?? voice).pressure;
+    const z = ["pressure", "handoff"].includes(this.controls.expressionMode)
+      ? voice.pressure : (voice.generatedValues ?? voice).pressure;
     if (this.controls.bypassEnvelopesAndVelocity || z == null) return 0;
     return pressureTimbreOffset(this.controls.pressureToTimbre, z);
   }
@@ -162,7 +277,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
     const expression = voice.generatedValues ?? voice;
     const yOffset = expressionYTimbre(this.modulation, expression.timbre);
     const base = this.controls.timbre + relativeTimbreOffset(this.controls.timbre, yOffset);
-    if (this.controls.bypassEnvelopesAndVelocity) return unitValue(base);
+    const tilt = timbreTiltOffset(voice.frequency, this.controls.timbreTiltFrequency, this.controls.timbreTiltAmount);
+    if (this.controls.bypassEnvelopesAndVelocity) return unitValue(base + tilt);
     const envelopeTimbre = this.controls.timbreEnvelope && voice.timbreEnvelope
       ? voice.timbreEnvelope.gain : 0;
     // Expression shifts the base first; the envelope then spans the available
@@ -170,7 +286,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     const envelopeOffset = relativeTimbreOffset(base, envelopeTimbre);
     const velocityOffset = this.modulation.timbreDepth * tangentVelocityCurve(voice.velocity);
     const shaped = unitValue(base + envelopeOffset + velocityOffset);
-    return unitValue(shaped + mapped);
+    return unitValue(shaped + mapped + tilt);
   }
 
   prepareControls() {
@@ -182,7 +298,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
     this.pluckAttackFrames = Math.max(1, Math.round(sampleRate * c.releaseSpeed / 1000));
     this.pluckVolumeFrames = Math.round(sampleRate * c.releaseDuration / 1000);
     // Off fades sounding voices to silence using the full transition time.
-    this.pressureRampFrames = pressureRampFrames(c.pressureToVolume);
+    this.pressureRampFrames = ["pressure", "handoff"].includes(c.expressionMode) ? Math.round(sampleRate * TRANSITION_SECONDS)
+      : pressureRampFrames(c.pressureToVolume);
     this.timbreRampFrames = pressureRampFrames(c.pressureToTimbre);
     this.timbreEnvelopeControls = { attack: c.timbreAttack, decay: c.timbreDecay,
       sustainTarget: c.timbreSustainOffset, release: c.timbreRelease };
@@ -200,8 +317,11 @@ export class DsfProcessor extends AudioWorkletProcessor {
 
   initGenerated(voice) {
     const time = this.frame * 1000 / sampleRate;
-    voice.generated = this.controls.generateYZ ? createDsfYzEnvelope(voice.velocity, time) : null;
-    if (voice.generated && voice.pressure > 0) voice.generated.pressure(voice.pressure, time);
+    voice.generated = this.controls.generateYZ ? createDsfYzEnvelope(voice.velocity, time, {
+      aftertouchY: !["pressure", "handoff"].includes(this.controls.expressionMode),
+    }) : null;
+    if (voice.generated && voice.pressure > 0 && !["pressure", "handoff"].includes(this.controls.expressionMode))
+      voice.generated.pressure(voice.pressure, time);
     voice.generatedValues = voice.generated?.sample(time) ?? null;
     voice.nextGeneratedFrame = this.frame;
   }
@@ -209,6 +329,11 @@ export class DsfProcessor extends AudioWorkletProcessor {
   pressureLevel(voice) {
     if (this.controls.bypassEnvelopesAndVelocity) return 1;
     const pressure = (voice.generatedValues ?? voice).pressure;
+    if (this.controls.expressionMode === "handoff")
+      return voice.handoffVolumeOwned ? this.handoffVolumeLevel(voice) : 1;
+    if (["pressure", "handoff"].includes(this.controls.expressionMode))
+      return pressureVolumeEnvelope(voice.pressure ?? 0, this.controls.pressureToVolumeCurve) *
+        pressureVolumeMultiplier(this.controls.pressureToVolume, voice.pressure);
     if (!this.controls.bypassEnvelopesAndVelocity && (pressure == null || !this.controls.pressureToVolume)) return 1;
     return pressureVolumeMultiplier(this.controls.pressureToVolume, pressure);
   }
@@ -254,6 +379,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
 
   expressiveGain(voice) {
     if (voice.releaseOwnsGain) return;
+    if (this.controls.expressionMode === "handoff" && !voice.handoffVolumeOwned) return;
     const target = this.pressureLevel(voice);
     if (!this.pressureRampFrames) {
       voice.expressionGain = voice.expressionTarget = target;
@@ -435,7 +561,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
       const voice = { id: event.id, osc, frequency: event.frequency,
         pressure: Number.isFinite(event.pressure) ? this.normalized(event.pressure) : undefined, timbre: this.normalized(event.timbre),
         velocity: Math.max(0, Math.min(127, event.velocity ?? 72)), gain: 0, released: false,
-        stage: this.controls.volumeEnvelope === false ? "sustain" : "attack" };
+        stage: this.controls.volumeEnvelope === false ? "sustain" : "attack",
+        handoffVolumeOwned: false };
       this.initGenerated(voice);
       this.initTimbreEnvelope(voice);
       const hasPressure = voice.generatedValues != null || voice.pressure != null;
@@ -449,6 +576,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       this.envelope(voice, this.attackLevel(voice), this.controls.volumeEnvelope === false
         ? (this.controls.bypassEnvelopesAndVelocity ? 0 : 1) : this.envelopeTime(this.controls.attack, voice.velocity));
       this.advanceEnvelopeStage(voice);
+      if (this.controls.expressionMode === "handoff") this.initializeHandoffState(voice);
       this.voices.set(event.id, voice);
     } else {
       const voice = this.voices.get(event.id);
@@ -464,14 +592,25 @@ export class DsfProcessor extends AudioWorkletProcessor {
         if (!pressureChanged && !timbreChanged) return;
         // Retain controller positions for live enabling, but do no modulation
         // or oscillator work for sources whose amount is zero.
-        if (!voice.generated) this.addReleasePluck(voice, voice.pressure, pressure);
+        if (!voice.generated || ["pressure", "handoff"].includes(this.controls.expressionMode))
+          this.addReleasePluck(voice, voice.pressure, pressure);
         voice.pressure = pressure;
         voice.timbre = timbre;
         if (voice.generated) {
-          if (pressureChanged && pressure != null) voice.generated.pressure(pressure, this.frame * 1000 / sampleRate);
+          if (this.controls.expressionMode === "pressure") {
+            if (pressureChanged) this.expressiveGain(voice);
+            if (pressureChanged && (!this.controls.bypassEnvelopesAndVelocity && pressureTimbreDepth(this.controls.pressureToTimbre) !== 0 || this.controls.releaseAmount > 0))
+              this.transition(voice, voice.frequency);
+          } else if (this.controls.expressionMode === "handoff") {
+            if (pressureChanged && voice.handoffVolumeOwned) this.expressiveGain(voice);
+            if (pressureChanged && (!this.controls.bypassEnvelopesAndVelocity && pressureTimbreDepth(this.controls.pressureToTimbre) !== 0 || this.controls.releaseAmount > 0))
+              this.transition(voice, voice.frequency);
+          } else if (pressureChanged && pressure != null) {
+            voice.generated.pressure(pressure, this.frame * 1000 / sampleRate);
+          }
           return;
         }
-        if (pressureChanged && (this.controls.bypassEnvelopesAndVelocity || this.controls.pressureToVolume > 0)) this.expressiveGain(voice);
+        if (pressureChanged && (this.controls.bypassEnvelopesAndVelocity || ["pressure", "handoff"].includes(this.controls.expressionMode) || this.controls.pressureToVolume > 0)) this.expressiveGain(voice);
         if ((pressureChanged && (!this.controls.bypassEnvelopesAndVelocity && pressureTimbreDepth(this.controls.pressureToTimbre) !== 0 || this.controls.releaseAmount > 0)) ||
             (timbreChanged && this.controls.expressionY > 0)) this.transition(voice, voice.frequency);
       }
@@ -490,7 +629,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
         const pluckRelease = !this.controls.volumeEnvelope && event.fadeMs == null && this.controls.releaseAmount > 0 && voice.pluckVolumeEnd != null;
         const continuingLift = pluckRelease && voice.pluckFadeLength > 0 &&
           voice.expressionRemaining === Math.max(0, voice.pluckVolumeEnd - this.frame);
-        if (pluckRelease || this.controls.volumeEnvelope) {
+        if (pluckRelease || this.controls.volumeEnvelope || this.controls.expressionMode === "handoff") {
           // Freeze the current pressure gain when the ADSR takes over the release.
           if (!continuingLift) voice.expressionRemaining = 0;
           voice.releaseOwnsGain = true;
@@ -536,6 +675,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       }
     }
     this.advanceEnvelope(voice);
+    this.checkHandoffPickups(voice);
     let value = voice.osc.nextSample();
     if (voice.transitionRemaining > 0) {
       const blend = 1 - voice.transitionRemaining / voice.transitionLength;

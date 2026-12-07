@@ -579,10 +579,10 @@ const useSynthWiring = (
     if (!patchUpdate) applyDsfControls(dsfControlsFromSettings(soundSessionRef?.current?.settings(settings) ?? settings));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only committed DSF controls affect the engine.
   }, [
-    settings.dsf_partials, settings.dsf_timbre, settings.dsf_attack, settings.dsf_decay, settings.dsf_sustain, settings.dsf_release,
+    settings.dsf_partials, settings.dsf_timbre, settings.dsf_timbreTiltFrequency, settings.dsf_timbreTiltAmount, settings.dsf_attack, settings.dsf_decay, settings.dsf_sustain, settings.dsf_release,
     settings.dsf_volumeEnvelope, settings.dsf_timbreEnvelope,
     settings.dsf_timbrePeakOffset, settings.dsf_timbreLag, settings.dsf_releaseAmount, settings.dsf_releaseSpeed, settings.dsf_releaseDuration, settings.dsf_timbreAttack, settings.dsf_timbreDecay, settings.dsf_timbreSustainOffset, settings.dsf_timbreRelease,
-    settings.dsf_volume, settings.dsf_velocity, settings.dsf_velocityToVolume, settings.dsf_velocityToTimbre, settings.dsf_velocityToAttack, settings.dsf_releaseVelocity, settings.dsf_releaseVelocityToRelease, settings.dsf_iso226, settings.dsf_expressionMode, settings.dsf_bypassEnvelopesAndVelocity, settings.dsf_generateYZ, settings.dsf_pressureToVolume, settings.dsf_pressureToTimbre, settings.dsf_expressionY,
+    settings.dsf_volume, settings.dsf_velocity, settings.dsf_velocityToVolume, settings.dsf_velocityToTimbre, settings.dsf_velocityToAttack, settings.dsf_releaseVelocity, settings.dsf_releaseVelocityToRelease, settings.dsf_iso226, settings.dsf_expressionMode, settings.dsf_bypassEnvelopesAndVelocity, settings.dsf_generateYZ, settings.dsf_pressureToVolume, settings.dsf_pressureToVolumeCurve, settings.dsf_pressureToTimbre, settings.dsf_expressionY,
   ]);
   const sampleSynthRef = useRef({ key: null, synth: null });
   const retiringSampleSynthsRef = useRef(new Set());
