@@ -109,7 +109,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
   if (!sameSoundSettings(soundSettingsRef.current, settings)) soundSettingsRef.current = settings;
   const soundSettings = soundSettingsRef.current;
   const capture = useCallback(() => captureUserSound(name, soundSession?.settings(soundSettings) ?? soundSettings, {
-    engine: peekFluidSynthEngine(), description, mixer: soundSession?.mixerValues?.(),
+    id: selectedSound?.id, engine: peekFluidSynthEngine(), description, mixer: soundSession?.mixerValues?.(),
     referenceSoundfont: selectedSound?.soundfont,
   }), [name, description, soundSettings, selectedSound, soundSession]);
   const recall = value => {
@@ -125,7 +125,9 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
   const save = copy => attempt(() => {
     if (!copy && selected.startsWith("builtin:")) return;
     let record = capture();
-    if (copy) record = { ...record, name: availableUserSoundName(record.name, sounds) };
+    if (copy) {
+      record = { ...record, id: undefined, name: availableUserSoundName(record.name, sounds) };
+    }
     const original = copy ? null : sounds.find(sound => `user:${sound.name}` === selected);
     if (!copy && sounds.some(sound => sound !== original && sound.name === record.name)) {
       throw new Error("A sound with this name already exists. Choose another name or use Save as copy.");

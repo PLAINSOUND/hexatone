@@ -2,11 +2,11 @@ import { readSoundFileSettings } from "./user-sound-format.js";
 import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
-import { SETTINGS_REGISTRY } from "./settings-registry.js";
-import { DSF_DEFAULTS, dsfControlsFromSettings } from "../audio/dsf/controls.js";
+import { SOUND_PRESET_SETTING_ENTRIES, SOUND_PRESET_SETTING_KEYS } from "./settings-registry.js";
+import { dsfControlsFromSettings } from "../audio/dsf/controls.js";
 import { alignDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
-import { builtinSoundDefinitions } from "./builtin-user-sounds.js";
+import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "./builtin-user-sounds.js";
 import { normalizeFluidSynthSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
 import { readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
 import { readFluidSynthReverb } from "../audio/fluidsynth/reverb.js";
@@ -14,14 +14,9 @@ import { readFluidSynthReverb } from "../audio/fluidsynth/reverb.js";
 export const USER_SOUNDS_KEY = "hexatone_user_sounds";
 const MAX_SOUND_NAME_LENGTH = 200;
 const normalizeSoundName = name => name.trim().slice(0, MAX_SOUND_NAME_LENGTH).trimEnd();
-const entries = SETTINGS_REGISTRY.filter(({ key }) =>
-  key.startsWith("osc_volume_") ||
-  ["output_dsf", "output_sample", "output_fluidsynth", "output_osc", "instrument",
-    "osc_brightness", "osc_releaseEnvelope", "osc_releaseTime",
-    "osc_releaseRasterOnly", "osc_retrigger_buzz_formant"].includes(key));
-const captureKeys = [...entries.map(entry => entry.key), ...Object.keys(DSF_DEFAULTS).map(key => "dsf_" + key),
-  "dsf_expressionProfiles",
-  "fluidsynth_preset", "fluidsynth_runtime_revision"];
+const normalizeSoundId = id => typeof id === "string" && id.trim() && id.length <= 160 ? id.trim() : undefined;
+const entries = SOUND_PRESET_SETTING_ENTRIES;
+const captureKeys = [...SOUND_PRESET_SETTING_KEYS, "fluidsynth_preset", "fluidsynth_runtime_revision"];
 
 export function sameSoundSettings(previous, next) {
   return previous === next || captureKeys.every(key => previous[key] === next[key]);
@@ -53,8 +48,9 @@ export function normalizeUserSound(record) {
   const expressionProfiles = alignDsfExpressionProfiles(input.dsf_expressionProfiles, dsf, dsf.expressionMode);
   settings.dsf_expressionProfiles = writeDsfExpressionProfiles(expressionProfiles, dsf);
   const fluid = record.soundfont ?? {};
+  const id = normalizeSoundId(record.id);
   return {
-    format: "hexatone-user-sound", version: 1, name: normalizeSoundName(record.name), settings,
+    format: "hexatone-user-sound", version: 1, ...(id ? { id } : {}), name: normalizeSoundName(record.name), settings,
     description: typeof record.description === "string" ? record.description : "",
     sampleVolume: bounded(record.sampleVolume, 0.5, 0, 1),
     soundfont: {
@@ -71,7 +67,7 @@ export function normalizeUserSound(record) {
   };
 }
 
-export function captureUserSound(name, settings, { engine, description = "", referenceSoundfont, mixer = {} } = {}) {
+export function captureUserSound(name, settings, { id, engine, description = "", referenceSoundfont, mixer = {} } = {}) {
   const values = { ...settings };
   for (const entry of entries) {
     if (Object.hasOwn(mixer, entry.key)) {
@@ -105,7 +101,7 @@ export function captureUserSound(name, settings, { engine, description = "", ref
     soundfont.fallback = referenceSoundfont.fallback;
   }
   return normalizeUserSound({
-    format: "hexatone-user-sound", version: 1, name, description, settings: values,
+    format: "hexatone-user-sound", version: 1, id, name, description, settings: values,
     sampleVolume: mixer.synth_volume ?? readSampleVolume(), soundfont,
   });
 }
@@ -151,10 +147,17 @@ export function saveUserSounds(records) {
   return normalized;
 }
 
-export const BUILTIN_USER_SOUNDS = builtinSoundDefinitions().map(record =>
-  normalizeUserSound({ format: "hexatone-user-sound", version: 2, ...record }));
+const builtinIds = new Set();
+export const BUILTIN_USER_SOUNDS = builtinSoundDefinitions().map(record => {
+  const id = normalizeSoundId(record.id);
+  if (!id || id !== record.id || builtinIds.has(id))
+    throw new Error(`Built-in sound requires a unique stable id: ${record.name}`);
+  builtinIds.add(id);
+  return normalizeUserSound({ format: "hexatone-user-sound", version: 2, ...record });
+});
 
-export const defaultSound = BUILTIN_USER_SOUNDS.find(sound => sound.name === "Default");
+export const defaultSound = BUILTIN_USER_SOUNDS.find(sound => sound.id === DEFAULT_BUILTIN_SOUND_ID);
+if (!defaultSound) throw new Error(`Missing default built-in sound: ${DEFAULT_BUILTIN_SOUND_ID}`);
 export const defaultSelection = `builtin:${BUILTIN_USER_SOUNDS.indexOf(defaultSound)}`;
 export const findSound = (selection, sounds) => selection?.startsWith("builtin:")
   ? BUILTIN_USER_SOUNDS[Number(selection.slice(8))]
@@ -163,9 +166,12 @@ export const findSound = (selection, sounds) => selection?.startsWith("builtin:"
 export function restoreSelection(sounds) {
   try {
     const stored = JSON.parse(sessionStorage.getItem(ACTIVE_SOUND_KEY));
-    const selection = typeof stored?.builtinName === "string"
-      ? `builtin:${BUILTIN_USER_SOUNDS.findIndex(sound => sound.name === stored.builtinName)}`
-      : stored?.selection;
+    const builtinIndexById = typeof stored?.builtinId === "string"
+      ? BUILTIN_USER_SOUNDS.findIndex(sound => sound.id === stored.builtinId) : -1;
+    const builtinIndexByName = typeof stored?.builtinName === "string"
+      ? BUILTIN_USER_SOUNDS.findIndex(sound => sound.name === stored.builtinName) : -1;
+    const builtinIndex = builtinIndexById >= 0 ? builtinIndexById : builtinIndexByName;
+    const selection = builtinIndex >= 0 ? `builtin:${builtinIndex}` : stored?.selection;
     const record = typeof selection === "string" && findSound(selection, sounds);
     if (record) return {
       selection,
@@ -177,8 +183,9 @@ export function restoreSelection(sounds) {
 }
 
 export function storeSoundSelection({ selection, name, description }) {
-  const record = selection.startsWith("builtin:")
-    ? { builtinName: findSound(selection, [])?.name, name, description }
+  const builtin = selection.startsWith("builtin:") ? findSound(selection, []) : null;
+  const record = builtin
+    ? { builtinId: builtin.id, builtinName: builtin.name, name, description }
     : { selection, name, description };
   try { sessionStorage.setItem(ACTIVE_SOUND_KEY, JSON.stringify(record)); rememberSoundSession(); }
   catch { /* The working sound is still available in this tab. */ }

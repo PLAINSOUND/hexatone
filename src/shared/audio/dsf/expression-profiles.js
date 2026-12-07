@@ -1,7 +1,6 @@
 import { DSF_DEFAULTS, DSF_EXPRESSION_MODES, normalizeDsfControls } from "./controls.js";
 
-export const DSF_PROFILE_MODES = Object.freeze(DSF_EXPRESSION_MODES.filter(mode => mode !== "bypass"));
-export const DSF_EXPRESSION_PROFILE_KEYS = Object.freeze([
+const envelopesProfileKeys = Object.freeze([
   "volumeEnvelope", "timbreEnvelope",
   "attack", "decay", "sustain", "release",
   "timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease",
@@ -10,19 +9,29 @@ export const DSF_EXPRESSION_PROFILE_KEYS = Object.freeze([
   "pressureToVolume", "pressureToTimbre", "expressionY", "generateYZ",
   "timbreLag", "releaseAmount", "releaseSpeed", "releaseDuration",
 ]);
-export const DSF_PRESSURE_PROFILE_KEYS = Object.freeze([
+const pressureProfileKeys = Object.freeze([
   "velocityToVolume", "velocityToTimbre", "pressureToVolume", "pressureToVolumeCurve",
   "pressureToTimbre", "expressionY", "generateYZ",
   "timbreLag", "releaseAmount", "releaseSpeed", "releaseDuration",
 ]);
-export const DSF_HANDOFF_PROFILE_KEYS = Object.freeze([
-  ...DSF_EXPRESSION_PROFILE_KEYS, "pressureToVolumeCurve",
+const handoffProfileKeys = Object.freeze([
+  ...envelopesProfileKeys, "pressureToVolumeCurve",
 ]);
 
-export function dsfExpressionProfileKeys(mode) {
-  return mode === "pressure" ? DSF_PRESSURE_PROFILE_KEYS
-    : mode === "handoff" ? DSF_HANDOFF_PROFILE_KEYS : DSF_EXPRESSION_PROFILE_KEYS;
-}
+// This schema is the source of truth for mode-owned expression settings.
+// Bypass intentionally has no stored profile.
+export const DSF_EXPRESSION_PROFILE_SCHEMA = Object.freeze({
+  envelopes: envelopesProfileKeys,
+  pressure: pressureProfileKeys,
+  handoff: handoffProfileKeys,
+});
+export const DSF_PROFILE_MODES = Object.freeze(Object.keys(DSF_EXPRESSION_PROFILE_SCHEMA));
+export const DSF_ENVELOPES_PROFILE_KEYS = DSF_EXPRESSION_PROFILE_SCHEMA.envelopes;
+export const DSF_PRESSURE_PROFILE_KEYS = DSF_EXPRESSION_PROFILE_SCHEMA.pressure;
+export const DSF_HANDOFF_PROFILE_KEYS = DSF_EXPRESSION_PROFILE_SCHEMA.handoff;
+
+export const dsfExpressionProfileKeys = mode => Object.hasOwn(DSF_EXPRESSION_PROFILE_SCHEMA, mode)
+  ? DSF_EXPRESSION_PROFILE_SCHEMA[mode] : [];
 
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const profileFromControls = (controls, mode) => Object.fromEntries(
@@ -67,11 +76,29 @@ export function alignDsfExpressionProfiles(value, controls, sourceMode = control
   profiles[sourceMode] = source;
   for (const mode of DSF_PROFILE_MODES) {
     if (mode === sourceMode) continue;
-    const sharedKeys = Object.keys(source).filter(key => dsfExpressionProfileKeys(mode).includes(key));
+    const targetKeys = new Set(dsfExpressionProfileKeys(mode));
+    const sharedKeys = Object.keys(source).filter(key => targetKeys.has(key));
     if (!sharedKeys.length) continue;
     const target = { ...(profiles[mode] ?? profileFromControls(normalizedControls, mode)) };
     for (const key of sharedKeys) target[key] = source[key];
     profiles[mode] = profileFromControls(normalizeDsfControls({ ...DSF_DEFAULTS, ...target }), mode);
   }
   return profiles;
+}
+
+// Resolve profile alignment and the controls to activate in one pure step so
+// UI transitions and future preset selectors share the same mode semantics.
+export function prepareDsfExpressionModeChange(value, controls, nextMode) {
+  const normalizedControls = normalizeDsfControls(controls);
+  if (!DSF_EXPRESSION_MODES.includes(nextMode))
+    throw new RangeError(`Unsupported DSF expression mode: ${nextMode}`);
+
+  const profiles = alignDsfExpressionProfiles(value, normalizedControls, normalizedControls.expressionMode);
+  if (nextMode === "bypass") return { expressionMode: nextMode, profiles, activeProfile: {} };
+
+  const fallback = profileFromControls(normalizedControls, nextMode);
+  const seed = profiles[nextMode] ?? profiles.envelopes ?? {};
+  const activeProfile = profileFromControls(normalizeDsfControls({ ...fallback, ...seed }), nextMode);
+  profiles[nextMode] = activeProfile;
+  return { expressionMode: nextMode, profiles, activeProfile };
 }

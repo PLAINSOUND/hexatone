@@ -26,7 +26,12 @@ export const DSF_MODULATION_ROUTES = Object.freeze([
   route("pressureToTimbre", "Pressure → Timbre", "pressure", ["timbre"], "add", "smoothstep", "control"),
   route("expressionY", "Expression (Y)", "expressionY", ["timbre"], "add", "high-Y lift", "control"),
 ]);
-export const DSF_AMOUNT_ROUTES = Object.freeze(DSF_MODULATION_ROUTES.slice(0, 4));
+const VELOCITY_AMOUNT_CONTROLS = new Set([
+  "velocityToVolume", "velocityToTimbre", "velocityToAttack", "releaseVelocityToRelease",
+]);
+export const DSF_AMOUNT_ROUTES = Object.freeze(
+  DSF_MODULATION_ROUTES.filter(({ control }) => VELOCITY_AMOUNT_CONTROLS.has(control)),
+);
 
 export const unitValue = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 export function centeredVelocity(velocity) {

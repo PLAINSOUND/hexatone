@@ -61,7 +61,7 @@ it.each(["Default", "Harpsichord"])("captures the equivalent %s bank and drops i
   const [bank, program] = saved.soundfont.fallback.preset.split(":").map(Number);
   const engine = { soundfontSource: { name: saved.soundfont.fallback.name },
     selectedPreset: { bank, program } };
-  const options = { engine, referenceSoundfont: saved.soundfont };
+  const options = { id: saved.id, engine, referenceSoundfont: saved.soundfont };
   const captured = captureUserSound(saved.name, saved.settings, options);
   expect(captured).toEqual(saved);
   expect(userSoundHasChanges(captured, saved)).toBe(false);

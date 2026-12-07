@@ -59,6 +59,15 @@ import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
 import { EXQUIS_LAYOUT_DEFAULTS } from "../controllers/exquis-layout.js";
 import { DSF_DEFAULTS } from "../audio/dsf/controls.js";
 
+const dsfSettingEntries = Object.entries(DSF_DEFAULTS).map(([name, value]) => ({
+  key: `dsf_${name}`,
+  tier: "local",
+  type: name === "partials" ? "int" : typeof value === "boolean" ? "bool" : typeof value === "string" ? "string" : "float",
+  default: value,
+  perController: false,
+  soundEngine: "dsf",
+}));
+
 export const SETTINGS_REGISTRY = [
   // ── Preset metadata ─────────────────────────────────────────────────────────
   { key: "name", tier: "url", type: "string", default: "", presetSkip: true },
@@ -386,49 +395,16 @@ export const SETTINGS_REGISTRY = [
   // { key: '${controllerId}_anchor_channel', tier: 'local', type: 'int' },
 
   // ── Polyphonic DSF oscillator ─────────────────────────────────────────────
-  { key: "output_dsf", tier: "session", type: "bool", default: true},
-  { key: "dsf_partials", tier: "local", type: "int", default: DSF_DEFAULTS.partials, perController: false },
-  { key: "dsf_timbre", tier: "local", type: "float", default: DSF_DEFAULTS.timbre, perController: false },
-  { key: "dsf_timbreTiltFrequency", tier: "local", type: "float", default: DSF_DEFAULTS.timbreTiltFrequency, perController: false },
-  { key: "dsf_timbreTiltAmount", tier: "local", type: "float", default: DSF_DEFAULTS.timbreTiltAmount, perController: false },
-  { key: "dsf_attack", tier: "local", type: "float", default: DSF_DEFAULTS.attack, perController: false },
-  { key: "dsf_decay", tier: "local", type: "float", default: DSF_DEFAULTS.decay, perController: false },
-  { key: "dsf_sustain", tier: "local", type: "float", default: DSF_DEFAULTS.sustain, perController: false },
-  { key: "dsf_release", tier: "local", type: "float", default: DSF_DEFAULTS.release, perController: false },
-  { key: "dsf_volumeEnvelope", tier: "local", type: "bool", default: DSF_DEFAULTS.volumeEnvelope, perController: false },
-  { key: "dsf_timbreEnvelope", tier: "local", type: "bool", default: DSF_DEFAULTS.timbreEnvelope, perController: false },
-  { key: "dsf_timbrePeakOffset", tier: "local", type: "float", default: DSF_DEFAULTS.timbrePeakOffset, perController: false },
-  { key: "dsf_timbreLag", tier: "local", type: "float", default: DSF_DEFAULTS.timbreLag, perController: false },
-  { key: "dsf_releaseAmount", tier: "local", type: "float", default: DSF_DEFAULTS.releaseAmount, perController: false },
-  { key: "dsf_releaseSpeed", tier: "local", type: "float", default: DSF_DEFAULTS.releaseSpeed, perController: false },
-  { key: "dsf_releaseDuration", tier: "local", type: "float", default: DSF_DEFAULTS.releaseDuration, perController: false },
-  { key: "dsf_timbreAttack", tier: "local", type: "float", default: DSF_DEFAULTS.timbreAttack, perController: false },
-  { key: "dsf_timbreDecay", tier: "local", type: "float", default: DSF_DEFAULTS.timbreDecay, perController: false },
-  { key: "dsf_timbreSustainOffset", tier: "local", type: "float", default: DSF_DEFAULTS.timbreSustainOffset, perController: false },
-  { key: "dsf_timbreRelease", tier: "local", type: "float", default: DSF_DEFAULTS.timbreRelease, perController: false },
-  { key: "dsf_volume", tier: "local", type: "float", default: DSF_DEFAULTS.volume, perController: false },
-  { key: "dsf_expressionMode", tier: "local", type: "string", default: DSF_DEFAULTS.expressionMode, perController: false },
-  { key: "dsf_expressionProfiles", tier: "local", type: "string", default: "{}", perController: false },
-  { key: "dsf_velocity", tier: "local", type: "bool", default: DSF_DEFAULTS.velocity, perController: false },
-  { key: "dsf_velocityToVolume", tier: "local", type: "float", default: DSF_DEFAULTS.velocityToVolume, perController: false },
-  { key: "dsf_velocityToTimbre", tier: "local", type: "float", default: DSF_DEFAULTS.velocityToTimbre, perController: false },
-  { key: "dsf_velocityToAttack", tier: "local", type: "float", default: DSF_DEFAULTS.velocityToAttack, perController: false },
-  { key: "dsf_releaseVelocity", tier: "local", type: "bool", default: DSF_DEFAULTS.releaseVelocity, perController: false },
-  { key: "dsf_releaseVelocityToRelease", tier: "local", type: "float", default: DSF_DEFAULTS.releaseVelocityToRelease, perController: false },
-  { key: "dsf_bypassEnvelopesAndVelocity", tier: "local", type: "bool", default: DSF_DEFAULTS.bypassEnvelopesAndVelocity, perController: false },
-  { key: "dsf_generateYZ", tier: "local", type: "bool", default: DSF_DEFAULTS.generateYZ, perController: false },
-  { key: "dsf_pressureToVolume", tier: "local", type: "float", default: DSF_DEFAULTS.pressureToVolume, perController: false },
-  { key: "dsf_pressureToVolumeCurve", tier: "local", type: "float", default: DSF_DEFAULTS.pressureToVolumeCurve, perController: false },
-  { key: "dsf_pressureToTimbre", tier: "local", type: "float", default: DSF_DEFAULTS.pressureToTimbre, perController: false },
-  { key: "dsf_expressionY", tier: "local", type: "float", default: DSF_DEFAULTS.expressionY, perController: false },
-  { key: "dsf_iso226", tier: "local", type: "float", default: DSF_DEFAULTS.iso226, perController: false },
+  { key: "output_dsf", tier: "session", type: "bool", default: true, soundEngine: "dsf" },
+  ...dsfSettingEntries,
+  { key: "dsf_expressionProfiles", tier: "local", type: "string", default: "{}", perController: false, soundEngine: "dsf" },
 
   // ── Sample synth ─────────────────────────────────────────────────────────────
-  { key: "output_sample", tier: "url", type: "bool", default: false },
-  { key: "instrument", tier: "url", type: "string", default: "WMRIByzantineST" },
+  { key: "output_sample", tier: "url", type: "bool", default: false, soundEngine: "sample" },
+  { key: "instrument", tier: "url", type: "string", default: "WMRIByzantineST", soundEngine: "sample" },
 
   // ── In-browser FluidSynth ───────────────────────────────────────────────────
-  { key: "output_fluidsynth", tier: "session", type: "bool", default: true },
+  { key: "output_fluidsynth", tier: "session", type: "bool", default: true, soundEngine: "fluidsynth" },
   { key: "fluidsynth_preset", tier: "session", type: "string", default: "0:0" },
   { key: "fluidsynth_runtime_revision", tier: "session", type: "int", default: 0 },
 
@@ -488,7 +464,7 @@ export const SETTINGS_REGISTRY = [
   },
   { key: "fluidsynth_device", tier: "session", type: "string", default: "" },
   { key: "fluidsynth_channel", tier: "session", type: "int", default: -1 },
-  { key: "output_osc", tier: "session", type: "bool", default: true },
+  { key: "output_osc", tier: "session", type: "bool", default: true, soundEngine: "supercollider" },
   { key: "osc_local", tier: "session", type: "bool", default: true },
   { key: "osc_server_off", tier: "session", type: "bool", default: false },
   { key: "osc_bridge_url", tier: "session", type: "string", default: DEFAULT_BRIDGE_URL },
@@ -497,18 +473,19 @@ export const SETTINGS_REGISTRY = [
   // in-session rebuild) and localStorage (so values survive page reload and
   // are read back via CROSS_CONTROLLER_ENTRIES in settings/session-defaults.js).
   // tier: 'local', perController: false — plain key, cross-controller.
-  { key: "osc_volume_pluck", tier: "local", type: "float", default: 0.5, perController: false },
-  { key: "osc_volume_buzz", tier: "local", type: "float", default: 0.5, perController: false },
-  { key: "osc_volume_formant", tier: "local", type: "float", default: 0.5, perController: false },
-  { key: "osc_volume_saw", tier: "local", type: "float", default: 0.5, perController: false },
-  { key: "osc_brightness", tier: "local", type: "float", default: 0.2, perController: false },
-  { key: "osc_releaseEnvelope", tier: "local", type: "float", default: 0.5, perController: false },
+  { key: "osc_volume_pluck", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
+  { key: "osc_volume_buzz", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
+  { key: "osc_volume_formant", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
+  { key: "osc_volume_saw", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
+  { key: "osc_brightness", tier: "local", type: "float", default: 0.2, perController: false, soundEngine: "supercollider" },
+  { key: "osc_releaseEnvelope", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
   {
     key: "osc_releaseTime",
     tier: "local",
     type: "float",
     default: 0.25,
     perController: false,
+    soundEngine: "supercollider",
   },
   {
     key: "osc_releaseRasterOnly",
@@ -516,6 +493,7 @@ export const SETTINGS_REGISTRY = [
     type: "bool",
     default: false,
     perController: false,
+    soundEngine: "supercollider",
   },
   {
     key: "osc_retrigger_buzz_formant",
@@ -523,6 +501,7 @@ export const SETTINGS_REGISTRY = [
     type: "bool",
     default: true,
     perController: false,
+    soundEngine: "supercollider",
   },
   // WebMIDI permission/access level restored on refresh so the explicit
   // Enable MIDI / Enable Sysex checkboxes stay in sync with device menus.
@@ -728,6 +707,10 @@ export const SETTINGS_REGISTRY = [
 export const REGISTRY_BY_KEY = Object.fromEntries(
   SETTINGS_REGISTRY.map((entry) => [entry.key, entry]),
 );
+
+/** Registry fields captured as part of a named sound, grouped by engine. */
+export const SOUND_PRESET_SETTING_ENTRIES = SETTINGS_REGISTRY.filter(entry => entry.soundEngine);
+export const SOUND_PRESET_SETTING_KEYS = Object.freeze(SOUND_PRESET_SETTING_ENTRIES.map(entry => entry.key));
 
 /** Keys that are synced via useQuery (URL + localStorage). */
 export const URL_KEYS = SETTINGS_REGISTRY.filter((e) => e.tier === "url").map((e) => e.key);

@@ -36,7 +36,7 @@ it("keeps Bypass fixed while suppressing envelope, velocity and expression route
     volumeEnvelope: true, timbreEnvelope: true, velocityToVolume: 1, velocityToTimbre: 1,
     velocityToAttack: 1, releaseVelocityToRelease: 1, pressureToVolume: 2,
     pressureToTimbre: 1, expressionY: 1, generateYZ: true, releaseAmount: 1, timbreLag: 500 } });
-  expect(p.controls).toMatchObject({ expressionMode: "bypass", bypassEnvelopesAndVelocity: true,
+  expect(p.controls).toMatchObject({ expressionMode: "bypass",
     volumeEnvelope: false, timbreEnvelope: false, velocityToVolume: 0, velocityToTimbre: 0,
     velocityToAttack: 0, releaseVelocityToRelease: 0, pressureToVolume: 0,
     pressureToTimbre: 0, expressionY: 0, generateYZ: false, releaseAmount: 0, timbreLag: 0 });

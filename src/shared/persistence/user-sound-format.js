@@ -11,7 +11,7 @@ const fields = [
   ["useFluidSynth", "output_fluidsynth"], ["useSuperCollider", "output_osc"],
   ["internalInstrument", "instrument"],
   ["dsf_expressionProfiles", "dsf_expressionProfiles", "json"],
-  ...["volume", "volumeEnvelope", "bypassEnvelopesAndVelocity", "generateYZ", "expressionMode", "partials", "timbre", "timbreEnvelope", "timbreTiltFrequency", "timbreTiltAmount"]
+  ...["volume", "volumeEnvelope", "generateYZ", "expressionMode", "partials", "timbre", "timbreEnvelope", "timbreTiltFrequency", "timbreTiltAmount"]
     .map(key => ["dsf_" + key, "dsf_" + key]),
   ...["attack", "decay", "release", "timbreLag", "releaseSpeed", "releaseDuration", "timbreAttack", "timbreDecay", "timbreRelease"]
     .map(key => ["dsf_" + key + "Ms", "dsf_" + key]),

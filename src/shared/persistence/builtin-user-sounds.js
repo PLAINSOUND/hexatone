@@ -1,6 +1,8 @@
 import { fullBankEdition } from "../audio/fluidsynth/soundfont-catalog.js";
 import { isMobileDevice } from "../ui/device.js";
 
+export const DEFAULT_BUILTIN_SOUND_ID = "hexatone.default";
+
 // Factory definitions are data, independent of browser sound preferences.
 export function builtinSoundDefinitions(device = globalThis.navigator) {
   const preferCompactSoundfont = isMobileDevice(device);
@@ -10,6 +12,7 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
   };
   return [
     {
+      id: DEFAULT_BUILTIN_SOUND_ID,
       name: "Default",
       settings: {
         useInternalSounds: false,
@@ -30,7 +33,6 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
         dsf_timbreDecayMs: 5000,
         dsf_timbreSustainOffsetPercent: -30,
         dsf_timbreReleaseMs: 5,
-        dsf_bypassEnvelopesAndVelocity: false,
         dsf_velocityToVolumePercent: 50,
         dsf_velocityToTimbrePercent: 50,
         dsf_velocityToAttackPercent: 50,
@@ -51,6 +53,7 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
       ),
     },
     {
+      id: "hexatone.reed-organ",
       name: "Reed Organ",
       settings: {
         useInternalSounds: true,
@@ -73,6 +76,7 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
       },
     },
     {
+      id: "hexatone.hammond",
       name: "Hammond",
       settings: {
         useDsfOscillator: true,
@@ -97,6 +101,7 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
       },
     },
     {
+      id: "hexatone.baroque-organ",
       name: "Baroque Organ",
       settings: {
         useDsfOscillator: true,
@@ -133,6 +138,7 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
       ),
     },
     {
+      id: "hexatone.harpsichord",
       name: "Harpsichord",
       settings: {
         sc_releaseTimeMs: 2000,
@@ -151,6 +157,7 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
       ),
     },
     {
+      id: "hexatone.test-tone",
       name: "Test Tone",
       settings: {
         useDsfOscillator: true,

@@ -37,7 +37,7 @@ it("keeps Bypass fixed and suppresses envelope, velocity, pressure and Y modulat
     velocityToVolume: 1, velocityToTimbre: 1, velocityToAttack: 1, releaseVelocityToRelease: 1,
     pressureToVolume: 2, pressureToTimbre: 1, expressionY: 1, generateYZ: true,
     releaseAmount: .8, timbreLag: 500 } });
-  expect(processor.controls).toMatchObject({ expressionMode: "bypass", bypassEnvelopesAndVelocity: true,
+  expect(processor.controls).toMatchObject({ expressionMode: "bypass",
     volumeEnvelope: false, timbreEnvelope: false, velocityToVolume: 0, velocityToTimbre: 0,
     velocityToAttack: 0, releaseVelocityToRelease: 0, pressureToVolume: 0,
     pressureToTimbre: 0, expressionY: 0, generateYZ: false, releaseAmount: 0, timbreLag: 0 });
@@ -80,7 +80,7 @@ it("runs both ADSRs and expression routes in Envelopes mode", () => {
   send(processor, { command: "start", id: 1, frequency: 440, velocity: 64, pressure: 1 });
   render(processor, 1);
   const voice = processor.voices.get(1);
-  expect(processor.controls).toMatchObject({ expressionMode: "envelopes", bypassEnvelopesAndVelocity: false,
+  expect(processor.controls).toMatchObject({ expressionMode: "envelopes",
     volumeEnvelope: true, timbreEnvelope: true, pressureToVolume: 2, pressureToTimbre: 1 });
   expect(voice.stage).toBe("attack");
   expect(voice.remaining).toBe(479);

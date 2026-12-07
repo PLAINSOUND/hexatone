@@ -4,6 +4,12 @@
  * aligned with persistence/settings-registry without turning cosmetic changes
  * into audio or canvas rebuilds.
  */
+import { DSF_DEFAULTS } from "../audio/dsf/controls.js";
+
+const dsfRuntimeOnlyFields = [
+  ...Object.keys(DSF_DEFAULTS).map(key => `dsf_${key}`),
+  "dsf_expressionProfiles",
+];
 
 export const SETTINGS_IMPACT_FIELDS = {
   tuning: ["scale", "equivSteps", "reference_degree", "fundamental"],
@@ -164,10 +170,7 @@ export const SETTINGS_IMPACT_IGNORED_FIELDS = {
   ],
   inputUiOnly: [],
   synthRuntimeOnly: [
-    "dsf_partials", "dsf_timbre", "dsf_timbreTiltFrequency", "dsf_timbreTiltAmount", "dsf_attack", "dsf_decay", "dsf_sustain", "dsf_release",
-    "dsf_volumeEnvelope", "dsf_timbreEnvelope",
-    "dsf_timbrePeakOffset", "dsf_timbreLag", "dsf_releaseAmount", "dsf_releaseSpeed", "dsf_releaseDuration", "dsf_timbreAttack", "dsf_timbreDecay", "dsf_timbreSustainOffset", "dsf_timbreRelease",
-    "dsf_volume", "dsf_velocity", "dsf_velocityToVolume", "dsf_velocityToTimbre", "dsf_velocityToAttack", "dsf_releaseVelocity", "dsf_releaseVelocityToRelease", "dsf_iso226", "dsf_expressionMode", "dsf_expressionProfiles", "dsf_bypassEnvelopesAndVelocity", "dsf_generateYZ", "dsf_pressureToVolume", "dsf_pressureToVolumeCurve", "dsf_pressureToTimbre", "dsf_expressionY",
+    ...dsfRuntimeOnlyFields,
     "osc_volume_pluck",
     "osc_volume_buzz",
     "osc_volume_formant",

@@ -1,6 +1,17 @@
 import { expect, it } from "vitest";
+import { DSF_DEFAULTS, DSF_EXPRESSION_MODES } from "./controls.js";
 import { alignDsfExpressionProfiles, dsfExpressionProfileFromControls, dsfExpressionProfileKeys,
+  DSF_EXPRESSION_PROFILE_SCHEMA, prepareDsfExpressionModeChange,
   readDsfExpressionProfiles, writeDsfExpressionProfiles } from "./expression-profiles.js";
+
+it("declares a valid profile schema for each mode that stores a profile", () => {
+  expect(Object.keys(DSF_EXPRESSION_PROFILE_SCHEMA))
+    .toEqual(DSF_EXPRESSION_MODES.filter(mode => mode !== "bypass"));
+  for (const keys of Object.values(DSF_EXPRESSION_PROFILE_SCHEMA)) {
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.every(key => Object.hasOwn(DSF_DEFAULTS, key))).toBe(true);
+  }
+});
 
 it("keeps Pressure profiles limited to controls active in Pressure mode", () => {
   const pressure = dsfExpressionProfileFromControls({ expressionMode: "pressure",
@@ -14,6 +25,10 @@ it("keeps Pressure profiles limited to controls active in Pressure mode", () => 
   for (const unused of ["volumeEnvelope", "timbreEnvelope", "attack", "timbreAttack",
     "velocityToAttack", "releaseVelocityToRelease"])
     expect(pressure).not.toHaveProperty(unused);
+});
+it("does not assign expression profile controls to Bypass", () => {
+  expect(dsfExpressionProfileKeys("bypass")).toEqual([]);
+  expect(dsfExpressionProfileKeys("toString")).toEqual([]);
 });
 
 it("round-trips Pressure settings without envelope parameters while retaining Envelopes settings", () => {
@@ -79,4 +94,23 @@ it("shares envelope settings between Envelopes and Handoff", () => {
     velocityToAttack: .75, releaseVelocityToRelease: .8 });
   expect(aligned.pressure).not.toHaveProperty("attack");
   expect(aligned.pressure).not.toHaveProperty("velocityToAttack");
+});
+
+it("prepares a mode change by aligning shared values and restoring mode-specific values", () => {
+  const change = prepareDsfExpressionModeChange({
+    envelopes: { attack: 100, pressureToVolume: .2 },
+    pressure: { pressureToVolume: .4, pressureToVolumeCurve: .8 },
+  }, { expressionMode: "envelopes", attack: 350, pressureToVolume: 1.6,
+    pressureToVolumeCurve: .5 }, "pressure");
+
+  expect(change.expressionMode).toBe("pressure");
+  expect(change.activeProfile).toMatchObject({ pressureToVolume: 1.6, pressureToVolumeCurve: .8 });
+  expect(change.activeProfile).not.toHaveProperty("attack");
+  expect(change.profiles.envelopes).toMatchObject({ attack: 350, pressureToVolume: 1.6 });
+  expect(change.profiles.pressure).toMatchObject({ pressureToVolume: 1.6, pressureToVolumeCurve: .8 });
+});
+
+it("rejects an unsupported expression mode before preparing a transition", () => {
+  expect(() => prepareDsfExpressionModeChange({}, { expressionMode: "envelopes" }, "invalid"))
+    .toThrow("Unsupported DSF expression mode: invalid");
 });
