@@ -932,7 +932,8 @@ const Sequencer = ({
 
   const presentTimedCue = timedVisualUpdates.present;
 
-  const transportSession = useMemo(() => ({ stopTarget: null, manualPaused: false }), [playbackRuntimeToken]);
+  // Keep the manual handoff target scoped to the playback model that created it.
+  const transportSession = useMemo(() => ({ playbackRuntimeToken, stopTarget: null, manualPaused: false }), [playbackRuntimeToken]);
   const readRenderedNavigation = useCallback(() => ({
     pendingTransportSelection, snapshotCount: snapshots.length,
     playhead: { stepIndex: playhead?.stepIndex ?? -1, markerIndex: playheadMarkerIndex,
