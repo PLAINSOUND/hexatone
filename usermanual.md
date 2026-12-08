@@ -32,6 +32,7 @@ To explore scales, compare tunings, build and recall chords:
 - open Hexatone in the browser, choose a tuning, close the sidebar
 - if Web Audio needs a user interaction to resume on your device, an alert will appear
 - play with touch, mouse, or computer keyboard
+  - **Windows touchscreen users:** Turn off the two-finger press-and-hold gesture and the three- and four-finger touch gestures in **Settings → Bluetooth & devices → Touch**.
 - try the on-screen `OCT` and `SUSTAIN` controls, re-open the sidebar
 - in the `HEXATONE` tab, open the toggle beside `Scale Settings` to reveal and edit the scale table
     - drag to retune individual scale degrees while sustaining

@@ -2,7 +2,7 @@ import { rememberWorkingBank, selectActiveProgram } from "../../shared/audio/sou
 import { useSoundfontCopyKeys } from "../../shared/audio/fluidsynth/use-soundfont-copy-keys.js";
 import { isMobileDevice } from "../../shared/ui/device.js";
 import { inspectPresetFile, extractPresetFile } from "../../shared/audio/fluidsynth/preset-file.js";
-import { soundfontAdmission } from "../../shared/audio/fluidsynth/cache-budget.js";
+import { soundfontAdmission, increaseSoundfontCacheBudget, nextSoundfontCacheBudget, formatSoundfontMemoryLimit } from "../../shared/audio/fluidsynth/cache-budget.js";
 import { soundfontInventory } from "../../shared/audio/fluidsynth/bank-inventory.js";
 import { enableFluidPlayer } from "../../shared/audio/fluidsynth/enable-player.js";
 import { isSoundfontAllocationError, soundfontErrorDetail } from "../../shared/audio/fluidsynth/load-error.js";
@@ -40,7 +40,8 @@ const readSavedPreset = (key) => {
   }
   catch { return undefined; }
 };
-const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, soundRecall, onWorkingChange, keysRef, restoreProgress, cancelStartupRestore }) => {
+const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, soundRecall, onWorkingChange, keysRef,
+  restoreProgress, cancelStartupRestore, onRestartFluidSynthWorklet }) => {
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem("hexatone_fluidsynth_collapsed") !== "false");
   const [presets, setPresets] = useState(() => peekFluidSynthEngine()?.presets ?? []);
   const [cache, setCache] = useState(() => peekFluidSynthEngine()?.soundfontCache);
@@ -64,6 +65,9 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
   useEffect(() => { onBusyChange?.(busy || preparing); }, [busy, preparing, onBusyChange]);
   const [feedbackOwner, setFeedbackOwner] = useState("restore");
   const [status, setStatus] = useState("");
+  const [memoryChoice, setMemoryChoice] = useState(null);
+  const [memoryChoiceBusy, setMemoryChoiceBusy] = useState(false);
+  const memoryChoiceBusyRef = useRef(false);
   const [loadingProgress, setLoadingProgress] = useState(null);
   const [presetValue, setPresetValue] = useState(settings.fluidsynth_preset || "0:0");
   const [storageStatus, setStorageStatus] = useState("");
@@ -232,7 +236,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
 
   const canLoadColdBank = () => canLoadColdSoundfont(keysRef?.current);
 
-  const loadSoundFont = async (source, signal, requestedPreset, manual = false) => {
+  const loadSoundFont = async (source, signal, requestedPreset, manual = false, forceFullBank = false) => {
     if (!source) return;
     setFeedbackOwner("current");
     const generation = ++loadGenerationRef.current;
@@ -250,14 +254,18 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       phase: source.url ? "Checking stored copy" : "Reading local file",
     });
     const libraryName = source.name;
-    const individualPreset = manual && requestedPreset && index?.directory && index.key === soundfontStorageKey(source) &&
-      browseIndividualPresets;
+    const individualPreset = manual && !forceFullBank && requestedPreset && index?.directory &&
+      index.key === soundfontStorageKey(source) &&
+      (!soundfontAdmission(index.size, peekFluidSynthEngine()?.soundfontCache ?? cache).fitsAlone ||
+        allocationFailures.current.has(soundfontStorageKey(source)));
     try {
       if (individualPreset) {
         const blob = await extractPresetFile(index.directory, requestedPreset, size => {
           signal.throwIfAborted();
-          if (!soundfontAdmission(size, cache).fitsAlone)
-            throw new Error("The selected preset alone exceeds the player memory limit.");
+          if (!soundfontAdmission(size, peekFluidSynthEngine()?.soundfontCache ?? cache).fitsAlone)
+            throw Object.assign(new Error("The selected preset alone exceeds the player memory limit."), {
+              code: "SOUNDFONT_MEMORY_CHOICE", forceExtract: true,
+            });
         });
         signal.throwIfAborted();
         const programName = menuPresets.find(p => p.bank + ":" + p.program === requestedPreset)?.name;
@@ -318,16 +326,31 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
         if (manual) rememberWorkingBank();
         soundRecall?.markManualBankSelection();
         setStatus("");
+        setMemoryChoice(null);
       }
       peekFluidSynthEngine()?.setVolume?.(soundSession.readMixer(FLUID_VOLUME_KEY));
       return true;
     } catch (error) {
       if (!current() || error.name === "AbortError") return;
       setStatus(`SoundFont load failed: ${soundfontErrorDetail(error)}`);
+      if (error.code === "SOUNDFONT_MEMORY_CHOICE") {
+        setMemoryChoice({ name: libraryName, preset: requestedPreset, canExtract: false,
+          forceExtract: true, message: error.message });
+        setStatus(error.message);
+        return false;
+      }
+      if (individualPreset && isSoundfontAllocationError(error)) {
+        setMemoryChoice({ name: libraryName, preset: requestedPreset, canExtract: false,
+          forceExtract: true, message: "The browser could not allocate memory for this extracted preset." });
+        setStatus("The browser could not allocate memory for this extracted preset.");
+        return false;
+      }
       if (!individualPreset && manual && isSoundfontAllocationError(error)) {
         allocationFailures.current.add(soundfontStorageKey(source));
         setSelectedBankName(libraryName);
-        setStatus("The player could not allocate memory for the whole SoundFont. Choose an individual preset.");
+        setMemoryChoice({ name: libraryName, preset: preferredPreset, canExtract: true, forceExtract: false,
+          message: "The player could not allocate memory for the whole SoundFont." });
+        setStatus("The player could not allocate memory for the whole SoundFont. Increase the memory allotment or choose an individual preset to extract.");
         return false;
       }
       if (individualPreset) return false; // Keep the full bank browsable for another selection.
@@ -404,6 +427,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       setPresets([]);
       setCache(null);
       setStatus("");
+      setMemoryChoice(null);
       soundRecall?.markManualBankSelection();
 
     } catch (error) {
@@ -430,9 +454,10 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
     }
   };
 
-  const selectSoundfont = (name, requestedPreset) => {
+  const selectSoundfont = (name, requestedPreset, forceFullBank = false) => {
     const bank = playbackBanks.get(name);
     if (!bank) return;
+    setMemoryChoice(null);
     cancelStartupRestore?.();
     setFeedbackOwner("current");
     setStatus("");
@@ -446,9 +471,16 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
     }
     setSelectedBankName(bank.name);
     if (loaded && source && soundfontStorageKey(source) === soundfontStorageKey(bank)) return;
-    if (!requestedPreset && bankState(bank) === "available" &&
-        !soundfontAdmission(importedSoundfonts.get(name)?.size ?? (index?.key === soundfontStorageKey(bank) ? index.size : 0), cache).fitsAlone) {
-      setStatus("Choose a preset to load individually.");
+    const bankPreset = requestedPreset ?? readSavedPreset(soundfontStorageKey(bank)) ??
+      matchSoundfontVariant(requiredBank, bank.name)?.preset;
+    const bankBytes = importedSoundfonts.get(name)?.size ?? (index?.key === soundfontStorageKey(bank) ? index.size : bank.size);
+    const bankExceedsBudget = bankBytes != null && !soundfontAdmission(bankBytes,
+      peekFluidSynthEngine()?.soundfontCache ?? cache).fitsAlone;
+    if (!requestedPreset && bankState(bank) === "available" && bankExceedsBudget) {
+      allocationFailures.current.add(soundfontStorageKey(bank));
+      setMemoryChoice({ name: bank.name, preset: bankPreset, canExtract: true, forceExtract: false,
+        message: `${bank.name} exceeds the current memory allotment.` });
+      setStatus(`${bank.name} exceeds the current memory allotment. Increase memory or choose an individual preset to extract.`);
       return;
     }
     const deviceDownloadOnly = isMobileDevice() && isLargeHostedSoundfont(name);
@@ -475,12 +507,12 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
           file.cachedBankKey = soundfontStorageKey(file);
         }
         if (!soundfontAdmission(blob.size, peekFluidSynthEngine()?.soundfontCache).fitsAlone) {
-          if (!requestedPreset) {
-            setStatus("Choose a preset to load individually.");
-            controller.abort();
-            controller.signal.throwIfAborted();
-          }
-          throw new Error("This bank exceeds the player memory limit.");
+          allocationFailures.current.add(soundfontStorageKey(file));
+          setMemoryChoice({ name: file.name, preset: bankPreset, canExtract: true, forceExtract: false,
+            message: `${file.name} exceeds the current memory allotment.` });
+          setStatus(`${file.name} exceeds the current memory allotment. Increase memory or choose an individual preset to extract.`);
+          controller.abort();
+          controller.signal.throwIfAborted();
         }
       },
       onPhase: phase => {
@@ -489,7 +521,36 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
         setLoadingProgress(progress => ({ ...progress, phase }));
       },
     });
-    void loadSoundFont(bankSource, controller.signal, requestedPreset, true);
+    void loadSoundFont(bankSource, controller.signal, requestedPreset, true, forceFullBank);
+  };
+
+  const increaseMemoryAndRetry = async () => {
+    const choice = memoryChoice;
+    if (!choice || memoryChoiceBusyRef.current || !onRestartFluidSynthWorklet) return;
+    memoryChoiceBusyRef.current = true;
+    setMemoryChoiceBusy(true);
+    try {
+      if (!nextSoundfontCacheBudget()) throw new Error("No higher SoundFont memory allotment is available on this device.");
+      if (!increaseSoundfontCacheBudget()) throw new Error("The SoundFont memory allotment could not be increased.");
+      if (peekFluidSynthEngine()) await onRestartFluidSynthWorklet();
+      setMemoryChoice(null);
+      setStatus("");
+      selectSoundfont(choice.name, choice.forceExtract ? choice.preset : undefined, !choice.forceExtract);
+    } catch (error) {
+      setStatus(`Could not increase SoundFont memory allotment: ${error.message ?? error}`);
+    } finally {
+      memoryChoiceBusyRef.current = false;
+      setMemoryChoiceBusy(false);
+    }
+  };
+
+  const extractSelectedPreset = () => {
+    if (!memoryChoice?.canExtract || !memoryChoice.preset) return;
+    if (!index?.directory) {
+      setStatus("Reading the available bank so its preset can be extracted…");
+      return;
+    }
+    selectSoundfont(memoryChoice.name, memoryChoice.preset);
   };
 
   // Abort a superseded manual selection before its result can overwrite a
@@ -725,9 +786,22 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
           )}
         </div>
       ) : currentMessage ? (
-        <p class="settings-form__feedback" role="status">
-          {currentMessage}
-        </p>
+        <div class="settings-form__feedback">
+          <p role="status">{currentMessage}</p>
+          {memoryChoice && <div class="preset-actions">
+            {nextSoundfontCacheBudget() && onRestartFluidSynthWorklet && <button type="button" class="preset-action-btn"
+              disabled={memoryChoiceBusy || busy} onClick={() => void increaseMemoryAndRetry()}>
+              Increase Memory allotment to {formatSoundfontMemoryLimit(nextSoundfontCacheBudget())} and restart audio engines
+            </button>}
+            {memoryChoice.canExtract && memoryChoice.preset && <button type="button" class="preset-action-btn"
+              disabled={memoryChoiceBusy || busy || !index?.directory} onClick={extractSelectedPreset}>
+              Extract selected preset
+            </button>}
+          </div>}
+          {memoryChoice?.canExtract && memoryChoice.preset && !index?.directory &&
+            <p>Reading the available bank so its preset can be extracted…</p>}
+          {memoryChoice?.canExtract && !memoryChoice.preset && <p>Select a preset in the Preset menu to extract it.</p>}
+        </div>
       ) : null}
         </>
       )}
@@ -743,6 +817,7 @@ FluidSynthSettings.propTypes = {
   keysRef: PropTypes.object,
   onWorkingChange: PropTypes.func,
   restoreProgress: PropTypes.object,
+  onRestartFluidSynthWorklet: PropTypes.func,
 };
 
 export default FluidSynthSettings;

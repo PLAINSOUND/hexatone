@@ -1,13 +1,79 @@
 import { soundfontAdmission } from "./cache-budget.js";
-import { readOfflineSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
+import { readOfflineSoundfont, readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
+import { inspectPresetFile, extractPresetFile } from "./preset-file.js";
 import { BANK_PRESETS_KEY, matchSoundfontVariant, readManualSoundfont, readRememberedSoundfont, legacyLocalSoundfontKey } from "./soundfont-catalog.js";
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "./index.js";
 import { readPerformanceBanks } from "./performance-banks.js";
+import { isSoundfontAllocationError } from "./load-error.js";
 import { restoreSoundOnReload } from "../../persistence/io-reload-policy.js";
 import { findSound, loadUserSounds, restoreSelection } from "../../persistence/user-sounds.js";
 import { createSoundfontSource, resolveSoundfontRecall } from "./soundfont-source.js";
 
 export { LAST_SOUNDFONT_KEY } from "./soundfont-catalog.js";
+
+function memoryChoiceError(message, { source, preset, forceExtract = false, canExtract = false, loadAttempted = false } = {}) {
+  return Object.assign(new Error(message), {
+    code: "SOUNDFONT_MEMORY_CHOICE", soundfont: source?.name, preset,
+    forceExtract, canExtract, loadAttempted,
+  });
+}
+
+async function extractPlayablePreset(source, preferredPreset, signal) {
+  const key = soundfontStorageKey(source);
+  const bank = await readWorkingSoundfont(key);
+  if (!bank?.blob) throw new Error(`Could not read ${source.name} to extract its selected preset.`);
+  const directory = await inspectPresetFile(bank.blob);
+  const requested = directory.presets.some(preset => `${preset.bank}:${preset.program}` === preferredPreset)
+    ? preferredPreset : directory.presets[0] && `${directory.presets[0].bank}:${directory.presets[0].program}`;
+  if (!requested) throw new Error(`${source.name} contains no usable presets.`);
+  let blob;
+  try {
+    blob = await extractPresetFile(directory, requested, size => {
+      signal?.throwIfAborted();
+      if (!soundfontAdmission(size, peekFluidSynthEngine()?.soundfontCache).fitsAlone)
+        throw memoryChoiceError("The extracted preset exceeds the current memory allotment.", {
+          source, preset: requested, forceExtract: true,
+        });
+    });
+  } catch (error) {
+    if (error.code === "SOUNDFONT_MEMORY_CHOICE") throw error;
+    if (isSoundfontAllocationError(error))
+      throw memoryChoiceError("The browser could not allocate memory to extract this preset.", {
+        source, preset: requested, forceExtract: true,
+      });
+    throw new Error(`Could not extract the selected preset: ${error.message ?? error}`, { cause: error });
+  }
+  const preset = directory.presets.find(item => `${item.bank}:${item.program}` === requested);
+  const name = `${source.name.replace(/\.sf2$/i, "")} – ${preset?.name || "Preset"} (${requested.replace(":", "-")}).sf2`;
+  return { source: new File([blob], name), preset: requested };
+}
+
+async function loadPlayableSoundfont(source, preferredPreset, fileBytes, {
+  signal, canLoadColdBank, forceSelectedSound, forceExtract,
+} = {}) {
+  const cache = peekFluidSynthEngine()?.soundfontCache;
+  const oversized = fileBytes != null && !soundfontAdmission(fileBytes, cache).fitsAlone;
+  if (forceSelectedSound && oversized && !forceExtract) {
+    throw memoryChoiceError(`${source.name} exceeds the current memory allotment.`, {
+      source, preset: preferredPreset, canExtract: true,
+    });
+  }
+  const extracted = forceSelectedSound && forceExtract
+    ? await extractPlayablePreset(source, preferredPreset, signal) : null;
+  const playableSource = extracted?.source ?? source;
+  const preset = extracted?.preset ?? preferredPreset;
+  try {
+    return await loadFluidSynthSoundFont(playableSource, { signal, canLoadColdBank, preferredPreset: preset });
+  } catch (error) {
+    if (!forceSelectedSound ||
+        !(isSoundfontAllocationError(error) || /SoundFont memory budget exceeded/i.test(error.message ?? ""))) throw error;
+    throw memoryChoiceError(extracted
+      ? "The extracted preset exceeds the current memory allotment."
+      : `${source.name} could not fit in the current memory allotment.`, {
+      source, preset, forceExtract: !!extracted, canExtract: !extracted, loadAttempted: true,
+    });
+  }
+}
 
 export async function restorePerformanceSoundfonts({ signal, canLoadColdBank, onProgress } = {}) {
   if (!restoreSoundOnReload()) return;
@@ -58,33 +124,57 @@ export async function restorePerformanceSoundfonts({ signal, canLoadColdBank, on
 }
 
 // No network fallback: a missing/denied browser copy remains a manual choice.
-export async function restoreLocalSoundfont({ signal, preferredPreset, canLoadColdBank, readMixer, restoreSelectedSound } = {}) {
-  if (!restoreSoundOnReload() || restoreSelectedSound === false) return null;
+export async function restoreLocalSoundfont({ signal, preferredPreset, canLoadColdBank, readMixer, restoreSelectedSound,
+  forceSelectedSound = false, forceExtract = false } = {}) {
+  if ((!restoreSoundOnReload() && !forceSelectedSound) || (restoreSelectedSound === false && !forceSelectedSound)) return null;
   const initialEngine = peekFluidSynthEngine();
   const initialBankId = initialEngine?.soundfontId;
-  const working = restoreSelectedSound ? readManualSoundfont() : readRememberedSoundfont(sessionStorage);
-  if (!restoreSelectedSound && initialEngine?.soundfontId != null) return null;
+  const restoreCurrentSound = forceSelectedSound || restoreSelectedSound;
+  const working = restoreCurrentSound ? readManualSoundfont() : readRememberedSoundfont(sessionStorage);
+  if (!restoreCurrentSound && initialEngine?.soundfontId != null) return null;
   let source;
   let preset;
-  if (restoreSelectedSound && !working) {
+  let fileBytes;
+  if (restoreCurrentSound && !working) {
     const sounds = loadUserSounds();
     const reference = findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
-    if (!reference?.name) return null;
+    if (!reference?.name) {
+      if (forceSelectedSound) throw new Error("No SoundFont is associated with the selected sound. Choose one in Load SoundFonts.");
+      return null;
+    }
     if (initialEngine?.soundfontId != null && matchSoundfontVariant(reference, initialEngine.soundfontSource?.name)) return null;
     const target = await resolveSoundfontRecall(reference, peekFluidSynthEngine, () => !signal?.aborted);
-    if (!target?.source) return null;
+    if (!target?.source) {
+      if (forceSelectedSound) {
+        const names = reference.fallback ? `${reference.name} or ${reference.fallback.name}` : reference.name;
+        throw new Error(`No available copy of ${names}. Choose Load SoundFonts to add one.`);
+      }
+      return null;
+    }
     source = target.source;
     preset = target.candidate.preset;
+    fileBytes = target.fileBytes ?? source.size;
   } else {
     const remembered = working ?? readRememberedSoundfont();
-    if (!remembered?.name || (initialEngine?.soundfontId != null &&
-        initialEngine.soundfontSource?.name === remembered.name)) return null;
+    if (!remembered?.name) {
+      if (forceSelectedSound) throw new Error("No SoundFont is selected. Choose one in Load SoundFonts.");
+      return null;
+    }
+    if (initialEngine?.soundfontId != null && initialEngine.soundfontSource?.name === remembered.name) return null;
     const key = soundfontStorageKey(remembered);
     let bank;
-    try { bank = await readOfflineSoundfont(key); }
-    catch { return null; }
-    if (!bank?.blob) return null;
+    try { bank = forceSelectedSound ? await readWorkingSoundfont(key) : await readOfflineSoundfont(key); }
+    catch (error) {
+      if (forceSelectedSound) throw new Error(`Could not read the available copy of ${remembered.name}: ${error.message}`);
+      return null;
+    }
+    if (!bank?.blob) {
+      if (forceSelectedSound)
+        throw new Error(`No available copy of ${remembered.name}. Choose Load SoundFonts to add one.`);
+      return null;
+    }
     source = createSoundfontSource({ name: remembered.name, url: key, cachedBank: bank, signal });
+    fileBytes = bank.blob.size;
     try {
       const saved = JSON.parse(localStorage.getItem(BANK_PRESETS_KEY) || "{}");
       preset = (working && preferredPreset) ?? saved[key] ?? saved[legacyLocalSoundfontKey(key)];
@@ -95,7 +185,8 @@ export async function restoreLocalSoundfont({ signal, preferredPreset, canLoadCo
   const currentEngine = peekFluidSynthEngine();
   if (currentEngine?.soundfontId != null &&
       (currentEngine !== initialEngine || currentEngine.soundfontId !== initialBankId)) return null;
-  const result = await loadFluidSynthSoundFont(source, { signal, canLoadColdBank, preferredPreset: preset ?? preferredPreset });
+  const result = await loadPlayableSoundfont(source, preset ?? preferredPreset, fileBytes,
+    { signal, canLoadColdBank, forceSelectedSound, forceExtract });
   signal?.throwIfAborted();
   const engine = peekFluidSynthEngine();
   engine?.setVolume(readMixer?.("fluidsynth_internal_volume") ?? Number(localStorage.getItem("fluidsynth_internal_volume") ?? 100));

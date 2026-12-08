@@ -303,6 +303,10 @@ label.dsf-pressure-off {
 
 .audio-recovery-alert {
   position: fixed;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
   line-height: 1.55;
   align-content: center;
   bottom: 0.5rem;
@@ -321,11 +325,14 @@ label.dsf-pressure-off {
 }
 
 .audio-recovery-alert span {
+  flex: 1 1 100%;
   font-style: italic;
   color: #9a2f2f;
 }
 
 .audio-recovery-alert button {
+  white-space: normal;
+  text-align: left;
   color: var(--color-text);
   border: 1px solid var(--color-border-ui);
   border-radius: var(--btn-radius-square);

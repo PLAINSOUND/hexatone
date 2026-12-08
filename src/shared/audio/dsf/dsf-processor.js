@@ -68,6 +68,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     this.stolenTails = [];
     this.queue = [];
     this.frame = typeof currentFrame === "number" ? currentFrame : 0;
+    this.observedFrame = this.frame;
     this.epoch = 0;
     this.blocks = 0;
     this.lateEvents = 0;
@@ -724,6 +725,13 @@ export class DsfProcessor extends AudioWorkletProcessor {
   process(_inputs, outputs) {
     const channels = outputs[0];
     if (!channels?.length) return true;
+    // Keep the event clock tied to the AudioWorklet clock. If a render quantum
+    // was skipped while this processor was not scheduled, a private counter
+    // would otherwise remain behind and future note frames would wait for it.
+    if (typeof currentFrame === "number" && currentFrame !== this.observedFrame) {
+      this.frame = currentFrame;
+      this.observedFrame = currentFrame;
+    }
     let peak = 0;
     for (let i = 0; i < channels[0].length; i++, this.frame++) {
       while (this.queue.length && this.queue[0].frame <= this.frame) this.apply(this.queue.shift());

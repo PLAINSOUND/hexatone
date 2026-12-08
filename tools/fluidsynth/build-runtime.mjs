@@ -26,12 +26,13 @@ run(join(sdk, "em++"), [adapter, join(build, "src/libfluidsynth.a"),
   `-I${join(source, "include")}`, `-I${join(build, "include")}`, "-std=c++17", "-O3",
   "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sEXPORT_NAME=createFluidSynth",
   "-sENVIRONMENT=web,worker,node", "-sALLOW_MEMORY_GROWTH=1", "-sFORCE_FILESYSTEM=1",
+  "-sMAXIMUM_MEMORY=3221225472",
   `-sEXPORTED_FUNCTIONS=${JSON.stringify([...exports, "_malloc", "_free"])}`,
   '-sEXPORTED_RUNTIME_METHODS=["FS","stringToNewUTF8","UTF8ToString","HEAP32","HEAPF32","HEAPU8"]',
   "-o", join(vendor, "fluidsynth.js")]);
 
-// Include uncommitted implementation files in corresponding source, without
-// archiving submodule .git files or local build products.
+// Include tracked and untracked implementation files in corresponding source,
+// without archiving submodule .git files or local build products.
 const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
   { cwd: source, encoding: "utf8" }).split("\0").filter(file => file && lstatSync(join(source, file)).isFile());
 run("tar", ["-czf", join(vendor, "sources/fluidsynth-smoothing.tar.gz"), "--null", "-T", "-"],

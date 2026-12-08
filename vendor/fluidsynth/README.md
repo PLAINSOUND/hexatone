@@ -8,8 +8,8 @@ licenses, corresponding source and build inputs remain clear.
 ## Source and licenses
 
 - FluidSynth source: the working-tree snapshot `sources/fluidsynth-smoothing.tar.gz`.
-  Its base commit is recorded in `manifest.json`; the archive includes the
-  uncommitted attenuation smoothing implementation used by this runtime.
+  Its revision is recorded in `manifest.json`; the archive includes the
+  committed attenuation smoothing implementation used by this runtime.
 - `gcem`: submodule commit `012ae73c6d0a2cb09ffe86475f5c6fba3926e200`.
 - `signalsmith-audio-basics`: submodule commit
   `012d2be17b0eb6839628f8c73687c4ccccc1bb01`.
@@ -81,6 +81,13 @@ allocated channel. Four groups of 64 channels can lend unused channels to one
 another, with independent MTS tuning in banks 0 and 1.
 Recently used native banks and their virtual files share an estimated memory
 budget of 2 GiB on desktop and 384 MiB on phones and tablets (twice file bytes).
+When a selected bank does not fit, the app offers extraction of its selected
+preset or an explicit increase to the next cache limit. Desktop can increase to
+3 GiB; phones and tablets can increase through 768 MiB to 1 GiB. The increased
+limit is saved for this browser and takes effect after the FluidSynth worklet
+restarts. It is an accounting limit, not RAM reserved up front; the WASM heap
+can grow on demand up to 3 GiB. The cache budget is an estimate based on bank
+file size, so browser and device memory limits can still prevent an allocation.
 The selected bank is always retained;
 playing voices temporarily pin other banks. Eviction runs only when native
 voices and the audible reverb tail are idle. Cache state and staged-byte counts are exposed in diagnostics.
@@ -91,5 +98,5 @@ Cached selections are queried only after the processor advertises that key,
 so older running worklets cannot strand the UI on an unsupported request.
 The adapter guards unloading against active voices to avoid FluidSynth's threaded
 lazy-unload path. A single-threaded Emscripten priority setter reports ENOTSUP;
-threaded runtimes retain their native implementation. The core source snapshot is
-unchanged; these lifecycle exports are supplied by the updated adapter.
+threaded runtimes retain their native implementation. These lifecycle exports
+are supplied by the adapter without additional FluidSynth core changes.

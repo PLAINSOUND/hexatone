@@ -5,6 +5,8 @@ import { createOutputOnsetMonitor } from "./output-onset.js";
 import { setOutputOnsetMonitor, recordTouchRender, audioRuntimeReport, recordAudioRuntime, captureInputTiming, recordEventLoopGap,
   getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "./runtime-diagnostics.js";
 import { blockAudioAttacks, allowAudioAttacks } from "./attack-gate.js";
+import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, muteFluidSynthForRecovery,
+  panicFluidSynth, peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { needsMobileBackgroundRecovery } from "./background-policy.js";
 import { serviceWorkerDiagnostics } from "./report-environment.js";
 
@@ -320,8 +322,9 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     if (busy.current) throw new Error("Another audio recovery is already in progress");
     const outputs = synthRef.current?.childSynths?.() ?? [synthRef.current];
     const output = outputs.find(output => output?.audioBackend === "fluidsynth");
-    const context = output?.getAudioContext?.();
-    if (!context || context.state !== "running" || !output.forceAudioRebuild)
+    const engine = peekFluidSynthEngine();
+    const context = output?.getAudioContext?.() ?? engine?.context;
+    if (!context || context.state !== "running" || (!output?.forceAudioRebuild && !engine))
       throw new Error("Load and enable FluidSynth with running audio first");
     busy.current = true;
     setRestoring(true);
@@ -332,14 +335,25 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     try {
       keysRef.current?.releaseActiveBrowserNotes?.();
       blockAudioAttacks(context);
-      output.allSoundOff?.();
-      output.muteForRecovery?.(0);
-      // Supplying the current context bypasses context recovery entirely.
-      const ok = await output.forceAudioRebuild({ sharedContext: context });
-      if (!ok || output.getAudioContext() !== context || context.state !== "running")
+      if (output) {
+        output.allSoundOff?.();
+        output.muteForRecovery?.(0);
+      } else {
+        panicFluidSynth();
+        muteFluidSynthForRecovery(0);
+      }
+      // Supplying the current context bypasses context recovery when the
+      // FluidSynth adapter is in the graph. A bankless persistent engine has
+      // no adapter, so rebuild its worklet directly.
+      const ok = output
+        ? await output.forceAudioRebuild({ sharedContext: context })
+        : await forceFluidSynthEngineRebuild({ sharedContext: context });
+      const recoveredContext = output?.getAudioContext?.() ?? peekFluidSynthEngine()?.context;
+      if (!ok || recoveredContext !== context || context.state !== "running")
         throw new Error("FluidSynth did not restart on the original running context");
-      await output.clearRecoveryEvents?.();
-      output.fadeAfterRecovery?.({ durationMs: 80 });
+      await output?.clearRecoveryEvents?.();
+      if (output) output.fadeAfterRecovery?.({ durationMs: 80 });
+      else fadeFluidSynthAfterRecovery({ durationMs: 80 });
       allowAudioAttacks(context);
       keysRef.current?.rejoinRecoveredAudio?.(["fluidsynth"]);
       recorder.current.record("after-fluidsynth-worklet-restart", {

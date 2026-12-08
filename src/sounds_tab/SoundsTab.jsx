@@ -53,7 +53,8 @@ export default function SoundsTab({
         soundSession={soundSession}
       />
       <FluidSynthSettings onBusyChange={onBusyChange} soundSession={soundSession} settings={settings} onChange={onChange} soundRecall={soundRecall}
-        onWorkingChange={refreshWorkingSound} keysRef={keysRef} cancelStartupRestore={cancelStartupRestore} restoreProgress={soundfontRestoreProgress} />
+        onWorkingChange={refreshWorkingSound} keysRef={keysRef} cancelStartupRestore={cancelStartupRestore}
+        onRestartFluidSynthWorklet={onRestartFluidSynthWorklet} restoreProgress={soundfontRestoreProgress} />
       <SuperColliderSettings key={`scsynth-${revision}`}
         settings={settings}
         onChange={onChange}

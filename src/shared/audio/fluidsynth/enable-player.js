@@ -15,8 +15,13 @@ export async function enableFluidPlayer(canLoadColdBank, signal, load) {
     if (!await ensureFluidSynthEngineAwake()) throw new Error("FluidSynth could not resume.");
     if (!reference || matchSoundfontVariant(reference, engine.soundfontSource?.name)) return;
   }
-  if (!reference?.name) return;
+  if (!reference?.name)
+    throw new Error("No SoundFont is selected. Choose one in Load SoundFonts.");
   const target = await resolveSoundfontRecall(reference, peekFluidSynthEngine, () => !signal.aborted);
-  if (target?.source && !signal.aborted)
-    return load(target.source, signal, target.candidate.preset);
+  if (signal.aborted) return;
+  if (!target?.source) {
+    const names = reference.fallback ? `${reference.name} or ${reference.fallback.name}` : reference.name;
+    throw new Error(`No available copy of ${names}. Choose Load SoundFonts to add one.`);
+  }
+  return load(target.source, signal, target.candidate.preset);
 }

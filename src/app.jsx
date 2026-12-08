@@ -28,6 +28,8 @@ import { isAppleTouchDevice } from "./shared/ui/device.js";
 import { Suspense, lazy } from "preact/compat";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "preact/hooks";
 import { canLoadColdSoundfont, readPerformanceBanks } from "./shared/audio/fluidsynth/performance-banks.js";
+import { peekFluidSynthEngine } from "./shared/audio/fluidsynth/index.js";
+import { increaseSoundfontCacheBudget, nextSoundfontCacheBudget, formatSoundfontMemoryLimit } from "./shared/audio/fluidsynth/cache-budget.js";
 import { rememberSoundSession, restoreSoundOnReload } from "./shared/persistence/io-reload-policy.js";
 
 import Keyboard from "./shared/keyboard/index.js";
@@ -1057,6 +1059,9 @@ const App = () => {
   const [soundfontLookupComplete, setSoundfontLookupComplete] = useState(false);
   const [restoringLocalSoundfont, setRestoringLocalSoundfont] = useState(false);
   const [soundfontRestoreProgress, setSoundfontRestoreProgress] = useState(null);
+  const [soundfontRecoveryChoice, setSoundfontRecoveryChoice] = useState(null);
+  const [soundfontRecoveryChoiceBusy, setSoundfontRecoveryChoiceBusy] = useState(false);
+  const soundfontRecoveryChoiceBusyRef = useRef(false);
   const audioRecovery = useAudioRecovery(synthRef, keysRef, settings, initialiseAudioRef, engineLifecycleRef);
   const stopInterruptedManualPlaybackRef = useRef(null);
   const restoreAudioEngines = audioRecovery.restore;
@@ -1169,21 +1174,30 @@ const App = () => {
     localSoundfontRestoreControllerRef.current?.abort();
     activeSoundfontRestore.abort();
   }, [activeSoundfontRestore]);
-  const restoreRememberedSoundfont = () => {
-    if (localSoundfontAttemptedRef.current) return localSoundfontRestorePromiseRef.current;
+  const restoreRememberedSoundfont = ({ forceSelectedSound = false, forceExtract = false, retrySignal } = {}) => {
+    if (localSoundfontAttemptedRef.current && !forceSelectedSound) return localSoundfontRestorePromiseRef.current;
+    if (forceSelectedSound) {
+      localSoundfontRestoreControllerRef.current?.abort();
+      localSoundfontAttemptedRef.current = false;
+    }
     localSoundfontAttemptedRef.current = true;
     const controller = new AbortController();
+    const abortForRetry = () => controller.abort();
+    if (retrySignal?.aborted) controller.abort();
+    else retrySignal?.addEventListener("abort", abortForRetry, { once: true });
     localSoundfontRestoreControllerRef.current = controller;
     setRestoringLocalSoundfont(true);
     if (restoreSoundOnReload() && readPerformanceBanks().some(bank => bank.preload)) {
       setSoundfontRestoreProgress({ phase: "starting" });
     }
-    const restoreOptions = { restoreSelectedSound: !!settings.output_fluidsynth, readMixer: key => soundSessionRef.current?.readMixer(key),
-      signal: controller.signal, activeSignal: activeSoundfontRestore.signal, preferredPreset: settings.fluidsynth_preset,
+    const restoreOptions = { restoreSelectedSound: !!settings.output_fluidsynth, forceSelectedSound, forceExtract,
+      readMixer: key => soundSessionRef.current?.readMixer(key),
+      signal: controller.signal, activeSignal: forceSelectedSound ? controller.signal : activeSoundfontRestore.signal,
+      preferredPreset: settings.fluidsynth_preset,
       canLoadColdBank: () => canLoadColdSoundfont(keysRef.current),
       onActiveReady: result => {
         if (controller.signal.aborted) return;
-        if (!activeSoundfontRestore.signal.aborted) setSoundfontLookupComplete(true);
+        setSoundfontLookupComplete(true);
         if (!result) return;
         setSettings((current) => ({ ...current,
           fluidsynth_preset: result.selectedPreset
@@ -1199,15 +1213,38 @@ const App = () => {
     // Prepare against the worklet that survives that wake-up.
     localSoundfontRestorePromiseRef.current = Promise.resolve(audioWakePromiseRef.current)
       .then(() => import("./shared/audio/fluidsynth/restore-local-soundfont.js"))
-      .then(({ restoreSoundfontSession }) => restoreSoundfontSession(restoreOptions))
+      .then(({ restoreLocalSoundfont, restoreSoundfontSession }) => forceSelectedSound
+        ? restoreLocalSoundfont(restoreOptions).then(result => {
+          if (!controller.signal.aborted) {
+            setSoundfontRecoveryChoice(null);
+            restoreOptions.onActiveReady(result);
+          }
+          return result;
+        })
+        : restoreSoundfontSession(restoreOptions))
       .catch((error) => {
         if (!controller.signal.aborted) {
           localSoundfontAttemptedRef.current = false;
           setSoundfontRestoreProgress(null);
+          setSoundfontLookupComplete(true);
           audioRecovery.startupFailed("FluidSynth", error);
+          if (forceSelectedSound) {
+            if (error.code === "SOUNDFONT_MEMORY_CHOICE") {
+              setSoundfontRecoveryChoice({
+                message: error.message,
+                canExtract: error.canExtract,
+                forceExtract: error.forceExtract,
+                loadAttempted: error.loadAttempted,
+                nextBudget: nextSoundfontCacheBudget(),
+              });
+            } else setSoundfontRecoveryChoice(null);
+            return { error };
+          }
         }
+        return null;
       })
       .finally(() => {
+        retrySignal?.removeEventListener("abort", abortForRetry);
         if (controller.signal.aborted) return;
         setRestoringLocalSoundfont(false);
         setSoundfontRestoreProgress(progress => progress?.phase === "starting" ? null : progress);
@@ -1236,11 +1273,44 @@ const App = () => {
   initialiseAudioRef.current = async (signal) => {
     // Begin shared-context activation on the original Restore gesture.
     await primeAudioFromUserInteraction();
-    await restoreRememberedSoundfont();
-    return retryAudioOutputs(signal);
+    const needsSoundfont = !!settings.output_fluidsynth && peekFluidSynthEngine()?.soundfontId == null;
+    const soundfontRestore = await restoreRememberedSoundfont({ forceSelectedSound: needsSoundfont, retrySignal: signal });
+    const outputs = await retryAudioOutputs(signal);
+    if (!soundfontRestore?.error) return outputs;
+    return { ...outputs, errors: [...(outputs?.errors ?? []), {
+      phase: "SoundFont restore", error: String(soundfontRestore.error.message ?? soundfontRestore.error),
+    }] };
   };
   initialiseAudioRef.current.needed = () => !userHasInteracted ||
+    (!!settings.output_fluidsynth && peekFluidSynthEngine()?.soundfontId == null) ||
     (audioRecovery.needsStart() && (enginesLoading || engineStartupErrors.length > 0));
+
+  const resolveSoundfontMemoryChoice = async action => {
+    const choice = soundfontRecoveryChoice;
+    if (!choice || soundfontRecoveryChoiceBusyRef.current) return;
+    soundfontRecoveryChoiceBusyRef.current = true;
+    setSoundfontRecoveryChoiceBusy(true);
+    try {
+      await primeAudioFromUserInteraction();
+      if (action === "increase") {
+        if (!choice.nextBudget) throw new Error("No higher SoundFont memory allotment is available on this device.");
+        if (!increaseSoundfontCacheBudget()) throw new Error("The SoundFont memory allotment could not be increased.");
+      }
+      if (peekFluidSynthEngine()) await audioRecovery.restartFluidSynthWorklet();
+      const restored = await restoreRememberedSoundfont({ forceSelectedSound: true,
+        forceExtract: action === "extract" || choice.forceExtract });
+      if (restored?.error) return;
+      const recovered = await restoreBuiltInAudio();
+      if (!recovered) return;
+      setSoundfontRecoveryChoice(null);
+      audioRecovery.dismiss();
+    } catch (error) {
+      audioRecovery.startupFailed("FluidSynth", error);
+    } finally {
+      soundfontRecoveryChoiceBusyRef.current = false;
+      setSoundfontRecoveryChoiceBusy(false);
+    }
+  };
 
   const { panic: guardianPanic } = useMidiGuardian(midi, settings);
 
@@ -5797,10 +5867,17 @@ const App = () => {
     (settings.output_dsf || (settings.output_sample && settings.instrument !== "OFF"));
   const recoveryAlert = (safariStartPrompt || (ready && !initialAudioPromptDismissed &&
           audioRecovery.needsStart()) ||
-        (audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored"))) && (
+        (audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored")) || soundfontRecoveryChoice) && (
     <AudioRecoveryAlert
-          message={audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored")
-            ? audioRecovery.status : safariStartPrompt ? "Start audio to play the built-in sounds." : "Audio is not ready. Tap Retry to prepare built-in sounds."}
+          message={soundfontRecoveryChoice?.message ?? (audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored")
+            ? audioRecovery.status : safariStartPrompt ? "Start audio to play the built-in sounds." : "Audio is not ready. Tap Retry to prepare built-in sounds.")}
+          onIncreaseMemory={soundfontRecoveryChoice?.nextBudget
+            ? () => void resolveSoundfontMemoryChoice("increase") : undefined}
+          increaseMemoryLabel={soundfontRecoveryChoice?.nextBudget
+            ? `Increase Memory allotment to ${formatSoundfontMemoryLimit(soundfontRecoveryChoice.nextBudget)} and restart audio engines` : undefined}
+          onExtractBank={soundfontRecoveryChoice?.canExtract
+            ? () => void resolveSoundfontMemoryChoice("extract") : undefined}
+          choiceBusy={soundfontRecoveryChoiceBusy}
           activateLabel={safariStartPrompt ? "Start Audio" : "Retry"}
           onActivate={async () => {
             if (safariStartPrompt) {
@@ -5810,6 +5887,7 @@ const App = () => {
           onSave={audioRecovery.save}
           onDismiss={() => {
             setInitialAudioPromptDismissed(true);
+            setSoundfontRecoveryChoice(null);
             audioRecovery.dismiss();
           }}
         />
