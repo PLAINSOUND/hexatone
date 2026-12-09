@@ -6,13 +6,14 @@ var output = root +/+ "tools/supersonic/generated";
 var source = File.readAllString(root +/+ "Synths/SuperCollider-OSC/LumatoneSynths.scd");
 File.mkdir(output);
 thisThread.randSeed = 260926;
-// Lab formants free themselves when the existing gradual one-shot envelope
-// finishes. Keep native performance definitions unchanged. Held/retrigger modes
+// Browser formants free themselves when an articulation ends outside held
+// mode. Keep native performance definitions unchanged. Held/retrigger modes
 // retain their original lifetime for any other consumer of these binaries.
-source = source.replace(
-    "curve: 'sin'), articulation_trigger);",
-    "curve: 'sin'), articulation_trigger, doneAction: 2 * (1 - held_mode));"
-);
+if (source.find("free_on_cycle_end = false;").isNil) {
+    "compile.scd: free_on_cycle_end hook not found in LumatoneSynths.scd".error;
+    1.exit;
+};
+source = source.replace("free_on_cycle_end = false;", "free_on_cycle_end = true;");
 // Namespace definitions and write files rather than .add to a live server.
 source = source.replace("SynthDef(\\", "SynthDef(\\hexlab_");
 source = source.replace("}).add.postln;", "}).writeDefFile(" ++ output.quote ++ ");");

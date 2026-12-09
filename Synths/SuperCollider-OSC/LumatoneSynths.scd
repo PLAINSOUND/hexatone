@@ -65,8 +65,8 @@ SynthDef(\string, { |freq, transpose=1, bend=1,
 
 	// Preserve original DSP ranges behind normalized expression controls.
 	var mod = expressionY + 1, filter = pressure + 1;
-	var e, f, o, amp, normal_release, effective_release, articulation_trigger, one_shot, held_mode;
-	var attack_time, cycle_done, cycle_pan;
+	var e, f, o, amp, normal_release, effective_release, articulation_trigger, held_mode;
+	var cycle_times, cycle_env, cycle_start, cycle_count, cycle_gain;
 	var requested_freq, comparable_freq, safe_freq, safe_bend, pitched_freq, valid_freq, freq_status;
 	var min_note_hz = 20;
 	var max_note_hz = 16000;
@@ -89,24 +89,41 @@ SynthDef(\string, { |freq, transpose=1, bend=1,
 	effective_release = normal_release.blend(quick_release_time.max(0.001), quick_release.clip(0, 1));
 	held_mode = retrigger_mode.clip(0, 1);
 	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate + Impulse.kr(0), doneAction: Done.freeSelf);
-	articulation_trigger = Impulse.kr(0) + (LocalIn.kr(1) * held_mode * gate.clip(0, 1));
-	// The first excitation uses the live attack; only later cycles swell slowly.
-	// Crossfade envelope times from the first shape to the fourth articulation.
-	cycle_pan = PulseCount.kr(articulation_trigger).linlin(1, 4, -1, 1);
-	attack_time = LinXFade2.kr(on_vel.linexp(0, 127, 2.5, 1), TRand.kr(3, 6, articulation_trigger), cycle_pan);
-	one_shot = EnvGen.ar(Env([0, 1, 1, 0], [attack_time,
-		LinXFade2.kr(TRand.kr(1, 2, articulation_trigger), TRand.kr(1, 3, articulation_trigger), cycle_pan),
-		LinXFade2.kr(TRand.kr(1, 2.5, articulation_trigger) * off_vel, TRand.kr(3, 6, articulation_trigger), cycle_pan)], 'sin'), articulation_trigger);
-	// A completed cycle schedules its successor, never truncating an envelope.
-	// Independent random generators per node/layer keep held chords asynchronous.
-	cycle_done = Done.kr(one_shot) * held_mode;
-	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 4, articulation_trigger) * cycle_pan.linlin(-1, 1, 0.125, 1)));
-	e = one_shot;
+	// Recurring articulations are sequenced at demand rate, without
+	// LocalIn/LocalOut feedback, so the definition works in every SynthDef
+	// version (SuperSonic 0.105 ignores LocalIn in versions 1 and 2).
+	// Each cycle is attack, hold, release, a pause, and a 5 ms re-arm step.
+	// The first excitation uses the live attack; cycle n crossfades its times
+	// from the first shape (w = 0) to the fourth (w = 1), then repeats it.
+	// Independent random streams per node/layer keep held chords asynchronous.
+	cycle_times = [0, 1/3, 2/3, 1].collect { |w|
+		[
+			(on_vel.linexp(0, 127, 2.5, 1) * (1 - w)) + (Dwhite(3, 6) * w),
+			(Dwhite(1, 2) * (1 - w)) + (Dwhite(1, 3) * w),
+			(Dwhite(1, 2.5) * off_vel * (1 - w)) + (Dwhite(3, 6) * w),
+			Dwhite(1, 4) * w.linlin(0, 1, 0.125, 1),
+			0.005
+		]
+	}.flatten;
+	// Levels after the first are segment end levels: the pause steps to -1 so
+	// its end can be detected exactly, and the re-arm step returns to 0.
+	cycle_env = DemandEnvGen.kr(
+		Dseq([0, Dseq([1, 1, 0, -1, 0], inf)]),
+		Dswitch1(cycle_times, Dseq([Dseries(0, 1, 15), Dseq((15..19), inf)])),
+		Dseq([3, 3, 3, 0, 0], inf)
+	);
+	cycle_start = HPZ1.kr(cycle_env < -0.5) < 0;
+	articulation_trigger = Impulse.kr(0) + cycle_start;
+	cycle_count = PulseCount.kr(articulation_trigger);
+	// Later cycles sound only in held mode, and only if the key was still held
+	// when they began; a cycle already sounding finishes under the release.
+	cycle_gain = Select.kr(cycle_count > 1, [1, Latch.kr((gate > 0) * held_mode, cycle_start)]);
+	e = cycle_env.max(0) * cycle_gain;
 
 	o = WhiteNoise.ar(1);
 	o = Pluck.ar(
 		in: o,
-		trig: K2A.ar(articulation_trigger),
+		trig: K2A.ar(articulation_trigger * cycle_gain),
 		maxdelaytime: 1 / min_note_hz,
 		delaytime: 1 / pitched_freq.lag(0.05),
 		decaytime: 1 + (on_vel.linlin(0,127,20,1) * 19),
@@ -133,8 +150,9 @@ SynthDef(\formant_array, { |freq, transpose=1, bend=1,
 
 	// Preserve original DSP ranges behind normalized expression controls.
 	var mod = expressionY + 1, filter = pressure + 1;
-	var e, f, o, amp, normal_release, effective_release, articulation_trigger, one_shot, held_mode;
-	var attack_time, cycle_done, vowel_table, vowel_index, cycle_count, cycle_pan, repeat_cycle;
+	var e, f, o, amp, normal_release, effective_release, articulation_trigger, held_mode;
+	var cycle_times, cycle_env, cycle_start, cycle_end, cycle_gain, free_on_cycle_end = false;
+	var vowel_table, vowel_index, cycle_count, repeat_cycle;
 	var requested_freq, comparable_freq, safe_freq, safe_bend, pitched_freq, valid_freq, freq_status;
 	var body_lpf_freq;
 	var min_note_hz = 20;
@@ -161,14 +179,35 @@ SynthDef(\formant_array, { |freq, transpose=1, bend=1,
 	effective_release = normal_release.blend(quick_release_time.max(0.001), quick_release.clip(0, 1));
 	held_mode = retrigger_mode.clip(0, 1);
 	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate, doneAction: Done.freeSelf);
-	articulation_trigger = Impulse.kr(0) + (LocalIn.kr(1) * held_mode * gate.clip(0, 1));
-	// Crossfade envelope times from the first shape to the fourth articulation.
+	// Recurring articulations are sequenced at demand rate, without
+	// LocalIn/LocalOut feedback, so the definition works in every SynthDef
+	// version (SuperSonic 0.105 ignores LocalIn in versions 1 and 2).
+	// Each cycle is attack, decay, a pause, and a 5 ms re-arm step. Cycle n
+	// crossfades its times from the first shape (w = 0) to the fourth (w = 1).
+	cycle_times = [0, 1/3, 2/3, 1].collect { |w|
+		var attack = (Dwhite(1, 4) * (1 - w)) + (Dwhite(4, 8) * w);
+		// Later decays crossfade towards the same attack value: duplicate each
+		// attack value so the attack and decay segments each pull one copy.
+		if (w > 0) { attack = Ddup(2, attack) };
+		[attack, (Dwhite(1.2, 2.8) * (1 - w)) + (attack * w), Dwhite(1, 9) * w.linlin(0, 1, 0.125, 1), 0.005]
+	}.flatten;
+	// Levels after the first are segment end levels: the pause steps to -1 so
+	// its start and end can be detected exactly, and the re-arm step returns to 0.
+	cycle_env = DemandEnvGen.kr(
+		Dseq([0, Dseq([1, 0, -1, 0], inf)]),
+		Dswitch1(cycle_times, Dseq([Dseries(0, 1, 12), Dseq((12..15), inf)])),
+		Dseq([3, 3, 0, 0], inf)
+	);
+	cycle_start = HPZ1.kr(cycle_env < -0.5) < 0;
+	cycle_end = HPZ1.kr(cycle_env < -0.5) > 0;
+	articulation_trigger = Impulse.kr(0) + cycle_start;
 	cycle_count = PulseCount.kr(articulation_trigger);
-	cycle_pan = cycle_count.linlin(1, 4, -1, 1);
-	attack_time = LinXFade2.kr(TRand.kr(1, 4, articulation_trigger), TRand.kr(4, 8, articulation_trigger), cycle_pan);
-	one_shot = EnvGen.ar(Env([0, 1, 0], [attack_time, LinXFade2.kr(TRand.kr(1.2, 2.8, articulation_trigger), attack_time, cycle_pan)], curve: 'sin'), articulation_trigger);
-	cycle_done = Done.kr(one_shot) * held_mode;
-	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 9, articulation_trigger) * cycle_pan.linlin(-1, 1, 0.125, 1)));
+	// Later cycles sound only in held mode, and only if the key was still held
+	// when they began; a cycle already sounding finishes under the release.
+	cycle_gain = Select.kr(cycle_count > 1, [1, Latch.kr((gate > 0) * held_mode, cycle_start)]);
+	// tools/supersonic/compile.scd enables this for the browser build: without
+	// held mode the node frees itself when its articulation ends.
+	if (free_on_cycle_end) { FreeSelf.kr(cycle_end * (1 - held_mode)) };
 	// FormantTable is expanded by sclang into constants; no browser Quark needed.
 	vowel_table = FormantTable.keys.asArray.sort.collect { |key| FormantTable.get(key) };
 	repeat_cycle = cycle_count > 1;
@@ -176,7 +215,7 @@ SynthDef(\formant_array, { |freq, transpose=1, bend=1,
 	formant_freq = Array.fill(5, { |i| Select.kr(repeat_cycle, [formant_freq[i], Select.kr(vowel_index, vowel_table.collect { |v| v[0][i] })]) });
 	formant_amp = Array.fill(5, { |i| Select.kr(repeat_cycle, [formant_amp[i], Select.kr(vowel_index, vowel_table.collect { |v| v[1][i] })]) });
 	formant_reso = Array.fill(5, { |i| Select.kr(repeat_cycle, [formant_reso[i], Select.kr(vowel_index, vowel_table.collect { |v| v[2][i] })]) });
-	e = one_shot;
+	e = cycle_env.max(0) * cycle_gain;
 	o = Saw.ar(pitched_freq.lag(0.05));
 
 	o = Mix.new(BBandPass.ar(o, formant_freq, formant_reso, formant_amp));
@@ -201,8 +240,9 @@ SynthDef(\formant, { |freq, transpose=1, bend=1,
 
 	// Preserve original DSP ranges behind normalized expression controls.
 	var mod = expressionY + 1, filter = pressure + 1;
-	var e, f, o, amp, normal_release, effective_release, articulation_trigger, one_shot, held_mode;
-	var attack_time, cycle_done, vowel_table, vowel_index, cycle_count, cycle_pan, repeat_cycle;
+	var e, f, o, amp, normal_release, effective_release, articulation_trigger, held_mode;
+	var cycle_times, cycle_env, cycle_start, cycle_end, cycle_gain, free_on_cycle_end = false;
+	var vowel_table, vowel_index, cycle_count, repeat_cycle;
 	var requested_freq, comparable_freq, safe_freq, safe_bend, pitched_freq, valid_freq, freq_status;
 	var body_lpf_freq, safe_formants, safe_formant_reso, safe_formant_amp;
 	var min_note_hz = 20;
@@ -231,21 +271,42 @@ SynthDef(\formant, { |freq, transpose=1, bend=1,
 	effective_release = normal_release.blend(quick_release_time.max(0.001), quick_release.clip(0, 1));
 	held_mode = retrigger_mode.clip(0, 1);
 	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate, doneAction: Done.freeSelf);
-	articulation_trigger = Impulse.kr(0) + (LocalIn.kr(1) * held_mode * gate.clip(0, 1));
-	// Crossfade envelope times from the first shape to the fourth articulation.
+	// Recurring articulations are sequenced at demand rate, without
+	// LocalIn/LocalOut feedback, so the definition works in every SynthDef
+	// version (SuperSonic 0.105 ignores LocalIn in versions 1 and 2).
+	// Each cycle is attack, decay, a pause, and a 5 ms re-arm step. Cycle n
+	// crossfades its times from the first shape (w = 0) to the fourth (w = 1).
+	cycle_times = [0, 1/3, 2/3, 1].collect { |w|
+		var attack = (Dwhite(1, 4) * (1 - w)) + (Dwhite(4, 8) * w);
+		// Later decays crossfade towards the same attack value: duplicate each
+		// attack value so the attack and decay segments each pull one copy.
+		if (w > 0) { attack = Ddup(2, attack) };
+		[attack, (Dwhite(1.2, 2.8) * (1 - w)) + (attack * w), Dwhite(1, 9) * w.linlin(0, 1, 0.125, 1), 0.005]
+	}.flatten;
+	// Levels after the first are segment end levels: the pause steps to -1 so
+	// its start and end can be detected exactly, and the re-arm step returns to 0.
+	cycle_env = DemandEnvGen.kr(
+		Dseq([0, Dseq([1, 0, -1, 0], inf)]),
+		Dswitch1(cycle_times, Dseq([Dseries(0, 1, 12), Dseq((12..15), inf)])),
+		Dseq([3, 3, 0, 0], inf)
+	);
+	cycle_start = HPZ1.kr(cycle_env < -0.5) < 0;
+	cycle_end = HPZ1.kr(cycle_env < -0.5) > 0;
+	articulation_trigger = Impulse.kr(0) + cycle_start;
 	cycle_count = PulseCount.kr(articulation_trigger);
-	cycle_pan = cycle_count.linlin(1, 4, -1, 1);
-	attack_time = LinXFade2.kr(TRand.kr(1, 4, articulation_trigger), TRand.kr(4, 8, articulation_trigger), cycle_pan);
-	one_shot = EnvGen.ar(Env([0, 1, 0], [attack_time, LinXFade2.kr(TRand.kr(1.2, 2.8, articulation_trigger), attack_time, cycle_pan)], curve: 'sin'), articulation_trigger);
-	cycle_done = Done.kr(one_shot) * held_mode;
-	LocalOut.kr(TDelay.kr(cycle_done, TRand.kr(1, 9, articulation_trigger) * cycle_pan.linlin(-1, 1, 0.125, 1)));
+	// Later cycles sound only in held mode, and only if the key was still held
+	// when they began; a cycle already sounding finishes under the release.
+	cycle_gain = Select.kr(cycle_count > 1, [1, Latch.kr((gate > 0) * held_mode, cycle_start)]);
+	// tools/supersonic/compile.scd enables this for the browser build: without
+	// held mode the node frees itself when its articulation ends.
+	if (free_on_cycle_end) { FreeSelf.kr(cycle_end * (1 - held_mode)) };
 	vowel_table = FormantTable.keys.asArray.sort.collect { |key| FormantTable.get(key) };
 	repeat_cycle = cycle_count > 1;
 	vowel_index = TIRand.kr(0, vowel_table.size - 1, articulation_trigger);
 	safe_formants = Array.fill(5, { |i| Select.kr(repeat_cycle, [safe_formants[i], Select.kr(vowel_index, vowel_table.collect { |v| v[0][i] })]) });
 	safe_formant_amp = Array.fill(5, { |i| Select.kr(repeat_cycle, [safe_formant_amp[i], Select.kr(vowel_index, vowel_table.collect { |v| v[1][i] })]) });
 	safe_formant_reso = Array.fill(5, { |i| Select.kr(repeat_cycle, [safe_formant_reso[i], Select.kr(vowel_index, vowel_table.collect { |v| v[2][i] })]) });
-	e = one_shot;
+	e = cycle_env.max(0) * cycle_gain;
 	o = Saw.ar(pitched_freq.lag(0.05));
 
 	o = Mix.new(BBandPass.ar(o, safe_formants, safe_formant_reso, safe_formant_amp));
