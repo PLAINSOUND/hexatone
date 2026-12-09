@@ -111,6 +111,10 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 
 - Added DSF Expression Modes: Bypass, Envelopes, Pressure, and Handoff. Pressure shapes volume response and timbre with aftertouch; Handoff transfers volume control from the envelope to pressure. Shared controls stay aligned across modes.
 - Buzz and Formant now keep their usual first envelope when **Retrigger while held** is enabled. The second articulation follows sooner, and later repeats gradually reach the full held envelope. Switching the option during a note preserves the current attack.
+- Sampled instruments have adjustable attack and release.
+- New Default sound and updated built-in sounds. Release velocity also shapes the release when pressure controls volume.
+- When a SoundFont exceeds FluidSynth's memory allotment, Hexatone offers to increase it or to extract a single preset.
+- Manual: touchscreen gesture settings for Windows.
 
 ### 3.3.1 _(3 December 2026)_
 
