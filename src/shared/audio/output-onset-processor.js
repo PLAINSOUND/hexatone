@@ -54,7 +54,8 @@ class OutputOnsetProcessor extends AudioWorkletProcessor {
   claimOnset() {
     this.onset.claimed = true;
     this.port.postMessage({ id: this.trace.id, outputFirstSignalEpochMs: this.onset.epoch,
-      outputFirstSignalAudioTime: this.onset.frame / sampleRate, outputProbeStatus: "awaiting-attack-level" });
+      outputFirstSignalAudioTime: this.onset.frame / sampleRate,
+      outputPrecedingSilenceMs: this.onset.silenceMs, outputProbeStatus: "awaiting-attack-level" });
     if (this.onset.attackFrame !== undefined) this.reportAttack();
   }
   reportAttack() {
@@ -132,7 +133,8 @@ class OutputOnsetProcessor extends AudioWorkletProcessor {
       }
       const frame = currentFrame + i;
       if (this.silentFrames >= sampleRate * 0.02) {
-        this.onset = { frame, epoch: Date.now(), claimed: false };
+        this.onset = { frame, epoch: Date.now(), claimed: false,
+          silenceMs: this.silentFrames * 1000 / sampleRate };
         if (this.trace) {
           if (frame >= this.trace.earliest) this.claimOnset();
           else this.finish("signal-before-scheduled-attack");

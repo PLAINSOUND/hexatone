@@ -116,7 +116,13 @@ it.each([
     engine.setReverb(17);
     expect(nodes[0].port.postMessage).toHaveBeenCalledWith({ type: "set-reverb", value: 17 });
     expect(engine.output.reverbSend).toBe(17);
+    const diagnostics = await import("../runtime-diagnostics.js");
+    diagnostics.setLatencyMeasurementEnabled(true);
     await loadFluidSynthSoundFont(source, { preferredPreset: "2:7" });
+    expect(diagnostics.audioRuntimeReport().soundfontLoads).toEqual([expect.objectContaining({
+      bank: "retained.sf2", outcome: "loaded", bytes: 8, staged: true, prepareOnly: false,
+      stagesMs: expect.objectContaining({ read: expect.any(Number), suspendedCommit: expect.any(Number) }) })]);
+    diagnostics.setLatencyMeasurementEnabled(false);
     expect(nodes[0].port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "load-soundfont", reverbSend: 17 }), expect.any(Array));
     const waitForSilence = vi.fn();
     const readyToPlay = vi.fn();

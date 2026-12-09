@@ -14,12 +14,13 @@ import { createRecoveryGate } from "../recovery-gate.js";
 import { createFluidMidiScheduler } from "./midi-scheduler.js";
 import { readFluidSynthReverb } from "./reverb.js";
 import { normalizeFluidSynthSmoothing, readFluidSynthSmoothing } from "./smoothing.js";
-import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
+import { readWorkingSoundfont, soundfontDatabaseTiming, soundfontStorageKey } from "./soundfont-storage.js";
 import { HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, rememberBankPreset } from "./soundfont-catalog.js";
 import { createSoundfontSource } from "./soundfont-source.js";
 import { readRecoverySoundfont } from "./recovery-source.js";
 import { soundfontAdmission, soundfontCacheBudget } from "./cache-budget.js";
-import { recordAudioRuntime, registerFluidSynthLifecycleDiagnostics } from "../runtime-diagnostics.js";
+import { recordAudioRuntime, recordSoundfontLoad, registerFluidSynthLifecycleDiagnostics,
+  startEngineTiming } from "../runtime-diagnostics.js";
 import { withAudioSuspended } from "../audio-suspension.js";
 import { waitForAudioTime } from "../audio-readiness.js";
 import { getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "../runtime-diagnostics.js";
@@ -109,6 +110,24 @@ export async function stopFluidSynthEngine({ naturalRelease = false, rememberBan
 }
 
 const baseUrl = import.meta.env.BASE_URL || "/";
+
+// Breadcrumb for loads that never finish: if iOS kills the tab while a large
+// bank loads, the next start of this tab finds it and reports it. A reload
+// during a load leaves the same trace.
+const LOAD_BREADCRUMB = "hexatone_soundfont_load_in_progress";
+function markSoundfontLoad(detail) {
+  try {
+    if (detail) sessionStorage.setItem(LOAD_BREADCRUMB, JSON.stringify({ ...detail, startedAt: new Date().toISOString() }));
+    else sessionStorage.removeItem(LOAD_BREADCRUMB);
+  } catch { /* Session storage may be unavailable. */ }
+}
+try {
+  const previous = sessionStorage.getItem(LOAD_BREADCRUMB);
+  if (previous) {
+    sessionStorage.removeItem(LOAD_BREADCRUMB);
+    recordAudioRuntime("previous-soundfont-load-interrupted", JSON.parse(previous));
+  }
+} catch { /* Unavailable or malformed storage is not a load failure. */ }
 
 // A native SoundFont load blocks the worklet thread for up to seconds. On
 // WebKit, doing that while audio renders adds output delay that persists until
@@ -306,6 +325,7 @@ async function installSoundFont(active, source, preset = null, { notify = true }
     (message) => message?.type === "soundfont-loaded",
     true,
   );
+  markSoundfontLoad({ bank: source?.name ?? null, bytes: bytes.byteLength, operation: "restore" });
   const result = await withAudioSuspended(() => {
     active.node.port.postMessage(
       { type: replacing ? "replace-soundfont" : "load-soundfont", bytes, reverbSend: active.reverb,
@@ -313,7 +333,7 @@ async function installSoundFont(active, source, preset = null, { notify = true }
       [bytes],
     );
     return loaded;
-  }, [active.context]);
+  }, [active.context]).finally(() => markSoundfontLoad(null));
   active.soundfontId = result.soundfontId;
   active.presets = result.presets || [];
   const selected = active.presets.find(
@@ -554,6 +574,7 @@ async function openFluidSynthEngine() {
   if (engine) return engine;
   if (!enginePromise) {
     enginePromise = (async () => {
+      const timing = startEngineTiming("fluidsynth");
       let context;
       try {
         context = await primeSharedSampleAudio();
@@ -562,9 +583,13 @@ async function openFluidSynthEngine() {
           cause: error,
         });
       }
+      timing.mark("context");
+      const node = await createWorkletNode(context);
+      timing.mark("worklet");
+      timing.done({ note: "Engine only; bank loads appear in soundfontLoads and fluidsynth-soundfont events." });
       engine = {
         context,
-        node: await createWorkletNode(context),
+        node,
         soundfontId: null,
         presets: [],
         selectedPreset: null,
@@ -720,6 +745,23 @@ async function loadBankIntoEngine(active, file, {
     await pendingLoad.catch(() => {});
     signal?.throwIfAborted();
   }
+  // Load trace (measurement only, see recordSoundfontLoad): stage timings.
+  const trace = { bank: file?.name ?? null, prepareOnly, contextState: active.context?.state ?? null,
+    stagesMs: {} };
+  const traceStarted = performance.now();
+  let stageAt = traceStarted;
+  const stage = name => {
+    const now = performance.now();
+    trace.stagesMs[name] = (trace.stagesMs[name] ?? 0) + Math.round(now - stageAt);
+    stageAt = now;
+  };
+  const databaseBefore = soundfontDatabaseTiming();
+  const finishTrace = outcome => {
+    const database = soundfontDatabaseTiming();
+    recordSoundfontLoad({ ...trace, outcome, totalMs: Math.round(performance.now() - traceStarted),
+      databaseOpens: database.opens - databaseBefore.opens,
+      databaseOpenMs: Math.round(database.totalOpenMs - databaseBefore.totalOpenMs) });
+  };
   const request = (async () => {
     if (engine !== active) throw new DOMException("FluidSynth was turned off", "AbortError");
     const source = file;
@@ -743,15 +785,18 @@ async function loadBankIntoEngine(active, file, {
       active.node.port.postMessage({ type: "select-cached-soundfont", cacheKey, requestId,
         preferredPreset: requestedPreset, reverbSend: active.reverb, retainSoundingVoices, prepareOnly });
       const result = await cached;
+      stage("cacheCheck");
       signal?.throwIfAborted();
       if (engine !== active) throw new DOMException("FluidSynth was turned off", "AbortError");
       if (result.hit) {
         if (!prepareOnly) adoptSoundfont(active, source, result, requestedPreset, retainSoundingVoices);
+        finishTrace("cached");
         return result;
       }
     }
     if (onLoadingBank) {
       await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
+      stage("gapWait");
       onLoadingBank();
     }
     const beforeRead = async fileBytes => {
@@ -773,14 +818,19 @@ async function loadBankIntoEngine(active, file, {
     const checkRoom = (!prepareOnly || reserveForPreload) && active.soundfontCache?.supportsBankReservation &&
       active.soundfontCache.estimatedBytes > 0;
     if (checkRoom && source.size) await beforeRead(source.size);
+    stage("roomCheck");
     const bytes = await source.arrayBuffer(onDownloadProgress, checkRoom && !source.size ? beforeRead : undefined);
+    stage("read");
+    trace.bytes = bytes.byteLength;
     recordAudioRuntime("fluidsynth-soundfont-bytes-ready", { inputBytes: bytes.byteLength });
     signal?.throwIfAborted();
     onDownloadComplete?.();
     await onBytesReady?.(source, bytes);
+    stage("storeCopy");
     signal?.throwIfAborted();
     if (engine !== active) throw new DOMException("FluidSynth was turned off", "AbortError");
     await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
+    stage("gapWait");
     if (engine !== active) throw new DOMException("FluidSynth was turned off", "AbortError");
     const replacing = active.soundfontId != null;
     const waitForSilence = replacing || prepareOnly || active.context.state === "running";
@@ -791,9 +841,12 @@ async function loadBankIntoEngine(active, file, {
       true, waitForSilence ? Infinity : 30000, {
       signal,
       observe: data => {
+        if (data?.type === "memory-snapshot" && data.phase === "before-soundfont-load") trace.memoryBefore = data.memory;
+        if (data?.type === "soundfont-commit-ready" && matchRequest(data)) stage("stagedWait");
         if (data?.type === "soundfont-loading" && matchRequest(data)) onLoadingBank?.();
         if (data?.type === "soundfont-waiting" && matchRequest(data) && onLoadingBank) onWaitingForSilence?.();
         if (data?.type === "soundfont-staged" && matchRequest(data)) {
+          stage("transfer");
           if (!prepareOnly) active.pendingSoundfont = { source, cacheKey, requestId, preferredPreset: requestedPreset };
           if (!onLoadingBank) onWaitingForSilence?.();
         }
@@ -804,6 +857,8 @@ async function loadBankIntoEngine(active, file, {
       waitForSilence, commitOnRequest: true, retainSoundingVoices, prepareOnly, pinned,
       reuseAllowed: !!source.url || prepareOnly, reverbSend: active.reverb }, [bytes]);
     let result;
+    trace.staged = waitForSilence;
+    markSoundfontLoad({ bank: source.name ?? null, bytes: bytes.byteLength, prepareOnly });
     // A staged bank commits through commitStagedBank. An immediate load (the
     // context is not running) still suspends the other contexts.
     try { result = await (waitForSilence ? (send(), loaded) : withAudioSuspended(() => { send(); return loaded; }, [active.context])); }
@@ -813,14 +868,22 @@ async function loadBankIntoEngine(active, file, {
       }
       throw error;
     } finally {
+      markSoundfontLoad(null);
       if (active.pendingSoundfont?.requestId === requestId) active.pendingSoundfont = null;
     }
+    stage(waitForSilence ? "suspendedCommit" : "immediateLoad");
+    trace.worklet = result.loadTimingMs ?? null;
+    trace.memoryAfter = result.memory ?? null;
     signal?.throwIfAborted();
     if (result.type === "soundfont-switch-error") throw new Error(result.message);
     if (engine !== active) throw new DOMException("FluidSynth was turned off", "AbortError");
     if (!prepareOnly) adoptSoundfont(active, source, result, requestedPreset, retainSoundingVoices);
+    finishTrace("loaded");
     return result;
-  })().finally(() => {
+  })().catch(error => {
+    finishTrace(error?.name === "AbortError" || signal?.aborted ? "cancelled" : "failed");
+    throw error;
+  }).finally(() => {
     if (pendingLoad === request) pendingLoad = null;
   });
   pendingLoad = request;

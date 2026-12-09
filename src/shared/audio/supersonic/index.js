@@ -184,6 +184,13 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
         nextSonic.on("in", (msg) => {
           if (msg[0] === "/fail" && msg[1] === "/d_recv") failure = msg[2];
         });
+        // SuperSonic's own view of its audio: device, none or requests, and
+        // context suspensions it observed. Cheap, bounded runtime events.
+        nextSonic.on("audio:source", ({ source, previous }) =>
+          recordAudioRuntime("supersonic-audio-source", { source, previous, contextState: nextContext.state }));
+        for (const name of ["audiocontext:suspended", "audiocontext:resumed", "audiocontext:interrupted"])
+          nextSonic.on(name, () => recordAudioRuntime(`supersonic-${name.replace(":", "-")}`,
+            { currentTime: nextContext.currentTime }));
         phase = "initialising-engine";
         await step(nextSonic.init());
         timing.engineReadyAt = performance.now();

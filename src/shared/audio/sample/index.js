@@ -9,7 +9,7 @@ import { sharedAudioContext, ensureSharedAudioContext, discardSharedAudioContext
 import { outputAudioTime, scheduledOutputTime } from "../../midi/output-transaction.js";
 import { installAudioGestureRecovery } from "./gesture-recovery.js";
 import { createRecoveryGate } from "../recovery-gate.js";
-import { recordTouchAudio } from "../runtime-diagnostics.js";
+import { recordTouchAudio, startEngineTiming } from "../runtime-diagnostics.js";
 import { smoothOutputToggle } from "../output-toggle.js";
 
 import { instruments } from "./instruments.js";
@@ -349,6 +349,7 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
     const prepareSynth = async () => {
       if (preparePromise) return preparePromise;
       preparePromise = (async () => {
+        const timing = startEngineTiming("samples");
         const epoch = preparationEpoch;
         const checkEpoch = () => {
           if (epoch !== preparationEpoch) throw new Error("Sample preparation superseded by audio recovery");
@@ -405,6 +406,7 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
           masterGain.connect(recoveryGate.node);
         }
         ensureKeepAliveNode();
+        timing.mark("context");
         if (decodedBufferCacheContext !== sharedAudioContext) {
           decodedBufferCache.clear();
           decodedBufferCacheContext = sharedAudioContext;
@@ -414,14 +416,17 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
           decodedBuffers = cached;
         } else {
           const rawBuffers = await fetchRawSampleBuffers(fileName);
+          timing.mark("fetch");
           checkEpoch();
           const decoded = await Promise.all(
             rawBuffers.map((buf) => sharedAudioContext.decodeAudioData(buf.slice(0))),
           );
+          timing.mark("decode");
           checkEpoch();
           decodedBuffers = decoded;
           decodedBufferCache.set(fileName, decodedBuffers);
         }
+        timing.done({ instrument: fileName, decodedCacheHit: !!cached, contextState: sharedAudioContext.state });
       })();
       const currentPrepare = preparePromise;
       try {

@@ -24,7 +24,8 @@ it.each([false, true])("measures both sample crossings even if the marker arrive
   render([0, 0.0001, 0.003, 0.02]);
   if (late) arm(1, 20);
   expect(processor.port.postMessage.mock.calls.map(([detail]) => detail)).toEqual([
-    expect.objectContaining({ id: 1, outputFirstSignalAudioTime: 0.021 }),
+    // 21 silent frames at 1 kHz preceded the onset.
+    expect.objectContaining({ id: 1, outputFirstSignalAudioTime: 0.021, outputPrecedingSilenceMs: 21 }),
     expect.objectContaining({ id: 1, outputAttackLevelAudioTime: 0.023, outputProbeStatus: "measured" }),
   ]);
   arm(2);

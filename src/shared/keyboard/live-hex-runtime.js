@@ -18,6 +18,7 @@ import {
 } from "./note-transfer-runtime.js";
 import { frameForNewNotes } from "../tuning/modulation-runtime.js";
 import { scalaToCents } from "../tuning/parse-scale.js";
+import { timeTouchDraw } from "../audio/runtime-diagnostics.js";
 import { debugLog } from "../../debug/logging.js";
 
 function cloneMonzo(monzo) {
@@ -286,7 +287,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   if (wheelPrimedBeforeNoteOn) hex._wheelPrimedBeforeNoteOn = true;
   hex.noteOn();
   // Paint after starting audio: the canvas draw is not on the sound's path.
-  keys.drawHex(coords, color, text_color);
+  timeTouchDraw(() => keys.drawHex(coords, color, text_color));
   hex._onsetFrameId =
     noteContext?.frameId ??
     frameForNewNotes(keys._modulationState)?.id ??

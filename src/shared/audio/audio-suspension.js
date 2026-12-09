@@ -16,6 +16,16 @@ export function registerAudioContextProvider(provider) {
   return () => providers.delete(provider);
 }
 
+// Every registered app context that is not closed (for diagnostics).
+export function registeredAudioContexts() {
+  const contexts = new Set();
+  for (const provider of providers) {
+    try { for (const context of provider() ?? []) if (context && context.state !== "closed") contexts.add(context); }
+    catch { /* A failed provider has nothing to report. */ }
+  }
+  return [...contexts];
+}
+
 // True while a context is suspended on purpose for heavy worklet work.
 export function isSuspendedForWork(context) {
   return held.has(context);

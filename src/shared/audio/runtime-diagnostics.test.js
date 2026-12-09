@@ -172,3 +172,45 @@ it("keeps expressive event counts and timer delays separate by test pass", () =>
     setLatencyMeasurementEnabled(false);
   }
 });
+
+it("tags each row with input mode, context, engine order and time since the previous attack", async () => {
+  const { recordSoundfontLoad, timeTouchDraw } = await import("./runtime-diagnostics.js");
+  const { registerAudioContextProvider } = await import("./audio-suspension.js");
+  const shared = { state: "running", sampleRate: 48000 };
+  const supersonic = { state: "running", sampleRate: 48000 };
+  const unregister = registerAudioContextProvider(() => [shared, supersonic]);
+  const clock = vi.spyOn(performance, "now");
+  try {
+    clock.mockReturnValue(1000);
+    withTouchTiming({ type: "pointerdown", timeStamp: 1000 }, () => {
+      recordTouchAudio("samples", shared);
+      recordTouchAudio("supersonic", supersonic);
+      timeTouchDraw(() => clock.mockReturnValue(1003));
+    });
+    recordSoundfontLoad({ bank: "Organ", outcome: "loaded", prepareOnly: false, stagesMs: { read: 5 } });
+    clock.mockReturnValue(1250);
+    withTouchTiming({ type: "pointerdown", timeStamp: 1250 }, () => recordTouchAudio("fluidsynth", shared));
+    const [first, second, third] = audioRuntimeReport().touchLatency.slice(-3);
+    expect(first).toMatchObject({ dispatchOrder: 1, touchInputMode: "auto", sampleRate: 48000,
+      liveContexts: 2, msSincePreviousAttack: null, drawMs: 3 });
+    expect(second).toMatchObject({ dispatchOrder: 2, drawMs: 3 });
+    expect(first.contextId).not.toBe(second.contextId);
+    expect(third).toMatchObject({ dispatchOrder: 1, msSincePreviousAttack: 250 });
+    expect(audioRuntimeReport().soundfontLoads.at(-1)).toMatchObject({ bank: "Organ", firstNoteAfterLoadMs: 247 });
+  } finally {
+    clock.mockRestore();
+    unregister();
+  }
+});
+
+it("records SoundFont load traces only while measuring, and engine starts always", async () => {
+  const { recordSoundfontLoad, startEngineTiming } = await import("./runtime-diagnostics.js");
+  setLatencyMeasurementEnabled(false);
+  recordSoundfontLoad({ bank: "Ignored", outcome: "loaded" });
+  const timing = startEngineTiming("dsf");
+  timing.mark("module");
+  timing.done({ contextState: "running" });
+  expect(audioRuntimeReport().soundfontLoads).toEqual([]);
+  expect(audioRuntimeReport().events.at(-1)).toMatchObject({ name: "engine-ready", backend: "dsf",
+    stagesMs: { module: expect.any(Number) }, contextState: "running" });
+});

@@ -1,5 +1,8 @@
 // Bounded, session-only telemetry. No note pitches, MIDI payloads or assets.
 import { playbackClockDiagnostics } from "./report-environment.js";
+import { audioContextId } from "./output-onset.js";
+import { registeredAudioContexts } from "./audio-suspension.js";
+import { getTouchInputMode } from "../keyboard/touch-input-mode.js";
 const events = [];
 const latency = [];
 const stages = [];
@@ -35,6 +38,38 @@ export function recordRenderTiming(detail) {
       requestedMs: rest.requestedMs, blockedMs: rest.blockedMs });
   }
 }
+// SoundFont load traces: one per bank load, stage timings in milliseconds.
+const soundfontLoads = [];
+const SOUNDFONT_LOADS_KEPT = 20;
+let awaitingFirstNote = null;
+export function recordSoundfontLoad(trace) {
+  if (!latencyEnabled) return;
+  keep(soundfontLoads, { at: new Date().toISOString(), stageId: currentStage?.id ?? null, ...trace },
+    SOUNDFONT_LOADS_KEPT);
+  // The next timed FluidSynth attack fills firstNoteAfterLoadMs.
+  if (trace.outcome === "loaded" && !trace.prepareOnly)
+    awaitingFirstNote = { trace: soundfontLoads.at(-1), loadedAt: performance.now() };
+}
+
+// One record per engine start: total time and the time for each stage.
+// Cheap and bounded, so recorded with or without latency measurement.
+export function startEngineTiming(backend) {
+  const startedAt = performance.now();
+  const stages = {};
+  let last = startedAt;
+  return {
+    mark(stage) {
+      const now = performance.now();
+      stages[stage] = Math.round(now - last);
+      last = now;
+    },
+    done(detail = {}) {
+      recordAudioRuntime("engine-ready", { backend, totalMs: Math.round(performance.now() - startedAt),
+        stagesMs: { ...stages }, ...detail });
+    },
+  };
+}
+
 // Diagnostic experiment: block one context's render thread once.
 export function induceRenderStall(ms) {
   if (!latencyEnabled || !onsetMonitor?.induceStall) return null;
@@ -82,6 +117,9 @@ export function setLatencyMeasurementEnabled(enabled) {
   eventLoopGaps.length = 0;
   renderTiming.clear();
   acousticProbes.length = 0;
+  soundfontLoads.length = 0;
+  awaitingFirstNote = null;
+  previousAttack = null;
   recordAudioRuntime("latency-measurement", { enabled });
   for (const listener of latencyListeners) listener();
 }
@@ -110,6 +148,7 @@ export function recordEventLoopGap(expectedAt, observedAt) {
 let touch = null;
 let nextTouch = 0;
 let nextMeasurement = 0;
+let previousAttack = null; // { touchId, at } of the last timed attack
 export function recordAudioRuntime(name, detail = {}) {
   events.push({ at: new Date().toISOString(), name, ...detail });
   if (events.length > 120) events.shift();
@@ -168,6 +207,15 @@ export function recordTouchAudio(backend, context, scheduledDelayMs = 0) {
   if (!latencyEnabled || !touch || touch.seen.has(backend)) return;
   touch.seen.add(backend);
   const submittedAt = performance.now();
+  // Time since the previous attack from a different input event.
+  if (touch.msSincePreviousAttack === undefined) {
+    touch.msSincePreviousAttack = previousAttack ? touch.at - previousAttack.at : null;
+    previousAttack = { touchId: touch.id, at: touch.at };
+  }
+  if (backend === "fluidsynth" && awaitingFirstNote) {
+    awaitingFirstNote.trace.firstNoteAfterLoadMs = Math.round(touch.at - awaitingFirstNote.loadedAt);
+    awaitingFirstNote = null;
+  }
   const dispatchMs = submittedAt - touch.at;
   const baseLatencyMs = Number.isFinite(context?.baseLatency) ? context.baseLatency * 1000 : null;
   const outputLatencyMs = Number.isFinite(context?.outputLatency) ? context.outputLatency * 1000 : null;
@@ -177,6 +225,9 @@ export function recordTouchAudio(backend, context, scheduledDelayMs = 0) {
     eventToCaptureMs: touch.eventToCaptureMs, captureToHandlerMs: touch.captureToHandlerMs,
     handlerPreparationMs: touch.handlerPreparationMs, recentEventLoopDelayMs: touch.recentEventLoopDelayMs,
     inputAgeMs: touch.inputAgeMs, dispatchMs, scheduledDelayMs: Math.max(0, scheduledDelayMs),
+    dispatchOrder: touch.seen.size, msSincePreviousAttack: touch.msSincePreviousAttack,
+    touchInputMode: getTouchInputMode(), contextId: context ? audioContextId(context) : null,
+    sampleRate: context?.sampleRate ?? null, liveContexts: registeredAudioContexts().length,
     contextState: context?.state ?? null, baseLatencyMs, outputLatencyMs,
     playbackClock,
     reportedRenderAheadMs: playbackClock.renderAheadMs ?? null,
@@ -193,6 +244,17 @@ export function recordTouchAudio(backend, context, scheduledDelayMs = 0) {
   if (sameStage.length > 180) latency.splice(latency.indexOf(sameStage[0]), 1);
   if (latency.length > 900) latency.shift();
   return measurement.id;
+}
+// Time a canvas draw made for the current input event and attach it to
+// that event's rows. Without measurement or a timed event, just draws.
+export function timeTouchDraw(draw) {
+  if (!latencyEnabled || !touch) return draw();
+  const started = performance.now();
+  try { return draw(); }
+  finally {
+    const drawMs = performance.now() - started;
+    for (const row of latency) if (row.touchId === touch.id) row.drawMs = drawMs;
+  }
 }
 export function recordTouchRender(id, detail) {
   if (!latencyEnabled) return;
@@ -224,7 +286,8 @@ export function recordTouchRender(id, detail) {
 }
 export function audioRuntimeReport() {
   const summarize = rows => Object.fromEntries([
-    "inputAgeMs", "dispatchMs", "baseLatencyMs", "outputLatencyMs",
+    "inputAgeMs", "dispatchMs", "drawMs", "msSincePreviousAttack", "outputPrecedingSilenceMs",
+    "baseLatencyMs", "outputLatencyMs",
     "renderQueueLateMs", "nodeStartAcknowledgementMs",
     "inputToRenderMs", "handlerToRenderMs", "renderReplyDelayMs",
     "inputToOutputFirstSignalMs", "inputToOutputAttackLevelMs", "outputAttackRiseMs", "inputToFirstSignalRenderMs", "inputToRenderConfirmationMs",
@@ -246,6 +309,8 @@ export function audioRuntimeReport() {
     renderTiming: [...renderTiming.values()].map(entry => ({ ...entry,
       seconds: [...entry.seconds], stalls: [...entry.stalls], induced: [...entry.induced] })),
     acousticProbes: acousticProbes.map(probe => ({ ...probe })),
+    soundfontLoads: soundfontLoads.map(trace => ({ ...trace })),
+    soundfontLoadMeaning: "One row per SoundFont load while measurement is on. stagesMs: cacheCheck (resident-bank query), gapWait (waiting for a pause in playing), read (database or network read into memory, including databaseOpenMs), transfer (posting the bytes to the worklet until it acknowledged or loaded), stagedWait (staged bank waiting for silence), suspendedCommit (all audio suspended while the worklet loaded). worklet holds the worklet's own virtualFile, nativeLoad and presetSetup times. memoryBefore/memoryAfter are WASM heap sizes. firstNoteAfterLoadMs is the time to the next timed FluidSynth attack. outcome is loaded, cached, cancelled or failed.",
     renderTimingMeaning: "One output tap per AudioContext compares wall-clock and audio time each render quantum. maxCallbackGapMs approximates the device buffer period and maxBurstQuanta the quanta rendered per buffer; a change in either after a stall suggests the output buffer changed. A render-stall is recorded when wall-clock time minus audio time rises at least 75 ms above its recent minimum: the render thread fell behind real time. skippedFrames counts audio frames the tap never saw. render-stall-induced rows are deliberate test stalls. acousticProbes are microphone round trips from click output to detected input, including output, input and acoustic delay; compare them before and after an event on the same device and route.",
-  latencyMeaning: "Across engines, inputToOutputFirstSignalMs and inputToOutputAttackLevelMs measure time to rendering the first sample crossing 0.00001 and 0.01 full scale respectively at the individual engine output before master gain. These need 20 ms of preceding silence and exclude device buffering. outputProbeStatus explains unavailable or incomplete measurements. inputAgeMs is event timestamp to the browser note handler (mouse, keyboard or touch). eventToCaptureMs ends at window capture; captureToHandlerMs measures propagation to the canvas handler. handlerPreparationMs is included in dispatchMs (handler entry to backend submission). recentEventLoopDelayMs is the largest 25ms timer delay observed in the preceding second, contextual evidence only, not an additive latency. Pre-capture delay cannot distinguish OS/browser input processing from main-thread waiting. inputToRenderMs measures event to FluidSynth rendered attack block using millisecond wall clocks; handlerToRenderMs excludes input age, and renderReplyDelayMs measures the return-message delay. inputToFirstSignalRenderMs observes the first non-silent mixed-output block after an attack from silence; it includes the sound envelope but excludes browser/device output buffering. These wall-clock measurements are approximate and clock jumps invalidate them. inputToRenderConfirmationMs includes the return-message trip and main-thread waiting. estimatedOutputMs adds scheduling and browser latency estimates; it excludes envelopes, engine queues and speaker measurement. Missing output latency is unknown, not zero. Async attacks are not attributed." };
+  latencyMeaning: "Across engines, inputToOutputFirstSignalMs and inputToOutputAttackLevelMs measure time to rendering the first sample crossing 0.00001 and 0.01 full scale respectively at the individual engine output before master gain. These need 20 ms of preceding silence and exclude device buffering. outputProbeStatus explains unavailable or incomplete measurements. inputAgeMs is event timestamp to the browser note handler (mouse, keyboard or touch). eventToCaptureMs ends at window capture; captureToHandlerMs measures propagation to the canvas handler. handlerPreparationMs is included in dispatchMs (handler entry to backend submission). recentEventLoopDelayMs is the largest 25ms timer delay observed in the preceding second, contextual evidence only, not an additive latency. Pre-capture delay cannot distinguish OS/browser input processing from main-thread waiting. inputToRenderMs measures event to FluidSynth rendered attack block using millisecond wall clocks; handlerToRenderMs excludes input age, and renderReplyDelayMs measures the return-message delay. inputToFirstSignalRenderMs observes the first non-silent mixed-output block after an attack from silence; it includes the sound envelope but excludes browser/device output buffering. These wall-clock measurements are approximate and clock jumps invalidate them. inputToRenderConfirmationMs includes the return-message trip and main-thread waiting. estimatedOutputMs adds scheduling and browser latency estimates; it excludes envelopes, engine queues and speaker measurement. Missing output latency is unknown, not zero. Async attacks are not attributed. Per-row context: dispatchOrder is the engine's position when one input event starts several engines (each later engine's dispatchMs includes the earlier ones); drawMs is the pressed-key canvas draw after the attacks; msSincePreviousAttack is the time from the previous timed input event; outputPrecedingSilenceMs is the silence at this engine's output before the onset; touchInputMode, contextId, sampleRate and liveContexts describe the set-up. engine-ready events give per-engine start times by stage." };
 }

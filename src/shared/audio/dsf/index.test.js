@@ -4,7 +4,8 @@ const mocks = vi.hoisted(() => ({ context: { state: "running", currentTime: 1, s
 vi.mock("./dsf-processor.js?worker&url", () => ({ default: "processor.js" }));
 vi.mock("../shared-context.js", () => ({ ensureSharedAudioContext: () => mocks.context }));
 vi.mock("../recovery-gate.js", () => ({ createRecoveryGate: () => ({ node: {}, disconnect: vi.fn() }) }));
-vi.mock("../runtime-diagnostics.js", () => ({ recordTouchAudio: vi.fn() }));
+vi.mock("../runtime-diagnostics.js", () => ({ recordTouchAudio: vi.fn(),
+  startEngineTiming: () => ({ mark: vi.fn(), done: vi.fn() }) }));
 import { createDsfSynth } from "./index.js";
 beforeEach(() => {
   mocks.messages.length = 0;

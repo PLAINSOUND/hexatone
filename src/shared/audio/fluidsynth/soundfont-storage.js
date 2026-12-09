@@ -29,8 +29,13 @@ export function rememberImportedSoundfont(file) {
   soundfontCopiesChanged.dispatchEvent(new Event("change"));
 }
 
+// Cumulative database-open timing, read by the SoundFont load trace.
+const databaseTiming = { opens: 0, totalOpenMs: 0, maxOpenMs: 0 };
+export const soundfontDatabaseTiming = () => ({ ...databaseTiming });
+
 async function withDatabase(operation) {
   if (!globalThis.indexedDB) throw new Error("Offline storage is unavailable in this browser.");
+  const openStarted = performance.now();
   const db = await new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
@@ -38,6 +43,10 @@ async function withDatabase(operation) {
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error("Offline storage is blocked by another tab."));
   });
+  const openMs = performance.now() - openStarted;
+  databaseTiming.opens++;
+  databaseTiming.totalOpenMs += openMs;
+  databaseTiming.maxOpenMs = Math.max(databaseTiming.maxOpenMs, openMs);
   try { return await operation(db); }
   finally { db.close(); }
 }

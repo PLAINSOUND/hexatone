@@ -5,7 +5,7 @@ import { ensureSharedAudioContext } from "../shared-context.js";
 import { createRecoveryGate } from "../recovery-gate.js";
 import { audioAttackAllowed } from "../attack-gate.js";
 import { normalizeDsfControls } from "./controls.js";
-import { recordTouchAudio } from "../runtime-diagnostics.js";
+import { recordTouchAudio, startEngineTiming } from "../runtime-diagnostics.js";
 import { hasSnapshotPressure, readSnapshotExpression } from "../../../sequencer_tab/snapshot-expression.js";
 
 const normalized = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
@@ -58,8 +58,10 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
   };
   const build = async () => {
     signal?.throwIfAborted();
+    const timing = startEngineTiming("dsf");
     const nextContext = ensureSharedAudioContext();
     await loadModule(nextContext);
+    timing.mark("module");
     signal?.throwIfAborted();
     if (closed || stopping) throw new Error("DSF output closed during startup");
     disposeNode();
@@ -91,6 +93,8 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
     };
     clear();
     post({ command: "controls", controls: parameters });
+    timing.mark("node");
+    timing.done({ contextState: context.state });
   };
   const frequencyFor = cents => fundamental * 2 ** ((cents - referenceCents) / 1200);
   const synth = {
