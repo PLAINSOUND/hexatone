@@ -1,10 +1,11 @@
 # Local build toolchain
 
 Installed on Marc's Apple Silicon Mac, 2026-09-26; reused for the
-SuperSonic 0.99.0/DFM1 rebuild on 2026-11-18.
+SuperSonic 0.99.0/DFM1 rebuild on 2026-11-18 and the 0.105.0/DFM1 rebuild on
+2026-12-08.
 
-Versions follow SuperSonic 0.99.0 source revision
-`ddf37085585a0aa6df6cbc4bb36689ae02b75330`, whose Dockerfile and Clockwork build configuration
+Versions follow SuperSonic 0.105.0 source revision
+`468afc743cde5e7532184aac9874d487c6d85a93`, whose Dockerfile and Clockwork build configuration
 specify the nightly, Emscripten and wasm-bindgen versions below.
 
 | Tool | Version | Location / ownership |

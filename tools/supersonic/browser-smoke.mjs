@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import assert from "node:assert/strict";
-import { chromium } from "./upstream-099/node_modules/playwright/index.mjs";
+import { chromium } from "./upstream-105/node_modules/playwright/index.mjs";
 
 const core = process.argv[2] ?? "dfm1";
 const mode = process.argv[3] ?? "postMessage";
@@ -45,7 +45,9 @@ try {
     const { SuperSonic } = await import("/node_modules/supersonic-scsynth/dist/supersonic.js");
     const sonic = new SuperSonic({
       baseURL: new URL("/node_modules/supersonic-scsynth/dist/", location.href).href,
-      coreBaseURL: new URL(`/tools/supersonic/generated/${core}-core/`, location.href).href,
+      // dfm1 tests the committed core that Hexatone ships; baseline is the
+      // optional unmodified upstream build.
+      coreBaseURL: new URL(core === "dfm1" ? "/vendor/supersonic/core/" : "/tools/supersonic/generated/baseline-core/", location.href).href,
       mode, audioContextOptions: { sampleRate: 48000 },
     });
     const failures = [];
@@ -176,7 +178,10 @@ try {
     } finally { await sonic.destroy(); }
   }, { core, mode, envelopes, cycles });
   console.log(JSON.stringify(result, null, 2));
-  if (core === "dfm1") assert.equal(result.version, "0.99.0");
+  if (core === "dfm1") {
+    const { version } = JSON.parse(await readFile(path.join(root, "vendor/supersonic/core/package.json"), "utf8"));
+    assert.equal(result.version, version);
+  }
   if (core === "dfm1") assert(result.deviceOutput?.peak > 0 && result.deviceOutput.peak < 1);
   for (const instrument of result.instruments) {
     if (core === "baseline" && ["pluck", "tone"].includes(instrument.name)) {

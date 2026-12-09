@@ -7019,18 +7019,18 @@ __metadata:
   linkType: hard
 
 "supersonic-scsynth-core@file:vendor/supersonic/core::locator=plainsound-hexatone%40workspace%3A.":
-  version: 0.99.0
-  resolution: "supersonic-scsynth-core@file:vendor/supersonic/core#vendor/supersonic/core::hash=a1dcff&locator=plainsound-hexatone%40workspace%3A."
-  checksum: 10c0/fa920d13fe49a809839003e51806b3928e0c6fee6493b29049cb506eb9a7122db461a031f0b2997d15d4c9ce9da5de7e3ff1ee1d50cdb1ca6d2838c2f0c53081
+  version: 0.105.0
+  resolution: "supersonic-scsynth-core@file:vendor/supersonic/core#vendor/supersonic/core::hash=6ab79c&locator=plainsound-hexatone%40workspace%3A."
+  checksum: 10c0/083f19c3a1e3a893db6c984156373aa07de5f0e6309e223b89fd58bfcb9309ea0228f8f72e0010e333c3ca6bf07b335a65985405f8c55e6ddbee1ad877ea6db5
   languageName: node
   linkType: hard
 
 "supersonic-scsynth@file:vendor/supersonic/client::locator=plainsound-hexatone%40workspace%3A.":
-  version: 0.99.0
-  resolution: "supersonic-scsynth@file:vendor/supersonic/client#vendor/supersonic/client::hash=c70452&locator=plainsound-hexatone%40workspace%3A."
+  version: 0.105.0
+  resolution: "supersonic-scsynth@file:vendor/supersonic/client#vendor/supersonic/client::hash=83a95f&locator=plainsound-hexatone%40workspace%3A."
   dependencies:
     "@thi.ng/malloc": "npm:^6.1.128"
-  checksum: 10c0/8fbf3cf2810ba9359b9fc5d809e5f9f2d253cec987a9d80ee51e56c42cc360a0ff1bf630291ded1313f269949b7842b46051a2c5002a6e73d4ac60e40a8ae68f
+  checksum: 10c0/62436e2731c2385e80fe073910bd4c802760707b09de6ddf5b5e07229b0118aa5589d0a9f3e0404460ed7eb1b4c372d1ddbda10db4df887c26c143f67881d949
   languageName: node
   linkType: hard
 
