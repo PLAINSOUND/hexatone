@@ -1,6 +1,9 @@
 import { useState } from "preact/hooks";
 import { getTouchInputMode, setTouchInputMode } from "../shared/keyboard/touch-input-mode.js";
-import { getLatencyMeasurementEnabled, setLatencyMeasurementEnabled, markAudioTestStage } from "../shared/audio/runtime-diagnostics.js";
+import { getLatencyMeasurementEnabled, setLatencyMeasurementEnabled, markAudioTestStage, induceRenderStall } from "../shared/audio/runtime-diagnostics.js";
+import { measureAcousticRoundTrip } from "../shared/audio/acoustic-probe.js";
+
+const STALL_OPTIONS_MS = [100, 200, 500];
 
 export default function AudioDiagnostics({ keysRef, onSaveReport, onRecreateContexts, onCycleContexts, onRestartFluidSynthWorklet }) {
   const [mode, setMode] = useState(getTouchInputMode);
@@ -9,6 +12,10 @@ export default function AudioDiagnostics({ keysRef, onSaveReport, onRecreateCont
   const [stage, setStage] = useState("");
   const [recreating, setRecreating] = useState(false);
   const [resetStatus, setResetStatus] = useState("");
+  const [probing, setProbing] = useState(false);
+  const [probeStatus, setProbeStatus] = useState("");
+  const [stallMs, setStallMs] = useState(200);
+  const [stallStatus, setStallStatus] = useState("");
   return <fieldset>
     <legend>Audio Diagnostics{" "}
       <button type="button" class="section-collapse-toggle"
@@ -53,6 +60,33 @@ export default function AudioDiagnostics({ keysRef, onSaveReport, onRecreateCont
         markAudioTestStage(label); setStage(label);
       }}>Mark {label}</button>)}
     {stage && <p role="status">Recording stage: {stage}</p>}
+    <p class="settings-form__helper-text">Speaker-to-microphone delay plays eight clicks and detects them with the microphone, so it includes output buffering, the room and input buffering. Use it to compare before and after an event on the same device, route and volume, without reloading. On iPhone, using the microphone can change the audio route and latency while it runs.</p>
+    <button type="button" disabled={!measureLatency || probing} onClick={async () => {
+      setProbing(true);
+      setProbeStatus("Measuring: keep quiet for about six seconds…");
+      try {
+        const result = await measureAcousticRoundTrip();
+        setProbeStatus(result.roundTripMs
+          ? `Round trip: median ${result.roundTripMs.median.toFixed(1)} ms (range ${result.roundTripMs.min.toFixed(1)}–${result.roundTripMs.max.toFixed(1)} ms), ${result.detected} of ${result.clicks} clicks detected.`
+          : `No clicks detected (0 of ${result.clicks}). Raise the volume or move the device closer.`);
+      } catch (error) {
+        setProbeStatus(`Measurement failed: ${error.message ?? error}`);
+      } finally { setProbing(false); }
+    }}>Measure speaker-to-microphone delay</button>
+    {probeStatus && <p role="status">{probeStatus}</p>}
+    <p class="settings-form__helper-text">Stall test: blocks the shared audio thread once, as a large SoundFont load does, without loading anything. Measure the delay, stall, then measure again. Audio drops out briefly. The report records render stalls and buffer timing for each audio context while measurement is on.</p>
+    <label>Stall length{" "}
+      <select value={stallMs} disabled={!measureLatency} onChange={event => setStallMs(Number(event.currentTarget.value))}>
+        {STALL_OPTIONS_MS.map(ms => <option key={ms} value={ms}>{ms} ms</option>)}
+      </select>
+    </label>
+    <button type="button" disabled={!measureLatency} onClick={() => {
+      const target = induceRenderStall(stallMs);
+      setStallStatus(target
+        ? `Stalled audio context ${target.contextId} (${target.backends.join(", ")}) for ${stallMs} ms.`
+        : "No audio output is being monitored yet. Turn on a sound and play a note, then try again.");
+    }}>Stall audio thread</button>
+    {stallStatus && <p role="status">{stallStatus}</p>}
     <p class="settings-form__helper-text">Suspend and resume the existing audio contexts to check whether output delay clears. This releases notes but keeps engines and SoundFonts loaded. A failed cycle reports an error without rebuilding them.</p>
     <button type="button" disabled={recreating || !onCycleContexts} onClick={async () => {
       setRecreating(true);

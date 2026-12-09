@@ -63,7 +63,18 @@ describe("local OSC transport", () => {
     expect(transport.getDiagnostics().dispatch.queueRefusals.counts["ring full"]).toBe(30);
     transport.release();
   });
+  it("records no per-attack history unless latency measurement is enabled", () => {
+    const { sonic, transport } = setup();
+    sonic.getMetrics = () => ({});
+    sonic.getRawTree = () => ({ nodeCount: 0, droppedCount: 0, nodes: [] });
+    transport.send("/s_new", typed("tone", 100, 1, 1, "freq", 440), 57104);
+    const report = transport.getDiagnostics().dispatch;
+    expect(report.recentAttacks).toEqual([]);
+    expect(report.immediateMessages).toBe(1);
+    transport.release();
+  });
   it("captures bounded scheduled attacks, lifecycle replies and server failures for audio reports", () => {
+    setLatencyMeasurementEnabled(true);
     const { sonic, transport, incoming, started, ended } = setup();
     sonic.getMetrics = () => ({});
     sonic.getRawTree = () => ({ nodeCount: 5, droppedCount: 0, nodes: [] });

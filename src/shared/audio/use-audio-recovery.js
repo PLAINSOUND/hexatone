@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { createAudioRecovery, saveAudioReport } from "./recovery.js";
 import { getPendingSuperSonicDiagnostics } from "./supersonic/startup-diagnostics.js";
 import { createOutputOnsetMonitor } from "./output-onset.js";
-import { setOutputOnsetMonitor, recordTouchRender, audioRuntimeReport, recordAudioRuntime, captureInputTiming, recordEventLoopGap,
+import { setOutputOnsetMonitor, recordTouchRender, recordRenderTiming, audioRuntimeReport, recordAudioRuntime, captureInputTiming, recordEventLoopGap,
   getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "./runtime-diagnostics.js";
 import { blockAudioAttacks, allowAudioAttacks } from "./attack-gate.js";
 import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, muteFluidSynthForRecovery,
@@ -66,6 +66,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       heartbeatAt = now;
     };
     let heartbeat;
+    let tapRefresh;
     let taskObserver;
     let onsetMonitor;
     const stopLatency = () => {
@@ -74,6 +75,8 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       setOutputOnsetMonitor(null);
       clearInterval(heartbeat);
       heartbeat = undefined;
+      clearInterval(tapRefresh);
+      tapRefresh = undefined;
       for (const type of inputTypes) window.removeEventListener(type, capture, true);
       taskObserver?.disconnect();
       taskObserver = undefined;
@@ -81,9 +84,12 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     const updateLatency = () => {
       stopLatency();
       if (!getLatencyMeasurementEnabled()) return;
-      onsetMonitor = createOutputOnsetMonitor(() => synthRef.current, recordTouchRender);
+      onsetMonitor = createOutputOnsetMonitor(() => synthRef.current, recordTouchRender, recordRenderTiming);
       setOutputOnsetMonitor(onsetMonitor);
       onsetMonitor.refresh();
+      // Keep per-context render watching attached as engines start or are
+      // rebuilt, including while nothing is played (e.g. during a bank load).
+      tapRefresh = setInterval(() => onsetMonitor?.refresh(), 2000);
       heartbeatAt = performance.now();
       for (const type of inputTypes) window.addEventListener(type, capture, { capture: true, passive: true });
       heartbeat = setInterval(heartbeatTick, 25);

@@ -7,6 +7,44 @@ const measurementClocks = new WeakMap();
 let currentStage = null;
 let onsetMonitor;
 export function setOutputOnsetMonitor(monitor) { onsetMonitor = monitor; }
+
+// Render timing per AudioContext, from the output taps (measurement only).
+const renderTiming = new Map(); // contextId -> { watch, seconds, stalls, induced }
+const acousticProbes = [];
+const RENDER_SECONDS_KEPT = 300;
+const RENDER_EVENTS_KEPT = 50;
+const ACOUSTIC_PROBES_KEPT = 20;
+const keep = (list, value, limit) => {
+  list.push(value);
+  if (list.length > limit) list.shift();
+};
+export function recordRenderTiming(detail) {
+  if (!latencyEnabled || detail?.contextId == null) return;
+  const { type, contextId, ...rest } = detail;
+  let entry = renderTiming.get(contextId);
+  if (!entry) renderTiming.set(contextId, entry = { contextId, watch: null, seconds: [], stalls: [], induced: [] });
+  const row = { at: new Date().toISOString(), stageId: currentStage?.id ?? null, ...rest };
+  if (type === "render-watch") entry.watch = row;
+  else if (type === "render-timing") keep(entry.seconds, row, RENDER_SECONDS_KEPT);
+  else if (type === "render-stall") {
+    keep(entry.stalls, row, RENDER_EVENTS_KEPT);
+    recordAudioRuntime("render-stall", { contextId, backends: rest.backends, excessMs: rest.excessMs });
+  } else if (type === "render-stall-induced") {
+    keep(entry.induced, row, RENDER_EVENTS_KEPT);
+    recordAudioRuntime("render-stall-induced", { contextId, backends: rest.backends,
+      requestedMs: rest.requestedMs, blockedMs: rest.blockedMs });
+  }
+}
+// Diagnostic experiment: block one context's render thread once.
+export function induceRenderStall(ms) {
+  if (!latencyEnabled || !onsetMonitor?.induceStall) return null;
+  return onsetMonitor.induceStall(ms);
+}
+export function recordAcousticProbe(result) {
+  keep(acousticProbes, { stageId: currentStage?.id ?? null, ...result }, ACOUSTIC_PROBES_KEPT);
+  recordAudioRuntime("acoustic-round-trip", { roundTripMs: result.roundTripMs ?? null,
+    detected: result.detected, clicks: result.clicks });
+}
 let fluidSynthLifecycleProvider = null;
 export function registerFluidSynthLifecycleDiagnostics(provider) {
   fluidSynthLifecycleProvider = provider;
@@ -38,6 +76,8 @@ export function setLatencyMeasurementEnabled(enabled) {
   stages.length = 0;
   currentStage = null;
   eventLoopGaps.length = 0;
+  renderTiming.clear();
+  acousticProbes.length = 0;
   recordAudioRuntime("latency-measurement", { enabled });
   for (const listener of latencyListeners) listener();
 }
@@ -199,5 +239,9 @@ export function audioRuntimeReport() {
     events: [...events], pendingImports: [...imports].map(({ backend, url, started }) =>
     ({ backend, url, elapsedMs: performance.now() - started })), touchLatency: [...latency],
     eventLoopGaps: [...eventLoopGaps],
+    renderTiming: [...renderTiming.values()].map(entry => ({ ...entry,
+      seconds: [...entry.seconds], stalls: [...entry.stalls], induced: [...entry.induced] })),
+    acousticProbes: acousticProbes.map(probe => ({ ...probe })),
+    renderTimingMeaning: "One output tap per AudioContext compares wall-clock and audio time each render quantum. maxCallbackGapMs approximates the device buffer period and maxBurstQuanta the quanta rendered per buffer; a change in either after a stall suggests the output buffer changed. A render-stall is recorded when wall-clock time minus audio time rises at least 75 ms above its recent minimum: the render thread fell behind real time. skippedFrames counts audio frames the tap never saw. render-stall-induced rows are deliberate test stalls. acousticProbes are microphone round trips from click output to detected input, including output, input and acoustic delay; compare them before and after an event on the same device and route.",
   latencyMeaning: "Across engines, inputToOutputFirstSignalMs and inputToOutputAttackLevelMs measure time to rendering the first sample crossing 0.00001 and 0.01 full scale respectively at the individual engine output before master gain. These need 20 ms of preceding silence and exclude device buffering. outputProbeStatus explains unavailable or incomplete measurements. inputAgeMs is event timestamp to the browser note handler (mouse, keyboard or touch). eventToCaptureMs ends at window capture; captureToHandlerMs measures propagation to the canvas handler. handlerPreparationMs is included in dispatchMs (handler entry to backend submission). recentEventLoopDelayMs is the largest 25ms timer delay observed in the preceding second, contextual evidence only, not an additive latency. Pre-capture delay cannot distinguish OS/browser input processing from main-thread waiting. inputToRenderMs measures event to FluidSynth rendered attack block using millisecond wall clocks; handlerToRenderMs excludes input age, and renderReplyDelayMs measures the return-message delay. inputToFirstSignalRenderMs observes the first non-silent mixed-output block after an attack from silence; it includes the sound envelope but excludes browser/device output buffering. These wall-clock measurements are approximate and clock jumps invalidate them. inputToRenderConfirmationMs includes the return-message trip and main-thread waiting. estimatedOutputMs adds scheduling and browser latency estimates; it excludes envelopes, engine queues and speaker measurement. Missing output latency is unknown, not zero. Async attacks are not attributed." };
 }

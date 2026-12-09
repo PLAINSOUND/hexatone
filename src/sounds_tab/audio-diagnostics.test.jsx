@@ -63,7 +63,7 @@ it("switches input immediately and saves through the existing report action", ()
   const save = vi.fn();
   render(<AudioDiagnostics keysRef={{ current: { configureTouchInput } }} onSaveReport={save} />);
   fireEvent.click(screen.getByRole("button", { name: "Show Audio Diagnostics settings" }));
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "pointer" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Touchscreen events" }), { target: { value: "pointer" } });
   expect(configureTouchInput).toHaveBeenCalledWith("pointer");
   fireEvent.click(screen.getByRole("button", { name: "Save audio report" }));
   expect(save).toHaveBeenCalledOnce();
@@ -112,4 +112,24 @@ it("marks a worklet-only restart and serializes diagnostic reset buttons", async
   expect(audioRuntimeReport().testStages.map(stage => stage.label)).toEqual(["Baseline", "FluidSynth worklet restarted"]);
   expect(cycle).not.toHaveBeenCalled();
   expect(recreate).not.toHaveBeenCalled();
+});
+it("keeps the microphone probe and stall test disabled until latency measurement is on", () => {
+  render(<AudioDiagnostics keysRef={{ current: null }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show Audio Diagnostics settings" }));
+  const probe = screen.getByRole("button", { name: "Measure speaker-to-microphone delay" });
+  const stall = screen.getByRole("button", { name: "Stall audio thread" });
+  expect(probe.disabled).toBe(true);
+  expect(stall.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Measure audio latency" }));
+  expect(probe.disabled).toBe(false);
+  expect(stall.disabled).toBe(false);
+  fireEvent.click(stall);
+  screen.getByText(/No audio output is being monitored yet/);
+});
+it("reports a probe failure when microphone input is unavailable", async () => {
+  render(<AudioDiagnostics keysRef={{ current: null }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show Audio Diagnostics settings" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Measure audio latency" }));
+  fireEvent.click(screen.getByRole("button", { name: "Measure speaker-to-microphone delay" }));
+  await screen.findByText(/Measurement failed: Microphone input is not available/);
 });

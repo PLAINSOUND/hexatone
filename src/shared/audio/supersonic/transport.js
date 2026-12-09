@@ -5,7 +5,7 @@
 import { getOutputTransaction, scheduledOutputTime } from "../../midi/output-transaction.js";
 import { warnLog } from "../../../debug/logging.js";
 import { audioAttackAllowed } from "../attack-gate.js";
-import { recordTouchAudio, recordTouchRender } from "../runtime-diagnostics.js";
+import { getLatencyMeasurementEnabled, recordTouchAudio, recordTouchRender } from "../runtime-diagnostics.js";
 import { createOutputDiagnostics } from "./output-diagnostics.js";
 
 // Retiring engines no longer belong to the active output graph, but PANIC
@@ -63,7 +63,9 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
       }
     }
     const delay = Number.isFinite(timestamp) ? (timestamp - performance.now()) / 1000 : 0;
-    if (address === "/s_new") {
+    // Per-attack history is measurement-only: no allocation on the live note
+    // path unless Measure audio latency is enabled.
+    if (address === "/s_new" && getLatencyMeasurementEnabled()) {
       const controls = {};
       for (let i = 4; i + 1 < args.length; i += 2) controls[args[i]] = args[i + 1];
       remember(recentAttacks, { submittedAtMs: performance.now(), nodeId: args[1],

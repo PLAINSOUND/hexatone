@@ -36,7 +36,8 @@ it("installs latency probes only while enabled and cleans them up", () => {
     const baseline = vi.getTimerCount();
     expect(add.mock.calls.some(([type]) => type === "touchmove")).toBe(false);
     setLatencyMeasurementEnabled(true);
-    expect(vi.getTimerCount()).toBe(baseline + 1);
+    // Heartbeat probe and the output-tap refresh.
+    expect(vi.getTimerCount()).toBe(baseline + 2);
     expect(add.mock.calls.some(([type]) => type === "touchmove")).toBe(true);
     setLatencyMeasurementEnabled(false);
     expect(vi.getTimerCount()).toBe(baseline);
