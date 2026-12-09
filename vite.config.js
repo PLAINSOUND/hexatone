@@ -14,12 +14,12 @@ import process from 'process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'node:child_process';
+import packageJson from './package.json' with { type: 'json' };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const packageJson = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'),
-);
+// Imported, not read from disk, so the dev server restarts (and the HEXATONE
+// tab shows the new version) whenever package.json changes.
 const appVersion = packageJson.version || '0.0.0';
 let buildRevision = process.env.GITHUB_SHA || null;
 let buildTrackedChanges = null;
