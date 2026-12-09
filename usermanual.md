@@ -4,115 +4,112 @@ Updated: 2026-12-09
 
 ## About
 
-Plainsound Hexatone is an open-source microtonal keyboard and sequencer that runs in your browser. Play and retune a hexagonal keyboard with touch, computer keys, or MIDI. Shape sounds with custom built-in synthesis engines, or play your own SoundFonts. The Helmholtz-Ellis JI Pitch Notation calculator lets you explore how a just-intonation spelling relates to a frequency, ratio, or cents value.
+Plainsound Hexatone is an open-source microtonal keyboard and sequencer that runs in your browser. Play and retune a hexagonal keyboard with touch, computer keys, or MIDI. Shape sounds with custom built-in synthesis engines, or play your own SoundFonts. The Helmholtz-Ellis JI Pitch Notation calculator shows how a just-intonation spelling relates to a frequency, ratio, or cents value.
 
-`HEXATONE` is a microtonal workspace based on a two-dimensional hexagonal pitch layout invented by Erv Wilson. `SEQUENCER` edits and plays chord progressions captured in Hexatone. `SOUNDS` and `MIDI` have settings for built-in sounds and MIDI input/output. `BIND` stores keyboard and MIDI controller assignments. `CALC` makes JI calculations (HEJI spelling, frequency, cents deviation, and rationalisation).
+HEXATONE is a microtonal workspace based on a two-dimensional hexagonal pitch layout invented by Erv Wilson. SEQUENCER edits and plays chord progressions captured in HEXATONE. SOUNDS and MIDI hold the settings for built-in sounds and for MIDI input and output. BIND stores keyboard and MIDI controller assignments. CALC makes JI calculations: HEJI spelling, frequency, cents deviation, and rationalisation.
 
 ## Features
 
 - customisable keyboard layouts and tunings
 - play with touch, mouse, computer keyboard, and MIDI
 - polyphonic built-in sounds with tuning and expression: DSF synthesis, samples, a SoundFont player, and four SuperCollider/SuperSonic layers
-- a scale table for editing tunings: use any degree as a reference note, adjust any pitch to any frequency, use scales of any size across the full frequency range
-- JI tools for rationalisation of cents-based intervals, modulation to any scale degree, automatic HEJI Notation and key colours derived from a ratio’s prime exponents
-- MIDI input from standard keyboards, MPE devices, or multichannel controllers like Haken Continuum, Exquis, LinnStrument, Lumatone; known controller geometries are correlated with on-screen scale layouts and assigned specialised controls
+- a scale table for editing tunings: use any degree as the reference note, tune any pitch to any frequency, and use scales of any size across the full frequency range
+- JI tools: rationalisation of cents-based intervals, modulation to any scale degree, automatic HEJI notation, and key colours derived from each ratio’s prime exponents
+- MIDI input from standard keyboards, MPE devices, and multichannel controllers such as Haken Continuum, Exquis, LinnStrument, and Lumatone; known controller geometries are matched to the on-screen layout and get specialised controls
 - tuning of external synths and DAWs:
-    - Monophonic Single-Channel MIDI
-    - MIDI Tuning: MTS Real-Time or Tuning Map
-    - MPE
-    - OSC output arguments to local SuperCollider using a WebSocket + OSC bridge
-      - freq, bend, pressure, expressionY, on_vel, off_vel, vol, gate
-      - quick_release, quick_release_time, retrigger_mode
+  - Monophonic Single-Channel MIDI
+  - MIDI Tuning: MTS Real-Time or Tuning Map
+  - MPE
+  - OSC output to a local SuperCollider through a WebSocket + OSC bridge, with the arguments:
+    - `freq`, `bend`, `pressure`, `expressionY`, `on_vel`, `off_vel`, `vol`, `gate`
+    - `quick_release`, `quick_release_time`, `retrigger_mode`
 - step sequencer and calculator
 
 ## Quick Start
 
-To explore scales, compare tunings, build and recall chords:
+To explore scales, compare tunings, and build and recall chords:
 
-- open Hexatone in the browser, choose a tuning, close the sidebar
-- if Web Audio needs a user interaction to resume on your device, an alert will appear
+- open Hexatone in the browser, choose a tuning, and close the sidebar
+- if your device needs a user interaction before audio can start, an alert appears
 - play with touch, mouse, or computer keyboard
-  - **Windows touchscreen users:** Turn off the two-finger press-and-hold gesture and the three- and four-finger touch gestures in **Settings → Bluetooth & devices → Touch**.
-- try the on-screen `OCT` and `SUSTAIN` controls, re-open the sidebar
-- in the `HEXATONE` tab, open the toggle beside `Scale Settings` to reveal and edit the scale table
-    - drag to retune individual scale degrees while sustaining
-    - click on the arrow to obtain suggested rational pitches
-- capture sounding notes as snapshots with the on-screen button or press *SHIFT+ENTER*
-- open `SEQUENCER` tab to edit, navigate, and play the snapshots
-- choose a built-in sequence, scroll down to `Edit & Play`
-- use `PLAY FROM` to step through sounds or the `TIMED PLAYBACK` transport for automation
-- change to the `SOUNDS` tab; try different sound combinations while the sequencer is playing
-    - under `Built-in DSF Synthesis` adjust envelopes for volume and timbre
-    - under `Built-in Samples` change `Instrument`
-    - under `Built-in SoundFont Player`, add a bank with `Load SoundFonts`, then use a sound preset or select the bank yourself in `Current SoundFont`
-    - under `Built-in scsynth` try mixing the layers and adjusting `Brightness`
-- open `MANUAL` for complete documentation, or use *… more* for contextual help
+  - **Windows touchscreen users:** turn off the two-finger press-and-hold gesture and the three- and four-finger touch gestures in *Settings → Bluetooth & devices → Touch*.
+- try the on-screen `OCT` and `SUSTAIN` controls, then reopen the sidebar
+- in HEXATONE, open the toggle beside `Scale Settings` to show the scale table
+  - drag to retune individual scale degrees while sustaining
+  - click the arrow for suggested rational pitches
+- capture sounding notes as a snapshot with the on-screen button or *Shift+Enter*
+- in SEQUENCER, choose a built-in sequence and scroll down to `Edit & Play`
+- use `PLAY FROM` to step through it, or `TIMED PLAYBACK` to play it automatically
+- in SOUNDS, try different sound combinations while the sequencer plays:
+  - `Built-in DSF Synthesis`: adjust the volume and timbre envelopes
+  - `Built-in Samples`: change `Instrument`
+  - `Built-in SoundFont Player`: add a bank with `Load SoundFonts`, then choose a sound preset or select the bank in `Current SoundFont`
+  - `Built-in scsynth`: mix the layers and adjust `Brightness`
+- open MANUAL for the full documentation, or use *… more* for contextual help
 
 ## Sequencing
 
-- capture currently sounding or sustained notes (*SHIFT+ENTER*); a collapsible palette appears: click to play, drag to reorder, x to delete, toggle `SNAP` to compare the chord rendered in different tunings
-- switch tabs to `SEQUENCER`, edit the snapshot data in detail by adjusting pitch, note positions, and expression data; a step sequence of cues based on positions is generated automatically
-- a `Sequence` is a collection of snapshots, ordered and numbered, along with the relative position of individual events (cues), bars with time signatures, tempo markers, and repeat markers; multiple sequences may be saved and loaded as .json files; sequences are kept in local browser storage and may be swiftly reloaded from the menu to play different sections or pieces
-- a `Snapshot` is a captured chord or note collection including momentary expression data; it can be replayed as a full vertical sonority (stepping by snapshots) or automatically arpeggiated; snapshots may be ordered and are automatically re-numbered; for example, try stepping through automatically arpeggiated snapshots in the built-in sequence “Seeds of Skies, Alibis”
-- `Cues` are generated automatically when the relative start and end positions of individual notes comprising a snapshot are edited, creating derived event steps; the global position of events is relative to the snapshot in which they occur; stepping by cues follows the global order of events, so cues may combine events from multiple snapshots; for example, compare the built-in sequences “FALL”, in which each snapshot is a chord, and cues turn that chord into a contrapuntal unfolding phrase using changing time signatures and tuplets in `TIMED PLAYBACK`, to “Fleeting flight sleeping woke” in which each snapshot is usually only a single note and cues are built from overlapping sustained snapshots, with `TIMED PLAYBACK` using tempo changes to create immediate and gradual transitions
-- `Bars` have a user-defined time signature expressed as a fraction of one whole note: the denominator expresses what fraction of a whole note is considered one beat, and the numerator expresses how many beats comprise the bar
-  - example: in a time signature like 6/7, 7 means the beat length is 1/7 of a whole note = one septuplet subdivision of a whole note, and 6 means this bar is made up of 6 septuplets
-  - a bar allows the global positioning of events to be expressed in rational time units (beats, fractions of beats)
-  - barlines may occur at valid boundaries in global sequence-position space, i.e., between snapshots; bars cannot be placed within a snapshot
-  - for most applications, bars can be automatically generated at snapshot boundaries; any extra bars that are not needed may be deleted
-- a user-defined tempo marker can occur anywhere in sequence position space; it is expressed as a beat fraction and a tempo in bpm, for example `1 / 4 = 60 bpm`; clicking on the word `tempo:` transforms the immediate tempo change to a gradual tempo transition `target`, which means that a transition occurs from the previous tempo marker to reach the target tempo at the specified position
-- repeat start and repeat end markers can occur anywhere in sequence position space; the start marker defines the return point and the end marker carries a repeat count (default `2x`)
-- multiple events at the same global position follow an order of precedence rule: `note-offs` of previously triggered notes → `repeat end` → `repeat start` → `tempo` → `bar` → new `note-ons` → new `note-offs`; notes are ordered by pitch with the largest frequency value first (higher notes are above lower notes, as in music notation)
-- the sequence uses one exact global position space defined by the numbering of its ordered snapshots: bars, tempo markers, and repeats organise navigation and timed playback without acting as containers for the note events; when a snapshot is moved around, the relative proportions between its constituent events remain stable, but their speed in timed playback is scaled by the number of snapshots comprising a bar as well as its time signature
+- Capture sounding or sustained notes with *Shift+Enter*. A collapsible palette appears: click a snapshot to play it, drag to reorder, x to delete; `Snap to current tuning` compares the chord in different tunings.
+- In SEQUENCER, edit the pitch, note positions, and expression of each snapshot. A step sequence of cues is generated from the positions automatically.
+- A sequence is an ordered, numbered collection of snapshots, together with the positions of individual events (cues), bars with time signatures, tempo markers, and repeat markers. Sequences are kept in browser storage, where they can be reloaded from the menu to switch between sections or pieces, and can be saved and loaded as .json files.
+- A snapshot is a captured chord or note collection with its momentary expression data. It can be replayed as a whole sonority or arpeggiated automatically. Snapshots are renumbered when reordered. For example, step through the arpeggiated snapshots of the built-in sequence “Seeds of Skies, Alibis”.
+- Cues are created when you move the start or end of individual notes away from their snapshot’s position. Event positions are global, counted relative to the snapshot an event belongs to, and stepping by cues follows that global order, so one cue can combine events from several snapshots. Compare two built-in sequences:
+  - “FALL”: each snapshot is a chord, and cues unfold it into a contrapuntal phrase, using changing time signatures and tuplets in timed playback
+  - “Fleeting flight sleeping woke”: most snapshots are single notes, cues come from overlapping sustained snapshots, and tempo changes create sudden and gradual transitions
+- A bar has a time signature expressed as a fraction of a whole note: the denominator sets the beat (that fraction of a whole note), and the numerator the number of beats.
+  - example: 6/7 is six beats, each one septuplet (1/7) of a whole note
+  - bars express event positions in rational time units: beats and fractions of beats
+  - barlines fall only between snapshots, never inside one
+  - bars can be generated automatically at snapshot boundaries; delete any you don’t need
+- A tempo marker can sit anywhere and gives a beat fraction and a tempo, for example 1/4 = 60 bpm. Clicking the word `tempo:` turns it into a `target`: a gradual transition from the previous tempo marker that reaches the target tempo at this position.
+- Repeat-start and repeat-end markers can sit anywhere. The start marks the return point; the end carries the repeat count (default 2x).
+- Events at the same position follow this order: note-offs of earlier notes → repeat end → repeat start → tempo → bar → new note-ons → new note-offs. Notes are ordered by pitch, highest first, as in staff notation.
+- All positions live in one global space numbered by the snapshots. Bars, tempo markers, and repeats organise navigation and timed playback; they don’t contain note events. Moving a snapshot keeps the proportions between its events, but their speed in timed playback depends on how many snapshots fill a bar and on its time signature.
 
 ## Components
 
 ### Keyboard Canvas
 
-- draws the current scale in a hexagonal 2D layout, defined by:
-    - central scale degree
-    - hex size
-    - scale steps traversed by moving one hex to the right
-    - scale steps traversed by moving one hex to the right and down
-    - rotation measured in degrees clockwise
-- key labels may be blank, show scale information, custom names, or generated HEJI spellings
-- key colours may be edited manually or generated
+The canvas draws the current scale in a hexagonal 2D layout, defined by:
+
+- central scale degree
+- hex size
+- scale steps for one hex to the right
+- scale steps for one hex down and to the right
+- rotation in degrees clockwise
+
+For key labels and colours, see [Key Labels](#manual-key-labels) and [Key Colours](#manual-key-colours).
 
 ### Sidebar Settings
 
-In the `HEXATONE` tab, `Keep screen awake`, below `Restore Tuning and Sequence on reload`, prevents
-automatic screen locking during playback or held notes when the browser permits
-it. The preference is saved independently of tuning restoration. Manual locking
-and system power-saving restrictions can still interrupt audio.
-
-`HEXATONE`
+- HEXATONE
   - Built-in Tunings
   - User Tunings
   - Name and Description
   - Scale Settings / Scale Table
   - Hexatone Layout
-`SEQUENCER`
+- SEQUENCER
   - Built-in Sequences
   - User Sequences
   - Name and Description
   - Snapshots
   - Copy & Insert
   - Edit & Play / Sequence Event List
-`SOUNDS`
+- SOUNDS
   - User Sounds
   - Built-in DSF Synthesis
   - Built-in Samples
   - Built-in SoundFont Player (based on FluidSynth)
-  - Built-in scsynth (SuperSonic / OSC to external SuperCollider)
-`MIDI`
+  - Built-in scsynth (SuperSonic, or OSC to an external SuperCollider)
+- MIDI
   - MIDI Setup
   - MIDI Input
   - MIDI Output (Monophonic Single-Channel / MTS / MPE)
-`BIND`
+- BIND
   - User Keybindings
   - Name and Description
   - Keybindings, grouped by destination tab
-`CALC`
+- CALC
   - Reference
   - HEJI Spelling
   - Palette Input
@@ -120,97 +117,90 @@ and system power-saving restrictions can still interrupt audio.
   - Rationalisation Search
   - Calculated Data
   - Nearby Rational Pitches
-`MANUAL`
+- MANUAL
   - User guide and table of contents
 
 ### Performance Controls
 
 Buttons along the bottom of the app, also mapped to key commands:
 
-- `SNAPSHOT` button (*SHIFT+ENTER*) captures currently played and/or sustained notes
-    - `SNAPSHOTS` palette appears with a list of sounds and controls to trigger or stop them; sounds may be reordered or deleted
-    - `Snap to current tuning` applies a chord-aware best fit drawn from notes in the currently selected scale
-    - go to `SEQUENCER` to edit snapshots into a score for timed playback
-- `OCT` (*SHIFT+arrow*) is active when canvas is in focus
-  - press *SHIFT + up / down arrow* to change octaves
-  - click the word `OCT` or press *SHIFT + left / right arrow* to toggle between two states: retune the next played note or (darker colour) retune all sounds immediately
-- `SUSTAIN` (*SHIFT+ESC* / *F8*): the on-screen control toggles hands-free sustain; playing a sustained note again turns it off rather than adding another voice
-    - after clicking the canvas, hold *SPACE* for momentary pedal sustain, even with the sidebar open; the on-screen control lights while pressed. Repeatedly playing a note adds new voices while its earlier voices keep sounding, allowing layers of the same pitch. Release SPACE to clear sustained notes, including individual Shift latches. Physically held notes continue until released. 
-   - *SHIFT+note key* sustains one note independently; play it again or click its hex to release it
-- `MOD` (*SHIFT+BACKQUOTE / °*): toggle to activate or deactivate modulation mode (see detailed description below)
-    - a single played or already playing note is treated as the source degree
-    - next overlapping note becomes target degree (no additional sound is triggered)
-    - the target scale degree is retuned to the pitch of the source degree and the entire scale is transposed accordingly
-    - layout is determined by `Modulation Style`
-        - `Moveable Do / Fixed Layout` shifts the scale frequency globally while maintaining layout and appearance
-        - `Fixed Do / Moveable Layout` keeps the source note “in place” but changes its scale degree to that of the target degree, re-anchoring the layout
-    - `MODULATION HISTORY` palette appears indicating
-        - `1/1 Shift` in cents (total of all transpositions)
-        - list of captured modulations: Source — Target, cents deviation, step buttons to modulate, x to delete (visible only when modulation has returned back to starting pitch)
-- `PANIC` (*SHIFT+BACKSPACE / DELETE*): kills sounding notes as nicely as possible
+- `SNAPSHOT` (*Shift+Enter*) captures the notes being played or sustained
+  - the `SNAPSHOTS` palette lists them with controls to play or stop each; drag to reorder, x to delete
+  - `Snap to current tuning` fits the chord to the nearest notes of the current scale, taking the whole chord into account
+  - edit snapshots into a score for timed playback in SEQUENCER
+- `OCT` works while the canvas has focus
+  - *Shift+↑/↓* changes octave
+  - click OCT or press *Shift+←/→* to switch between retuning the next played note and (darker colour) retuning all sounds immediately
+- `SUSTAIN` (*Shift+Esc* or *F8*) toggles hands-free sustain; playing a sustained note again turns it off rather than adding another voice
+  - after clicking the canvas, hold *Space* for momentary pedal sustain, even with the sidebar open; the on-screen control lights while pressed. Playing a note again adds a voice while earlier voices keep sounding, layering the same pitch. Releasing *Space* clears sustained notes, including Shift latches; physically held notes continue until released.
+  - *Shift+note key* sustains one note on its own; play it again or click its hex to release it
+- `MOD` (*Shift+Backquote*, or *Shift+°* on some keyboards) switches modulation mode on and off; see [Modulation](#manual-modulation)
+- `PANIC` (*Shift+Backspace* or *Delete*) stops all sounding notes as gently as possible
 
 ## HEXATONE tab
 
-Hexatone supports various controllers and uses a 2D hexagonal layout to represent tunings. It acts as a bridge for devices connected in the `MIDI` tab, allowing multiple software tools and instruments to receive coordinated tuning and expression data from multichannel and MPE devices.
+Hexatone supports various controllers and uses a 2D hexagonal layout to represent tunings. It also acts as a bridge for devices connected in MIDI, sending coordinated tuning and expression data from multichannel and MPE devices to several instruments and programs.
+
+`Keep screen awake`, below `Restore Tuning and Sequence on reload`, prevents automatic screen locking during playback or held notes, where the browser permits. It is saved separately from tuning restoration. Locking the screen manually or system power saving can still interrupt audio.
 
 ### Mouse, Touch, Computer Keyboard
 
-Click or tap the on-screen hexes to play notes. Click the canvas to use the computer keyboard as a simple isomorphic controller, even while the sidebar is open. The H key is mapped automatically to play the central degree at the centre of the canvas. Pressing *SHIFT* and a note-triggering key alternately latches and releases that particular note, allowing note-by-note sustains. When a sidebar field requiring typing is clicked, the keybindings to canvas are automatically released. To resume playing, click again on the canvas.
+Click or tap the hexes to play. Click the canvas to use the computer keyboard as a simple isomorphic controller, even with the sidebar open; *H* plays the central degree. *Shift* plus a note key alternately latches and releases that note, for note-by-note sustain.
+
+Faders and other non-typing controls in SOUNDS, MIDI, and Scale Settings leave the keyboard active. Clicking a field that takes typing suspends the keyboard and releases sustained notes; click the canvas or close the sidebar to resume.
 
 ### Presets
 
-Hexatone includes built-in tunings and supports user presets. You may import a Scala file or a previously saved Hexatone tuning preset .json file. You can also import a folder of scales and hexatone presets.
+Hexatone includes built-in tunings and supports user presets. Import a Scala file, a saved Hexatone tuning (.json), or a whole folder of scales and presets.
 
-- create a scale in Scala or Scale Workshop and import it into Hexatone
-- edit `Name and Description`, save as a `User Tuning`, try changing the `Hexatone Layout`
-- play, experiment with `SUSTAIN`, `OCT`, `MOD`
+- create a scale in Scala or Scale Workshop and import it
+- edit `Name and Description`, save as a user tuning, and try changing `Hexatone Layout`
+- play, and experiment with `SUSTAIN`, `OCT`, and `MOD`
 - tune scale degrees against drones, held chords, or other instruments
 - try different `Rationalisation Settings` and compare how the scale changes
-- make snapshots; preserve useful scale variations as presets
-- export as .json file to easily share or reimport settings and metadata
+- take snapshots, and keep useful scale variations as presets
+- export a .json file to share or reimport settings and metadata
 
 ### Scale Settings / Hexatone Layout
 
-`Scale Settings` toggles to reveal `HEJI Spelling` controls, a table layout of the scale degrees, and additional features.
+`Scale Settings` reveals the `HEJI Spelling` controls, the scale table, and related features. `Hexatone Layout` reveals the mapping from scale to canvas, the rotation, `Central Scale Degree`, and `Hex Size`.
 
-`Hexatone Layout` toggles to reveal scale to canvas mapping parameters and rotation, in addition to `Central Scale Degree` and `Hex Size`.
-
-- assign a reference frequency (Hz) to any scale degree, directly to 1/1 (scale degree 0), or to the `HEJI Anchor (Spelling Note with 0¢ deviation)`; all three frequency assignment options interact and update each other accordingly
-- change scale size
-- set the equave (interval of transposition at which the scale pattern repeats)
-- perform quick actions to generate an equal division of any interval into a scale of the chosen size
-- set `Modulation Style` (see also the `MOD` button entry under [Performance Controls](#manual-performance-controls)) and the description of Modulation below
-    - `Moveable Do / Fixed Layout` shifts the scale frequency globally while maintaining layout and appearance
-    - `Fixed Do / Moveable Layout` keeps the source note “in place” but changes its scale degree to that of the target degree, re-anchoring the layout
-- key colours can be edited manually or derived automatically with a user-definable palette of colours
-- key labels can be edited manually or HEJI notation may be derived automatically from a user-specified `HEJI Anchor`, visibility of equave numbers can be toggled
+- assign a reference frequency (Hz) to any scale degree, to 1/1 (degree 0), or to the `HEJI Anchor (Spelling with 0¢ Deviation)`; the three update each other
+- change the scale size
+- set the equave, the interval at which the scale pattern repeats
+- generate an equal division of any interval with the chosen number of steps
+- set `Modulation Style` (see [Modulation](#manual-modulation); the `MOD` button is under [Performance Controls](#manual-performance-controls))
+- edit key colours manually or derive them from a palette (see [Key Colours](#manual-key-colours))
+- edit key labels manually or derive HEJI notation from the `HEJI Anchor`, and show or hide equave numbers (see [Key Labels](#manual-key-labels))
 
 ### Modulation
 
-- `MOD` (*SHIFT + Backquote / °*): initiates a modulation
-- as single notes are played, they become "source notes"
-- these may be transferred to a "target note" by simultaneously playing a second key (which will NOT sound)
-- instead, the frequency of the source note will be automatically assigned to the scale degree of the target note, and the scale will automatically be transposed accordingly
-- the canvas layout responds according to the `Modulation Style` setting
-- a floating palette of `MODULATION HISTORY` appears, tracking all user-initiated modulations, counting the number of steps taken
-- clicking the arrows takes further steps by the same transposition interval (in either direction)
-- once a modulation pathway returns to zero it may be clicked away or retained for further use
-- modulation updates both sounding relationships and the displayed notation context
-- modulation history can be used as a live record of changing reference-frame decisions during performance or analysis
-- modulation history may be reset globally, returning to the saved tuning
+`MOD` (*Shift+Backquote*, or *Shift+°* on some keyboards) starts a modulation:
+
+- a single played or already sounding note becomes the source
+- a second, overlapping note selects the target; it does not sound
+- the target degree takes the source’s frequency, and the whole scale is transposed accordingly
+- `Modulation Style` sets how the layout responds:
+  - `Moveable Do / Fixed Layout` shifts the scale’s frequency while keeping the layout and its appearance
+  - `Fixed Do / Moveable Layout` keeps the source note in place but gives it the target’s scale degree, re-anchoring the layout
+- the `MODULATION HISTORY` palette shows `1/1 Shift`, the total transposition in cents, and lists each modulation: source → target, cents deviation, the number of steps taken, and arrows to take further steps by the same interval in either direction
+- once a modulation path returns to zero, delete it with x or keep it for further use
+- modulation updates both the sounding relationships and the notation
+- the history is a live record of changing reference frames during performance or analysis
+- it can be reset globally, returning to the saved tuning
 
 ### Key Colours
 
-Use the `Key Colours` menu to choose how note colours are shown on the keyboard and in the scale table. There are three modes:
+`Key Colours` sets how note colours appear on the keyboard and in the scale table:
 
-- `Manual` uses stored note colours; individual keys may be manually edited, compared, and committed in the scale table
-- `Auto` provides algorithmically suggested variants for JI pitches based on component primes, interval structure, and Bosanquet layout of diatonic/chromatic notes; in addition to the default settings users may save custom palettes
-- `Spectrum` automatically generates a continuous colour spectrum around a chosen central hue and maps it across the scale
-- both automatic modes may be committed and edited further manually
+- `Manual` uses stored colours; edit, compare, and commit individual keys in the scale table
+- `Auto` suggests colours for JI pitches from their primes, their interval structure, and the Bosanquet layout of diatonic and chromatic notes; you can save custom palettes alongside the defaults
+- `Spectrum` spreads a continuous spectrum around a chosen central hue across the scale
+- colours from either automatic mode can be committed and then edited manually
 
 ### JI Palette by Primes
 
-Key colouring helps identify prime factors in rational intonation (JI), using the following shape:
+Key colours identify the prime factors of rational (JI) pitches:
 
 | Prime | Colour |
 | --- | --- |
@@ -229,366 +219,310 @@ Key colouring helps identify prime factors in rational intonation (JI), using th
 | 43° | amber |
 | 47° | magenta |
 
-Combinations of primes saturate and blend these colours accordingly. Auto-generated JI key colours may use custom palettes defined by the user.
+Combinations of primes blend and saturate these colours. Automatic JI colours can use your own palettes.
 
 ### Key Labels
 
-Choose which information (`Blank Keys`, `Scale Degrees`, `Scala Data`, `Scale Cents`, `Names`, `HEJI`) is displayed on the keys. `Equave Numbers` may be toggled on or off for each label style. HEJI spelling is derived based on the options described below. Users may choose tempered accidentals + cents or JI accidental symbols. Primes > 47 or irrational pitches are given tempered notation + cents deviation. Notation is responsive to the current rational reading of the scale; after tuning edits or modulation, displayed note names update. When automatically generated HEJI labels are edited, the scale updates accordingly. Note that HEJI names for non-octave equaves are currently not implemented.
+`Key Labels` chooses what the keys show: `Blank Keys`, `Scale Degrees`, `Scala Data`, `Scale Cents`, `Names`, or `HEJI`. `Equave Numbers` can be toggled for each style.
+
+HEJI labels follow the spelling settings below, with either JI accidentals or tempered accidentals plus cents. Primes above 47 and irrational pitches get tempered notation with cents. Labels follow the current rational reading of the scale and update after tuning edits or modulation; editing a generated HEJI label retunes the scale. HEJI names for non-octave equaves are not yet implemented.
 
 ### HEJI Spelling
 
-Users may specify a spelling reference with 0¢ deviation. This need not be part of the scale, but it must be expressed relative to scale degree 0 (1/1). If the relationship to the scale is not expressed rationally, the resulting notation will be tempered accidentals + cents deviations. If it is expressed as a ratio, rational scale degrees obtain HEJI accidentals unless the user specifies `Tempered Accidentals Only`.
+Set a spelling reference with 0¢ deviation. It need not belong to the scale, but it is defined relative to scale degree 0 (1/1). If that relationship is not a ratio, notation uses tempered accidentals with cents. If it is a ratio, rational scale degrees get HEJI accidentals unless `Tempered Accidentals Only` is selected.
 
-The spelling reference is defined by four linked fields:
+Four linked fields define the reference; editing one updates the others where possible:
 
-- `Notation (Spelling)`: the note name and accidental used as the 0¢ spelling reference
-- `Ratio/Cents from 1/1`: the interval from scale degree 0 to the spelling reference
-- `Spelling Frequency`: the frequency of the spelled reference pitch
+- `Notation (Spelling)`: the note name and accidental used as the 0¢ reference
+- `Ratio/Cents from 1/1`: the interval from scale degree 0 to the reference
+- `Spelling Frequency`: the frequency of the spelled reference
 - `Frequency of 1/1`: the frequency of scale degree 0
 
-Editing one linked reference field updates the others where possible.
-
-Changing `Ratio/Cents from 1/1` recalculates the reference spelling while preserving the original spelling of 1/1, including when switching to cents and back to a ratio. An explicit edit to `Notation (Spelling)` establishes a new spelling reference.
+Changing `Ratio/Cents from 1/1` recalculates the reference spelling but keeps the original spelling of 1/1, even when switching to cents and back to a ratio. Editing Notation (Spelling) sets a new spelling reference.
 
 ### HEJI Palette
 
-A `HEJI Notation Palette` is provided to generate strings of accidentals that may be copied and pasted into the scale table. The `12edo` row emits tempered accidental glyphs and allows manual cents entry for non-JI notation; the higher-prime rows emit exact HEJI accidentals up to 47-limit. Exact HEJI cents are calculated automatically from the chosen accidentals and current spelling reference; tempered accidentals allow manual cents entry.
+The `HEJI Notation Palette` builds accidental strings to paste into the scale table. The `12edo` row gives tempered accidentals with manual cents entry. The other rows give exact HEJI accidentals up to the 47-limit, whose cents are calculated from the accidentals and the spelling reference.
 
-Use `Decimal Places` to choose the display precision of the calculated cents value. `Copy` copies the combined notation-plus-cents output, and `Clear` resets the palette output.
+`Decimal Places` sets the precision of the cents value, `Copy` copies the notation plus cents, and `Clear` resets the output.
 
 ### The Scale Table
 
-The scale table supports:
+The scale table accepts:
 
-- exact ratios such as `5/4`
-- cents values such as `386.3`
+- exact ratios such as 5/4
+- cents values such as 386.3
 - edo steps such as `7\12`
-- rationalisation suggestions (see Rationalisation, below)
-- per-degree tuning adjustment (see TuneCell, below)
 - frequencies in Hz
-- HEJI Notation when Key Labels are set to `HEJI`
-- editing key colours manually
+- HEJI notation when `Key Labels` is set to `HEJI`
 
-You may:
+It also offers rationalisation suggestions (see [Rationalisation](#manual-rationalisation)), per-degree retuning (see [TuneCell](#manual-tunecell)), and manual key colours.
 
-- `Sort Degrees Ascending`, preserving degree `0` and the equave
-- reorder scale degrees by clicking on the degree number and dragging
-- delete a selected scale degree
-- `Add Scale Degree` to increase scale size (adds copies of the current equave as editable placeholders); to decrease scale size adjust the `Scale Size` at the beginning of `Scale Settings`: this setting automatically extends or truncates the existing scale
+You can:
+
+- `Sort Degrees Ascending`, keeping degree 0 and the equave in place
+- drag a degree number to reorder degrees
+- delete a selected degree
+- `Add Scale Degree`, which adds copies of the equave as editable placeholders; to shrink the scale, lower `Scale Size` at the top of `Scale Settings`, which extends or truncates the scale
 
 ### Rationalisation
 
-PLAINSOUND `HEXATONE` is oriented toward exploring intonation with rational intervals. Rationalisation examines scale degrees and suggests rational interval interpretations according to the current search settings.
+Hexatone is built for exploring intonation with rational intervals. Rationalisation suggests rational readings of scale degrees within the current search settings: which simple ratio is closest to a tuned pitch, and how the scale can be read as a JI structure.
 
-It helps answer questions like:
+There are two modes:
 
-- what simple ratio is closest to this tuned pitch?
-- how may this scale be read as a JI structure?
+- `Keep existing ratios` rationalises around ratios you have already committed
+- `Find new ratios` searches afresh
 
-The current rationalisation workflow has two modes:
-
-- `Keep existing ratios`: preserve ratios you already committed, rationalise around those anchors
-- `Find new ratios`: fresh search based on the current settings
-
-`Rationalisation Settings` include:
-
-- symmetric, overtonal, or custom search (user-specified exponent range above and below each prime)
-- prime and odd limit, tolerance range in cents
+`Rationalisation Settings` cover symmetric, overtonal, or custom search (an exponent range above and below each prime), the prime and odd limits, and the tolerance in cents.
 
 ### TuneCell
 
-The small retuning control attached to scale entries and the reference frequency lets you:
+The small retuning control beside scale entries and the reference frequency lets you:
 
-- drag for smooth retuning while sustaining
-- preview changes while listening
-- compare changes against original values
-- save or revert a tuning change
+- drag for smooth retuning while notes sustain, and hear the change as you go
+- compare the change with the original value
+- keep or revert it
 
 ## SEQUENCER tab
 
-The Sequencer supports three connected workflows: snapshots play captured note collections; cues trigger events grouped by position; timed playback follows the complete timeline of note events, bars, tempi, and repeats.
+The sequencer offers three connected ways to play: snapshots play captured note collections, cues trigger events grouped by position, and timed playback follows the full timeline of notes, bars, tempi, and repeats. The concepts are explained under [Sequencing](#manual-sequencing).
 
-- open the `SEQUENCER` tab
-- load a built-in sequence, e.g. “FALL”
-- scroll down to `Edit & Play`
-- open the toggle to show editing controls
-- notice the different types of events at the sequence start (position 1.000000)
-  - repeat start (with an option to remove)
-  - tempo: 1/4 = 58 bpm
+- load a built-in sequence such as “FALL”, scroll down to `Edit & Play`, and open its toggle
+- the sequence starts at position 1.000000 with several events:
+  - repeat start (removable)
+  - tempo 1/4 = 58 bpm
   - bar with time signature 1/1
   - `Reference` marker: A4 = 441 Hz = 27/16 = HEJI A natural (0¢)
-  - snapshot 1 (click once to select a snapshot, drag to move it, *Option-*drag to duplicate)
-  - a selected snapshot is also automatically selected in `Copy & Insert`, where it is possible to select and work with a range of snapshots
-- each event is assigned a global position relative to the collection of snapshots, which are numbered automatically; bars are restricted to positions between snapshots, other events can be positioned anywhere
-- to work with a selected snapshot
-  - edit note timing, pitch, and expression values (use the left or right arrow to move to additional data fields)
-  - note events can be positioned before or after the snapshot anchor position, automatically creating `Cues`; note-ons always remain consistently ordered before their related note-offs, and shared data (pitch, expression) is updated in both data rows whenever either event is edited; by changing the `Snap` value, notes may be moved to other snapshots if desired; *Option-*drag duplicates a note
-  - change the snapshot name if desired; use the reset button to reload the default style chosen under `Snapshot Labels`
-  - trigger the snapshot with the play/stop controls
-  - try arpeggiation
-- add bars, repeats, and tempo changes (toggle between immediate `tempo` and gradual transition to `target` by clicking)
-- in the `PLAY FROM` transport select a playhead location by using the `BAR`, `SNAPSHOT`, or `CUE` menus
-  - selecting by bar or cue highlights cues
-  - selecting by snapshot highlights snapshots
-  - the highlight shows what kind of event will be triggered when the user clicks on the play button
-  - a bracketed snapshot or cue number marks a queued position
-  - step through snapshots or cues manually using their respective arrows
-  - `Auto-Scroll` finds bars, snapshots, and cues, and highlights notes as they are played
-- try `TIMED PLAYBACK` to automate the sequence
-- adjust playback `SPEED` and `PITCH`
-- try `Snap Sequence to Current Hexatone Tuning` to hear stored snapshots remapped to the nearest notes in the current tuning; recapture and compare different versions of a snapshot
+  - snapshot 1: click to select, drag to move, *Option*-drag to duplicate; the selection also appears in `Copy & Insert`, which works on ranges of snapshots
+- bars sit between snapshots; other events can go anywhere
+- in a selected snapshot:
+  - edit note timing, pitch, and expression; the left and right arrows show more fields
+  - move a note before or after the snapshot’s position to create cues; a note-on always stays before its note-off, and pitch and expression edits apply to both rows
+  - change `Snap` to move a note to another snapshot; *Option*-drag duplicates a note
+  - rename the snapshot; the reset button restores the style chosen under `Snapshot Labels`
+  - play or stop it, or try arpeggiation
+- add bars, repeats, and tempo changes; click a tempo marker’s label to switch between an immediate `tempo` and a gradual `target`
+- in `PLAY FROM`, choose a start with the `BAR`, `SNAPSHOT`, or `CUE` menus and step with their arrows (see [Transport](#manual-transport))
+- `TIMED PLAYBACK` plays the sequence automatically; `SPEED` and `PITCH` adjust it
+- `Snap Sequence to Current Hexatone Tuning` plays the stored snapshots on the nearest notes of the current tuning; recapture them to compare versions
 
 ### User Sequences
 
-Sequences may be saved in a user library, loaded from disc, saved as copies, accessed, and exported through the `User Sequences` menu. Add a `Name and Description`. Saved sequence data includes snapshots, note-event edits, bars, tempo markers, repeat markers, snapshot label mode, name, description, the auto-create-bars preference, arpeggiation and legato settings. Tuning-snap is a workspace/session setting.
+The `User Sequences` menu saves sequences to a user library, loads them from disk, saves copies, and exports them. Give each a `Name and Description`. A saved sequence holds its snapshots, note-event edits, bars, tempo and repeat markers, snapshot label mode, name, description, the auto-create-bars preference, and the arpeggiation and legato settings. Tuning snap belongs to the session, not the sequence.
 
-The `User Sequences` menu distinguishes three states:
+The menu shows three states:
 
-- empty workspace: the menu shows `Choose a user sequence`
-- unsaved draft: the current working sequence appears as an unsaved draft
-- saved sequence: a stored user sequence may be clean or dirty depending on whether there are unsaved changes
+- empty workspace: `Choose a user sequence`
+- unsaved draft: the working sequence, marked as unsaved
+- saved sequence: a stored sequence, marked when it has unsaved changes
 
-If the workspace has unsaved changes and a different saved sequence is chosen, Hexatone asks once whether to discard the unsaved sequence before loading the chosen one.
+Choosing another saved sequence while the workspace has unsaved changes asks once whether to discard them.
 
 ### Snapshots
 
-- buttons to `Capture`, `Append Empty Snapshot`, `Clear All`
-- an empty snapshot allows for a bar rest, structural position, or timed sustain
-- in the event list, snapshots have a box which can be toggled between `chord` and `arp` to manually control where arpeggiation is applied when `Per Snapshot` is selected in the `Snapshot Arpeggiation` menu of `Edit & Play`
+- `Capture`, `Append Empty Snapshot`, and `Clear All`
+- an empty snapshot serves as a bar rest, a structural position, or a timed sustain
+- each snapshot in the event list has a `chord`/`arp` box that sets where arpeggiation applies when `Snapshot Arpeggiation` (in Edit & Play) is set to `Per Snapshot`
 
 ### Copy & Insert
 
-- select a range of snapshots by `Start` and `End` (both positions are included in the selected range)
-- an endpoint beyond the sequence resolves to its last snapshot; the delete preview shows the selected range and how many snapshots will remain
-- optionally include bars, repeats, tempo markers
-- `Edit Selected Range` in place appears when toggle is opened
-  - reset `Note Offsets` to default positions
-  - set arpeggiation of snapshots in the chosen range to `chord` or `arp`
-  - revert the most recent range edit
+- select a range with `Start` and `End`; both are included, and an endpoint beyond the sequence means its last snapshot
+- optionally include bars, repeats, and tempo markers; with `Include Bars`, deleting removes the bars inside the range but doesn’t extend to whole bars
+- the delete preview shows the range and how many snapshots will remain
+- open the toggle for `Edit Selected Range`:
+  - reset `Note Offsets` to their default positions
+  - set the range’s snapshots to `chord` or `arp`
+  - revert the last range edit
   - delete the snapshots
-- `Include Bars` deletes bars within the selected range; it does not extend deletion to whole bars
-- copy, insert at bar or snapshot position, moving the existing sequence events accordingly
-- after insertion, copied range is automatically selected for further edits if needed
+- copy, then insert at a bar or snapshot position; later events move accordingly, and the inserted range is selected for further edits
 
 ### Edit & Play
 
-Editing controls start closed and may be toggled open.
+The editing controls are behind the section’s toggle.
 
-`Choose Tempo Position` inserts a tempo marker; `Add Target Tempo` makes a gradual transition from the previous tempo marker.
+`Choose Tempo Position` inserts a tempo marker; click its label to make it a gradual `target` transition from the previous tempo marker.
 
-`Auto-Create Bars` places a new bar at each snapshot. Bars can be deleted or additional bars created at any valid snapshot boundary (integer position).
+`Auto-Create Bars` places a bar at each snapshot. Bars can be deleted, or added at any snapshot boundary (integer position).
 
-`Choose Repeat Position` inserts repeat-start or repeat-end markers at any global position. New end-repeat markers auto-create a start marker (at the beginning of the sequence or at the previous end repeat). If a start marker is later deleted, Hexatone will use an earlier marker automatically.
+`Choose Repeat Position` inserts a repeat start or end at any position. A new end repeat adds a start at the beginning of the sequence or at the previous end repeat. If a start is deleted later, an earlier one is used.
 
-`Snapshot Labels` may be `Note Names`, `Frequencies (Hz)`, `MIDIcents`, `Chord Intervals from Lowest Note (¢)`, `Chord Proportions` or `Odd Partial Proportions`. The label for each snapshot can be customised. The reset button reloads the automatically generated label.
+`Snapshot Labels` can be `Note Names`, `Frequencies (Hz)`, `MIDIcents`, `Chord Intervals from Lowest Note (¢)`, `Chord Proportions`, or `Odd Partial Proportions`. Each snapshot’s label can be customised; the reset button restores the generated label.
 
-`Snapshot Arpeggiation` affects manual stepping by snapshot only. It spreads the individual note-ons and note-offs across an `Initial Spread` time range according to the chosen `Spread Variation` and `Timing Variation` parameters. Timing varies how much the note-offset positions in timed playback affect the arpeggiation. Notes sharing a common position are arpeggiated upward, whereas the event list is ordered to resemble staff notation, with the highest note first (uppermost). `Decay` can be immediate, timed up to 10 s, or sustained; it begins when a new snapshot is triggered and may be subject to `Decay Variation`. Thus, arpeggiations of multiple snapshots may overlap.
+`Snapshot Arpeggiation` applies only to manual stepping by snapshot. It spreads note-ons and note-offs over the `Initial Spread` time, shaped by `Spread Variation` and `Timing Variation`; timing variation sets how strongly the notes’ positions from timed playback shape the arpeggio. Notes at the same position are arpeggiated upward, although the event list shows the highest note first, as in staff notation. `Decay` is immediate, timed up to 10 s, or sustained; it begins when a new snapshot is triggered and can vary with `Decay Variation`, so the arpeggios of successive snapshots may overlap.
 
-`Legato` prevents rearticulation of previously held notes while stepping or retriggering. It also applies when snapshots are arpeggiated and notes overlap. It may be set to `Off`, applied `Per Note`, or applied to `All Common Tones`. Individual continuations may be forced to reattack in the event editor.
+`Legato` stops held notes from rearticulating when stepping or retriggering, and when arpeggiated notes overlap. It can be `Off`, `Per Note`, or `All Common Tones`. Individual continuations can be forced to reattack in the event editor.
 
-`Auto-Scroll` finds the bar, snapshot, or cue that is queued for next playback and follows manual navigation and timed playback. Manual-trigger highlights and scrolling update on the next display frame.
+`Auto-Scroll` follows manual navigation and timed playback to the bar, snapshot, or cue queued next, and highlights notes as they play. The `SNAPSHOTS` palette also keeps the current snapshot in view when navigating by snapshot or cue, including in timed playback.
 
-The floating Snapshots palette also scrolls to keep the current snapshot in view when navigating by snapshot or cue, including timed playback.
+`Play Repeats` turns repeat markers on or off.
 
-`Play Repeats` allows repeat markers to be toggled on and off.
+`Snap Sequence to Current Hexatone Tuning` plays the stored pitches through the current tuning, so a sequence can be heard in another scale without changing its data. Capturing while it is on stores the retuned notes as new snapshots. With no scale loaded, it has no effect. While it is on:
 
-`Snap Sequence to Current Hexatone Tuning` plays saved sequence pitches through the currently active Hexatone tuning so that the same sequence may be auditioned in another scale without rewriting the stored event data; capturing the sounds while snapping is active stores the recomputed and retuned note data as new snapshots.
+- playing notes highlight the matching visible hexes at their sounding register; the shaded edges follow attacks and releases, including legato and overlapping notes. Stopping or turning snap off clears them. Notes outside the visible layout are not shown. Snapped note names keep their octave numbers.
+- `Chord Drift` favours the snapshot’s original interval pattern. It sets the maximum shift up or down, from 0 to 66 cents (default 33); 0 snaps each note to the nearest scale note. The whole snapshot is considered, so later or replacement notes can affect where the opening chord lands. The SNAPSHOTS palette and SEQUENCER share the snap and drift controls.
+- chord choices are prepared in the background, upcoming snapshots first. If a choice isn’t ready, or a chord exceeds the search limits, ordinary nearest-note snap keeps playback on time. A late result never changes an arpeggio midway; it is used at the next trigger. Moving a fader retunes the sounding chord live, within the search limits.
 
-With `Snap` enabled, playing sequence notes also highlights matching visible hexes at their sounding register. The shaded edges follow note attacks and releases, including legato and overlapping notes. Stop or disabling Snap clears them. Notes outside the visible layout are not shown. Snapped note names retain their octave annotations.
+A manually triggered snapshot keeps sounding across tab changes; the SNAPSHOTS palette highlights it and can stop it. Cue and timed playback continue in SOUNDS and MIDI, which have the same transport controls as SEQUENCER.
 
-With a blank Hexatone canvas (no scale loaded), this option has no effect: the sequence keeps its stored pitches.
-
-With `Snap` active, `Chord Drift` favours the snapshot’s original interval pattern. Drift ranges from 0–66 cents, initially set to 33; 0 snaps to nearest note. The snapshots palette and `SEQUENCER` share controls for snap and chord drift.
-
-The whole snapshot is considered intentionally: later entries or replacement notes can influence the opening chord’s placement. `Chord Drift` permits movement upward or downward; its value is an allowed maximum.
-
-Chord choices are prepared in the background, favouring upcoming snapshots. If a choice is not ready, or a formation exceeds the search limits, ordinary nearest-note Snap keeps playback on time. A late result does not change an arpeggio midway; it can be used on the next trigger. Explicit fader changes retune the sounding formation live within the search limits.
-
-A manually triggered SNAPSHOT keeps sounding across tab changes. The floating palette highlights the active snapshot and lets you stop it. Cue and timed playback continue when you open `SOUNDS` or `MIDI`. Transport controls are available in `SEQUENCER`, `SOUNDS`, and `MIDI`.
-
-`Sequencer Timbre Control` is enabled by default and allows the selected timbre controller to shape recorded sequence timbre while playing. The scsynth `Brightness` fader can also shape sequence timbre through this option. For Lumatone this follows the enabled `Mod Wheel` and/or `Foot Controller` timbre assignments, including soft pickup when both are selected. Disable it to retain the recorded sequence timbre unchanged.
-
-The control shapes rather than replaces the saved values: 0 moves timbre to its minimum, 64 leaves the saved values unchanged, and 127 moves it to its maximum. Other controllers use the existing CC1 modulation-wheel path. This option affects playback expression, not the stored sequence data.
+`Sequencer Timbre Control` (on by default) lets the selected timbre controller shape the recorded timbre during playback; the scsynth `Brightness` fader can do so too. For Lumatone it follows the enabled `Mod Wheel` and `Foot Controller` timbre assignments, with soft pickup when both are on; other controllers use CC1. The control scales the saved values rather than replacing them: 0 moves timbre to its minimum, 64 leaves it unchanged, and 127 moves it to its maximum. It affects playback only, never the stored data. Turn it off to keep the recorded timbre.
 
 ### Transport
 
-In **PLAY FROM**, choose a starting bar, snapshot, or cue. A number in brackets shows the queued position. Choosing a bar or cue prepares a cue. Choosing a snapshot prepares that snapshot. Press **Play** or use the snapshot or cue arrows to play manually. The Play button then shows **Pause**. Stepping onto an empty cue or snapshot keeps the transport active. PLAY FROM greys out Play/Pause for that rest and keeps Stop available. Pause silences the current item and keeps it selected. Press Play again to hear that item again. Manual snapshot playback follows the Snapshot Arpeggiation settings.
+In `PLAY FROM`, choose a starting bar, snapshot, or cue. Choosing a bar or cue prepares and highlights a cue; choosing a snapshot prepares and highlights that snapshot. A number in brackets marks the queued position. Press Play, or step with the snapshot or cue arrows; Play then becomes Pause. Stepping onto an empty cue or snapshot (a rest) keeps the transport active: Play/Pause is greyed out for the rest, and Stop stays available. Pause silences the current item and keeps it selected; Play plays it again. Manual snapshot playback follows `Snapshot Arpeggiation`.
 
-In **TIMED PLAYBACK**, Play follows the sequence clock, tempo changes, and enabled repeats. Pause holds the elapsed time. Play resumes from that time. The clock and bar/beat readouts show the position. **SPEED** scales the tempo from 0.5× to 2× and **PITCH** transposes playback by up to ±1200 cents. From `(end)`, timed Play starts at the beginning.
+In `TIMED PLAYBACK`, Play follows the sequence clock, tempo changes, and enabled repeats. Pause holds the elapsed time, and Play resumes from it. The clock and bar/beat readouts show the position. `SPEED` scales the tempo from 0.5× to 2×, and `PITCH` transposes by up to ±1200 cents. From (end), Play starts at the beginning.
 
-**Both Stop buttons return to the same position** and leave playback stopped. Initially this is the starting position you selected. Play and Pause share the current musical position. A handoff between cue stepping, snapshot stepping, and timed playback sets the Stop return point to the position where you changed modes. Subsequent steps or timed cues keep that return point until the next handoff.
+Both Stop buttons return to the same position and leave playback stopped: at first, the start you selected. Play and Pause share the current position. Switching between cue stepping, snapshot stepping, and timed playback moves the Stop position to where you switched; it stays there until the next switch.
 
-- **Manual to timed.** Select cue 3, step to cue 5, then start timed playback. Either Stop button returns to cue 5.
-- **Timed to manual.** While timed playback is on cue 5, press Next Cue. Cue 6 plays. Either Stop button returns to cue 5, even after further manual steps.
+- Manual to timed: select cue 3, step to cue 5, then start timed playback. Stop returns to cue 5.
+- Timed to manual: while timed playback is on cue 5, press Next Cue. Cue 6 plays. Stop returns to cue 5, even after further steps.
 
 ### Event Row Editing
 
-Use the left and right arrows to move between pages of parameters. Current event fields are:
+The left and right arrows page through the event fields: `Snap`, `Offset`, `MIDI¢`, `Hz`, `HEJI`, `Bar`, `Beat`, `Num`, `Den`, `on-vel`, `off-vel`, `pressure`, and `timbre`.
 
-- `Snap`
-- `Offset`
-- `MIDI¢`
-- `Hz`
-- `HEJI`
-- `Bar`
-- `Beat`
-- `Num`
-- `Den`
-- `on-vel`
-- `off-vel`
-- `pressure`
-- `timbre`
-
-`Snap` changes which snapshot an event belongs to. `Offset` is the event’s relative position within that snapshot. `Bar / Beat / Num / Den` are an alternate bar-relative position that automatically recalculate the event’s global position value.
-
-The `HEJI` field is a parsable HEJI spelling field, alongside `MIDI¢` or `Hz`, using the Reference and Anchor data to determine the frequency of new notes.
+- `Snap`: the snapshot the event belongs to
+- `Offset`: the event’s position within that snapshot
+- `Bar`, Beat, Num, Den: the same position relative to bars; editing them recalculates the global position
+- `HEJI`: a HEJI spelling you can type instead of MIDI¢ or Hz; new notes take their frequency from the Reference and Anchor
 
 ### Bar Markers
 
-A bar row shows:
-
-- exact global `Position`
-- bar number
-- time signature fraction (number of beats / beat unit - for example, a 5/4 bar has 5 units, each 1/4 of a whole note)
-- a bar may be moved or inserted at any valid snapshot boundary (integer position); the Bar/Beat values for events are recalculated automatically
+A bar row shows its global position, bar number, and time signature as beats over beat unit (5/4 is five beats of a quarter note). A bar can be moved or inserted at any snapshot boundary (integer position); event Bar and Beat values update automatically.
 
 ### Tempo Markers
 
-A tempo row shows:
-
-- exact global `Position`
-- `tempo` for immediate change, `target` when the tempo has transitioned gradually from the previous tempo marker
-- fraction of a whole note used as “beat” unit for tempo (i.e., tempo measured in dotted quarter notes = 3 eighth notes: specify a beat unit 3/8)
-- tempo value in `bpm`
-- bar-relative position fields `Bar / Beat / Num / Den`
-- the beat fraction is written in the form `3 / 8 = 80 bpm`
-- if a tempo marker, bar marker, repeat marker, and note event share the same position, ordering still follows the global precedence rule described above
+A tempo row shows its global position; `tempo` for an immediate change or `target` for a gradual transition from the previous marker; the beat unit and tempo, for example 3/8 = 80 bpm for dotted quarter notes; and the bar-relative fields. Markers and notes at the same position follow the order given under [Sequencing](#manual-sequencing).
 
 ### Repeat Markers
 
-A repeat row shows:
+A repeat row shows its global position, the bar-relative fields, a start or end sign, and, for an end, its repeat count (2x, 3x, …).
 
-- exact global `Position`
-- bar-relative timing fields `Bar / Beat / Num / Den`
-- either a start-repeat sign or an end-repeat sign
-- for end repeats, a repeat count such as `2x`, `3x`, or `7x`
-
-Repeat markers participate directly in cue playback. When cue stepping crosses an end-repeat boundary, Hexatone jumps back to the associated start-repeat position and restarts the cue range as many times as the repeat count requires. Any carried note-offs that need to occur before the repeat bounce are preserved by the event-ordering rules. Users can bypass repeat playback with the `Play Repeats` setting.
+Cue playback follows repeats: crossing an end repeat jumps back to its start as many times as the count requires, and note-offs due before the jump still happen. `Play Repeats` bypasses them.
 
 ## SOUNDS and MIDI tabs
 
-`SOUNDS` contains User Sounds and four built-in engines, which can be used independently or layered. `MIDI` contains MIDI Setup, MIDI Input, and MIDI Output. Switching between these tabs keeps live and sequenced playback running. A loaded sequence shares the same transport controls as the `SEQUENCER` tab.
-
-After clicking the canvas, you can keep playing the computer keyboard while moving faders or using other non-typing controls in SOUNDS, MIDI, and Scale Settings. Focusing a typing field suspends keyboard playing and releases sustained notes; click the canvas or close the sidebar to resume.
+SOUNDS holds User Sounds and four built-in engines, which can be used alone or layered. MIDI holds MIDI Setup, MIDI Input, and MIDI Output. Live and sequenced playback continue when switching tabs, and a loaded sequence has the same transport controls here as in SEQUENCER. The computer keyboard stays active while you use faders (see [Mouse, Touch, Computer Keyboard](#manual-mouse-touch-computer-keyboard)).
 
 ### User Sounds
 
-Choose **Default**, **Reed Organ**, **Hammond**, **Baroque Organ**, **Harpsichord**, or **Test Tone**, in the menu’s **Built-in** group. Your saved and imported sounds appear under **User**. Each sound remembers the four engines' enabled states, instruments, levels, envelopes, and expression settings. Toggling an engine off and on keeps its current working settings.
+Choose Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, or Test Tone from the menu’s Built-in group; your saved and imported sounds appear under User. A sound stores each engine’s enabled state, instrument, levels, envelopes, and expression settings. Turning an engine off and on keeps its working settings.
 
-- **Save** updates the selected user sound; **Save as copy** creates a new entry. Built-in sounds can only be saved as copies.
-- An **asterisk** after the sound name marks unsaved edits. **⟳** restores the selected sound's saved settings.
-- **Open File(s)** imports sound JSON; **Export .json** saves the current named sound.
+- `Save` updates the selected user sound; `Save as copy` creates a new one. Built-in sounds can only be saved as copies.
+- An asterisk after the name marks unsaved edits; ⟳ restores the saved settings.
+- `Open File(s)` imports sound JSON; `Export .json` saves the current named sound.
 
-Sound JSON uses the same units as the controls. In version 2, `dsf_timbreTiltFrequency` is in Hz and `dsf_timbreTiltAmount` ranges from −0.5 to +0.5 Timbre units. `dsf_timbrePeakOffsetPercent` and `dsf_timbreSustainOffsetPercent` range from −100 to 100. A peak offset of `50` moves halfway from the base Timbre to its maximum during attack. `dsf_expressionYPercent` independently sets Expression (Y/Mod/Foot) depth from 0 to 100. DSF volume-envelope sustain ranges from 0 to 200 percent. Fields ending in `Ms` use milliseconds, including SuperCollider Release Time (10–4000). Existing version 1 sound files still import.
+Sound JSON uses the same units as the controls. In version 2, `dsf_timbreTiltFrequency` is in Hz and `dsf_timbreTiltAmount` ranges from −0.5 to +0.5 Timbre units. `dsf_timbrePeakOffsetPercent` and `dsf_timbreSustainOffsetPercent` range from −100 to 100; a peak offset of 50 moves halfway from the base Timbre to its maximum during the attack. `dsf_expressionYPercent` sets the Expression (Y/Mod/Foot) depth from 0 to 100. DSF volume-envelope sustain ranges from 0 to 200 percent. Fields ending in `Ms` are in milliseconds, including the SuperCollider release time (10–4000). Version 1 files still import.
 
-SoundFont files are stored separately. Recall uses an available browser copy or asks you to provide the bank. Baroque Organ prefers the full Organ bank on desktop and the smaller Principal bank on phones and tablets. Sound recall does not change tuning or MIDI connections.
+SoundFont files are stored separately: recall uses a browser copy if there is one, or asks you for the bank. Baroque Organ uses the full Organ bank on desktop and the smaller Principal bank on phones and tablets. Recalling a sound doesn’t change the tuning or MIDI connections.
 
-`Restore SOUND settings on reload` and `Restore MIDI settings on reload` work independently. Turning either off resets on the next reload, while keeping named sound presets and controller profiles. Browser copies of SoundFonts follow the SOUND restore preference. MIDI permissions must still be granted and the selected ports must be available.
+`Restore SOUND settings on reload` and `Restore MIDI settings on reload` are independent. With either off, those settings reset on the next reload; named sounds and controller profiles are kept. MIDI permissions must still be granted, and the selected ports must be available. Browser copies of SoundFonts follow the SOUND setting (see [Built-in SoundFont Player](#manual-built-in-soundfont-player)).
 
 ### Built-in DSF Synthesis
 
-Enable `Use Oscillator` for a polyphonic additive sound. The fieldset arrow reveals the envelope and velocity controls.
+Enable `Use Oscillator` for a polyphonic additive sound. The fieldset arrow shows the envelope and velocity controls.
 
-**Expression** selects how a DSF note responds. **Bypass** uses the fixed Volume and Timbre settings. **Envelopes** enables the Volume and Timbre ADSRs and their velocity routes. **Pressure** bypasses both ADSRs: Velocity → Volume and Velocity → Timbre set the note's maximum level and brightness, and pressure moves Volume from silence to that velocity-adjusted maximum. Pressure → Volume (Curve) shapes that sweep: the center is linear, the left end favors lower output, and the right end gives more volume at intermediate pressure. Its center reads **Linear**, intermediate positions show the curve exponent, and the endpoints read **Favours low** and **Favours high**. Pressure → Volume (Peak) adds a cubic boost at deeper pressure, reaching +6 dB at its midpoint and +12 dB at maximum. Pressure mode keeps Velocity → Attack and Release Velocity → Release inactive.
+`Expression` sets how a note responds:
 
-**Handoff** starts with the Volume and Timbre envelopes in control. Pressure → Timbre remains active over the Timbre ADSR throughout the note. The Volume path alone hands off: rising pressure takes over only when its pressure response reaches the live Volume envelope level. The curve is anchored to that exact level, then spans to its configured peak as pressure moves between zero and maximum; Sustain above 100% is included in the reachable range. The Volume envelope pauses at pickup. Note-off starts the configured Volume release from its current pressure-controlled level, while the Timbre ADSR follows its normal release. Velocity → Attack and Release Velocity → Release remain active for their respective envelope stages.
+- `Bypass`: fixed Volume and Timbre
+- `Envelopes`: the Volume and Timbre ADSRs, with their velocity routes
+- `Pressure`: both ADSRs are bypassed. `Velocity → Volume` and `Velocity → Timbre` set each note’s maximum level and brightness, and pressure moves the volume from silence up to that maximum. `Velocity → Attack` and `Release Velocity → Release` are inactive.
+- `Handoff`: the envelopes start in control, and `Pressure → Timbre` acts on top of the Timbre ADSR throughout. Only volume hands off: pressure takes over when its response reaches the live Volume envelope level (Sustain above 100% included), and the envelope pauses there. The pressure curve is anchored to that level and spans to its configured peak over the pressure range. Note-off starts the Volume release from the current pressure-controlled level; the Timbre ADSR releases normally. Velocity → Attack and Release Velocity → Release stay active for their stages.
 
-Controls shared by multiple expression modes keep the same values when switching modes. For example, Pressure → Volume (Peak) and Velocity → Volume carry across modes; ADSR settings remain stored while Pressure hides them.
+Controls shared by several modes keep their values when you switch, for example `Pressure → Volume (Peak)` and Velocity → Volume. ADSR settings are kept while Pressure mode hides them.
 
-- **Volume** sets the level. **ISO-226 compensation** adjusts loudness across registers; 0% is off.
-- **Partials** sets the number of harmonics. **Timbre** moves from a sine wave toward a brighter spectrum.
-- **Timbre Tilt Frequency** sets the neutral point of a smooth, logarithmic Timbre curve from 20 Hz to 20 kHz. **Timbre Tilt Amount** sets its maximum change, up to ±0.5 Timbre units: positive values darken notes below the selected frequency and brighten notes above it; negative values reverse the effect. The center amount is neutral. These controls remain visible when the DSF section is collapsed.
-- **Volume Envelope** enables attack, decay, sustain, and release (ADSR). Sustain can reach 200%; turning the envelope off keeps its saved settings.
-- **Timbre ADSR** shapes brightness independently. Peak and sustain offsets are relative to the main Timbre value: negative values darken the sound and positive values brighten it.
-- **Velocity → Volume**, **Velocity → Timbre**, **Velocity → Attack**, and **Release Velocity → Release** set how playing dynamics affect the sound. Velocity → Attack scales both ADSR attack times symmetrically: at 100%, minimum velocity makes them four times longer and maximum velocity makes them four times shorter, with no change at MIDI 64. Release Velocity → Release applies the same curve to both ADSR release times: at 100%, minimum release velocity makes them four times longer and maximum release velocity makes them four times shorter, with no change at MIDI 64. For both time controls, the response is gentler around MIDI 64 and steeper toward either end; at 50%, the endpoint factor is ×/÷2.
-- **Pressure → Volume (Peak)** and **Pressure → Timbre** independently control how Z changes level and brightness; **Expression (Y/Mod/Foot)** changes timbre. The peak fader shows its selected boost in decibels, up to +12 dB, and adds it along a cubic pressure curve; its midpoint is +6 dB. In Envelopes mode the boost multiplies the current envelope-shaped level, or the base level when its ADSR is off. Pressure → Timbre is bipolar: the center fader value is neutral, moving left makes pressure darken the sound, and moving right makes pressure brighten it. At either end, maximum pressure (MIDI 127) reaches a Timbre offset of −0.5 or +0.5; zero pressure has no effect. A smoothstep curve applies half the selected offset at 50% pressure and increases toward deeper pressure. On note-off, an enabled volume ADSR releases from the current sounding level using its Release time and release-velocity setting. Release Amount can still accent the timbre.
+- `Volume` sets the level; `ISO-226 compensation` balances loudness across registers (0% is off).
+- `Partials` sets the number of harmonics; `Timbre` moves from a sine wave towards a brighter spectrum.
+- `Timbre Tilt Frequency` (20 Hz to 20 kHz) is the neutral point of a smooth, logarithmic timbre curve, and `Timbre Tilt Amount` sets its maximum change, up to ±0.5 Timbre units. Positive amounts darken notes below the frequency and brighten notes above it; negative amounts reverse this; the centre is neutral. Both stay visible when the section is collapsed.
+- `Volume Envelope` enables the volume ADSR; Sustain can reach 200%. Turning it off keeps its settings.
+- `Timbre ADSR` shapes brightness separately. Its peak and sustain offsets are relative to Timbre: negative values darken, positive values brighten.
+- `Velocity → Volume` and Velocity → Timbre set how playing dynamics affect level and brightness.
+- `Velocity → Attack` scales both ADSR attack times, and Release Velocity → Release both release times. At 100%, the lowest velocity makes them four times longer and the highest four times shorter, with no change at 64; at 50% the factor is 2. The response is gentle around 64 and steeper towards either end.
+- `Pressure → Volume (Curve)` shapes the pressure-to-volume sweep. The centre reads `Linear`; the left end, `Favours low`, gives lower output; the right end, `Favours high`, gives more volume at intermediate pressure. Positions in between show the curve exponent.
+- `Pressure → Volume (Peak)` adds a boost along a cubic curve towards deeper pressure: +6 dB at the fader’s midpoint, +12 dB at maximum, as shown on the fader. In Envelopes mode it multiplies the envelope-shaped level, or the base level when the ADSR is off.
+- `Pressure → Timbre` is bipolar: the centre is neutral, left makes pressure darken the sound, right makes it brighten. At either end, full pressure (127) shifts Timbre by −0.5 or +0.5; zero pressure has no effect. A smoothstep curve gives half the offset at 50% pressure, rising towards deeper pressure.
+- `Expression (Y/Mod/Foot)` changes timbre.
+- On note-off, an enabled Volume ADSR releases from the current sounding level, using its Release time and release velocity; `Release Amount` can still accent the timbre.
 
-Times are in milliseconds. Timbre Lag is linear from 0 to 1000 ms, so the fader midpoint and double-click reset are both 500 ms. Hold Shift while dragging an envelope-time fader for finer adjustment.
+Times are in milliseconds. `Timbre Lag` is linear from 0 to 1000 ms; its midpoint and double-click reset are 500 ms. Hold *Shift* while dragging an envelope-time fader for fine adjustment.
 
 ### Built-in Samples
 
-Enable the sample engine, choose an `Instrument`, and set its `Volume`. The library includes simple harmonic timbres and sampled instruments for testing and sketching. When changing instruments, held notes keep their original sound and new attacks use the replacement once it has loaded.
+Enable the sample engine, choose an `Instrument`, and set its `Volume`. The library includes simple harmonic timbres and sampled instruments for testing and sketching. When you change instruments, held notes keep their sound and new attacks use the new instrument once it has loaded.
 
 ### Built-in SoundFont Player
 
-**Load SoundFonts** manages the bank library. **Current SoundFont** selects the bank for playing, and **Preset** selects the instrument within it. Both menus show the same bank status.
+`Load SoundFonts` manages the bank library. `Current SoundFont` selects the bank to play, and `Preset` the instrument within it. Both menus show the same bank status:
 
 | Menu label | What you can do |
 |---|---|
-| Bank name | Choose **Download to Hexatone** or **Import a Local SoundFont** to load any local `.sf2` or `.sf3` file(s). |
-| **(available)** | The browser has a copy of the SoundFont. Choose **Load** to prepare it for smooth switching during live performance, or select it in **Current SoundFont** to play it. |
-| **(loaded)** | The bank is in player memory. **Unload** releases it when safe. **Remove** also removes the browser copy. **Save Current SoundFont** saves the playing bank to your device. |
+| Bank name | Choose `Download to Hexatone`, or `Import a Local SoundFont` to load local .sf2 or .sf3 files. |
+| (available) | The browser has a copy. `Load` prepares it for smooth switching in performance; selecting it in Current SoundFont plays it. |
+| (loaded) | The bank is in player memory. `Unload` releases it when safe; `Remove` also deletes the browser copy. `Save Current SoundFont` saves the playing bank to your device. |
 
-For a performance, load your banks in advance and check **SoundFonts in memory**. The memory allotment allows up to 384 MiB on phones and tablets and 2,048 MiB on desktop. When a new bank needs more free space, the player can unload older eligible banks.
+Before a performance, load your banks and check `SoundFonts in memory`. The memory allotment is 384 MiB on phones and tablets and 2,048 MiB on desktop. When a new bank needs more space, the player can unload older eligible banks.
 
-Selecting a sound chooses its required bank automatically when available. With **Change patches immediately and rearticulate** unchecked (the default), newly played notes use the new patch and held notes finish with their existing timbres. Check it to retrigger held notes when the new sound is ready. If a cold load must wait, release the notes or use **Release Sustain** in the alert.
+Selecting a sound chooses its bank automatically when available. With `Change patches immediately and rearticulate` off (the default), new notes use the new patch and held notes finish with their old timbre. Turn it on to retrigger held notes once the new sound is ready. If a bank still has to load, release the notes or use `Release Sustain` in the alert.
 
-Unchecking **Use FluidSynth Sounds** mutes the engine. **Shut Down FluidSynth** frees player memory. When restarted, the player attempts to reload previously resident banks from browser copies. With **Restore SOUND settings on reload** enabled, Hexatone also keeps browser copies across page reloads and prepares remembered banks when audio starts. With Restore disabled, those copies can be cleared on reload. Keep a file on your device if you need it later.
+Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth` frees its memory. On restart, the player reloads the previously resident banks from browser copies. With `Restore SOUND settings on reload` on, browser copies survive page reloads and remembered banks are prepared when audio starts; with it off, the copies can be cleared on reload, so keep a file on your device if you need it later.
 
-**Volume** and **Reverb** set the mix. Expand the fieldset for **Pressure Smoothing**, **Expression Y Smoothing**, and **Minimum Smoothing**. The SoundFont determines how its instruments respond to expression.
+`Volume` and `Reverb` set the mix. Expand the fieldset for `Pressure Smoothing`, `Expression Y Smoothing`, and `Minimum Smoothing`. Each SoundFont determines how its instruments respond to expression.
 
 ### Built-in scsynth
 
-Enable `Use SuperCollider Sounds` and select **SuperSonic 0.105** under `scsynth Server` to run **Pluck**, **Buzz**, **Formant**, and **Saw** in the browser, with the DFM1 filter. Each layer has its own level; 0 turns that layer off. **Brightness** also responds to the assigned wheel or pedal.
+Enable `Use SuperCollider Sounds` and select SuperSonic 0.105 under `scsynth Server` to run the Pluck, Buzz, Formant, and Saw layers in the browser, with the DFM1 filter. Each layer has its own level; 0 turns it off. `Brightness` also responds to the assigned wheel or pedal.
 
-The fieldset toggle reveals **Release Envelope**, **Release Time**, and **Apply release envelope to Rastered Glissando only**. These shorten or blend the release of Pluck, Buzz, and Formant. Uncheck the raster-only option to apply them to ordinary played notes. **Retrigger Buzz + Formant** creates repeating swells while notes are held.
+The fieldset toggle reveals `Release Envelope`, `Release Time`, and `Apply release envelope to Rastered Glissando only`, which shorten or blend the release of Pluck, Buzz, and Formant. Turn off the raster-only option to apply them to ordinarily played notes. `Retrigger Buzz + Formant while held` repeats the swells of held notes.
 
 ### OSC
 
-For an external SuperCollider server, select **Local via OSC Bridge** under `scsynth Server`. This requires a local copy of Hexatone, the matching SuperCollider patch, and a running bridge:
+For an external SuperCollider server, select `Local via OSC Bridge` under `scsynth Server`. This needs a local copy of Hexatone, the matching SuperCollider patch, and a running bridge:
 
 ```sh
 yarn osc-bridge
 ```
 
-The default Bridge URL is `wss://127.0.0.1:8090` and requires a [trusted local certificate](./DEVELOPER_QUICKSTART.md). Paste the token printed by the bridge into `Bridge pairing token`, then leave the field to connect. The token lasts for the current tab session; restarting the bridge generates a new one. To run Hexatone locally as well, use `yarn start` in another terminal. `yarn build-bridge` builds a standalone bridge app.
+The default `Bridge URL` is `wss://127.0.0.1:8090` and needs a [trusted local certificate](./DEVELOPER_QUICKSTART.md). Paste the token printed by the bridge into `Bridge pairing token`, then leave the field to connect. The token lasts for the tab session; restarting the bridge creates a new one. To run Hexatone locally as well, use `yarn start` in another terminal; `yarn build-bridge` builds a standalone bridge app.
 
-See the [Developer Quickstart](./DEVELOPER_QUICKSTART.md) for local setup and [the supplied SynthDefs](./Synths/SuperCollider-OSC/LumatoneSynths.scd) for custom SuperCollider controls.
+See the [Developer Quickstart](./DEVELOPER_QUICKSTART.md) for local setup, and [the supplied SynthDefs](./Synths/SuperCollider-OSC/LumatoneSynths.scd) for the SuperCollider controls.
 
-### Audio recovery
+### Audio Recovery
 
-If audio needs activation or recovery, use **Retry** in the audio popup. **Report** saves diagnostics, and **Dismiss** hides the popup. Audio Diagnostics also offers **Suspend & Resume Audio**, **Restart FluidSynth worklet**, and **Recreate audio contexts** for troubleshooting.
+If audio needs activation or recovery, use `Retry` in the audio popup; `Report` saves diagnostics, and `Dismiss` hides the popup. Audio Diagnostics also offers `Suspend & Resume Audio`, `Restart FluidSynth worklet`, and `Recreate audio contexts` for troubleshooting.
 
 ### MIDI Setup
 
-WebMIDI is optional; allowing SysEx functionality is an additional option. WebMIDI adds:
+WebMIDI is optional, and SysEx access is a further option. WebMIDI adds:
 
 - external MIDI input
 - controller auto-detection and geometry support, with manual override
-- LED colour support on supported devices
+- LED colours on supported devices
 - MTS and MPE output
 
-Without SysEx, MTS MIDI Tuning and bidirectional communication with Lumatone and Exquis are disabled, but controller input and MPE remain functional.
-
-If you do not wish to enable WebMIDI, Hexatone still works as an on-screen instrument and scale workspace.
+Without SysEx, MTS tuning and two-way communication with Lumatone and Exquis are disabled, but controller input and MPE still work. Without WebMIDI, Hexatone still works as an on-screen instrument and scale workspace.
 
 ### MIDI Input
 
-The fieldset starts collapsed on a fresh load. Its toggle hides detailed settings while keeping `Input Port`, `Controller Geometry`, the geometry information, `Input Mode`, and the applicable anchor and sequential-mode controls visible.
+The fieldset starts collapsed, still showing `Input Port`, `Controller Geometry` with its information, `Input Mode`, and the relevant anchor and sequential-mode controls.
 
-`HEXATONE`
+Hexatone:
 
 - responds to standard keyboard input on all channels
-- handles MPE per-note expression data: pitch bend (X), channel pressure (Z), CC74 timbre (Y)
-- knows about isomorphic and 2D controller geometries, single- or multi-channel layouts
-- recognises controllers automatically, but allows manual controller geometry selection and override (sequential / bypass behaviour)
-- has two input modes: `MIDI to Hex Layout` (consecutive MIDI notes trigger successive degrees of a microtonal scale); `MIDI to Nearest Scale Degree` (incoming notes + MPE X data are mapped to nearest notes of the scale, rather than triggering the scale note-by-note)
-- `MIDI to Nearest Scale Degree` always accepts the nearest note, regardless of its distance from the incoming pitch
-- `Input Mode` persists per detected/selected controller; 2D controllers default to `MIDI to Hex Layout`; Haken Continuum (1D pitch glissando) defaults to `MIDI to Nearest Scale Degree`
+- handles MPE per-note expression: pitch bend (X), channel pressure (Z), and CC74 timbre (Y)
+- knows isomorphic and 2D controller geometries, with single- or multichannel layouts
+- recognises controllers automatically, and allows manual geometry selection and override (sequential or bypass)
+
+Input Mode has two settings:
+
+- `MIDI to Hex Layout` treats the controller as a surface where position matters: consecutive MIDI notes play successive scale degrees
+- `MIDI to Nearest Scale Degree` treats incoming pitch, with MPE X, as material to map onto the scale, always taking the nearest degree however far it is
+
+Input Mode is remembered per controller. 2D controllers default to MIDI to Hex Layout; Haken Continuum (1D pitch glissando) defaults to MIDI to Nearest Scale Degree.
 
 ### Controllers
 
-The app includes support for several recognised controller types, including devices such as:
+Recognised controllers include:
 
 - AXIS-49
 - Haken Continuum
@@ -598,162 +532,152 @@ The app includes support for several recognised controller types, including devi
 - Tonal Plexus
 - standard keyboards
 
-The exact supported behaviour varies by controller, but the input system is designed to preserve each device’s geometry where musically useful for playing microtonal scales. MPE polyphony is preserved and used when chosen by the user (on appropriate outputs).
+Support varies by controller; each device’s geometry is preserved where it helps in playing microtonal scales. MPE polyphony is kept when the chosen output supports it.
 
-For non-MPE input with `Pitch Wheel → Most Recent`, `Pitch Wheel Handoff Portamento` glides the bend back to an older held note when the newest note is released. It is enabled by default at 60 ms; `Portamento Time` ranges from 0–500 ms. The glide uses a power ease-in (exponent 2.5) in cents, starting slowly and accelerating toward the target. Wheel movement during a handoff updates its destination without extending its time or restarting the slow beginning. New attacks and wheel movements outside the handoff remain immediate. This does not affect MPE per-note expression.
+With non-MPE input and `Pitch Wheel → Most Recent`, `Pitch Wheel Handoff Portamento` glides the bend back to an older held note when the newest is released. It is on by default at 60 ms; `Portamento Time` ranges from 0 to 500 ms. The glide starts slowly and accelerates. Moving the wheel during a glide updates its destination without restarting it or extending its time. New attacks and wheel movements outside a handoff stay immediate. MPE per-note expression is unaffected.
 
-`Bypass Bend`, where pitch bend is available, keeps tracking incoming bend without applying it. Switching it on glides back to the unbent pitch; switching it off glides to the current bend.
+`Bypass Bend`, where pitch bend is available, keeps tracking the incoming bend without applying it. Turning it on glides back to the unbent pitch; turning it off glides to the current bend.
 
-Lumatone has two modes: the default is 2D-geometry-aware and uses a custom key layout that matches the numbering of keys in a standard Lumatone (`.ltn`) file. Notes 0–55 are ordered from left to right and top to bottom, repeated five times to form five blocks, each on a separate MIDI channel (1–5). This fixed key layout allows Hexatone to compute the exact physical key being played from incoming MIDI data, map it to the on-screen canvas, and adapt to changing tunings, modulations, etc. Key colours are sent to Lumatone based on the user’s chosen `Anchor Note`, so Lumatone always remains aligned with the on-screen layout. There is an option to filter which scale degrees are coloured, a useful way of learning the layout when there are many different notes. The `Lumatone Colour Filter` can store, order, import, and export named collections of scale degrees. `Auto-Generate from Snapshots` adds filters derived from the notes present in captured snapshots.
+Newly activated outputs receive the last timbre value received from the selected controller before held notes join them, so you don’t need to move the wheel or pedal again. Output-specific mappings apply, including the optional `Eagan Brightness / Tilt EQ`. Hexatone cannot know a controller position the device hasn’t sent yet.
 
-The Lumatone input options also offer `Mod Wheel → Timbre` (CC1, enabled by default) and `Foot Controller → Timbre` (CC4, disabled by default). Either can drive the existing mod-wheel timbre mapping for the active outputs. With both enabled, soft pickup prevents abrupt changes: the inactive control takes over when it reaches or crosses the current value. Lumatone foot-controller values are calibrated before pickup: 18 and below becomes 0, 125 and above becomes 127, with linear scaling between these endpoints. An unassigned foot controller retains CC4 forwarding with this calibration; disabling wheel-to-timbre suppresses its CC1 timbre route.
+### Lumatone
 
-Enabling automatic sending in 2D mode sends the fixed note/channel layout and colours together. This also happens when a saved automatic-send setting meets a newly selected or detected Lumatone, and when returning from 2D bypass. Later colour changes follow automatically. In 2D bypass, sending the layout remains manual.
+Lumatone has two modes. The default is 2D-geometry-aware: it uses a custom layout matching the key numbering of a standard Lumatone .ltn file. Notes 0–55 run left to right and top to bottom in each of five blocks, each on its own MIDI channel (1–5). From this, Hexatone knows exactly which physical key is played, maps it to the canvas, and follows changes of tuning and modulation. Key colours are sent according to the chosen `Anchor Note`, so Lumatone always matches the screen.
 
-`LED Brightness` and `LED Saturation` adjust the Lumatone colours from 0–200%, with the original colours at the centre, 100%. Brightness at 0% turns the LEDs off; saturation at 0% makes them grey. The adjustments are saved and apply after colour matching, without changing the screen palette. Moving a fader updates the last layout sent by Hexatone, including a manually sent bypass layout. Firmware 1.5.0 or newer uses bulk colour updates; older firmware uses individual key updates.
+`Lumatone Colour Filter` limits which scale degrees are coloured, which helps when learning a layout with many notes. It stores, orders, imports, and exports named collections of degrees; `Auto-Generate from Snapshots` adds filters from the notes of captured snapshots.
 
-Newly activated outputs receive the last received, selected timbre value before held notes join them; another wheel or pedal movement is not needed. This uses the existing output-specific mapping, including the optional `Eagan Brightness / Tilt EQ` mapping. Hexatone cannot know a physical controller position that the device has not yet sent.
+`Mod Wheel → Timbre` (CC1, on by default) and `Foot Controller → Timbre` (CC4, off by default) drive the timbre mapping of the active outputs. With both on, soft pickup prevents jumps: the inactive control takes over when it reaches or crosses the current value. Foot-controller values are calibrated first: 18 and below become 0, 125 and above become 127, scaled linearly in between. An unassigned foot controller still forwards CC4 with this calibration. Turning off Mod Wheel → Timbre removes the wheel’s CC1 timbre route.
 
-Alternatively, some users may prefer to generate a “traditional” multichannel Lumatone layout usable outside of Hexatone, where MIDI notes and channels represent scale degrees and equave transpositions. Based on the current 2D geometry, Hexatone calculates a static mapping that is made available when `2D Geometry` is bypassed. The central channel for untransposed playback (default = ch 4) may be chosen and the layout may be sent to Lumatone and edited further in the Lumatone Editor app. In 2D bypass, Hexatone will work with traditional Lumatone layouts, either single or multi-channel, but it is not possible to determine exactly which physical Lumatone key is being pressed, so automatic colour and screen position correlation is not available.
+Turning on automatic sending in 2D mode sends the layout and colours together. This also happens when a saved automatic-send setting meets a newly selected or detected Lumatone, and when leaving 2D bypass. Later colour changes are sent automatically. In 2D bypass, sending the layout is manual.
 
-LinnStrument User Firmware mode also includes `Row Glide Shaping`, `X Spike Reduction`, and `X Input Smoothing` to stabilise expressive pitch input under light pressure.
+`LED Brightness` and `LED Saturation` adjust the colours from 0 to 200%, with the original colours at 100%. Brightness 0% turns the LEDs off; saturation 0% makes them grey. The settings are saved, apply after colour matching, and don’t change the screen palette. Moving either fader updates the last layout Hexatone sent, including a manually sent bypass layout. Firmware 1.5.0 or newer updates colours in bulk; older firmware updates keys one by one.
 
-Exquis needs to be updated to firmware 3.0.0 or higher, which allows Hexatone to send LED colours and set up the MPE mode for landscape format playing using `App Mode`. If Exquis is not working as expected, check the browser console: if a firmware update is needed, the information will be there.
+Alternatively, bypassing `2D Geometry` makes a traditional multichannel layout available, in which MIDI notes and channels represent scale degrees and equave transpositions, for use outside Hexatone. Hexatone computes it from the current 2D geometry: choose the central channel for untransposed playback (default 4), send it to Lumatone, and edit it further in the Lumatone Editor. In 2D bypass, Hexatone works with traditional single- or multichannel layouts but cannot tell which physical key is pressed, so automatic colours and screen correlation are unavailable.
 
-`Hexatone Layout Override` in the Exquis MIDI Input settings enables separate `Right-Facing Steps` and `Right-Downward Steps`, defaulting to 5 and 6. They override the current built-in or user tuning’s layout while Exquis is the selected controller geometry, including the canvas and key colours. Switching the override off restores the current tuning’s Exquis-specific steps, if supplied, or its ordinary steps; the override values are retained for reuse. Tuning JSON may specify `exquis_rsteps`, `exquis_drsteps` and `exquis_anchor_note`. The Exquis layout applies automatically when loading that tuning with Exquis selected, or when selecting Exquis later. Other controllers use the ordinary tuning layout. The manual override takes precedence over either preset layout. Saving a user tuning while Exquis is active captures the currently visible steps and anchor as `exquis_rsteps`, `exquis_drsteps` and `exquis_anchor_note`, including steps set with the override. The override switch and its preferences are not part of the tuning. The HEXATONE layout fields display and edit the active steps, matching the canvas; edits to an Exquis-specific layout leave the ordinary layout unchanged. Layout edits wait for held Exquis keys to be released.
+### LinnStrument
+
+LinnStrument User Firmware mode adds `Row Glide Shaping`, `X Spike Reduction`, and `X Input Smoothing` to steady expressive pitch input under light pressure.
+
+### Exquis
+
+Exquis needs firmware 3.0.0 or newer, so that Hexatone can send LED colours and set up MPE for landscape playing with `App Mode`. If Exquis doesn’t behave as expected, check the browser console, which reports when a firmware update is needed.
+
+`Hexatone Layout Override` in the Exquis input settings enables separate `Right-Facing Steps` and `Right-Downward Steps` (defaults 5 and 6). While Exquis is the selected geometry, they override the tuning’s layout, including the canvas and key colours; edits wait until held Exquis keys are released. Turning the override off restores the tuning’s Exquis steps, or its ordinary steps if it has none; the override values are kept for reuse.
+
+A tuning can specify `exquis_rsteps`, `exquis_drsteps`, and `exquis_anchor_note`. They apply when the tuning is loaded with Exquis selected, or when Exquis is selected later; other controllers use the ordinary layout. The override takes precedence over both. Saving a user tuning while Exquis is active stores the visible steps and anchor in these fields, including steps set with the override; the override switch and its preferences are not saved with the tuning. The HEXATONE layout fields show and edit the active steps, matching the canvas; editing an Exquis-specific layout leaves the ordinary layout unchanged.
 
 In Exquis App Mode:
 
-- octave buttons shift by one equave; white marks the centre, with yellow-to-red shades below and green-to-violet above, and a brighter flash on press
+- the octave buttons shift by one equave; white marks the centre, yellow-to-red shades lie below and green-to-violet above, with a brighter flash on press
 - the toggle button with a single dot controls `Bypass Bend` (CC32): green means bend on, red means bypassed
 - the button with round arrows is a momentary sustain (CC33 by default)
-- the four-circle button reassigns the anchor to the last played key; held sounds continue without rearticulation
+- the four-circle button moves the anchor to the last played key; held sounds continue without rearticulation
 
-Button assignments and lighting are restored when App Mode resumes after losing browser focus.
+Button assignments and lighting are restored when App Mode resumes after the browser loses focus.
 
-`Enable MPE Input` changes expression processing without changing `Input Mode`. With MPE off, Exquis pitch bend is ignored and its pitch-bend controls are hidden. The arpeggiator is shown only for MPE input in 2D layout mode; it is hidden in nearest-scale-degree and sequential bypass modes. Patterns are `Order` (default), `Up`, `Down`, `Convergent`, `Divergent`, and `Note Repeat`.
+`Enable MPE Input` changes expression processing without changing `Input Mode`. With MPE off, Exquis pitch bend is ignored and its pitch-bend controls are hidden. The arpeggiator appears only for MPE input in 2D layout mode, not in nearest-scale-degree or sequential bypass modes. Its patterns are `Order` (default), `Up`, `Down`, `Convergent`, `Divergent`, and `Note Repeat`.
 
-Haken `Continuum X Glide` offers two modes: `Rastered Attack + Pitch Bend` and `Rastered Notes`, along with controls for `X Glide Shaping` (applied to `Rastered Attack + Pitch Bend`) and `Pressure → Velocity`, `Minimum Note Duration`, `Minimum Retrigger Interval`, and `Raster Stability` (applied to `Rastered Notes`). The two modes can be toggled momentarily using a CC pedal (default controller number is 67). The MIDI Input MPE Pitch Bend Range is the master incoming scaling setting; Continuum defaults to 96 semitones and honors explicit edits, including 0 for no incoming pitch bend. Incoming MPE data is expected in MPE+ format (normally Pitch Bend Range 96, with CC87 providing a one-shot high-resolution LSB for incoming Pitch Bend, CC74, and Channel Pressure X/Y/Z data). `Continuum Raster Filter` lets the user store and order named collections of scale degrees. The selected filter constrains attacks and subsequent retriggers in `Rastered Notes`. `Apply Raster in Pitch Bending Mode` optionally applies it to attacks in `Rastered Attack + Pitch Bend`. Independently, `Shape X Glide to Raster` uses the filtered degrees rather than every scale degree as the stability centres for continuous X Glide Shaping. Collections may be imported or exported together as a .json file, while `Auto-Generate from Snapshots` adds filters derived from captured snapshots. Optional MPE+ pitch-bend output adds high-resolution CC87 data; it may be disabled when older MIDI connections cannot sustain the additional message density.
+### Haken Continuum
 
-### Input Modes
+`Continuum X Glide` has two modes, which a CC pedal (default CC67) can switch momentarily:
 
-Continuum `Minimum Note Duration` extends to 200 ms, allowing more overlap with slow sounds.
+- `Rastered Attack + Pitch Bend`, shaped by `X Glide Shaping`
+- `Rastered Notes`, with `Pressure → Velocity`, `Minimum Note Duration` (up to 200 ms, for more overlap with slow sounds), `Minimum Retrigger Interval`, and `Raster Stability`
 
-`Raster Attack Suppression` holds each new Rastered Notes attack on its tuned degree before allowing X movement to trigger another raster note. The default is 80 ms. At 0 ms (off), raster crossings are enabled immediately. Pressure and timbre remain continuous. Generated raster notes do not restart the interval. When the pedal switches an already bent note into raster mode, it keeps its bend until it reaches a raster point.
+`Raster Attack Suppression` holds each new Rastered Notes attack on its tuned degree before X movement can trigger another raster note (default 80 ms; 0 ms turns it off). Pressure and timbre stay continuous, and generated raster notes don’t restart the interval. When the pedal switches an already bent note into raster mode, the note keeps its bend until it reaches a raster point.
 
-Hexatone can treat MIDI input broadly in two ways:
+`Continuum Raster Filter` stores and orders named collections of scale degrees; the selected filter constrains attacks and retriggers in Rastered Notes. `Apply Raster in Pitch Bending Mode` also applies it to attacks in Rastered Attack + Pitch Bend. Separately, `Shape X Glide to Raster` uses the filtered degrees, rather than every degree, as the stability centres for X Glide Shaping. Collections are imported and exported together as a .json file, and `Auto-Generate from Snapshots` adds filters from captured snapshots.
 
-- as geometry on the hex layout
-- as nearest scale degree input
-
-The first treats the controller as a performance surface with position meaning.
-The second treats incoming pitch as musical material to be mapped into the current scale.
+The MIDI Input `MPE Pitch Bend Range` sets the incoming scaling; for Continuum it defaults to 96 semitones and keeps explicit edits, including 0 for no incoming bend. Input is expected in MPE+ format: normally a bend range of 96, with CC87 giving a one-shot high-resolution LSB for pitch bend, CC74, and channel pressure (X, Y, Z). Optional MPE+ pitch-bend output adds high-resolution CC87 data; turn it off if an older MIDI connection can’t handle the extra messages.
 
 ### MIDI Output
 
-This fieldset starts closed, hiding descriptions while keeping its four output on/off rows visible. Enabled Monophonic output also shows Port, Ch, PB Range, and the Portamento toggle; MTS Real-Time and Bulk retain all their fields. MPE hides its MPE+ and pitch-bend configuration until expanded. Monophonic and MPE switches are disabled until MIDI is enabled; MTS also requires SysEx access.
+Collapsed, the fieldset shows the four output switches and the main fields of enabled outputs; expand it for descriptions and the MPE+ and pitch-bend settings. Enabling an output expands the fieldset; disabling one leaves it as it is. Monophonic and MPE need MIDI enabled; MTS also needs SysEx access.
 
-Enabling an output opens the fieldset to reveal its configuration. Disabling an output leaves the fieldset’s open/closed state unchanged.
+- `Monophonic Single-Channel MIDI` (see below)
+- `MTS Real-Time Tuning` (MIDI Tuning Standard): instead of a fixed tuning map, each note gets a slot and is retuned on the fly, allowing up to 128-note polyphony in scales of any size across the whole MIDI range. Sent to MTS-ESP Mini Master, it also retunes instruments that don’t support SysEx tuning.
+- `MTS Bulk Dump Tuning Maps` for legacy synths (128 notes at a time)
+- `MPE` (MIDI Polyphonic Expression), in two styles:
+  - `Ableton compatible`: unique MIDI notes, with a 48-semitone pitch-bend range
+  - `MPE standard`: nearest MIDI notes, with a user-defined pitch-bend range
 
-The `MIDI Output` fieldset provides:
+In MPE, CC74 carries per-note timbre and channel pressure per-note pressure. `MPE+ PB` adds CC87 low-bit messages for higher-resolution pitch bend on compatible instruments; it produces a dense MIDI stream and suits only fast interfaces.
 
-- `Monophonic Single-Channel MIDI`
-- `MTS Real-Time Tuning` (MIDI Tuning Standard)
-  - MTS is used in a special way to allow large scales and many octaves to be used effortlessly: rather than setting up a tuning map in advance, each note is immediately assigned a slot and retuned on the fly, allowing up to 128-note microtonal polyphony in any size scale across the entire MIDI range
-  - by sending Hexatone MTS Output to MTS-ESP Mini Master, instruments that do not directly support the SysEx protocol can be retuned as well
-- `MTS Bulk Dump Tuning Maps` for legacy synths (limited to 128 notes at a time)
-- `MPE` (MIDI Polyphonic Expression)
-
-Built-in sounds and OSC can be layered with these MIDI outputs.
-
-MPE output offers two message styles:
-
-- `Ableton compatible` uses unique MIDI notes with a 48-semitone pitch-bend range
-- `MPE standard` uses nearest MIDI notes and a user-defined pitch-bend range
-
-`MPE+ PB` adds CC87 low-bit messages for higher-resolution pitch bend on compatible instruments. CC74 carries per-note timbre and Channel Pressure carries per-note pressure. Warning: this setting can generate a dense MIDI stream and is only suitable for fast interfaces.
+Built-in sounds and OSC can be layered with any of these outputs.
 
 ### Monophonic Single-Channel MIDI
 
-In `I/O → MIDI Output`, this independent output sends the most recently played held note to its own `Port` and `Channel`. Releasing that note returns to the most recently held earlier note. Other enabled outputs retain their normal polyphony.
+This output sends the most recent held note to its own `Port` and `Channel`; releasing it returns to the most recent earlier held note. Other outputs keep their polyphony.
 
-Set `PB Range (semitones)` to match the receiving instrument (default **2**). Hexatone sends the corresponding MIDI pitch-bend-range RPN, but instruments that ignore it must be configured manually. Use a separate port or channel from other outputs to avoid conflicting bends and note messages.
+Set `PB Range (semitones)` to match the receiving instrument (default 2). Hexatone sends the pitch-bend-range RPN, but instruments that ignore it must be set manually. Use a different port or channel from other outputs to avoid conflicting bends and notes.
 
-With `Portamento` enabled, overlapping notes retain the sounding carrier note whenever the next pitch fits its bend range. `Portamento Time` controls the transition of pitch, timbre (CC74), and channel pressure, including returns to earlier held notes; **0 / off** makes these transitions immediate. The default is **80 ms**. Non-overlapping attacks retrigger immediately. When a new carrier is necessary, Hexatone chooses one covering as many held pitches as possible, favouring recently played notes when not all fit.
+With `Portamento` on, overlapping notes keep the sounding carrier note whenever the next pitch fits its bend range. `Portamento Time` (default 80 ms; 0 is off) sets the transition time for pitch, timbre (CC74), and channel pressure, including returns to earlier held notes. Non-overlapping attacks retrigger immediately. When a new carrier is needed, Hexatone picks one that covers as many held pitches as possible, favouring recent notes.
 
-`Map MPE ExpressionY (CC74) to` selects the outgoing controller by number and standard name (default `74 — Brightness`), including during portamento transitions. This affects only the monophonic output. Bank selection, RPN/NRPN, data entry, portamento note selection, velocity prefix and channel-mode commands are excluded. Previously saved excluded destinations fall back to CC74. Undefined and LSB controllers remain available for instrument-specific mappings; choose a controller supported by the receiving instrument.
+`Map MPE ExpressionY (CC74) to` chooses the outgoing controller by number and name (default 74 — Brightness), also during portamento, for this output only. Bank select, RPN/NRPN, data entry, portamento note selection, velocity prefix, and channel-mode messages are excluded; saved choices among them fall back to CC74. Undefined and LSB controllers remain available for instrument-specific mappings. The receiving instrument must support the chosen controller and channel pressure.
 
-Transitions use a worker-driven, timestamped MIDI scheduler rather than animation frames, so they do not depend on visible canvas animation. Browser suspension can still interrupt processing. The receiving instrument must support the selected expressionY CC and channel pressure to respond to those dimensions.
+Transitions are timed independently of the screen, so they continue when the canvas isn’t animating; browser suspension can still interrupt them.
 
 ### Eagan Matrix
 
-The Eagan Matrix is a programmable modular synthesis engine designed for XYZ control from instruments such as Osmose and Haken Continuum. A set of specialised controls for this synth appears within the MPE output settings:
+The Eagan Matrix is a programmable synthesis engine designed for XYZ control from instruments such as Osmose and Haken Continuum. The MPE output settings include controls for it:
 
-- `Auto-Generate MPE YZ` generates per-voice timbre (Y/CC74) and pressure (Z/Channel Pressure) envelopes from attack velocity and subsequent polyphonic pressure. It applies to live input and stored sequences, including release shaping driven by note-off velocity.
-- `Pedal/Wheel → Brightness + Tilt EQ` maps the selected timbre controller to `Brightness / Tilt EQ` and updates its displayed faders. For Lumatone it follows the enabled wheel and/or foot-controller timbre options, including soft pickup when both are enabled. Other controllers retain the modulation-wheel CC1 path.
-- `Brightness` sends CC13.
-- `Tilt EQ` sends CC83.
-- `Pre Level` sends CC26.
-- `Post Level` sends CC18.
+- `Auto-Generate MPE YZ` generates per-voice timbre (Y, CC74) and pressure (Z, channel pressure) envelopes from attack velocity and later polyphonic pressure, including release shaping from note-off velocity. It applies to live input and stored sequences.
+- `Pedal/Wheel → Brightness + Tilt EQ` maps the selected timbre controller to `Brightness` and `Tilt EQ` and moves their faders. For Lumatone it follows the enabled wheel and foot-controller timbre options, including their calibration and soft pickup; other controllers use CC1.
+- `Brightness` sends CC13, Tilt EQ CC83, `Pre Level` CC26, and `Post Level` CC18. These four faders range from 0 to 127 (default 64). Turning on Auto-Generate MPE YZ also sends their values, so the Eagan Matrix starts from the displayed state.
 
-The four faders use MIDI values from 0–127 and default to 64. Enabling `Auto-Generate MPE YZ` also sends their current values so the receiving Eagan Matrix begins from the displayed state.
-
-The pedal/wheel option is independent of `Sequencer Timbre Control`: it controls the Eagan Matrix’s global `Brightness / Tilt EQ` parameters, whereas the sequencer option shapes the saved per-note timbre. Either or both may be enabled. Lumatone’s foot-controller calibration also applies to this global control path.
+The pedal/wheel option is independent of `Sequencer Timbre Control`: it sets the Eagan Matrix’s global brightness and tilt, whereas the sequencer option shapes the saved per-note timbre. Either or both can be on.
 
 ## BIND tab
 
-### Assign a control while playing
+### Assign a Control While Playing
 
-1. Right-click or Option-click a fader or checkbox. To bind a specific sound, select it in **User Sounds** and right-click or Option-click the menu itself. Choose **Recall User Sound** for the selected sound.
-2. Choose **Listen for keybinding…**, or choose an action when binding a menu. Move the desired MIDI control or press a computer key. For MIDI, enable Web MIDI and connect the controller first.
-3. Check the captured source. For a fader, choose **Linear**, **Reverse**, or **Toggle endpoints** and set **From** and **To**. Choose **Confirm** to activate the assignment or **Cancel** to keep the previous setup.
+1. Right-click or Option-click a fader or checkbox. To bind a specific sound, select it in `User Sounds`, right-click or Option-click the menu itself, and choose `Recall User Sound`.
+2. Choose `Listen for keybinding…`, or choose an action when binding a menu. Then move the MIDI control or press a computer key. For MIDI, enable WebMIDI and connect the controller first.
+3. Check the captured source. For a fader, choose `Linear`, `Reverse`, or `Toggle endpoints` and set `From` and `To`. `Confirm` activates the assignment; `Cancel` keeps the previous setup.
 
-Click a fader to focus it. Use the arrow keys to adjust it and Esc to release focus. A bound fader has a green knob. A bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold **Shift** while moving for fine adjustment. With **Soft pickup** checked, after releasing Shift the controller takes over when it crosses the adjusted value. For a full 0–1 or 0–100 mapping, CC 14 reaches minimum, CC 64 reaches midpoint, and CC 114 reaches maximum.
+Click a fader to focus it; use the arrow keys to adjust it and *Esc* to release it. A bound fader has a green knob; a bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold *Shift* while moving for fine adjustment; with `Soft pickup` on, the controller takes over again when it crosses the adjusted value after you release *Shift*. On a full 0–1 or 0–100 range, CC 14 reaches the minimum, CC 64 the midpoint, and CC 114 the maximum.
 
-In **SOUNDS**, bind the User Sounds menu to step forward or backward through the sounds in menu order. In **HEXATONE**, each tuning menu offers next, previous, and recall of its selected tuning. Stepping wraps within that library. Esc closes an open TuneCell candidate list. In **SEQUENCER**, bind PLAY FROM navigation, a selected bar, snapshot or cue number, TIMED PLAYBACK buttons, and the SPEED and PITCH faders.
+In SOUNDS, bind the User Sounds menu to step forward or backward through the sounds in menu order. In HEXATONE, each tuning menu offers next, previous, and recall of its selected tuning; stepping wraps within that library. *Esc* closes an open TuneCell candidate list. In SEQUENCER, you can bind `PLAY FROM` navigation, a chosen bar, snapshot, or cue number, the `TIMED PLAYBACK` buttons, and the `SPEED` and `PITCH` faders.
 
-In both **Novation Launch Control XL 3** setups, button **14** is bound to **Pause playback / Return to start or handoff**. While a cue, snapshot, or timed sequence is playing, press once to pause in place. Press again while paused to return to the same position as either onscreen Stop button. In **DAW** mode the button is bright red when stopped, dim red while playing, and flashes red while paused. Holding it gives immediate full-red feedback. The **Standalone** setup uses its preset LED colours.
+In both Novation Launch Control XL 3 setups, button 14 is bound to `Pause playback / Return to start or handoff`. While a cue, snapshot, or timed sequence plays, press once to pause; press again while paused to return to the same position as the on-screen Stop buttons. In DAW mode the button is bright red when stopped, dim red while playing, and flashing red while paused; holding it gives immediate full red. The Standalone setup uses its preset LED colours.
 
-### Save, recall, and reassign
+### Save, Recall, and Reassign
 
-**User Keybindings** selects a setup. **No bindings** starts empty. **Engine switches** assigns F1–F4 to DSF, Internal Sounds, FluidSynth, and SuperCollider in that order. Give your setup a name in **Name and Description**, then choose **Save** or **Save as copy**. Use **Save as copy** to keep a variation of a built-in setup. A star marks unsaved edits. **⟳** recalls the saved version. The working setup persists on reload. **Export .json** and **Open File(s)…** let you move setups between browsers.
+`User Keybindings` selects a setup. `No bindings` starts empty. `Engine switches` assigns F1–F4 to the DSF, sample, SoundFont, and SuperCollider engines, in that order. Name your setup in `Name and Description`, then choose `Save` or `Save as copy`; use Save as copy to keep a variation of a built-in setup. A star marks unsaved edits, and ⟳ recalls the saved version. The working setup persists on reload. `Export .json` and `Open File(s)…` move setups between browsers.
 
-The **Keybindings** list groups assignments by destination tab and follows the fieldset order. Each row shows the destination, source, range or action, and editing buttons. If a MIDI device is disconnected or replaced, choose **Edit → Listen again**, move the replacement control, and confirm. Use **Remove** in the list or **Delete** in the binding editor to clear one assignment.
+The `Keybindings` list groups assignments by destination tab, in fieldset order. Each row shows the destination, source, range or action, and editing buttons. If a MIDI device is disconnected or replaced, choose `Edit → Listen again`, move the replacement control, and confirm. `Remove` in the list or `Delete` in the binding editor clears an assignment.
 
 ## CALC tab
 
-The `CALC` tab obtains its initial values from the currently selected `HEXATONE` tuning. These values may subsequently be edited without affecting the active tuning.
+CALC takes its initial values from the current HEXATONE tuning. You can then edit them without affecting the active tuning.
 
-Entering `CALC` stops cue and timed playback. Live keyboard and external-controller notes are not interrupted.
+Opening CALC stops cue and timed playback; notes played live from the keyboard or an external controller continue.
 
 ### Reference
 
-Choose a `Reference Frequency` and its ratio or cents value from 1/1. For example, if a scale is based on C but you wish to specify A as the reference, define A as a ratio (such as 5/3 or 27/16) or as an arbitrary value in cents.
+Choose a `Reference Frequency` and its ratio or cents value from 1/1. For example, if a scale is based on C but you want A as the reference, define A as a ratio (such as 5/3 or 27/16) or as any value in cents.
 
 ### HEJI Spelling
 
-Choose a spelling to which a deviation of 0 cents will be assigned, and express this note as a ratio/cents value from 1/1 or as a ratio/cents value from Reference. For example, with a `Reference Frequency` of 10 Hz, you could spell the reference as *fE; this note would then have a deviation of 0 cents. In this system, 440 Hz would be partial 44°, written as A. The three frequency inputs (`Reference`, `1/1`, and `HEJI Spelling`) are interdependent and adjust together whenever one is changed.
+Choose the spelling that gets 0 cents deviation, and express it as a ratio or cents value from 1/1 or from the Reference. For example, with a `Reference Frequency` of 10 Hz, you could spell the reference as *fE, with 0 cents deviation; 440 Hz would then be partial 44°, written as A. The three frequencies (`Reference`, `1/1`, and `HEJI Spelling`) are linked and update together.
 
 ### Input
 
-There are two input options: enter a HEJI spelling and octave register using the palette, or specify an offset and pitch as a ratio or cents value. The HEJI palette allows prime-based accidentals to be incremented or decremented with repeated clicks. The octave position may be specified using the ISO standard (C4 = middle C). In the `Ratio/Cents` input, `Offset (from HEJI Notation Anchor)` defaults to 1/1, placing it at the chosen 0-cents note. `Pitch (from Offset)` specifies the interval from that offset. Changing `Offset` leaves `Pitch (from Offset)` unchanged and updates the calculated pitch. Choosing a spelling in the palette updates `Pitch (from Offset)` while preserving `Offset`.
+Enter a pitch in one of two ways: a HEJI spelling and octave from the palette, or an offset and pitch as a ratio or cents value. In the palette, repeated clicks raise or lower prime-based accidentals, and the octave follows the ISO standard (C4 = middle C). In `Ratio/Cents` input, `Offset (from HEJI Notation Anchor)` defaults to 1/1, the chosen 0-cents note, and `Pitch (from Offset)` is the interval from that offset. Changing `Offset` keeps Pitch (from Offset) and updates the calculated pitch; choosing a spelling in the palette updates Pitch (from Offset) and keeps Offset.
 
 ### Rationalisation
 
-Toggle the section to reveal the harmonic-space parameters for rationalisation (`symmetric`, `overtonal`, or `custom`). Traditionally, JI pitch sets have been constructed symmetrically (every ratio is taken upward and downward from 1/1) or overtonally (based on the harmonic series). `Custom` allows you to specify the number of steps in each prime dimension up to 47. The search space is restricted by prime limit, odd limit, cents tolerance, and a maximum number of results. Results are sorted according to the selected criterion: search ranking, cents deviation, harmonic radius, odd radius, prime limit, or odd limit.
+Open the toggle for the harmonic-space parameters: `symmetric`, `overtonal`, or `custom`. JI pitch sets have traditionally been built symmetrically (each ratio taken both up and down from 1/1) or overtonally (from the harmonic series); custom sets the number of steps in each prime dimension, up to 47. The search is limited by prime limit, odd limit, cents tolerance, and a maximum number of results, and results are sorted by search ranking, cents deviation, harmonic radius, odd radius, prime limit, or odd limit.
 
-`Nearby Rational Pitches` searches for alternatives to `Pitch (from Offset)`. Both `Harmonic radius from Offset` and `Odd radius from Offset` rank each candidate’s interval from Offset, rather than from the tuning’s global 1/1. Harmonic radius includes powers of 2; odd radius ignores them. Selecting a candidate puts its ratio into `Pitch (from Offset)` and leaves `Offset` unchanged. With `Normalise` selected, the search uses the octave-normalised interval from Offset.
+`Nearby Rational Pitches` searches for alternatives to `Pitch (from Offset)`. `Harmonic radius from Offset` and `Odd radius from Offset` rank each candidate’s interval from the offset, not from the tuning’s 1/1; harmonic radius counts powers of 2, odd radius ignores them. With `Normalise` on, the search uses the octave-normalised interval. Selecting a candidate puts its ratio into Pitch (from Offset) and keeps `Offset`.
 
 ### Data
 
-Calculated values include the pitch ratio and cents from 1/1 and the reference, its frequency, and the nearest MIDI note. `Deviation` is measured in the tempered lattice defined by the HEJI notation anchor, so the anchor spelling itself always has a deviation of zero; this provides a tuning-meter indication independent of the absolute A440 offset. MIDI accidentals use the same Plainsound Sans tempered symbols as the palette’s 12edo row. `Include tempered accidentals in Deviation` combines the nearest pitch class with its deviation as one copyable string, repeating the deviation for both enharmonic spellings where applicable. The section also provides a list of `Nearby Rational Pitches`. Values may optionally be normalised within one octave. Clicking a nearby rational pitch makes it the new target and updates the calculated data.
+Calculated values include the ratio and cents from 1/1 and from the Reference, the frequency, and the nearest MIDI note. `Deviation` is measured in the tempered lattice defined by the HEJI notation anchor, so the anchor spelling always has zero deviation; this gives a tuning-meter reading independent of the absolute A440 offset. MIDI accidentals use the same Plainsound Sans tempered symbols as the palette’s 12edo row. `Include tempered accidentals in Deviation` combines the nearest pitch class and its deviation into one copyable string, repeating the deviation for both enharmonic spellings where applicable. Values can be normalised within one octave. Clicking a nearby rational pitch makes it the new target and updates the data.
 
 ## Developer Roadmap
 
-Hexatone is currently working towards integrating custom control surfaces and context-aware live retuning.
-For instructions on cloning and running Hexatone locally, testing, reporting issues, or contributing code, see:
-
-- [DEVELOPER_QUICKSTART.md](./DEVELOPER_QUICKSTART.md)
+Hexatone is working towards integrating custom control surfaces and context-aware live retuning. For cloning and running Hexatone locally, testing, reporting issues, and contributing code, see [DEVELOPER_QUICKSTART.md](./DEVELOPER_QUICKSTART.md).
 
 The main commands are:
 
