@@ -92,7 +92,7 @@ SynthDef(\string, { |freq, transpose=1, bend=1,
 	// Recurring articulations are sequenced at demand rate, without
 	// LocalIn/LocalOut feedback, so the definition works in every SynthDef
 	// version (SuperSonic 0.105 ignores LocalIn in versions 1 and 2).
-	// Each cycle is attack, hold, release, a pause, and a 5 ms re-arm step.
+	// Each cycle is attack, hold, release, a pause, and a 20 ms re-arm step.
 	// The first excitation uses the live attack; cycle n crossfades its times
 	// from the first shape (w = 0) to the fourth (w = 1), then repeats it.
 	// Independent random streams per node/layer keep held chords asynchronous.
@@ -102,11 +102,14 @@ SynthDef(\string, { |freq, transpose=1, bend=1,
 			(Dwhite(1, 2) * (1 - w)) + (Dwhite(1, 3) * w),
 			(Dwhite(1, 2.5) * off_vel * (1 - w)) + (Dwhite(3, 6) * w),
 			Dwhite(1, 4) * w.linlin(0, 1, 0.125, 1),
-			0.005
+			0.02
 		]
 	}.flatten;
 	// Levels after the first are segment end levels: the pause steps to -1 so
 	// its end can be detected exactly, and the re-arm step returns to 0.
+	// The re-arm step must last at least two control periods: DemandEnvGen
+	// turns shorter steps into linear ramps that overshoot 0, so the next
+	// attack would start mid-level (browser engines use 128-sample blocks).
 	cycle_env = DemandEnvGen.kr(
 		Dseq([0, Dseq([1, 1, 0, -1, 0], inf)]),
 		Dswitch1(cycle_times, Dseq([Dseries(0, 1, 15), Dseq((15..19), inf)])),
@@ -182,17 +185,20 @@ SynthDef(\formant_array, { |freq, transpose=1, bend=1,
 	// Recurring articulations are sequenced at demand rate, without
 	// LocalIn/LocalOut feedback, so the definition works in every SynthDef
 	// version (SuperSonic 0.105 ignores LocalIn in versions 1 and 2).
-	// Each cycle is attack, decay, a pause, and a 5 ms re-arm step. Cycle n
+	// Each cycle is attack, decay, a pause, and a 20 ms re-arm step. Cycle n
 	// crossfades its times from the first shape (w = 0) to the fourth (w = 1).
 	cycle_times = [0, 1/3, 2/3, 1].collect { |w|
 		var attack = (Dwhite(1, 4) * (1 - w)) + (Dwhite(4, 8) * w);
 		// Later decays crossfade towards the same attack value: duplicate each
 		// attack value so the attack and decay segments each pull one copy.
 		if (w > 0) { attack = Ddup(2, attack) };
-		[attack, (Dwhite(1.2, 2.8) * (1 - w)) + (attack * w), Dwhite(1, 9) * w.linlin(0, 1, 0.125, 1), 0.005]
+		[attack, (Dwhite(1.2, 2.8) * (1 - w)) + (attack * w), Dwhite(1, 9) * w.linlin(0, 1, 0.125, 1), 0.02]
 	}.flatten;
 	// Levels after the first are segment end levels: the pause steps to -1 so
 	// its start and end can be detected exactly, and the re-arm step returns to 0.
+	// The re-arm step must last at least two control periods: DemandEnvGen
+	// turns shorter steps into linear ramps that overshoot 0, so the next
+	// attack would start mid-level (browser engines use 128-sample blocks).
 	cycle_env = DemandEnvGen.kr(
 		Dseq([0, Dseq([1, 0, -1, 0], inf)]),
 		Dswitch1(cycle_times, Dseq([Dseries(0, 1, 12), Dseq((12..15), inf)])),
@@ -274,17 +280,20 @@ SynthDef(\formant, { |freq, transpose=1, bend=1,
 	// Recurring articulations are sequenced at demand rate, without
 	// LocalIn/LocalOut feedback, so the definition works in every SynthDef
 	// version (SuperSonic 0.105 ignores LocalIn in versions 1 and 2).
-	// Each cycle is attack, decay, a pause, and a 5 ms re-arm step. Cycle n
+	// Each cycle is attack, decay, a pause, and a 20 ms re-arm step. Cycle n
 	// crossfades its times from the first shape (w = 0) to the fourth (w = 1).
 	cycle_times = [0, 1/3, 2/3, 1].collect { |w|
 		var attack = (Dwhite(1, 4) * (1 - w)) + (Dwhite(4, 8) * w);
 		// Later decays crossfade towards the same attack value: duplicate each
 		// attack value so the attack and decay segments each pull one copy.
 		if (w > 0) { attack = Ddup(2, attack) };
-		[attack, (Dwhite(1.2, 2.8) * (1 - w)) + (attack * w), Dwhite(1, 9) * w.linlin(0, 1, 0.125, 1), 0.005]
+		[attack, (Dwhite(1.2, 2.8) * (1 - w)) + (attack * w), Dwhite(1, 9) * w.linlin(0, 1, 0.125, 1), 0.02]
 	}.flatten;
 	// Levels after the first are segment end levels: the pause steps to -1 so
 	// its start and end can be detected exactly, and the re-arm step returns to 0.
+	// The re-arm step must last at least two control periods: DemandEnvGen
+	// turns shorter steps into linear ramps that overshoot 0, so the next
+	// attack would start mid-level (browser engines use 128-sample blocks).
 	cycle_env = DemandEnvGen.kr(
 		Dseq([0, Dseq([1, 0, -1, 0], inf)]),
 		Dswitch1(cycle_times, Dseq([Dseries(0, 1, 12), Dseq((12..15), inf)])),

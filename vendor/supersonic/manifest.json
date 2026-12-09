@@ -47,7 +47,7 @@
     "core/wasm/clockwork_gamepad_bg.wasm": "db833b199f8874780b65008a0c9876f6ef71f9f9fa05ece83e9d2a1bccf5330b",
     "core/wasm/clockwork_midi_bg.wasm": "bd83b1167a3420a32f854dcf0b804138a512ffce90509270c7299035a5675188",
     "core/workers/clockwork_audio_worklet.js": "a00d17b2ee9c97e2f46465ae3440f09646d665c87c284d28106bf91c09bf2304",
-    "sources/LumatoneSynths.scd": "3024ea8661e12571be196719b0c9d9be94ce3564657061404749158d5f671988",
+    "sources/LumatoneSynths.scd": "0a7571f9ed69b888698fda77f03d6c7173beaabed5e4f0688bf5d877a6e5bb32",
     "sources/TOOLCHAIN.md": "511a72c05fa313107c60f045084a7df86e6216ab891b86e582405b88590fd110",
     "sources/build-dfm1-105.sh": "18c790191375b6d5a456f7a0f1e2c1d04ea7f05b497fb4132f96942a5754bb00",
     "sources/clockwork.tar.gz": "1e64deff2a1a9317dddd2ab7aea25922071e4e5cc8124da442a15b12964a69e4",
@@ -56,9 +56,9 @@
     "sources/dfm1-registration-105.patch": "c8a5195eff253309af36065aae7925637fd95eb8b6f0234eb065200ccccd1102",
     "sources/sc3-plugins.tar.gz": "cee6043bc8da7cb3e008c90ecf3a6a0a54633401f2cf7f15cfa283afcfd6abf7",
     "sources/supersonic.tar.gz": "0315acfd851edad2651eba7d57620de78028a1710a96aa40a85695e44e5ffe02",
-    "synthdefs/hexlab_formant.scsyndef": "d94d3072208326f8c3885572c2edbe8680779a872210285f79bcb594aac6c5aa",
+    "synthdefs/hexlab_formant.scsyndef": "e65f94002a647d52ccc18ac96aac56016bdbaac01e10759a5b261d322dd4dda8",
     "synthdefs/hexlab_pluck.scsyndef": "194bd746132f757701b5cc487167c34d01b530e6c0aa31dac5585a08c094db19",
-    "synthdefs/hexlab_string.scsyndef": "b7225985208e81eee2bd1e9af94d253660440c547223c5f155bb40e7d12d11f4",
+    "synthdefs/hexlab_string.scsyndef": "283ca5ea65485c9aa74cdf0636f53381311daf9c05e7b87d7bece7c0eb99eb93",
     "synthdefs/hexlab_tone.scsyndef": "4d1cf0140eef13b82eeabb3b6f3161e6117c8fb51f9fe8a293e5b1c2b89a5155"
   }
 }
