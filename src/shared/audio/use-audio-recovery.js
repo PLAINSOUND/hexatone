@@ -9,6 +9,10 @@ import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, muteFluidSyn
   panicFluidSynth, peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { needsMobileBackgroundRecovery } from "./background-policy.js";
 import { serviceWorkerDiagnostics } from "./report-environment.js";
+import { audioSuspendedForWork, registerAudioContextProvider } from "./audio-suspension.js";
+
+// Engine errors are full sentences; the status line adds its own full stop.
+const withoutFinalStop = text => String(text).replace(/\.+\s*$/, "");
 
 export function needsInitialAudioStart(synth, settings = {}) {
   const outputs = (synth?.childSynths?.() ?? [synth]).filter(Boolean);
@@ -48,7 +52,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
   const busy = useRef(false);
   const retryRequested = useRef(false);
   const startupFailed = useCallback((backend, error) => {
-    const message = String(error.message ?? error);
+    const message = withoutFinalStop(String(error.message ?? error));
     recorder.current.record("engine-startup-failed", { backend, error: message });
     setStatus(`${backend} could not start: ${message}. Tap Retry, or Report to save diagnostics.`);
   }, []);
@@ -183,7 +187,8 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           rendererStalled ||
           output.processorFailed ||
           ["interrupted", "closed"].includes(context.state) ||
-          (context.state === "suspended" && last?.state === "running")
+          // A SoundFont load suspends every context on purpose.
+          (context.state === "suspended" && last?.state === "running" && !audioSuspendedForWork())
         ) {
           const children = synthRef.current?.getRecoveryOutputs?.() ?? synthRef.current?.childSynths?.() ?? [synthRef.current];
           for (const child of children) {
@@ -220,6 +225,15 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       window.removeEventListener("pageshow", lifecycle);
     };
   }, [synthRef, initialiseRef, engineLifecycleRef, startupFailed]);
+  // Heavy worklet work (SoundFont loads) suspends every engine's context.
+  useEffect(() => registerAudioContextProvider(() => {
+    const contexts = [];
+    for (const output of synthRef.current?.childSynths?.() ?? [synthRef.current]) {
+      try { contexts.push(output?.getAudioContext?.()); }
+      catch { /* An engine without a context has nothing to suspend. */ }
+    }
+    return contexts.filter(Boolean);
+  }), [synthRef]);
   const restore = useCallback(async ({ forceRecreate = false, cycleOnStart = false } = {}) => {
     if (busy.current) {
       // Serialize retries: concurrent context/worklet replacements can orphan
@@ -279,7 +293,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       keysRef.current?.rejoinRecoveredAudio?.(recoveredBackends);
       setStatus(
         startupErrors.length
-          ? `Audio startup failed: ${[...new Set(startupErrors)].join("; ")}. Tap Retry, or Report to save diagnostics.`
+          ? `Audio startup failed: ${[...new Set(startupErrors.map(withoutFinalStop))].join("; ")}. Tap Retry, or Report to save diagnostics.`
           : failed.length
           ? `Could not restore ${failed.map((result) => result.backend).join(", ")}. Retry?`
           : "Audio engines restored. Try a note; if silent, save a diagnostic report.",

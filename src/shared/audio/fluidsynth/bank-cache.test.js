@@ -288,3 +288,29 @@ it("fades just the retiring channel at one volume unit per millisecond", () => {
   expect(calls.filter(([, ch]) => ch === 1)).toEqual([[1, 1, 7, 99]]);
   expect(module._ps_note_off).toHaveBeenCalledExactlyOnceWith(1, 0, 60, 0);
 });
+
+it("loads a staged bank only when asked, never inside a render call", () => {
+  const { p, module, load, render, setVoices } = setup();
+  load("A"); setVoices(1);
+  load("B", { waitForSilence: true, commitOnRequest: true, requestId: 5 });
+  render();
+  const ready = () => p.port.postMessage.mock.calls.filter(([m]) => m.type === "soundfont-commit-ready");
+  expect(ready()).toEqual([]);
+  setVoices(0); render(); render();
+  expect(ready()).toEqual([[{ type: "soundfont-commit-ready", requestId: 5 }]]);
+  expect(module._ps_load_soundfont).toHaveBeenCalledTimes(1);
+  p.handleMessage({ type: "commit-pending-soundfont", requestId: 5 });
+  expect(module._ps_load_soundfont).toHaveBeenCalledTimes(2);
+  expect(p.soundfontId).toBe(2);
+  expect(p.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "soundfont-loaded", requestId: 5 }));
+});
+
+it("answers a commit request for a cancelled bank without loading", () => {
+  const { p, module, load } = setup();
+  load("A");
+  load("B", { waitForSilence: true, commitOnRequest: true, requestId: 6 });
+  p.handleMessage({ type: "cancel-pending-soundfont", requestId: 6 });
+  p.handleMessage({ type: "commit-pending-soundfont", requestId: 6 });
+  expect(module._ps_load_soundfont).toHaveBeenCalledTimes(1);
+  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "soundfont-commit-skipped", requestId: 6 });
+});

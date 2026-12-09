@@ -146,3 +146,23 @@ describe("render timing across contexts", () => {
     expect(audioRuntimeReport().renderTiming).toEqual([]);
   });
 });
+
+describe("output tap stall from the message handler", () => {
+  it("blocks the worklet thread once and reports it as a suspended stall", async () => {
+    let processor;
+    let wall = 1_000_000;
+    vi.stubGlobal("sampleRate", 48000);
+    vi.stubGlobal("currentFrame", 4800);
+    vi.spyOn(Date, "now").mockImplementation(() => (wall += 1));
+    vi.stubGlobal("AudioWorkletProcessor", class { port = { postMessage: vi.fn() }; });
+    vi.stubGlobal("registerProcessor", (_name, Processor) => { processor = new Processor(); });
+    vi.resetModules();
+    await import("./output-onset-processor.js");
+    processor.port.onmessage({ data: { blockPortMs: 40 } });
+    const [message] = processor.port.postMessage.mock.calls.map(([data]) => data);
+    expect(message).toMatchObject({ type: "render-stall-induced", requestedMs: 40, whileSuspended: true, audioTime: 0.1 });
+    expect(message.blockedMs).toBeGreaterThanOrEqual(40);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+});

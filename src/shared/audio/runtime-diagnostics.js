@@ -40,6 +40,10 @@ export function induceRenderStall(ms) {
   if (!latencyEnabled || !onsetMonitor?.induceStall) return null;
   return onsetMonitor.induceStall(ms);
 }
+export async function induceRenderStallWhileSuspended(ms) {
+  if (!latencyEnabled || !onsetMonitor?.induceStallWhileSuspended) return null;
+  return onsetMonitor.induceStallWhileSuspended(ms);
+}
 export function recordAcousticProbe(result) {
   keep(acousticProbes, { stageId: currentStage?.id ?? null, ...result }, ACOUSTIC_PROBES_KEPT);
   recordAudioRuntime("acoustic-round-trip", { roundTripMs: result.roundTripMs ?? null,

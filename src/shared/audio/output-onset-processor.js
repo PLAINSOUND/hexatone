@@ -24,6 +24,16 @@ class OutputOnsetProcessor extends AudioWorkletProcessor {
         this.render = data.watchRender ? { lastWall: null } : null;
         return;
       }
+      // Block from the message handler, as an immediate SoundFont load does.
+      // Used while every context is suspended, so no render call is pending.
+      if (data.blockPortMs !== undefined) {
+        const requestedMs = Math.min(MAX_INDUCED_STALL_MS, Math.max(0, Number(data.blockPortMs) || 0));
+        const start = Date.now();
+        while (Date.now() - start < requestedMs) { /* busy wait on the worklet thread */ }
+        this.port.postMessage({ type: "render-stall-induced", requestedMs, blockedMs: Date.now() - start,
+          whileSuspended: true, audioTime: currentFrame / sampleRate, epochMs: start });
+        return;
+      }
       if (data.induceStallMs !== undefined) {
         this.inducedStallMs = Math.min(MAX_INDUCED_STALL_MS, Math.max(0, Number(data.induceStallMs) || 0));
         return;

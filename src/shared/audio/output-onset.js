@@ -1,4 +1,5 @@
 import processorUrl from "./output-onset-processor.js?worker&url";
+import { allowAudioAttacks } from "./attack-gate.js";
 
 const modules = new WeakMap();
 const contextIds = new WeakMap();
@@ -70,6 +71,7 @@ export function createOutputOnsetMonitor(getSynth, report, reportRender = () => 
         const node = new AudioWorkletNode(context, "hexatone-output-onset", { outputChannelCount: [1] });
         tap.node = node;
         node.port.onmessage = ({ data }) => {
+          if (data.type === "render-stall-induced" && data.whileSuspended) tap.onPortBlocked?.(data);
           if (typeof data.type === "string" && data.type.startsWith("render-")) {
             reportRender({ ...data, contextId: audioContextId(context), backends: backendsOn(context) });
             return;
@@ -104,6 +106,35 @@ export function createOutputOnsetMonitor(getSynth, report, reportRender = () => 
       if (!tap) return null;
       tap.node.port.postMessage({ induceStallMs: ms });
       return { contextId: audioContextId(tap.source.context), backends: backendsOn(tap.source.context) };
+    },
+    // Suspend every monitored context, block the worklet thread from a
+    // message handler, then resume: tests whether a stall with no render
+    // call pending leaves output delay behind.
+    async induceStallWhileSuspended(ms) {
+      refresh();
+      const ready = [...taps].filter(([, tap]) => tap.status === "ready");
+      const [, tap] = ready.find(([backend]) => SHARED_CONTEXT_BACKENDS.includes(backend)) ?? ready[0] ?? [];
+      if (!tap) return null;
+      const contexts = [...new Set(ready.map(([, entry]) => entry.source.context))];
+      let timer;
+      try {
+        await Promise.all(contexts.map(context => context.suspend()));
+        await Promise.race([
+          new Promise(resolve => {
+            tap.onPortBlocked = resolve;
+            tap.node.port.postMessage({ blockPortMs: ms });
+          }),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("The audio thread did not answer")), ms + 3000); }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+        tap.onPortBlocked = null;
+        await Promise.all(contexts.map(context => context.resume()));
+        // The recovery watchdog may have seen the suspension; it was intended.
+        for (const context of contexts) allowAudioAttacks(context);
+      }
+      return { contextId: audioContextId(tap.source.context), backends: backendsOn(tap.source.context),
+        suspendedContexts: contexts.map(audioContextId) };
     },
     close() { for (const [backend, tap] of taps) remove(backend, tap); },
   };

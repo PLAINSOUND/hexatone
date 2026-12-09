@@ -176,6 +176,14 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type: "recovery-cleared", droppedEvents });
         return;
       }
+      // The main thread suspends every audio context, then asks for the
+      // staged bank: the native load then blocks no render call.
+      if (message.type === "commit-pending-soundfont") {
+        if (this.pendingSoundfont && (message.requestId == null ||
+            this.pendingSoundfont.requestId === message.requestId)) this.commitPendingBank();
+        else this.port.postMessage({ type: "soundfont-commit-skipped", requestId: message.requestId });
+        return;
+      }
       if (message.type === "cancel-pending-soundfont") {
         if (message.requestId != null && this.pendingSoundfont?.requestId !== message.requestId) return;
         this.pendingSoundfont = null;
@@ -596,7 +604,13 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       }
     }
     if (pending && !attackDue && !this.lastOutputSounding &&
-        this.module._ps_active_voice_count(this.synth) === 0) this.commitPendingBank();
+        this.module._ps_active_voice_count(this.synth) === 0) {
+      if (!pending.commitOnRequest) this.commitPendingBank();
+      else if (!pending.commitRequested) {
+        pending.commitRequested = true;
+        this.port.postMessage({ type: "soundfont-commit-ready", requestId: pending.requestId });
+      }
+    }
     else if (pending && !pending.waitReported) {
       pending.waitReported = true;
       this.port.postMessage({ type: "soundfont-waiting", requestId: pending.requestId });

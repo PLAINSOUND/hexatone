@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { getTouchInputMode, setTouchInputMode } from "../shared/keyboard/touch-input-mode.js";
-import { getLatencyMeasurementEnabled, setLatencyMeasurementEnabled, markAudioTestStage, induceRenderStall } from "../shared/audio/runtime-diagnostics.js";
+import { getLatencyMeasurementEnabled, setLatencyMeasurementEnabled, markAudioTestStage, induceRenderStall,
+  induceRenderStallWhileSuspended } from "../shared/audio/runtime-diagnostics.js";
 import { measureAcousticRoundTrip } from "../shared/audio/acoustic-probe.js";
 
 const STALL_OPTIONS_MS = [100, 200, 500];
@@ -74,7 +75,7 @@ export default function AudioDiagnostics({ keysRef, onSaveReport, onRecreateCont
       } finally { setProbing(false); }
     }}>Measure speaker-to-microphone delay</button>
     {probeStatus && <p role="status">{probeStatus}</p>}
-    <p class="settings-form__helper-text">Stall test: blocks the shared audio thread once, as a large SoundFont load does, without loading anything. Measure the delay, stall, then measure again. Audio drops out briefly. The report records render stalls and buffer timing for each audio context while measurement is on.</p>
+    <p class="settings-form__helper-text">Stall test: blocks the shared audio thread once, as a large SoundFont load does, without loading anything. Measure the delay, stall, then measure again. Audio drops out briefly. Stall while suspended does the same with every audio context suspended first, to test whether loading with audio suspended avoids the delay. The report records render stalls and buffer timing for each audio context while measurement is on.</p>
     <label>Stall length{" "}
       <select value={stallMs} disabled={!measureLatency} onChange={event => setStallMs(Number(event.currentTarget.value))}>
         {STALL_OPTIONS_MS.map(ms => <option key={ms} value={ms}>{ms} ms</option>)}
@@ -86,6 +87,17 @@ export default function AudioDiagnostics({ keysRef, onSaveReport, onRecreateCont
         ? `Stalled audio context ${target.contextId} (${target.backends.join(", ")}) for ${stallMs} ms.`
         : "No audio output is being monitored yet. Turn on a sound and play a note, then try again.");
     }}>Stall audio thread</button>
+    <button type="button" disabled={!measureLatency} onClick={async () => {
+      setStallStatus("Suspending audio, stalling, resuming…");
+      try {
+        const target = await induceRenderStallWhileSuspended(stallMs);
+        setStallStatus(target
+          ? `Stalled the audio thread for ${stallMs} ms with contexts ${target.suspendedContexts.join(", ")} suspended.`
+          : "No audio output is being monitored yet. Turn on a sound and play a note, then try again.");
+      } catch (error) {
+        setStallStatus(`Suspended stall failed: ${error.message ?? error}`);
+      }
+    }}>Stall while suspended</button>
     {stallStatus && <p role="status">{stallStatus}</p>}
     <p class="settings-form__helper-text">Suspend and resume the existing audio contexts to check whether output delay clears. This releases notes but keeps engines and SoundFonts loaded. A failed cycle reports an error without rebuilding them.</p>
     <button type="button" disabled={recreating || !onCycleContexts} onClick={async () => {

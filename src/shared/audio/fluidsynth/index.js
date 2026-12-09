@@ -20,6 +20,7 @@ import { createSoundfontSource } from "./soundfont-source.js";
 import { readRecoverySoundfont } from "./recovery-source.js";
 import { soundfontAdmission, soundfontCacheBudget } from "./cache-budget.js";
 import { recordAudioRuntime, registerFluidSynthLifecycleDiagnostics } from "../runtime-diagnostics.js";
+import { withAudioSuspended } from "../audio-suspension.js";
 import { getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "../runtime-diagnostics.js";
 
 subscribeLatencyMeasurement(() => {
@@ -107,6 +108,21 @@ export async function stopFluidSynthEngine({ naturalRelease = false, rememberBan
 }
 
 const baseUrl = import.meta.env.BASE_URL || "/";
+
+// A native SoundFont load blocks the worklet thread for up to seconds. On
+// WebKit, doing that while audio renders adds output delay that persists until
+// Safari quits, so every load runs with all audio contexts suspended.
+const COMMIT_RESULT_TYPES = ["soundfont-loaded", "soundfont-switch-error", "soundfont-room-result",
+  "soundfont-commit-skipped"];
+function commitStagedBank(node, context, requestId) {
+  const done = waitForMessage(node, data => data?.requestId === requestId &&
+    COMMIT_RESULT_TYPES.includes(data.type), false, 60000);
+  recordAudioRuntime("fluidsynth-suspended-commit", { requestId });
+  void withAudioSuspended(async () => {
+    node.port.postMessage({ type: "commit-pending-soundfont", requestId });
+    await done;
+  }, [context]).catch(() => { /* The load request reports its own failure. */ });
+}
 
 const waitForMessage = (node, predicate, failOnError = false, timeoutMs = 30000,
   { signal, observe } = {}) =>
@@ -212,6 +228,7 @@ async function createWorkletNode(context) {
   if (processorLifecycle.size > 24) processorLifecycle.delete(processorLifecycle.keys().next().value);
   recordAudioRuntime("fluidsynth-processor-created", { processorId });
   node.port.addEventListener("message", ({ data }) => {
+    if (data?.type === "soundfont-commit-ready") commitStagedBank(node, context, data.requestId);
     const active = engine?.node === node ? engine : null;
     if (data?.type === "soundfont-unloaded" && active?.soundfontId === data.soundfontId) {
       // The worklet sends the full cache report after this notification.
@@ -288,12 +305,14 @@ async function installSoundFont(active, source, preset = null, { notify = true }
     (message) => message?.type === "soundfont-loaded",
     true,
   );
-  active.node.port.postMessage(
-    { type: replacing ? "replace-soundfont" : "load-soundfont", bytes, reverbSend: active.reverb,
-      cacheKey: soundfontStorageKey(source) },
-    [bytes],
-  );
-  const result = await loaded;
+  const result = await withAudioSuspended(() => {
+    active.node.port.postMessage(
+      { type: replacing ? "replace-soundfont" : "load-soundfont", bytes, reverbSend: active.reverb,
+        cacheKey: soundfontStorageKey(source) },
+      [bytes],
+    );
+    return loaded;
+  }, [active.context]);
   active.soundfontId = result.soundfontId;
   active.presets = result.presets || [];
   const selected = active.presets.find(
@@ -742,7 +761,7 @@ async function loadBankIntoEngine(active, file, {
         data.requestId === requestId, true, Infinity, { signal, observe: data => {
           if (data.type === "soundfont-waiting" && data.requestId === requestId) onWaitingForSilence?.();
         } });
-      node.port.postMessage({ type: "make-soundfont-room", fileBytes, requestId });
+      node.port.postMessage({ type: "make-soundfont-room", fileBytes, requestId, commitOnRequest: true });
       try {
         if (!(await room).fits) throw new Error("SoundFont memory budget exceeded.");
       } finally {
@@ -778,12 +797,14 @@ async function loadBankIntoEngine(active, file, {
         }
       },
     });
-    node.port.postMessage({ type: replacing ? "replace-soundfont" : "load-soundfont",
+    const send = () => node.port.postMessage({ type: replacing ? "replace-soundfont" : "load-soundfont",
       bytes, cacheKey, requestId, preferredPreset: requestedPreset,
-      waitForSilence, retainSoundingVoices, prepareOnly, pinned,
+      waitForSilence, commitOnRequest: true, retainSoundingVoices, prepareOnly, pinned,
       reuseAllowed: !!source.url || prepareOnly, reverbSend: active.reverb }, [bytes]);
     let result;
-    try { result = await loaded; }
+    // A staged bank commits through commitStagedBank. An immediate load (the
+    // context is not running) still suspends the other contexts.
+    try { result = await (waitForSilence ? (send(), loaded) : withAudioSuspended(() => { send(); return loaded; }, [active.context])); }
     catch (error) {
       if (signal?.aborted && engine === active && active.node === node) {
         node.port.postMessage({ type: "cancel-pending-soundfont", requestId });
