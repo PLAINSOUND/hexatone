@@ -539,7 +539,7 @@ Unchecking **Use FluidSynth Sounds** mutes the engine. **Shut Down FluidSynth** 
 
 ### Built-in scsynth
 
-Enable `Use SuperCollider Sounds` and select **SuperSonic** under `scsynth Server` to run **Pluck**, **Buzz**, **Formant**, and **Saw** in the browser. Each layer has its own level; 0 turns that layer off. **Brightness** also responds to the assigned wheel or pedal.
+Enable `Use SuperCollider Sounds` and select **SuperSonic 0.105** under `scsynth Server` to run **Pluck**, **Buzz**, **Formant**, and **Saw** in the browser, with the DFM1 filter. Each layer has its own level; 0 turns that layer off. **Brightness** also responds to the assigned wheel or pedal.
 
 The fieldset toggle reveals **Release Envelope**, **Release Time**, and **Apply release envelope to Rastered Glissando only**. These shorten or blend the release of Pluck, Buzz, and Formant. Uncheck the raster-only option to apply them to ordinary played notes. **Retrigger Buzz + Formant** creates repeating swells while notes are held.
 

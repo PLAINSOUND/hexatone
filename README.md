@@ -99,6 +99,10 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 
 ## Version history
 
+### Unreleased
+
+- SuperSonic updated to 0.105 with DFM1. Buzz and Formant retrigger is now sequenced without SuperCollider local-bus feedback, so held notes keep repeating in SuperSonic 0.105 and in native SuperCollider.
+
 ### 3.3.2 _(7 December 2026)_
 
 - Added DSF Expression Modes: Bypass, Envelopes, Pressure, and Handoff. Pressure shapes volume response and timbre with aftertouch; Handoff transfers volume control from the envelope to pressure. Shared controls stay aligned across modes.

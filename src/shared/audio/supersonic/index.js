@@ -8,6 +8,7 @@ import { warnLog } from "../../../debug/logging.js";
 import { createRecoveryGate } from "../recovery-gate.js";
 import { smoothOutputToggle } from "../output-toggle.js";
 import { traceAudioImport } from "../runtime-diagnostics.js";
+import { SUPERSONIC_VERSION } from "./version.js";
 import { pendingSuperSonicStartups as pendingStartups } from "./startup-diagnostics.js";
 export { getPendingSuperSonicDiagnostics } from "./startup-diagnostics.js";
 
@@ -52,7 +53,7 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
   let phase = "creating-context";
   let gestureAt = null;
   const startupSince = performance.now();
-  const startupDiagnostic = () => ({ backend: "supersonic", version: "0.99", phase,
+  const startupDiagnostic = () => ({ backend: "supersonic", version: SUPERSONIC_VERSION, phase,
     elapsedMs: performance.now() - startupSince,
     gestureReceived: gestureAt != null,
     contexts: [...pendingContexts].map((candidate) => ({ state: candidate.state, currentTime: candidate.currentTime })),

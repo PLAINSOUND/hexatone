@@ -12,6 +12,7 @@ import MixerFader from "../mixer-fader.jsx";
 import { OSC_LAYER_KEYS } from "../../shared/audio/sound-mixer.js";
 import { releaseControls } from "../../shared/audio/supercollider-release-controls.js";
 import { useSoundParameter } from "../../shared/audio/use-sound-session.js";
+import { SUPERSONIC_VERSION } from "../../shared/audio/supersonic/version.js";
 
 function ReleaseFader({ parameter, session }) {
   const { label, min, max, step, defaultValue, format, hint } = releaseControls[parameter];
@@ -124,7 +125,7 @@ const SuperColliderSettings = ({
             save("osc_server_off", value === "OFF", onChange);
           }}>
           <option value="OFF">OFF</option>
-          <option value="supersonic">SuperSonic 0.99</option>
+          <option value="supersonic">SuperSonic {SUPERSONIC_VERSION}</option>
           <option value="bridge">Local via OSC Bridge</option>
         </select>
       </label>

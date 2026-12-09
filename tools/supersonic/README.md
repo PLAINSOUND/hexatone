@@ -17,14 +17,20 @@ keeping the client matched to the custom DFM1 core.
 After regenerating the vendor bundle, run `yarn install` to refresh those file
 dependencies and the lockfile before staging or building.
 
-### 0.105 upgrade (2026-12-08) — on hold
+### 0.105 upgrade (2026-12-09)
 
-Not merged: held notes regress. `browser-smoke.mjs dfm1 <mode> envelopes` and
-`... cycles` fail on 0.105 and pass on 0.99 with the same SynthDefs. With
-`retrigger_mode` 1, a held `hexlab_string` falls silent within 4 s (and
-`hexlab_formant` intermittently) while its node stays alive; both transports
-are affected. Unconfirmed suspect: upstream 58e58e3b8 "Engine - sync scsynth
-with SuperCollider develop c1974f9".
+0.105 follows SuperCollider 3.15: `LocalIn`, `LocalOut` and `LocalBuf` only
+work in version 3 SynthDefs, and released SuperCollider (3.14.1 here) writes
+version 2. The string and formant retrigger loops therefore no longer use
+`LocalIn`/`LocalOut`: recurring articulations are sequenced with
+`DemandEnvGen`, which works in every SynthDef version and on native scsynth.
+Do not add `LocalIn`, `LocalOut` or `LocalBuf` to SuperSonic SynthDefs until
+they are compiled as version 3. See
+`_codex/supersonic-105-localin-regression.md`.
+
+`browser-smoke.mjs dfm1 <mode> cycles` passes in both transports. The
+`envelopes` option samples one moment of a randomly timed cycle and fails
+intermittently with both the old and new SynthDefs; judge it over several runs.
 
 The client and DFM1 core are built together from SuperSonic
 `468afc743cde5e7532184aac9874d487c6d85a93` and Clockwork
