@@ -807,12 +807,14 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
   const gainNode = this.audioContext.createGain();
 
   // Lowpass filter — cc74 (slide/timbre) and mod wheel sweep the cutoff.
-  // When filter_amount is 0 the filter sits fully open (20 kHz) and cc74 has no effect.
   // Initialize to the current mod wheel position so the first CC1 event is seamless.
-  const filterNode = this.audioContext.createBiquadFilter();
-  filterNode.type = "lowpass";
-  filterNode.Q.value = 1.0;
+  // Without filter coefficients (filter_amount 0) cc74 has no effect, so the
+  // voice has no filter node at all.
+  let filterNode = null;
   if (this.filterCoeffs) {
+    filterNode = this.audioContext.createBiquadFilter();
+    filterNode.type = "lowpass";
+    filterNode.Q.value = 1.0;
     const n = this.initialModWheel / 127;
     this._filterPosition = n;
     filterNode.frequency.value = filterCutoffForVoice(
@@ -821,16 +823,16 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
       freq,
       this.audioContext,
     );
-  } else {
-    filterNode.frequency.value = 20000;
   }
 
   source.connect(envelopeNode);
   envelopeNode.connect(gainNode);
-  gainNode.connect(filterNode);
   // Keep the patch fade downstream of both expression automation and filter ringing.
   const gate = this.audioContext.createGain();
-  filterNode.connect(gate);
+  if (filterNode) {
+    gainNode.connect(filterNode);
+    filterNode.connect(gate);
+  } else gainNode.connect(gate);
   gate.connect(this.masterGain || this.audioContext.destination);
   this.patchGate = gate;
 

@@ -179,10 +179,12 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
     pitchAtCoords;
   keys._lastPlayedDegree = pressed_interval ?? keys._lastPlayedDegree;
   const [color, text_color] = keys.centsToColor(cents, true, pressed_interval);
-  keys.drawHex(coords, color, text_color);
 
   const transferredHex = maybeTakeOverModulationTarget(keys, coords, cents, cents_prev, cents_next);
-  if (transferredHex) return transferredHex;
+  if (transferredHex) {
+    keys.drawHex(coords, color, text_color);
+    return transferredHex;
+  }
 
   const degree0toRef_ratio = keys.tuning.degree0toRef_asArray[1];
   const noteContext = keys._createNoteContext(frameForNewNotes(keys._modulationState));
@@ -283,6 +285,8 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   }
   if (wheelPrimedBeforeNoteOn) hex._wheelPrimedBeforeNoteOn = true;
   hex.noteOn();
+  // Paint after starting audio: the canvas draw is not on the sound's path.
+  keys.drawHex(coords, color, text_color);
   hex._onsetFrameId =
     noteContext?.frameId ??
     frameForNewNotes(keys._modulationState)?.id ??

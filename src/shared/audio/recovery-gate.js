@@ -60,7 +60,8 @@ export function createRecoveryGate(context, muted = false) {
       if (delayMs > 0) node.gain.setValueAtTime(level, start);
       node.gain.linearRampToValueAtTime(1, start + durationMs / 1000);
       ramp = { from: level, to: 1, start, duration: durationMs / 1000 };
-      return { directOutputConnected: true, silentDrainConnected: false };
+      // endTime: when the ramp finishes on the audio clock.
+      return { directOutputConnected: true, silentDrainConnected: false, endTime: start + durationMs / 1000 };
     },
     disconnect() {
       clearTimeout(fadeTimer);

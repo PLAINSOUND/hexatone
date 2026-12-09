@@ -349,7 +349,7 @@ it("finishes a zero-sustain sound without waiting for note-off", () => {
   expect(p.voices.get(1).gain).toBeLessThan(.07);
   render(p, 240);
   expect(p.voices.has(1)).toBe(false);
-  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "ended", id: 1 });
+  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "ended", ids: [1] });
   send(p, { command: "stop", id: 1 });
   expect(render(p).every(value => value === 0)).toBe(true);
 });
@@ -668,7 +668,7 @@ it("cleans up a voice at the volume endpoint even with a longer timbre release",
   send(p, { command: "stop", id: 1 });
   expect(render(p, 1)[0]).toBe(0);
   expect(p.voices.size).toBe(0);
-  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "ended", id: 1 });
+  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "ended", ids: [1] });
 });
 it("bypasses volume ADSR without losing its saved settings or disabling timbre ADSR", () => {
   const p = new Processor();
@@ -926,6 +926,7 @@ it("sums DSF voices linearly across the boosted fader range", () => {
   const output = new Float32Array(1);
   function peak(voices, volume) {
     p.voices = new Map(Array.from({ length: voices }, (_, id) => [id, {}]));
+    p.voiceListDirty = true;
     p.volume = volume;
     p.process([], [[output]]);
     return output[0];
@@ -937,4 +938,17 @@ it("sums DSF voices linearly across the boosted fader range", () => {
   expect(peak(8, 1)).toBe(2);
   sample = -1;
   expect(peak(8, 1)).toBe(-2);
+});
+it("reports voices that finish in the same block in one message", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { attack: 0, release: 0 } });
+  send(p, { command: "start", id: 1, frequency: 440 });
+  send(p, { command: "start", id: 2, frequency: 550 });
+  render(p, 1);
+  send(p, { command: "stop", id: 1 });
+  send(p, { command: "stop", id: 2 });
+  render(p, 1);
+  const ended = p.port.postMessage.mock.calls.map(([m]) => m).filter(m => m.type === "ended");
+  expect(ended).toEqual([{ type: "ended", ids: [1, 2] }]);
+  expect(p.voices.size).toBe(0);
 });

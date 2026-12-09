@@ -65,6 +65,9 @@ export class DsfProcessor extends AudioWorkletProcessor {
     this.volumeStep = 0;
     this.volumeRemaining = 0;
     this.voices = new Map();
+    // Array copy of voices for the per-sample loop, rebuilt after changes.
+    this.voiceList = [];
+    this.voiceListDirty = false;
     this.stolenTails = [];
     this.queue = [];
     this.frame = typeof currentFrame === "number" ? currentFrame : 0;
@@ -84,6 +87,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       this.epoch = Math.max(this.epoch, data.epoch ?? this.epoch);
       this.queue.length = 0;
       this.voices.clear();
+      this.voiceListDirty = true;
       this.stolenTails.length = 0;
       this.port.postMessage({ type: "cleared", ack: data.ack });
       return;
@@ -557,6 +561,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       if (this.voices.size >= MAX_VOICES) {
         const old = [...this.voices.values()].find(voice => voice.released) ?? this.voices.values().next().value;
         this.voices.delete(old.id);
+        this.voiceListDirty = true;
         old.released = true;
         old.stage = "release";
         this.envelope(old, 0, 5);
@@ -586,6 +591,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       this.advanceEnvelopeStage(voice);
       if (this.controls.expressionMode === "handoff") this.initializeHandoffState(voice);
       this.voices.set(event.id, voice);
+      this.voiceListDirty = true;
     } else {
       const voice = this.voices.get(event.id);
       if (!voice) return;
@@ -733,6 +739,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       this.observedFrame = currentFrame;
     }
     let peak = 0;
+    let ended = null;
     for (let i = 0; i < channels[0].length; i++, this.frame++) {
       while (this.queue.length && this.queue[0].frame <= this.frame) this.apply(this.queue.shift());
       if (this.volumeRemaining > 0) {
@@ -740,11 +747,20 @@ export class DsfProcessor extends AudioWorkletProcessor {
         if (--this.volumeRemaining === 0) this.volume = this.controls.volume;
       }
       let value = 0;
-      for (const voice of this.voices.values()) {
+      if (this.voiceListDirty) {
+        this.voiceList = [...this.voices.values()];
+        this.voiceListDirty = false;
+      }
+      const voices = this.voiceList;
+      for (let v = 0; v < voices.length; v++) {
+        const voice = voices[v];
+        if (voice.finished) continue;
         value += this.voiceSample(voice);
         if (voice.remaining === 0 && (voice.released || (voice.stage === "sustain" && voice.gain === 0))) {
+          voice.finished = true;
           this.voices.delete(voice.id);
-          this.port.postMessage({ type: "ended", id: voice.id });
+          this.voiceListDirty = true;
+          (ended ??= []).push(voice.id);
         }
       }
       for (let tail = this.stolenTails.length - 1; tail >= 0; tail--) {
@@ -758,6 +774,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
       for (const channel of channels) channel[i] = value;
     }
     this.peak = peak;
+    // One message per block for voices that finished naturally.
+    if (ended) this.port.postMessage({ type: "ended", ids: ended });
     if (++this.blocks % 32 === 0) this.report();
     return true;
   }

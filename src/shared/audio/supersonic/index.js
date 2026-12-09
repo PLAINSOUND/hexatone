@@ -7,7 +7,8 @@ import { createLocalOscTransport } from "./transport.js";
 import { warnLog } from "../../../debug/logging.js";
 import { createRecoveryGate } from "../recovery-gate.js";
 import { smoothOutputToggle } from "../output-toggle.js";
-import { traceAudioImport } from "../runtime-diagnostics.js";
+import { recordAudioRuntime, traceAudioImport } from "../runtime-diagnostics.js";
+import { waitForContextRunning, waitForOutputFlowing, waitForAudioTime } from "../audio-readiness.js";
 import { SUPERSONIC_VERSION } from "./version.js";
 import { pendingSuperSonicStartups as pendingStartups } from "./startup-diagnostics.js";
 export { getPendingSuperSonicDiagnostics } from "./startup-diagnostics.js";
@@ -84,8 +85,10 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
   signal?.addEventListener("abort", dispose, { once: true });
   window.addEventListener("beforeunload", dispose);
   try {
+    let timing = {};
     const build = async () => {
       const ticket = ++generation;
+      timing = { startedAt: performance.now() };
       const nextContext = new AudioContext({ latencyHint: "interactive" });
       pendingContexts.add(nextContext);
       void nextContext.resume().catch(() => {});
@@ -142,14 +145,14 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
       try {
         phase = "waiting-for-context";
         const waitingSince = performance.now();
-        while (nextContext.state !== "running") {
+        await waitForContextRunning(nextContext, { check: () => {
           if (disposed || stopping || ticket !== generation || nextContext.state === "closed")
             throw new Error("SuperSonic recovery superseded");
           const activeWaitSince = context ? waitingSince : gestureAt;
           if (activeWaitSince != null && performance.now() - activeWaitSince > 30000)
             throw new Error(`SuperSonic audio context did not resume (${nextContext.state})`);
-          await new Promise((resolve) => setTimeout(resolve, 50));
-        }
+        } });
+        timing.contextRunningAt = performance.now();
       } catch (error) {
         await closeNext();
         throw error;
@@ -183,6 +186,7 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
         });
         phase = "initialising-engine";
         await step(nextSonic.init());
+        timing.engineReadyAt = performance.now();
         // Stay silent until the first note joins; output activation gets its
         // own fade rather than exposing the new engine at full gain.
         nextGate = createRecoveryGate(nextContext, true);
@@ -200,6 +204,7 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
         }
         if (disposed || stopping || ticket !== generation)
           throw new Error("SuperSonic recovery superseded");
+        timing.synthDefsReadyAt = performance.now();
         const closeOld = closeCurrent;
         sonic = nextSonic;
         context = nextContext;
@@ -230,10 +235,22 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
     // an actual pointer/key gesture starts the context-activation deadline.
     await build();
     // Prime cold output before publishing the engine to Keys. Delaying the
-    // gate at the first note would swallow its attack (and 500 ms of music).
-    recoveryGate.fadeIn({ delayMs: 500, durationMs: 40 });
-    await new Promise(resolve => setTimeout(resolve, 540));
+    // gate at the first note would swallow its attack. Open the gate once the
+    // device is presenting this context's output (at most 500 ms, the former
+    // fixed hold), then publish when the fade has ended on the audio clock.
+    const output = await waitForOutputFlowing(context, { maxWaitMs: 500 });
     if (disposed || stopping) throw new Error("SuperSonic startup superseded");
+    const { endTime } = recoveryGate.fadeIn({ durationMs: 40 });
+    await waitForAudioTime(context, endTime, { maxWaitMs: 60 });
+    if (disposed || stopping) throw new Error("SuperSonic startup superseded");
+    const readyAt = performance.now();
+    const span = (from, to) => from != null && to != null ? Math.round(to - from) : null;
+    recordAudioRuntime("engine-ready", { backend: "supersonic", totalMs: Math.round(readyAt - startupSince),
+      waitForContextMs: span(timing.startedAt, timing.contextRunningAt),
+      engineInitMs: span(timing.contextRunningAt, timing.engineReadyAt),
+      synthDefsMs: span(timing.engineReadyAt, timing.synthDefsReadyAt),
+      outputFlowingMs: Math.round(output.waitedMs), outputSignal: output.signal,
+      gateOpenMs: span(timing.synthDefsReadyAt, readyAt) });
     phase = "ready";
     pendingStartups.delete(startupDiagnostic);
     signal?.removeEventListener("abort", dispose);

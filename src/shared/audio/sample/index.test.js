@@ -168,6 +168,16 @@ describe("sample_synth modwheel", () => {
     expect(hex.needsRetainedVoiceRecovery()).toBe(false);
   });
 
+  it("builds no filter node for instruments without a filter", async () => {
+    const synth = await create_sample_synth("rhodes", 440, 0, [0, 100, 200]);
+    await synth.prepare();
+    const hex = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1);
+    hex.noteOn();
+    expect(hex.filterNode).toBeNull();
+    expect(hex.patchGate).toBeTruthy();
+    expect(() => hex.modwheel(127)).not.toThrow();
+  });
+
   it("applies CC1 to the active voice filter on filter-capable instruments", async () => {
     const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
     await synth.prepare();

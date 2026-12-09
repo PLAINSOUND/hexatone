@@ -21,6 +21,7 @@ import { readRecoverySoundfont } from "./recovery-source.js";
 import { soundfontAdmission, soundfontCacheBudget } from "./cache-budget.js";
 import { recordAudioRuntime, registerFluidSynthLifecycleDiagnostics } from "../runtime-diagnostics.js";
 import { withAudioSuspended } from "../audio-suspension.js";
+import { waitForAudioTime } from "../audio-readiness.js";
 import { getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "../runtime-diagnostics.js";
 
 subscribeLatencyMeasurement(() => {
@@ -526,8 +527,9 @@ export function fadeFluidSynthAfterRecovery(options) {
 // short first note can finish while the persistent worklet is still fading up.
 export async function prepareFluidSynthOutput() {
   if (!engine?.node) return;
-  fadeFluidSynthAfterRecovery({ fromCurrent: true, durationMs: 40 });
-  await new Promise(resolve => setTimeout(resolve, 40));
+  const context = engine.context;
+  const { endTime } = fadeFluidSynthAfterRecovery({ fromCurrent: true, durationMs: 40 }) ?? {};
+  if (context && Number.isFinite(endTime)) await waitForAudioTime(context, endTime, { maxWaitMs: 60 });
 }
 
 export async function clearFluidSynthRecoveryEvents() {

@@ -75,10 +75,13 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
     node.port.onmessage = ({ data }) => {
       if (data.type === "stats") stats = { ...data, observedAtMs: performance.now() };
       if (data.type === "ended") {
-        const hex = active.get(data.id);
-        if (hex) {
-          if (hex.voiceId === data.id) { hex.sounding = false; hex.stolen = !!data.stolen; }
-          active.delete(data.id);
+        // Natural ends arrive batched per block as ids; steals carry one id.
+        for (const id of data.ids ?? [data.id]) {
+          const hex = active.get(id);
+          if (hex) {
+            if (hex.voiceId === id) { hex.sounding = false; hex.stolen = !!data.stolen; }
+            active.delete(id);
+          }
         }
       }
       if (data.type === "cleared") {

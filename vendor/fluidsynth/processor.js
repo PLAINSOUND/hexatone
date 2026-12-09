@@ -616,13 +616,13 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       this.port.postMessage({ type: "soundfont-waiting", requestId: pending.requestId });
     }
     let consumed = 0;
-    const touchTraces = [];
+    let touchTraces = null; // allocated only when a traced event is due
     while (consumed < this.midiQueue.length && this.midiQueue[consumed].frame <= currentFrame) {
       try {
         const event = this.midiQueue[consumed];
         if (event.command) this.dispatchCommand(event.command);
         else this.dispatchMidi(event.data);
-        if (event.touchTrace != null) touchTraces.push({ type: "touch-rendered", id: event.touchTrace,
+        if (event.touchTrace != null) (touchTraces ??= []).push({ type: "touch-rendered", id: event.touchTrace,
           lateFrames: Math.max(0, currentFrame - event.frame), sampleRate,
           audioTime: currentFrame / sampleRate });
       }
@@ -648,10 +648,18 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     }
     try { this.collectRetiredSoundfonts(); }
     catch (error) { this.port.postMessage({ type: "error", message: String(error) }); }
-    const left = this.leftPointer >>> 2;
-    const right = this.rightPointer >>> 2;
-    channels[0].set(this.module.HEAPF32.subarray(left, left + frames));
-    if (channels[1]) channels[1].set(this.module.HEAPF32.subarray(right, right + frames));
+    // Reuse the heap views; WASM memory growth replaces the buffer.
+    const heap = this.module.HEAPF32;
+    if (this.outputViewBuffer !== heap.buffer || this.outputViewFrames !== frames) {
+      const left = this.leftPointer >>> 2;
+      const right = this.rightPointer >>> 2;
+      this.leftView = heap.subarray(left, left + frames);
+      this.rightView = heap.subarray(right, right + frames);
+      this.outputViewBuffer = heap.buffer;
+      this.outputViewFrames = frames;
+    }
+    channels[0].set(this.leftView);
+    if (channels[1]) channels[1].set(this.rightView);
     // Voice count excludes reverb tails. Cold loading and cache eviction must
     // also wait for the audible output to settle.
     this.lastOutputSounding = false;
@@ -666,7 +674,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     // to an individual key, so only observe attacks following 20 ms of silence.
     if (this.latencyDiagnostics) {
       this.diagnosticOnsets ??= [];
-      if ((this.diagnosticSilentFrames ?? 0) >= sampleRate * 0.02) {
+      if (touchTraces && (this.diagnosticSilentFrames ?? 0) >= sampleRate * 0.02) {
         for (const trace of touchTraces) {
           if (this.diagnosticOnsets.length < 64)
             this.diagnosticOnsets.push({ id: trace.id, expires: currentFrame + sampleRate * 2 });
@@ -674,8 +682,8 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       }
       const threshold = 0.00001;
       let first = -1;
-      for (let i = 0; i < frames; i++) {
-        if (channels.some(channel => Math.abs(channel[i]) > threshold)) { first = i; break; }
+      onsetScan: for (let i = 0; i < frames; i++) {
+        for (let ch = 0; ch < channels.length; ch++) if (Math.abs(channels[ch][i]) > threshold) { first = i; break onsetScan; }
       }
       this.diagnosticOnsets = this.diagnosticOnsets.filter(trace => trace.expires >= currentFrame);
       if (first >= 0) {
@@ -695,7 +703,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type: "release-complete" });
       }
     }
-    for (const trace of touchTraces) this.port.postMessage({ ...trace, renderedAtEpochMs: Date.now() });
+    if (touchTraces) for (const trace of touchTraces) this.port.postMessage({ ...trace, renderedAtEpochMs: Date.now() });
     return true;
   }
 

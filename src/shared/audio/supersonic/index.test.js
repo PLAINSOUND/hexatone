@@ -34,6 +34,11 @@ function setup({ stallSecond = false, initialisation, blocked = false } = {}) {
         this.state = "closed";
       });
     }
+    // The device presents output as soon as the context runs.
+    getOutputTimestamp() {
+      if (this.state === "running") this.currentTime += 0.01;
+      return { contextTime: this.currentTime, performanceTime: this.currentTime ? 1 : 0 };
+    }
   }
   class Sonic {
     static osc = { encodeBundle: vi.fn(() => new Uint8Array()) };
@@ -95,9 +100,12 @@ describe("recoverable SuperSonic engine", () => {
     expect(engines[0].options.autoConnect).toBe(false);
     const gate = engines[0].node.connect.mock.calls[0][0];
     expect(gate.gain.value).toBe(0);
-    expect(gate.gain.setValueAtTime).toHaveBeenCalledWith(0, 0.5);
+    // The gate opens once the device presents output, not after a fixed hold.
+    const opened = gate.gain.setValueAtTime.mock.calls.at(-1)[1];
+    expect(opened).toBeGreaterThan(0);
+    expect(opened).toBeLessThan(0.1);
     expect(gate.gain.linearRampToValueAtTime.mock.calls.at(-1)[0]).toBe(1);
-    expect(gate.gain.linearRampToValueAtTime.mock.calls.at(-1)[1]).toBeCloseTo(0.54);
+    expect(gate.gain.linearRampToValueAtTime.mock.calls.at(-1)[1]).toBeCloseTo(opened + 0.04);
     contexts[0].currentTime = 0.54;
     const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 1, 0, 0, 60, 64, 0, 1);
     hex.noteOn();
