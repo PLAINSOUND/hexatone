@@ -1,4 +1,8 @@
 #sidebar .manual-sidebar {
+  /* Where a tab section's fieldset sits below the anchor inset; the close
+     action follows it so the X stays on that fieldset's corner. Slightly
+     negative so the preceding fieldset is hidden behind the tab line. */
+  --manual-tab-section-offset: -0.1em;
   padding-bottom: var(--manual-end-space, 0);
 }
 
@@ -6,7 +10,7 @@
    opening fieldset. Native sticky scrolling keeps the close action steady. */
 #sidebar .manual-sidebar__close-track {
   position: sticky;
-  top: calc(var(--manual-anchor-inset, 0px) + var(--manual-close-half-height, 0.8em) - var(--manual-close-corner-y, 0px));
+  top: calc(var(--manual-anchor-inset, 0px) + var(--manual-tab-section-offset) - 0.2em + var(--manual-close-half-height, 0.8em) - var(--manual-close-corner-y, 0px));
   height: 0;
   z-index: 7;
   pointer-events: none;
@@ -99,7 +103,7 @@
 #sidebar #manual-sounds-and-midi-tabs,
 #sidebar #manual-bind-tab,
 #sidebar #manual-calc-tab {
-  scroll-margin-top: calc(var(--manual-anchor-inset, 0px) + 0.2em);
+  scroll-margin-top: calc(var(--manual-anchor-inset, 0px) + var(--manual-tab-section-offset));
 }
 
 #sidebar .manual-sidebar__footer {

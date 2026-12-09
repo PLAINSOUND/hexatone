@@ -81,13 +81,15 @@
   }
 
   #sidebar .workspace-tabs::after {
-    left: calc(var(--workspace-tabs-desktop-inset) - 1px);
+    left: var(--workspace-tabs-desktop-inset);
     right: calc(var(--workspace-tabs-desktop-inset) * -1);
   }
 
   #sidebar .workspace-tabs-deadzone {
     top: calc(0.35em + 1.42em);
     display: block;
+    /* Span the full tab line so no fieldset edge shows below its ends. */
+    margin-inline: 0;
   }
 }
 
