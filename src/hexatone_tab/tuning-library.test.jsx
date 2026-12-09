@@ -5,6 +5,7 @@ vi.mock("./preset-tunings/index.js", () => ({
   findPresetTuningByName: vi.fn((name) =>
     name === "Built A" || name === "Built B" ? { name, scale: ["100.", "1200."] } : null,
   ),
+  isPresetTuningName: vi.fn((name) => name === "Built A" || name === "Built B"),
 }));
 import TuningLibrary from "./tuning-library.jsx";
 import { loadUserTunings, USER_TUNINGS_STORAGE_KEY } from "./user-tunings.js";

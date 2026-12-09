@@ -1203,26 +1203,27 @@ describe("App workspace tabs", () => {
     fireEvent.click(await screen.findByLabelText("Play snapshot 1"));
     expect(screen.getByLabelText("Stop snapshot 1").disabled).toBe(false);
     const attacks = keys.playSnapshot.mock.calls.length;
-    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    // No trusted gesture has started audio yet, so the alert asks for one.
+    fireEvent.click(await screen.findByRole("button", { name: "Start Audio" }));
     expect(screen.getByLabelText("Stop snapshot 1").disabled).toBe(true);
     expect(document.querySelector(".snapshot-palette-body .snapshot-playing")).toBeNull();
     expect(keys.stopSnapshot).toHaveBeenCalled();
     expect(keys.playSnapshot).toHaveBeenCalledTimes(attacks);
   });
-  it("offers audio Retry on restored MIDI startup even without a sequence", async () => {
+  it("offers to start audio on restored MIDI startup even without a sequence", async () => {
     const previousSettings = settings;
     onTestFinished(() => { settings = previousSettings; });
     settings = { ...settings, output_osc: true, osc_local: true };
     sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
     const view = render(<App />);
     await waitFor(() => expect(lastUsePresetsOptions).not.toBeNull());
-    expect(await screen.findByRole("button", { name: "Retry" })).toBeTruthy();
-    expect(screen.getByText("Audio is not ready. Tap Retry to prepare built-in sounds.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Start Audio" })).toBeTruthy();
+    expect(screen.getByText("Start audio to play the built-in sounds.")).toBeTruthy();
     view.unmount();
     settings = { ...settings, osc_server_off: true, output_sample: false, output_fluidsynth: false };
     render(<App />);
     await waitFor(() => expect(lastUsePresetsOptions).not.toBeNull());
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Retry|Start Audio/ })).toBeNull();
   });
   it.each([
     ["sequencer", "SEQUENCER"],

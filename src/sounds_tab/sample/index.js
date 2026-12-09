@@ -6,6 +6,7 @@
 
 import PropTypes from "prop-types";
 import Sample from "./sample.js";
+import TimingOffsetFader from "../timing-offset-fader.jsx";
 
 const SampleSynth = (props) => (
   <fieldset class="output-routing-fieldset">
@@ -24,6 +25,8 @@ const SampleSynth = (props) => (
         }}
       />
     </label>
+    {props.settings.output_sample && <TimingOffsetFader session={props.soundSession}
+      parameter="timing_offset_samples" engineLabel="Internal Sound" />}
     {props.settings.output_sample && <Sample {...props} />}
     {/* Fixed velocity hard-coded to 72; midi_velocity UI hidden */}
     {props.showActivateAudioContext && props.activateAudioContext && (

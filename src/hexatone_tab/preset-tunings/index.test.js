@@ -1,18 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { deriveAutoNoteColors } from "../scale/auto-colors.js";
 
 import {
   buildFilePresetTuningGroups,
   defaultTuningRecord,
   findPresetTuningByName,
+  isPresetTuningName,
+  loadPresetTuning,
+  peekPresetTuning,
+  preloadAllPresetTunings,
+  preloadStartupPresetTuning,
   presetTuningGroups,
 } from "./index.js";
 
+const full = (preset) => peekPresetTuning(preset.name);
+
 describe("preset tunings registry", () => {
+  beforeAll(() => preloadAllPresetTunings());
+
   it("places 53-Quintal immediately before 55-Quintal with its saved anchors", () => {
     const group = presetTuningGroups.find((entry) => entry.name === "Rational Intonation (JI)");
     const index = group.settings.findIndex((preset) => preset.name === "55-Quintal (Sabat Euler Lattice, centre D)");
-    const preset = group.settings[index - 1];
+    const preset = full(group.settings[index - 1]);
     expect(preset).toMatchObject({
       name: "53-Quintal (Sabat Euler Lattice, centre D)",
       short_description: "53-JI-5L(Euler)",
@@ -41,7 +50,7 @@ describe("preset tunings registry", () => {
   it("places Zarlino after Breed and preserves the exported tuning and Exquis anchor", () => {
     const group = presetTuningGroups.find((entry) => entry.name === "Rational Intonation (JI)");
     const breedIndex = group.settings.findIndex((preset) => preset.name === "41-(13-Limit) Breed");
-    const zarlino = group.settings[breedIndex + 1];
+    const zarlino = full(group.settings[breedIndex + 1]);
     expect(zarlino).toMatchObject({
       name: "41-(13-Limit) Zarlino",
       short_description: "41-JI-13L(Zarlino)",
@@ -80,7 +89,7 @@ describe("preset tunings registry", () => {
     const treeIndex = group.settings.findIndex(
       (preset) => preset.name === "Sabat: The Tree + Modulations",
     );
-    const replica = group.settings[treeIndex + 1];
+    const replica = full(group.settings[treeIndex + 1]);
     expect(replica.name).toBe("53-tone Extended Pythagorean layout");
     const original = findPresetTuningByName("53-Tertial (centre D)");
     expect(original).toBeTruthy();
@@ -189,7 +198,7 @@ describe("preset tunings registry", () => {
         key_colors_mode: expect.any(String),
       }),
     );
-    expect(defaultTuningRecord).toEqual(presetTuningGroups[0].settings[0]);
+    expect(defaultTuningRecord).toEqual(full(presetTuningGroups[0].settings[0]));
   });
 
   it("publishes only file-backed preset groups", () => {
@@ -199,5 +208,38 @@ describe("preset tunings registry", () => {
         group.settings.some((preset) => preset.name === "Legacy Only"),
       ),
     ).toBe(false);
+  });
+});
+
+describe("built-in tunings on demand", () => {
+  it("lists every tuning by name and loads each record with its group", async () => {
+    const names = presetTuningGroups.flatMap((group) => group.settings.map((preset) => preset.name));
+    expect(new Set(names).size).toBe(names.length);
+    for (const group of presetTuningGroups) {
+      for (const stub of group.settings) {
+        expect(Object.keys(stub).sort()).toEqual(["built_in_group", "name"]);
+        const record = await loadPresetTuning(stub.name);
+        expect(record).toMatchObject({ name: stub.name, built_in_group: group.name, scale: expect.any(Array) });
+      }
+    }
+    expect(isPresetTuningName("Pauline Oliveros: Heart of Tones")).toBe(true);
+    expect(isPresetTuningName("Not a tuning")).toBe(false);
+    expect(await loadPresetTuning("Not a tuning")).toBeNull();
+  });
+
+  it("preloads the built-in tuning that reload restores", async () => {
+    const name = presetTuningGroups.at(-1).settings.at(-1).name;
+    const session = new Map([["hexatone_preset_source", "builtin"], ["hexatone_preset_name", name]]);
+    const storage = {
+      sessionStorage: { getItem: (key) => session.get(key) ?? null },
+      localStorage: { getItem: () => null },
+    };
+    expect((await preloadStartupPresetTuning(storage))?.name).toBe(name);
+    const payload = JSON.stringify({ source: "builtin", name });
+    const relaunch = {
+      sessionStorage: { getItem: () => null },
+      localStorage: { getItem: (key) => ({ hexatone_persist_on_reload: "true", hexatone_restored_preset_payload: payload })[key] ?? null },
+    };
+    expect((await preloadStartupPresetTuning(relaunch))?.name).toBe(name);
   });
 });

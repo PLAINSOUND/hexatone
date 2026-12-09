@@ -214,3 +214,19 @@ it("records SoundFont load traces only while measuring, and engine starts always
   expect(audioRuntimeReport().events.at(-1)).toMatchObject({ name: "engine-ready", backend: "dsf",
     stagesMs: { module: expect.any(Number) }, contextState: "running" });
 });
+
+it("measures MIDI input handlers only while measurement is on", async () => {
+  const { measureMidiInput } = await import("./runtime-diagnostics.js");
+  expect(measureMidiInput("pitchBend", performance.now() - 3, () => 7)).toBe(7);
+  measureMidiInput("pitchBend", performance.now(), () => {});
+  measureMidiInput("noteOn", undefined, () => {});
+  const report = audioRuntimeReport().midiInput;
+  expect(report.byType.pitchBend.count).toBe(2);
+  expect(report.byType.pitchBend.inputAgeMs.count).toBe(2);
+  expect(report.byType.pitchBend.inputAgeMs.max).toBeGreaterThanOrEqual(3);
+  expect(report.byType.noteOn.inputAgeMs).toBeNull();
+  expect(report.peakMessagesPerSecond).toBeGreaterThanOrEqual(1);
+  setLatencyMeasurementEnabled(false);
+  measureMidiInput("cc", 0, () => {});
+  expect(audioRuntimeReport().midiInput.byType).toEqual({});
+});

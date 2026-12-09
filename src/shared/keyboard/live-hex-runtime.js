@@ -17,7 +17,7 @@ import {
   shouldSuppressTransferredSourceRelease,
 } from "./note-transfer-runtime.js";
 import { frameForNewNotes } from "../tuning/modulation-runtime.js";
-import { scalaToCents } from "../tuning/parse-scale.js";
+import { scalaToCentsCached } from "../tuning/parse-scale.js";
 import { timeTouchDraw } from "../audio/runtime-diagnostics.js";
 import { debugLog } from "../../debug/logging.js";
 
@@ -248,7 +248,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
     } else if (!options?.rasterAttack && bend14 != null && bend14 !== 8192 && hex.retune) {
       let norm = (keys._normalizePitchBend14(bend14) - 8192) / 8192;
       if (keys.inputRuntime.bendFlip) norm = -norm;
-      const bentCents = cents + norm * scalaToCents(keys.inputRuntime.bendRange ?? "9/8");
+      const bentCents = cents + norm * scalaToCentsCached(keys.inputRuntime.bendRange ?? "9/8");
       applyInputBend(keys, hex, bentCents, { value14: bend14, value21: bend21 ?? null });
       hex._mpePrimedBeforeNoteOn = {
         channel: inputChannel,

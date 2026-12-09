@@ -33,9 +33,42 @@ function readStoredDebugFlags() {
   }
 }
 
+// Live MIDI calls debugEnabled several times per message. Reading and parsing
+// storage each time is a synchronous cost on the note path, so cache the
+// flags. A flag set from the console takes effect within a second; another
+// tab's change, or replaced storage (tests), takes effect at once.
+const FLAG_REFRESH_MS = 1000;
+let cachedFlags = null;
+let cachedStorage = null;
+let cachedAt = 0;
+
+function currentStorage() {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function refreshDebugFlags() {
+  cachedFlags = null;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener?.("storage", (event) => {
+    if (event.key == null || event.key === DEBUG_STORAGE_KEY) refreshDebugFlags();
+  });
+}
+
 export function debugEnabled(category) {
-  const flags = readStoredDebugFlags();
-  return flags.has("all") || flags.has(category);
+  const now = Date.now();
+  const storage = currentStorage();
+  if (!cachedFlags || storage !== cachedStorage || !(now - cachedAt < FLAG_REFRESH_MS)) {
+    cachedFlags = readStoredDebugFlags();
+    cachedStorage = storage;
+    cachedAt = now;
+  }
+  return cachedFlags.has("all") || cachedFlags.has(category);
 }
 
 export function debugLog(category, ...args) {

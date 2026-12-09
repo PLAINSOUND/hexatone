@@ -27,3 +27,15 @@ it.each([
   expect(onSave).toHaveBeenCalledTimes(1);
   expect(onDismiss).toHaveBeenCalledTimes(1);
 });
+
+it("shows progress as soon as Retry is tapped, until the attempt settles", async () => {
+  let finish;
+  const onActivate = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+  render(<AudioRecoveryAlert message="Audio is not ready. Tap Retry to prepare built-in sounds."
+    onActivate={onActivate} onDismiss={vi.fn()} />);
+  screen.getByRole("button", { name: "Retry" }).click();
+  await vi.waitFor(() => expect(screen.getByRole("status").textContent).toBe("Starting audio…"));
+  finish();
+  await vi.waitFor(() => expect(screen.getByRole("status").textContent)
+    .toBe("Audio is not ready. Tap Retry to prepare built-in sounds."));
+});

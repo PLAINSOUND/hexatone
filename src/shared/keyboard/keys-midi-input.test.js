@@ -237,6 +237,42 @@ describe("Keys MIDI input integration", () => {
     } finally { keys.deconstruct(); }
   });
 
+  it("plays live input through the raw dispatcher and gates WebMidi.js parsing", () => {
+    class FakePort extends EventTarget { onmidimessage = null; }
+    const native = new FakePort();
+    const webMidiHandler = vi.fn();
+    native.onmidimessage = webMidiHandler;
+    const input = { name: "Generic Keyboard", _midiInput: native, eventMap: {}, channels: [],
+      addListener: vi.fn(), removeListener: vi.fn(), hasListener: vi.fn(() => false) };
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue(input);
+    const send = (...bytes) => {
+      const event = new Event("midimessage");
+      Object.defineProperty(event, "data", { value: new Uint8Array(bytes) });
+      native.dispatchEvent(event);
+      native.onmidimessage?.(event);
+    };
+    const synth = { makeHex: vi.fn((coords, cents) => ({
+      coords, cents, retune(next) { this.cents = next; },
+      noteOn: vi.fn(), noteOff: vi.fn(),
+    })) };
+    const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic" },
+      { layoutMode: "sequential" }, synth);
+    try {
+      expect(input.addListener).not.toHaveBeenCalled();
+      send(0x90, 60, 100);
+      const voice = keys.state.activeMidi.get(60);
+      expect(voice.noteOn).toHaveBeenCalled();
+      send(0x90, 60, 0);
+      expect(voice.noteOff).toHaveBeenCalled();
+      expect(keys.state.activeMidi.has(60)).toBe(false);
+      expect(webMidiHandler).not.toHaveBeenCalled();
+      expect(ensureMidiInputBinding.call(keys)).toBe(true);
+    } finally { keys.deconstruct(); }
+    expect(native.onmidimessage).toBe(webMidiHandler);
+    send(0x90, 62, 100);
+    expect(synth.makeHex).toHaveBeenCalledTimes(1);
+  });
+
   it("clears output voices on Exquis heartbeat loss even without a MIDI-held record", () => {
     const synth = { allSoundOff: vi.fn() };
     const keys = createKeys({}, {}, synth);

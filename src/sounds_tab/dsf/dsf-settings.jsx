@@ -1,4 +1,5 @@
 import { Fragment } from "preact";
+import TimingOffsetFader from "../timing-offset-fader.jsx";
 import { useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { useWorkingSoundSettings } from "../../shared/audio/use-sound-session.js";
@@ -150,6 +151,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
         onChange={event => save("output_dsf", event.currentTarget.checked)} />
     </label>
     {settings.output_dsf && <>
+      <TimingOffsetFader session={soundSession} parameter="timing_offset_dsf" engineLabel="DSF" />
       <label>Expression
         <select class="sidebar-input" name="dsf_expressionMode" aria-label="Expression"
           value={controls.expressionMode}

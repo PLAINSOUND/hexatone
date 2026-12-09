@@ -3,12 +3,12 @@
 // note set and output backends. It does not resolve note addresses or maintain
 // modulation history; callers provide the current Keys runtime state.
 
-import { WebMidi } from "webmidi";
+import { WebMidi } from "../midi/webmidi-runtime.js";
 import { applyInputBend, tickBendBypassGlides, tickBypassWheel } from "./bend-bypass.js";
 import { shapeExquisExpressionY } from "./exquis-expression-y.js";
 import { usesPerChannelPitchBend } from "./expression-routing.js";
 import { allowsForwardedCC } from "../controllers/forwarded-cc-policy.js";
-import { scalaToCents } from "../tuning/parse-scale.js";
+import { scalaToCentsCached as scalaToCents } from "../tuning/parse-scale.js";
 import { publishEaganBrightness, publishEaganTiltEq } from "../audio/mpe/eagan-matrix.js";
 import { continuumRasterFilterSetFromRuntime } from "../controllers/continuum-raster-filters.js";
 import {
@@ -461,13 +461,27 @@ export function syncTransferredWheelBends() {
   }
 }
 
+// Pressure and bend messages send the controller state on every message, but
+// CC values change far less often: reuse the filtered object until they do.
+// Frozen, because every engine receives the same object.
+function forwardedCCValues(keys) {
+  const map = keys._controllerCCValues;
+  const version = keys._controllerCCVersion ?? 0;
+  const controllerId = keys.controller?.id;
+  const flipCC = keys.settings.hakenaudio_glide_flip_cc;
+  const cached = keys._forwardedCCCache;
+  if (cached && cached.map === map && cached.version === version &&
+      cached.controllerId === controllerId && cached.flipCC === flipCC) return cached.values;
+  const values = Object.freeze(Object.fromEntries(
+    [...map].filter(([cc]) => allowsForwardedCC(cc, controllerId, flipCC)),
+  ));
+  keys._forwardedCCCache = { map, version, controllerId, flipCC, values };
+  return values;
+}
+
 export function getControllerState() {
   return {
-    ccValues: Object.fromEntries(
-      [...this._controllerCCValues].filter(([cc]) =>
-        allowsForwardedCC(cc, this.controller?.id, this.settings.hakenaudio_glide_flip_cc),
-      ),
-    ),
+    ccValues: forwardedCCValues(this),
     channelPressure: this._channelPressureValue,
     pitchBend14: this.inputRuntime?.bypassBend ? 8192 : this._audibleWheelValue14 ?? this._wheelValue14,
   };

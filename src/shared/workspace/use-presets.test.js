@@ -37,6 +37,8 @@ vi.mock("../../hexatone_tab/preset-tunings/index.js", () => ({
         }
       : null,
   ),
+  isPresetTuningName: vi.fn((name) => name === "Preset A"),
+  loadPresetTuning: vi.fn(async () => null),
 }));
 vi.mock("../../hexatone_tab/user-tunings.js", () => ({
   loadUserTunings: vi.fn(() => []),
@@ -1209,5 +1211,27 @@ describe("controller MPE across tuning preset loads", () => {
       const payload = JSON.parse(sessionStorage.getItem("hexatone_restored_preset_payload"));
       expect(payload.preset.midiin_mpe_input).toBe(true);
     }
+  });
+});
+
+describe("tuning dirty state and controller identity", () => {
+  it("does not mark a restored tuning as edited when its controller is detected later", async () => {
+    const { isDirty, snapshotOf } = await import("./use-presets.js");
+    // A tuning without its own Lumatone anchor, restored before MIDI connected.
+    const restored = { name: "T", scale: ["1200."], equivSteps: 1, midiin_controller_override: "auto",
+      midiin_anchor_note: 60, midiin_anchor_channel: 1 };
+    const snapshot = snapshotOf(restored, [], "auto");
+    // The Lumatone connects and its stored anchor is applied.
+    const connected = { ...restored, midiin_anchor_note: 41, midiin_anchor_channel: 3 };
+    expect(isDirty(snapshot, connected, [], "lumatone")).toBe(false);
+    expect(isDirty(snapshot, { ...connected, scale: ["1100.", "1200."] }, [], "lumatone")).toBe(true);
+  });
+
+  it("still tracks Lumatone anchor edits for a tuning loaded with the Lumatone connected", async () => {
+    const { isDirty, snapshotOf } = await import("./use-presets.js");
+    const loaded = { name: "T", scale: ["1200."], equivSteps: 1, midiin_anchor_note: 41, midiin_anchor_channel: 3 };
+    const snapshot = snapshotOf(loaded, [], "lumatone");
+    expect(isDirty(snapshot, loaded, [], "lumatone")).toBe(false);
+    expect(isDirty(snapshot, { ...loaded, midiin_anchor_note: 45 }, [], "lumatone")).toBe(true);
   });
 });

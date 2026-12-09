@@ -167,6 +167,20 @@ export const parseScale = (scala) => {
 
 // Convert a scale degree string to cents.
 // Handles: ratio (3/2), decimal cents (701.955), EDO step (7\12), plain integer (3 → 3/1).
+// Bend ranges are converted on every pitch-bend message but change only with
+// settings; remember the few distinct strings instead of re-parsing them.
+const cachedScalaCents = new Map();
+export const scalaToCentsCached = (line) => {
+  if (typeof line !== "string") return scalaToCents(line);
+  let cents = cachedScalaCents.get(line);
+  if (cents === undefined) {
+    if (cachedScalaCents.size >= 32) cachedScalaCents.clear();
+    cents = scalaToCents(line);
+    cachedScalaCents.set(line, cents);
+  }
+  return cents;
+};
+
 export const scalaToCents = (line) => {
   if (typeof line === "number") {
     return line > 0 ? (1200 * Math.log(line)) / Math.log(2) : 0;

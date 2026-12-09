@@ -3,17 +3,18 @@
 // and controller-specific behaviors such as LinnStrument UF X glide. It does
 // not own harmonic frame derivation or canvas rendering directly.
 
-import { countAudioTestEvent } from "../audio/runtime-diagnostics.js";
+import { countAudioTestEvent, measureMidiInput } from "../audio/runtime-diagnostics.js";
 import Point from "../keyboard/point.js";
 import { applyInputBend } from "./bend-bypass.js";
 import { exquisBendBypassControl } from "./exquis-control-bindings.js";
 import { ignoresIncomingPitchBend, usesPerChannelPitchBend } from "./expression-routing.js";
 import { calibrateLumatoneFoot, routeLumatoneTimbre } from "./lumatone-timbre.js";
 import { allowsPerformanceCC } from "../midi/performance-cc-policy.js";
-import { WebMidi } from "webmidi";
+import { WebMidi } from "../midi/webmidi-runtime.js";
 import { notes } from "./played-notes.js";
 import { detectController, getAnchorNote, getControllerById } from "../controllers/registry.js";
-import { debugLog } from "../../debug/logging.js";
+import { debugEnabled, debugLog } from "../../debug/logging.js";
+import { nativeMidiInput, subscribeMidiInput } from "../midi/midi-input-dispatcher.js";
 import { allowsContinuumPerformanceCC } from "../controllers/continuum-cc-policy.js";
 import { withMidiJitterInput } from "../../debug/midi-jitter.js";
 import {
@@ -79,6 +80,10 @@ function inputHasListener(input, eventName) {
 }
 
 function hasRequiredMidiInputListeners(input) {
+  const subscription = this?._midiInputSubscription;
+  if (subscription && input === this.midiin_data) {
+    return subscription.isActive() && nativeMidiInput(input) === subscription.native;
+  }
   return MIDI_INPUT_REQUIRED_EVENT_NAMES.every((eventName) => inputHasListener(input, eventName));
 }
 
@@ -615,7 +620,11 @@ function rememberModwheel(input, source, value) {
 export function teardownMidiInput() {
   this._pendingModwheel?.flush();
   this._midiInputGeneration = (this._midiInputGeneration ?? 0) + 1;
-  if (this.midiin_data) {
+  const subscription = this._midiInputSubscription;
+  this._midiInputSubscription = null;
+  if (subscription) {
+    subscription();
+  } else if (this.midiin_data) {
     for (const eventName of MIDI_INPUT_EVENT_NAMES) {
       try {
         this.midiin_data.removeListener(eventName);
@@ -688,14 +697,14 @@ export function ensureMidiInputBinding(options = {}) {
   }
   if (!selectedInput) return false;
   const selectedChanged = selectedInput !== this.midiin_data;
-  const missingListeners = !hasRequiredMidiInputListeners(selectedInput);
+  const missingListeners = !hasRequiredMidiInputListeners.call(this, selectedInput);
   if (!force && !selectedChanged && !missingListeners) return true;
   recordMidiRestoreDiagnostic({
     type: "input-ensure-rebind",
     detail: force ? "force" : selectedChanged ? "selected-changed" : "missing-listeners",
   });
   rebindMidiInput.call(this, { syncColors: false });
-  return hasRequiredMidiInputListeners(this.midiin_data);
+  return hasRequiredMidiInputListeners.call(this, this.midiin_data);
 }
 
 export function setupMidiInput() {
@@ -716,10 +725,19 @@ export function setupMidiInput() {
     } else {
       // this.midiin_data exists
 
+      // Each listener is timed when audio latency measurement is on. Handlers
+      // are collected first, then attached through the raw dispatcher (one
+      // native listener, no WebMidi.js parsing) or, without a native port, as
+      // WebMidi.js listeners.
+      const handlers = {};
+      const listenMidi = (type, kind, handler) => {
+        handlers[type] = (e) => measureMidiInput(kind, e.timestamp, () => handler(e));
+      };
+
       this._midiLearnCallback = null; // set by setMidiLearnMode()
       this._midiLearnCcCallback = null; // set by setMidiCcLearnMode()
 
-      this.midiin_data.addListener("noteon", (e) => {
+      listenMidi("noteon", "noteOn", (e) => {
         void withMidiJitterInput(
           "noteOnIn",
           { channel: e.message.channel, note: e.note.number, value: e.note.rawAttack },
@@ -732,7 +750,7 @@ export function setupMidiInput() {
               this._midiLearnCallback = null;
               return;
             }
-            debugLog("MIDImonitoring", "noteon", {
+            if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "noteon", {
               channel: e.message.channel,
               note: e.note.number,
               velocity: e.note.rawAttack,
@@ -766,12 +784,12 @@ export function setupMidiInput() {
         );
       });
 
-      this.midiin_data.addListener("noteoff", (e) => {
+      listenMidi("noteoff", "noteOff", (e) => {
         withMidiJitterInput(
           "noteOffIn",
           { channel: e.message.channel, note: e.note.number, value: e.note.rawRelease },
           () => {
-            debugLog("MIDImonitoring", "noteoff", {
+            if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "noteoff", {
               channel: e.message.channel,
               note: e.note.number,
               velocity: e.note.rawRelease,
@@ -789,21 +807,14 @@ export function setupMidiInput() {
               this._linnUfXReleaseState.delete(key);
               this._linnUfXInitPending.delete(key);
             }
-            let index = notes.played.lastIndexOf(e.note.number + 128 * (e.message.channel - 1)); // eliminate note_played from array of played notes when using internal synth
-            if (index >= 0) {
-              let first_half = [];
-              first_half = notes.played.slice(0, index);
-              let second_half = [];
-              second_half = notes.played.slice(index);
-              second_half.shift();
-              let newarray = [];
-              notes.played = newarray.concat(first_half, second_half);
-            }
+            // Remove this note's latest entry from the played-notes list.
+            const index = notes.played.lastIndexOf(e.note.number + 128 * (e.message.channel - 1));
+            if (index >= 0) notes.played.splice(index, 1);
           },
         );
       });
 
-      this.midiin_data.addListener("keyaftertouch", (e) => {
+      listenMidi("keyaftertouch", "polyPressure", (e) => {
         countAudioTestEvent("midiPressureMessages");
         withMidiJitterInput(
           "keyAftertouchIn",
@@ -813,7 +824,7 @@ export function setupMidiInput() {
             value: e.message.dataBytes[1],
           },
           () => {
-            debugLog("MIDImonitoring", "keyaftertouch", {
+            if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "keyaftertouch", {
               channel: e.message.channel,
               note: e.message.dataBytes[0],
               value: e.message.dataBytes[1],
@@ -847,7 +858,7 @@ export function setupMidiInput() {
       this._linnUfXOnsetState = new Map(); // note-on timing for smoothing-aware attack quantization
       this._linnUfXReleaseState = new Map(); // low-pressure release tracking to avoid snap-back before note-off
       this._linnUfXInitPending = new Set();
-      this.midiin_data.addListener("controlchange", (e) => {
+      listenMidi("controlchange", "cc", (e) => {
         if (e.message.dataBytes[0] === 74) countAudioTestEvent("midiTimbreMessages");
         withMidiJitterInput(
           "ccIn",
@@ -890,7 +901,7 @@ export function setupMidiInput() {
               !this._acceptsMpeInputChannel(e.message.channel, { includeManager: true })
             )
               return;
-            debugLog("MIDImonitoring", "controlchange", { channel: e.message.channel, cc, value });
+            if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "controlchange", { channel: e.message.channel, cc, value });
 
             // Translate Exquis sustain before both output forwarding and
             // local consumption. Finger Y (CC74) stays per-note unless assigned.
@@ -943,8 +954,10 @@ export function setupMidiInput() {
               for (const resetCC of [1, 11, 64, 66, 67, 74]) {
                 this._controllerCCValues.set(resetCC, 0);
               }
+              this._controllerCCVersion = (this._controllerCCVersion ?? 0) + 1;
             } else if (allowsPerformanceCC(cc)) {
               this._controllerCCValues.set(cc, value);
+              this._controllerCCVersion = (this._controllerCCVersion ?? 0) + 1;
             }
 
             // ── Passthrough to all active outputs ─────────────────────────────
@@ -1036,7 +1049,7 @@ export function setupMidiInput() {
       });
 
       // Universal channel-pressure (aftertouch) listener.
-      this.midiin_data.addListener("channelaftertouch", (e) => {
+      listenMidi("channelaftertouch", "channelPressure", (e) => {
         countAudioTestEvent("midiPressureMessages");
         withMidiJitterInput(
           "channelAftertouchIn",
@@ -1045,7 +1058,7 @@ export function setupMidiInput() {
             const value = e.message.dataBytes[0];
             if (this.inputRuntime.mpeInput && !this._acceptsMpeInputChannel(e.message.channel))
               return;
-            debugLog("MIDImonitoring", "channelaftertouch", { channel: e.message.channel, value });
+            if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "channelaftertouch", { channel: e.message.channel, value });
             this._channelPressureValue = value;
             const hakenMpePlusInputActive = isHakenMpePlusInputActive.call(this);
             const hasHakenMpePlusLsb =
@@ -1118,7 +1131,7 @@ export function setupMidiInput() {
       rebuildControllerMap.call(this);
 
       // Universal pitch-wheel listener — runs for ALL midi_mapping modes.
-      this.midiin_data.addListener("pitchbend", (e) => {
+      listenMidi("pitchbend", "pitchBend", (e) => {
         countAudioTestEvent("midiPitchBendMessages");
         if (ignoresIncomingPitchBend(this.controller, this.inputRuntime)) return;
         withMidiJitterInput(
@@ -1137,7 +1150,7 @@ export function setupMidiInput() {
             const value21 = hasHakenMpePlusLsb
               ? ((val14 & 0x3fff) << 7) | consumeHakenMpePlusLsb.call(this, e.message.channel)
               : null;
-            debugLog("MIDImonitoring", "pitchbend", {
+            if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "pitchbend", {
               channel: e.message.channel,
               value14: val14,
               value21: value21 ?? HAKEN_MPE_PLUS_CENTER_21,
@@ -1202,7 +1215,7 @@ export function setupMidiInput() {
       // Hz per note: 440 * 2^((note + semiFrac - 69) / 12)
       //   where semiFrac = xx + (yy*128 + zz) / 16384 (xx = semitone, yy:zz = fraction)
       // Reference: MIDI Tuning Standard (MTS), CA-020.
-      this.midiin_data.addListener("sysex", (e) => {
+      listenMidi("sysex", "sysex", (e) => {
         if (this.inputRuntime.target !== "scale" || this.inputRuntime.mpeInput) return;
         const d = e.message.data;
         // Minimum: F0 7F dev 08 02 count note xx yy zz F7 = 11 bytes, count >= 1
@@ -1222,6 +1235,13 @@ export function setupMidiInput() {
           this._mtsInputTable.set(noteNum, hz);
         }
       });
+
+      this._midiInputSubscription = subscribeMidiInput(this.midiin_data, { handlers });
+      if (!this._midiInputSubscription) {
+        for (const type of MIDI_INPUT_EVENT_NAMES) {
+          if (handlers[type]) this.midiin_data.addListener(type, handlers[type]);
+        }
+      }
     } // end else (midiin_data exists)
   } // end if midiin_data guard
 

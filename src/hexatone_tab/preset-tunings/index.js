@@ -1,14 +1,22 @@
 /**
- *
  * Built-in Hexatone tuning library loader.
  *
- * This module is the entrypoint for built-in tuning presets. It eagerly loads
- * the JSON preset files grouped under `preset-tunings/`, applies registry-based
- * ordering metadata, and normalizes each record into the shared tuning-record
- * format.
+ * The menu is built from a names index generated at build time
+ * (`virtual:preset-tuning-index`, see vite.config.js), so the tuning files are
+ * not part of the main chunk. Each file loads on demand:
+ *
+ * - The default tuning is imported statically, so a fresh start needs no
+ *   request.
+ * - The tuning restored on reload is loaded before the first render
+ *   (`preloadStartupPresetTuning`, called from index.jsx).
+ * - All tunings are loaded during idle time after startup
+ *   (`preloadAllPresetTunings`), so menu choices and bindings find them ready;
+ *   `loadPresetTuning` covers a choice made before that.
  */
 import { normalizeTuningRecord } from "../tuning-record.js";
 import presetRegistry from "./preset-registry.json";
+import presetTuningIndex from "virtual:preset-tuning-index";
+import defaultPresetJson from "./marc-sabat-nyky-ensemble/harry-partch-43-tone-just-intonation-scale.json";
 
 function categorySlugFromPath(pathname) {
   const match = pathname.match(/^\.\/([^/]+)\//);
@@ -31,18 +39,20 @@ function categoryNameFromSlug(slug) {
 export function buildFilePresetTuningGroups({
   jsonModules,
   presetRegistry: registry = presetRegistry,
+  normalize = normalizeTuningRecord,
 }) {
   const presetsByCategory = new Map();
 
   for (const [pathname, moduleValue] of Object.entries(jsonModules)) {
     const categorySlug = categorySlugFromPath(pathname);
     if (!categorySlug) continue;
-    const preset = normalizeTuningRecord(moduleValue?.default ?? moduleValue);
+    const preset = normalize(moduleValue?.default ?? moduleValue);
     if (!preset) continue;
     const presetSlug = fileSlugFromPath(pathname);
     const entry = {
       ...preset,
       __fileSlug: presetSlug,
+      __path: pathname,
     };
     const existing = presetsByCategory.get(categorySlug) ?? [];
     existing.push(entry);
@@ -91,7 +101,7 @@ export function buildFilePresetTuningGroups({
         if (aIndex !== bIndex) return aIndex - bIndex;
         return a.name.localeCompare(b.name);
       })
-      .map(({ __fileSlug: _fileSlug, ...preset }) => preset);
+      .map(({ __fileSlug: _fileSlug, __path: _path, ...preset }) => preset);
     return {
       name: entry.name,
       settings,
@@ -99,34 +109,94 @@ export function buildFilePresetTuningGroups({
   });
 }
 
-// Eager import keeps the built-in tuning list synchronous for the sidebar UI.
-const filePresetJsonModules = import.meta.glob("./*/*.json", { eager: true });
-export const filePresetTuningGroups = buildFilePresetTuningGroups({
-  jsonModules: filePresetJsonModules,
-});
+export const DEFAULT_PRESET_PATH = "./marc-sabat-nyky-ensemble/harry-partch-43-tone-just-intonation-scale.json";
 
-// Records have already been normalized by buildFilePresetTuningGroups.
-export const presetTuningGroups = filePresetTuningGroups
+const loaders = import.meta.glob("./*/*.json", { import: "default" });
+const pathByName = new Map();
+const indexModules = Object.fromEntries(presetTuningIndex.map(({ path, name }) => {
+  const trimmed = String(name ?? "").trim();
+  if (trimmed) pathByName.set(trimmed, path);
+  return [path, { name: trimmed }];
+}));
+
+// Menu entries: name and group only. Full records come from peek/load below.
+export const presetTuningGroups = buildFilePresetTuningGroups({
+  jsonModules: indexModules,
+  normalize: (entry) => (entry?.name ? { name: entry.name } : null),
+})
   .filter((group) => group.settings.length > 0)
   .map((group) => ({
     ...group,
     settings: group.settings.map((preset) => ({ ...preset, built_in_group: group.name })),
   }));
 
-export function findPresetTuningByName(name) {
-  const target = String(name ?? "").trim();
-  if (!target) return null;
-  for (const group of presetTuningGroups) {
-    const found = group.settings.find((setting) => setting.name === target);
-    if (found) return found;
-  }
-  return null;
-}
+const groupByName = new Map(presetTuningGroups.flatMap(group =>
+  group.settings.map(preset => [preset.name, group.name])));
 
 export const builtinTunings = presetTuningGroups.flatMap(group => group.settings);
 
+export function isPresetTuningName(name) {
+  return groupByName.has(String(name ?? "").trim());
+}
+
+const records = new Map();
+const pending = new Map();
+
+function remember(name, json) {
+  const record = normalizeTuningRecord(json);
+  if (!record) return null;
+  const full = { ...record, built_in_group: groupByName.get(name) ?? record.built_in_group };
+  records.set(name, full);
+  return full;
+}
+
+/** The full record if it is already loaded, otherwise null. */
+export function peekPresetTuning(name) {
+  return records.get(String(name ?? "").trim()) ?? null;
+}
+
+/** Synchronous lookup of a loaded built-in tuning (see peekPresetTuning). */
+export const findPresetTuningByName = peekPresetTuning;
+
+export function loadPresetTuning(name) {
+  const target = String(name ?? "").trim();
+  if (records.has(target)) return Promise.resolve(records.get(target));
+  const path = pathByName.get(target);
+  if (!path || !loaders[path]) return Promise.resolve(null);
+  if (!pending.has(target)) {
+    pending.set(target, loaders[path]()
+      .then(json => remember(target, json))
+      .catch(() => null)
+      .finally(() => pending.delete(target)));
+  }
+  return pending.get(target);
+}
+
+let allLoaded = null;
+export function preloadAllPresetTunings() {
+  allLoaded ??= Promise.all(builtinTunings.map(preset => loadPresetTuning(preset.name)));
+  return allLoaded;
+}
+
+/** Load the built-in tuning that reload will restore, before the first render. */
+export function preloadStartupPresetTuning(storage = globalThis) {
+  try {
+    const session = storage.sessionStorage;
+    const source = session?.getItem("hexatone_preset_source");
+    let name = source === "builtin" ? session.getItem("hexatone_preset_name") : null;
+    if (!source && storage.localStorage?.getItem("hexatone_persist_on_reload") === "true") {
+      const payload = JSON.parse(storage.localStorage.getItem("hexatone_restored_preset_payload") || "null");
+      if (payload?.source === "builtin") name = payload.name;
+    }
+    return name ? loadPresetTuning(name) : Promise.resolve(null);
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
+const defaultName = String(defaultPresetJson?.name ?? "").trim();
 export const defaultTuningRecord =
-  builtinTunings[0] ??
+  remember(defaultName, defaultPresetJson) ??
   normalizeTuningRecord(
     {
       name: "Untitled Tuning",

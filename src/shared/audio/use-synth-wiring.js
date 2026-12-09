@@ -14,12 +14,8 @@ import { createLayerSwitches } from "./layer-switches.js";
 import { useState, useEffect, useCallback, useMemo, useRef } from "preact/hooks";
 import { enableMidi } from "../midi/enable-webmidi.js";
 import { rememberControllerAnchorForReload } from "../persistence/controller-anchor-reload.js";
-import { create_mts_synth } from "./mts/index.js";
 import { createFluidSynth } from "./fluidsynth/synth.js";
-import create_mpe_synth from "./mpe/index.js";
-import { createMonoSynth } from "./mono/index.js";
 import { create_composite_synth } from "./composite/index.js";
-import { create_osc_synth } from "./osc/index.js";
 import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "./fluidsynth/index.js";
 import { traceAudioImport } from "./runtime-diagnostics.js";
 import { dsfControlsFromSettings } from "./dsf/controls.js";
@@ -37,7 +33,7 @@ import {
   saveControllerPref,
   loadAnchorSettingsUpdate,
 } from "../input/controller-anchor.js";
-import { WebMidi } from "webmidi";
+import { WebMidi } from "../midi/webmidi-runtime.js";
 import {
   computeNaturalAnchor,
   computeCenterPitchHz,
@@ -61,6 +57,7 @@ import {
 } from "./output-lifecycle.js";
 import { createOutputCandidateRequests } from "./output-candidate.js";
 import { completeOutputBuild } from "./output-build.js";
+import { setEngineTimingOffsets } from "./engine-timing.js";
 import { createOutputPortIdentity } from "./output-port-identity.js";
 import {
   monoOutputConfig,
@@ -105,6 +102,22 @@ const loadDsfSynthModule = () => {
     () => import("./dsf/index.js")).catch(error => { dsfSynthModulePromise = null; throw error; });
   return dsfSynthModulePromise;
 };
+
+// External outputs load when first enabled (at startup when saved settings
+// enable them), like DSF and samples, so they stay out of the main chunk.
+function lazyOutputModule(label, path, importer) {
+  let promise = null;
+  let module = null;
+  const load = () => (promise ??= traceAudioImport(label, `module:${path}`, importer)
+    .then(loaded => (module = loaded))
+    .catch(error => { promise = null; throw error; }));
+  load.peek = () => module;
+  return load;
+}
+const loadMtsModule = lazyOutputModule("mts-output", "src/shared/audio/mts/index.js", () => import("./mts/index.js"));
+const loadMpeModule = lazyOutputModule("mpe-output", "src/shared/audio/mpe/index.js", () => import("./mpe/index.js"));
+const loadMonoModule = lazyOutputModule("mono-output", "src/shared/audio/mono/index.js", () => import("./mono/index.js"));
+const loadOscModule = lazyOutputModule("osc-output", "src/shared/audio/osc/index.js", () => import("./osc/index.js"));
 
 const loadSampleSynthModule = async () => {
   sampleSynthModulePromise ??= traceAudioImport("samples-backend", "module:src/shared/audio/sample/index.js",
@@ -1228,13 +1241,24 @@ const useSynthWiring = (
       );
       if (monoSynthRef.current.key !== key || monoSynthRef.current.output !== monoOutput) {
         clearOutputRef(monoSynthRef);
+        const monoModule = loadMonoModule.peek();
         monoSynthRef.current = {
           key,
           output: monoOutput,
-          synth: createMonoSynth(args),
+          synth: monoModule ? monoModule.createMonoSynth(args) : null,
         };
       }
-      promises.push(Promise.resolve(monoSynthRef.current.synth));
+      if (monoSynthRef.current.synth) {
+        promises.push(Promise.resolve(monoSynthRef.current.synth));
+      } else {
+        const pending = monoSynthRef.current;
+        promises.push(loadMonoModule().then(({ createMonoSynth }) => {
+          // Install only if this request is still the selected mono output.
+          if (monoSynthRef.current !== pending || pending.synth) return pending.synth ?? null;
+          pending.synth = createMonoSynth(args);
+          return pending.synth;
+        }, () => null));
+      }
     } else if (monoSynthRef.current.synth) {
       clearOutputRef(monoSynthRef);
     }
@@ -1309,7 +1333,7 @@ const useSynthWiring = (
         promises.push(
           midiRequestsRef.current(
             JSON.stringify(["mts", mtsKey, permissionGeneration]),
-            () => create_mts_synth(args),
+            () => loadMtsModule().then(({ create_mts_synth }) => create_mts_synth(args)),
             {
               isCurrent: () =>
                 isCurrentBuild() && midi?.outputs.get(outputMode.output.id) === outputMode.output,
@@ -1398,7 +1422,8 @@ const useSynthWiring = (
                       ...oscConfig.args({ ...readOscRuntimeControls(settingsRef.current, oscSwitches.current), signal }),
                     ),
                   )
-                : create_osc_synth(...oscConfig.args(readOscRuntimeControls(settingsRef.current, oscSwitches.current))),
+                : loadOscModule().then(({ create_osc_synth }) =>
+                  create_osc_synth(...oscConfig.args(readOscRuntimeControls(settingsRef.current, oscSwitches.current)))),
             {
               isCurrent: isCurrentBuild,
               adopt: (s) => {
@@ -1453,7 +1478,7 @@ const useSynthWiring = (
         promises.push(
           midiRequestsRef.current(
             JSON.stringify(["mpe", mpeKey, permissionGeneration]),
-            () => create_mpe_synth(...args),
+            () => loadMpeModule().then(({ default: create_mpe_synth }) => create_mpe_synth(...args)),
             {
               isCurrent: () =>
                 isCurrentBuild() && midi.outputs.get(settings.mpe_device) === mpeOutput,
@@ -1696,6 +1721,17 @@ const useSynthWiring = (
     oscSynthRef.current.synth?.setRetriggerBuzzFormant?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- this control only
   }, [settings.osc_retrigger_buzz_formant]);
+  // Timing offsets are read by the composite at each attack.
+  useEffect(() => {
+    setEngineTimingOffsets(settings);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- these keys only
+  }, [
+    settings.timing_offset_samples,
+    settings.timing_offset_dsf,
+    settings.timing_offset_fluidsynth,
+    settings.timing_offset_supercollider,
+    settings.timing_offset_midi,
+  ]);
 
   // Keep synthRef in sync so volume control and preset loading can reach the
   // live synth without depending on the React render cycle.

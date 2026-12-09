@@ -6,6 +6,7 @@ vi.mock("./preset-tunings/index.js", () => ({
       ? { name: "Pauline Oliveros: Heart of Tones", scale: ["1.", "2."] }
       : null,
   ),
+  isPresetTuningName: vi.fn((name) => name === "Pauline Oliveros: Heart of Tones"),
 }));
 import {
   USER_TUNINGS_STORAGE_KEY,

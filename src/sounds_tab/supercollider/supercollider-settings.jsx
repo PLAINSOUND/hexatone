@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useState } from "preact/hooks";
+import TimingOffsetFader from "../timing-offset-fader.jsx";
 import PropTypes from "prop-types";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import { DEFAULT_BRIDGE_URL, getBridgeToken, setBridgeToken } from "../../shared/audio/osc/bridge-auth.js";
@@ -106,6 +107,8 @@ const SuperColliderSettings = ({
           }}
         />
       </label>
+      {settings.output_osc && <TimingOffsetFader session={soundSession}
+        parameter="timing_offset_supercollider" engineLabel="SuperCollider" />}
 
       {settings.osc_local && <div class="preset-actions preset-actions--end">
         <button type="button" class="preset-utility-btn" disabled={settings.osc_server_off}

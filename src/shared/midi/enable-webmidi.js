@@ -3,7 +3,7 @@
  * The caller owns user intent, SysEx choice, error presentation and device discovery.
  */
 
-import { WebMidi } from "webmidi";
+import { WebMidi } from "./webmidi-runtime.js";
 
 export function enableMidi(options = {}) {
   const { sysex = false } = options;

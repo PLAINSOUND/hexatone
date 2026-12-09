@@ -140,3 +140,26 @@ describe("input/keys-expression-runtime Eagan Matrix routing", () => {
     getOutputSpy.mockRestore();
   });
 });
+
+describe("input/keys-expression-runtime controller state", () => {
+  it("reuses the forwarded CC values until a CC changes", async () => {
+    const { getControllerState } = await import("./keys-expression-runtime.js");
+    const runtime = {
+      controller: { id: "generic" },
+      settings: {},
+      inputRuntime: {},
+      _controllerCCValues: new Map([[1, 40]]),
+      _channelPressureValue: 0,
+      _wheelValue14: 8192,
+    };
+    const first = getControllerState.call(runtime);
+    expect(first.ccValues).toEqual({ 1: 40 });
+    expect(getControllerState.call(runtime).ccValues).toBe(first.ccValues);
+    expect(Object.isFrozen(first.ccValues)).toBe(true);
+    runtime._controllerCCValues.set(1, 90);
+    runtime._controllerCCVersion = 1;
+    expect(getControllerState.call(runtime).ccValues).toEqual({ 1: 90 });
+    runtime._controllerCCValues = new Map([[11, 5]]);
+    expect(getControllerState.call(runtime).ccValues).toEqual({ 11: 5 });
+  });
+});

@@ -54,8 +54,46 @@ function resolveDevHttpsConfig() {
   };
 }
 
+// Names of the built-in tunings, read from their JSON files at build time, so
+// the tuning menu does not pull every tuning into the main chunk.
+function presetTuningIndexPlugin() {
+  const id = 'virtual:preset-tuning-index';
+  const resolved = '\0' + id;
+  const dir = path.resolve(__dirname, 'src/hexatone_tab/preset-tunings');
+  const isTuningFile = (file) => file.startsWith(dir + path.sep) && file.endsWith('.json') &&
+    path.basename(file) !== 'preset-registry.json';
+  return {
+    name: 'preset-tuning-index',
+    resolveId(source) {
+      return source === id ? resolved : null;
+    },
+    load(loadId) {
+      if (loadId !== resolved) return null;
+      const entries = [];
+      for (const category of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!category.isDirectory()) continue;
+        const folder = path.join(dir, category.name);
+        for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.json')).sort()) {
+          const full = path.join(folder, file);
+          this.addWatchFile(full);
+          let name = '';
+          try { name = JSON.parse(fs.readFileSync(full, 'utf8'))?.name ?? ''; } catch { /* Skipped by the loader. */ }
+          entries.push({ path: `./${category.name}/${file}`, name });
+        }
+      }
+      return `export default ${JSON.stringify(entries)};`;
+    },
+    hotUpdate({ file }) {
+      if (!isTuningFile(file)) return;
+      const module = this.environment.moduleGraph.getModuleById(resolved);
+      if (module) this.environment.moduleGraph.invalidateModule(module);
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    presetTuningIndexPlugin(),
     preact({
       devToolsEnabled: process.env.VITE_PREACT_DEVTOOLS === 'true',
       // Prefresh retains detached virtualized sequencer rows as they are replaced

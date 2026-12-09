@@ -10,10 +10,17 @@ import { stopRetiredSuperSonicOutputs } from "../supersonic/transport.js";
 import { PATCH_FADE_MS, stopFadingOutputToggles } from "../output-toggle.js";
 
 import { outputAttackGroup } from "../../midi/output-transaction.js";
+import { engineTimingDelays } from "../engine-timing.js";
 import { expressionToMidi, MIDI_EXPRESSION_14_MAX, hasSnapshotPressure, readSnapshotExpression, snapshotMidiExpression } from "../../../sequencer_tab/snapshot-expression.js";
 
 const expressionStateBySynths = new WeakMap();
 const pitchReferenceBySynth = new WeakMap();
+// Live input timestamps are already in the past and play "now"; a timing
+// delay must be added to now, or the input's age would eat into it.
+const timingBase = timestamp => {
+  const now = performance.now();
+  return Number.isFinite(timestamp) && timestamp > now ? timestamp : now;
+};
 const isExternalMidi = synth => !synth.audioBackend && ["mts", "mpe", "mono"].includes(synth.family);
 
 function snapshotCents(synth, midicents, fallback, reference = pitchReferenceBySynth.get(synth)) {
@@ -281,9 +288,13 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         this._compositeAttackTimestamp = timestamp;
         this.release = false;
         this._attackGroup = outputAttackGroup();
-        hexes.forEach((h) => {
+        const delays = engineTimingDelays(hexSynths);
+        const base = delays ? timingBase(timestamp) : timestamp;
+        hexes.forEach((h, index) => {
           h._attackGroup = this._attackGroup;
-          h.noteOn(timestamp);
+          const delay = delays?.[index] ?? 0;
+          h._timingDelay = delay;
+          h.noteOn(delay ? base + delay : timestamp);
         });
       },
 
@@ -291,7 +302,10 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         this._compositeSounding = false;
         this.release = true;
         hexes.forEach((h) => {
-          if (Number.isFinite(Number(timestamp))) h.noteOff(release_velocity, Number(timestamp));
+          // A delayed attack releases with the same delay, keeping its length.
+          const delay = h._timingDelay ?? 0;
+          if (delay) h.noteOff(release_velocity, timingBase(Number(timestamp)) + delay);
+          else if (Number.isFinite(Number(timestamp))) h.noteOff(release_velocity, Number(timestamp));
           else h.noteOff(release_velocity);
         });
       },

@@ -16,7 +16,7 @@ Design by [Siemen Terpstra](http://siementerpstra.com/) based on [Erv Wilson's m
 
 Initial development by James Fenn with additions and modifications from [Brandon Lewis](http://brandlew.com/), [Bo Constantinsen](http://whatmusicreallyis.com/), [Chengu Wang](https://sites.google.com/site/wangchengu/), [Ashton Snelgrove](https://ashton.snelgrove.science). Sampling credits to Scott Thompson, Tim Kahn, Carlos Vaquero, Dr. Ozan Yarman, Lars Palo, and Soni Musicae. Thanks to the open-source communities behind [SuperCollider](https://supercollider.github.io/), [SuperSonic](https://github.com/samaaron/supersonic), and [FluidSynth](https://www.fluidsynth.org/) for the audio engines used in Hexatone.
 
-Current version 3.3.3 (9 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
+Current version 3.3.4 (10 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
 
 *The text font with embedded HEJI accidentals (Plainsound Sans) is designed by Thomas Nicholson. Unicode data for copying/pasting may be found at [w3c-cg.github.io/smufl/latest/tables](https://w3c-cg.github.io/smufl/latest/tables/extended-helmholtz-ellis-accidentals-just-intonation.html).*
 
@@ -27,7 +27,7 @@ cc 2026 [PLAINSOUND MUSIC EDITION](https://www.plainsound.org)
 
 ## Current State
 
-Hexatone **3.3.3** is the stable release dated 9 December 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
+Hexatone **3.3.4** is the stable release dated 10 December 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
 
 The seven sidebar tabs, in order, are **HEXATONE** (tuning and layout), **SEQUENCER** (capture, edit, and play sequences), **SOUNDS** (instruments and sound presets), **MIDI** (controllers and external routing), **BIND** (keyboard and MIDI assignments), **CALC** (HEJI pitch calculations), and **MANUAL**. SOUNDS and MIDI also show the transport when a sequence is loaded.
 
@@ -98,6 +98,14 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 [AltKeyboards](http://www.altkeyboards.com/instruments/isomorphic-keyboards)
 
 ## Version history
+
+### 3.3.4 _(10 December 2026)_
+
+- Timing faders for each built-in engine, below its switch, line up attacks when engines are layered (−50 to +50 ms in 0.1 ms steps). They are saved with User Sounds; external MIDI outputs have their own Timing fader in MIDI Output.
+- Faster start: built-in tunings, the MPE, MTS, OSC and monophonic outputs, and Web MIDI now load only when needed. The main download is about a fifth smaller.
+- Live MIDI input reads each port's messages directly, with less work per message. Audio Diagnostics (development builds) report MIDI input rates and handler times.
+- The audio prompt says “Starting audio…” while engines start, and asks for Start Audio when the browser needs a click first.
+- Fixed restored tunings showing as edited after a reload when a MIDI controller connected after the tuning was restored.
 
 ### 3.3.3 _(9 December 2026)_
 

@@ -10,7 +10,7 @@ import { calculateRotationMatrix } from "./matrix.js";
 import Point from "./point.js";
 import { bindCanvasRecovery, canvasDiagnostics, recoverCanvas } from "./canvas-recovery.js";
 import Euclid from "./euclidean.js";
-import { WebMidi } from "webmidi";
+import { WebMidi } from "../midi/webmidi-runtime.js";
 import { withOutputTransaction } from "../midi/output-transaction.js";
 import { RecencyStack } from "../polyphony/recency-stack.js";
 import { MidiCoordResolver } from "./midi-coord-resolver.js";

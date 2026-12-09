@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { useState } from "preact/hooks";
 import { afterEach, expect, it, vi } from "vitest";
 import TuningLibrary from "./tuning-library.jsx";
-import { presetTuningGroups } from "./preset-tunings/index.js";
+import { peekPresetTuning, presetTuningGroups } from "./preset-tunings/index.js";
 import { saveUserTunings } from "./user-tunings.js";
 
 afterEach(() => {
@@ -15,7 +15,7 @@ afterEach(() => {
 it.each(["builtin", "user"])("restores the %s tuning menu and workspace after quitting and restarting Safari", async source => {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone Safari");
   const { default: usePresets } = await import("../shared/workspace/use-presets.js");
-  const builtin = presetTuningGroups[0].settings[0];
+  const builtin = peekPresetTuning(presetTuningGroups[0].settings[0].name);
   const preset = source === "builtin" ? builtin : { ...builtin, name: "Saved user tuning" };
   if (source === "user") saveUserTunings([preset]);
   const wake = vi.fn();

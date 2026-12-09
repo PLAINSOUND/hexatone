@@ -58,6 +58,14 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   });
 }
 
+import { preloadAllPresetTunings, preloadStartupPresetTuning } from "./hexatone_tab/preset-tunings/index.js";
+
 const application = document.getElementById("application");
-application.replaceChildren();
-render(<App />, application);
+// A built-in tuning restored on reload is a small file; load it before the
+// first render so the restore stays synchronous. Load the rest when idle.
+void preloadStartupPresetTuning().then(() => {
+  application.replaceChildren();
+  render(<App />, application);
+  const idle = globalThis.requestIdleCallback ?? (callback => setTimeout(callback, 1500));
+  idle(() => void preloadAllPresetTunings());
+});

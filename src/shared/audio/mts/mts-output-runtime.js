@@ -4,7 +4,7 @@
  * do not retune release tails prematurely; Keys owns the timers and live state.
  */
 
-import { WebMidi } from "webmidi";
+import { WebMidi } from "../../midi/webmidi-runtime.js";
 import {
   computeNaturalAnchor,
   computeCenterPitchHz,

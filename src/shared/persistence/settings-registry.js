@@ -1,3 +1,4 @@
+import { TIMING_OFFSET_LIMITS } from "../audio/engine-timing.js";
 import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
 /**
  * persistence/settings-registry.js
@@ -413,6 +414,19 @@ export const SETTINGS_REGISTRY = [
     perController: false,
     soundEngine: "sample",
   })),
+
+  // ── Per-engine timing offsets (ms), saved with User Sounds ──────────────────
+  ...[
+    ["timing_offset_samples", "sample"],
+    ["timing_offset_dsf", "dsf"],
+    ["timing_offset_fluidsynth", "fluidsynth"],
+    ["timing_offset_supercollider", "supercollider"],
+  ].map(([key, soundEngine]) => ({
+    key, tier: "session", type: "float", default: 0,
+    min: TIMING_OFFSET_LIMITS.min, max: TIMING_OFFSET_LIMITS.max, perController: false, soundEngine,
+  })),
+  // External MIDI outputs share one offset, kept with the MIDI settings.
+  { key: "timing_offset_midi", tier: "local", type: "float", default: 0, perController: false },
 
   // ── In-browser FluidSynth ───────────────────────────────────────────────────
   { key: "output_fluidsynth", tier: "session", type: "bool", default: true, soundEngine: "fluidsynth" },

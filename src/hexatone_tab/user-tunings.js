@@ -7,7 +7,7 @@
  * saving, overwrite/upsert, deletion, clear-all, duplicate-name handling, and
  * parsing imported tuning JSON into normalized tuning records.
  */
-import { findPresetTuningByName } from "./preset-tunings/index.js";
+import { isPresetTuningName } from "./preset-tunings/index.js";
 import { normalizeTuningRecord } from "./tuning-record.js";
 
 export const USER_TUNINGS_STORAGE_KEY = "hexatone_custom_presets";
@@ -58,10 +58,10 @@ export function uniqueTuningName(baseName, existing = loadUserTunings()) {
   const stem = String(match?.[1] ?? rawBase).trim() || "User Tuning";
   const startingSuffix = Number.parseInt(match?.[2] ?? "", 10);
   const taken = new Set(existing.map((entry) => entry.name));
-  if (findPresetTuningByName(rawBase)) taken.add(rawBase);
-  if (!taken.has(rawBase) && !findPresetTuningByName(rawBase)) return rawBase;
+  if (isPresetTuningName(rawBase)) taken.add(rawBase);
+  if (!taken.has(rawBase) && !isPresetTuningName(rawBase)) return rawBase;
   let suffix = Number.isFinite(startingSuffix) ? startingSuffix + 1 : 2;
-  while (taken.has(`${stem} ${suffix}`) || findPresetTuningByName(`${stem} ${suffix}`)) {
+  while (taken.has(`${stem} ${suffix}`) || isPresetTuningName(`${stem} ${suffix}`)) {
     suffix += 1;
   }
   return `${stem} ${suffix}`;

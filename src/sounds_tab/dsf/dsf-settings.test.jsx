@@ -91,7 +91,7 @@ it("places each envelope under its fader and hides bypassed controls without era
   const settings = { output_dsf: true, dsf_attack: 75, dsf_timbrePeakOffset: .4 };
   const view = render(<DsfSettings settings={settings} onChange={onChange} />);
   const sliders = screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"));
-  expect(sliders.slice(0, 6)).toEqual(["DSF Volume", "DSF ISO-226 compensation amount", "DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release"]);
+  expect(sliders.slice(0, 7)).toEqual(["DSF timing offset", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release"]);
   const timbre = screen.getByRole("slider", { name: "DSF Timbre" });
   const tiltFrequency = screen.getByRole("slider", { name: "DSF Timbre Tilt Frequency" });
   const tiltAmount = screen.getByRole("slider", { name: "DSF Timbre Tilt Amount" });
@@ -126,7 +126,7 @@ it("keeps collapsed Envelopes controls as compact as Bypass and restores its pro
       setSettings(current => ({ ...current, [key]: value }))} />;
   }
   render(<Harness />);
-  const compactSliders = ["DSF Volume", "DSF ISO-226 compensation amount",
+  const compactSliders = ["DSF timing offset", "DSF Volume", "DSF ISO-226 compensation amount",
     "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount"];
   const compact = () => screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"));
   expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("envelopes");
@@ -195,7 +195,7 @@ it("hides Pressure expression controls when the DSF section is collapsed", () =>
     expect(screen.queryByRole("slider", { name })).toBeNull();
   expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);
   expect(screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"))).toEqual([
-    "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
+    "DSF timing offset", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
   ]);
 });
 it.each([[0, "Favours low"], [.5, "Linear"], [1, "Favours high"]])(
@@ -359,7 +359,7 @@ it("defaults to the compact controls, uses the shared animated toggle and rememb
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(toggle.querySelector(".disclosure-toggle-glyph--collapsed")).toBeTruthy();
   expect(screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"))).toEqual([
-    "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
+    "DSF timing offset", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
   ]);
   expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("envelopes");
   expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);

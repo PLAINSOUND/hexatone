@@ -754,6 +754,14 @@ const App = () => {
   const snapshotPaletteVisible = !inlineManualView;
   const performancePalettesVisible = snapshotPaletteVisible;
   const [userHasInteracted, setUserHasInteracted] = useState(false);
+  // True while a gesture is waking the built-in engines, so the audio alert
+  // can say so instead of still asking for Retry.
+  const [audioWaking, setAudioWaking] = useState(false);
+  // After Retry, engines may still be coming up (e.g. a SoundFont loading)
+  // once the restore itself has returned. Keep saying so for a while.
+  const [audioSettling, setAudioSettling] = useState(false);
+  const audioSettlingTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(audioSettlingTimerRef.current), []);
   const [showRotationDebug, setShowRotationDebug] = useState(getRotationDebugDefault);
   const [rotationDebugEvents, setRotationDebugEvents] = useState([]);
   const [, setRotationSettleRevision] = useState(0);
@@ -1024,6 +1032,7 @@ const App = () => {
     if (!userHasInteracted) {
       setUserHasInteracted(true);
     }
+    setAudioWaking(true);
     const wakePromise = (async () => {
       if (isIOS) {
         await primeSharedSampleAudio();
@@ -1036,6 +1045,7 @@ const App = () => {
       audioNeedsHardRefreshRef.current = false;
     })().finally(() => {
       audioWakePromiseRef.current = null;
+      setAudioWaking(false);
     });
     audioWakePromiseRef.current = wakePromise;
     await wakePromise;
@@ -1065,6 +1075,11 @@ const App = () => {
   const audioRecovery = useAudioRecovery(synthRef, keysRef, settings, initialiseAudioRef, engineLifecycleRef);
   const stopInterruptedManualPlaybackRef = useRef(null);
   const restoreAudioEngines = audioRecovery.restore;
+  // Clear the post-Retry "Starting audio…" as soon as audio actually runs.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (audioSettling && !audioRecovery.needsStart()) setAudioSettling(false);
+  });
   const restoreBuiltInAudio = useCallback((options) => {
     stopInterruptedManualPlaybackRef.current?.();
     // A recent heartbeat send does not confirm the hardware is still in App
@@ -5865,12 +5880,19 @@ const App = () => {
   const safariStartPrompt = ready && isSafariOnly && !isIOS && /Macintosh|MacIntel/.test(ua) &&
     !safariAudioStarted && !initialAudioPromptDismissed &&
     (settings.output_dsf || (settings.output_sample && settings.instrument !== "OFF"));
+  // Engines still loading or waking: say so instead of asking for Retry.
+  const audioStarting = audioWaking || audioRecovery.restoring || enginesLoading > 0 ||
+    restoringLocalSoundfont || audioSettling;
+  // Before the first click or key press the browser will not start audio, so
+  // ask for that gesture instead of reporting a load that cannot finish.
+  const gesturePrompt = !userHasInteracted && !audioStarting;
   const recoveryAlert = (safariStartPrompt || (ready && !initialAudioPromptDismissed &&
           audioRecovery.needsStart()) ||
         (audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored")) || soundfontRecoveryChoice) && (
     <AudioRecoveryAlert
           message={soundfontRecoveryChoice?.message ?? (audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored")
-            ? audioRecovery.status : safariStartPrompt ? "Start audio to play the built-in sounds." : "Audio is not ready. Tap Retry to prepare built-in sounds.")}
+            ? audioRecovery.status : safariStartPrompt || gesturePrompt ? "Start audio to play the built-in sounds."
+            : audioStarting ? "Starting audio…" : "Audio is not ready. Tap Retry to prepare built-in sounds.")}
           onIncreaseMemory={soundfontRecoveryChoice?.nextBudget
             ? () => void resolveSoundfontMemoryChoice("increase") : undefined}
           increaseMemoryLabel={soundfontRecoveryChoice?.nextBudget
@@ -5878,11 +5900,16 @@ const App = () => {
           onExtractBank={soundfontRecoveryChoice?.canExtract
             ? () => void resolveSoundfontMemoryChoice("extract") : undefined}
           choiceBusy={soundfontRecoveryChoiceBusy}
-          activateLabel={safariStartPrompt ? "Start Audio" : "Retry"}
+          activateLabel={safariStartPrompt || !userHasInteracted ? "Start Audio" : "Retry"}
           onActivate={async () => {
             if (safariStartPrompt) {
               if (!audioRecovery.restoring && await restoreBuiltInAudio({ cycleOnStart: true })) setSafariAudioStarted(true);
-            } else void restoreBuiltInAudio();
+            } else await restoreBuiltInAudio();
+            if (audioRecovery.needsStart()) {
+              setAudioSettling(true);
+              clearTimeout(audioSettlingTimerRef.current);
+              audioSettlingTimerRef.current = setTimeout(() => setAudioSettling(false), 15000);
+            }
           }}
           onSave={audioRecovery.save}
           onDismiss={() => {

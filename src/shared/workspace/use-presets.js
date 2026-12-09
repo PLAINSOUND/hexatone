@@ -13,7 +13,8 @@ import { IO_SETTING_KEYS } from "../persistence/io-reload-policy.js";
 import {
   defaultTuningRecord,
   findPresetTuningByName,
-  presetTuningGroups,
+  isPresetTuningName,
+  loadPresetTuning,
 } from "../../hexatone_tab/preset-tunings/index.js";
 import { normalizeTuningRecord, settingsToTuningRecord } from "../../hexatone_tab/tuning-record.js";
 import { settingsToAbletonScala } from "../tuning/parse-scale.js";
@@ -78,15 +79,17 @@ export const findPreset = (preset) => {
   };
 };
 
-function isBuiltinPresetName(name) {
-  const trimmed = String(name ?? "").trim();
-  if (!trimmed) return false;
-  for (const group of presetTuningGroups) {
-    for (const preset of group.settings) {
-      if (preset.name === trimmed) return true;
-    }
+const isBuiltinPresetName = name => isPresetTuningName(name);
+
+// Built-in records load on demand; usually they are already loaded (see
+// preset-tunings/index.js), so the apply stays in the same turn as the gesture.
+function withBuiltinPreset(name, apply) {
+  const loaded = findPresetTuningByName(name);
+  if (loaded) {
+    apply(findPreset(name));
+    return;
   }
-  return false;
+  void loadPresetTuning(name).then(record => { if (record) apply(findPreset(name)); });
 }
 
 function hasRestorableWorkspace(settings = {}) {
@@ -269,8 +272,12 @@ export function mergeRestoredPresetIntoSettings(settings, preset, controllerId =
   return config ? { ...merged, ...applyControllerPresetAnchor(merged, config.controllerId) } : merged;
 }
 
-const snapshotOf = (s, modulationLibrary = [], controllerId) => {
+// A snapshot is compared with the controller it was taken with. Otherwise a
+// controller detected after a reload restore (MIDI connects later) adds its
+// anchor fields to the comparison and marks the untouched tuning as edited.
+export const snapshotOf = (s, modulationLibrary = [], controllerId) => {
   return {
+    controllerId,
     tuningRecord: JSON.stringify(
       settingsToTuningRecord(s, {
         modulation_library: modulationLibrary,
@@ -282,8 +289,9 @@ const snapshotOf = (s, modulationLibrary = [], controllerId) => {
   };
 };
 
-const isDirty = (snap, s, modulationLibrary = [], controllerId) => {
+export const isDirty = (snap, s, modulationLibrary = [], currentControllerId) => {
   if (!snap) return false;
+  const controllerId = Object.hasOwn(snap, "controllerId") ? snap.controllerId : currentControllerId;
   if (
     JSON.stringify(
       settingsToTuningRecord(s, {
@@ -552,13 +560,14 @@ const usePresets = (
     // controls can lose the first committed value if the handler blocks before
     // the controlled value/state update lands.
     onUserInteraction();
-    const presetData = findPreset(presetName);
-    applyBuiltinPreset(presetData);
+    withBuiltinPreset(presetName, applyBuiltinPreset);
   };
 
   const onLoadBuiltinPreset = (preset) => {
     onUserInteraction();
-    applyBuiltinPreset(preset);
+    // Menu and binding entries carry only the name; full records apply as given.
+    if (Array.isArray(preset?.scale)) applyBuiltinPreset(preset);
+    else if (preset?.name) withBuiltinPreset(preset.name, applyBuiltinPreset);
   };
 
   // Saving the current workspace is not a preset load. In particular, do not
@@ -649,8 +658,7 @@ const usePresets = (
   const onRevertBuiltin = () => {
     onUserInteraction();
     setRestoredOnMount(false);
-    if (activePresetName) {
-      const presetData = findPreset(activePresetName);
+    if (activePresetName) withBuiltinPreset(activePresetName, (presetData) => {
       const adjustedPreset = {
         ...adjustPresetForRestore(presetData),
       };
@@ -665,7 +673,7 @@ const usePresets = (
       writeRestorablePresetPayload("builtin", merged, savedLibrary);
       setSettings(() => merged);
       schedulePresetRuntimeReset(bumpPresetRuntimeReset);
-    }
+    });
   };
 
   const onRevertUser = () => {

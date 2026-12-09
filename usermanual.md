@@ -1,6 +1,6 @@
 # User Manual
 
-Updated: 2026-12-09
+Updated: 2026-12-10
 
 ## About
 
@@ -415,6 +415,8 @@ Choose Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, or Test Tone fr
 
 Sound JSON uses the same units as the controls. In version 2, `dsf_timbreTiltFrequency` is in Hz and `dsf_timbreTiltAmount` ranges from −0.5 to +0.5 Timbre units. `dsf_timbrePeakOffsetPercent` and `dsf_timbreSustainOffsetPercent` range from −100 to 100; a peak offset of 50 moves halfway from the base Timbre to its maximum during the attack. `dsf_expressionYPercent` sets the Expression (Y/Mod/Foot) depth from 0 to 100. DSF volume-envelope sustain ranges from 0 to 200 percent. Fields ending in `Ms` are in milliseconds, including the SuperCollider release time (10–4000). Version 1 files still import.
 
+Each enabled engine has a `Timing` fader below its switch (−50 to +50 ms, in 0.1 ms steps; it reads Off while all four engines are at 0) for lining up attacks when engines are layered, for example a sharp sample attack against a SuperCollider pluck. Positive values make that engine sound later, negative values earlier. The engine with the lowest setting sounds at once and the others wait for the difference, so live playing gains latency equal to the spread between the highest and lowest settings. Releases move with their attacks, so note lengths are unchanged; pitch bend, pressure and timbre are not shifted. With a single engine, Timing has no effect. Timing is saved with the sound (`timingOffset…Ms` in sound JSON).
+
 SoundFont files are stored separately: recall uses a browser copy if there is one, or asks you for the bank. Baroque Organ uses the full Organ bank on desktop and the smaller Principal bank on phones and tablets. Recalling a sound doesn’t change the tuning or MIDI connections.
 
 `Restore SOUND settings on reload` and `Restore MIDI settings on reload` are independent. With either off, those settings reset on the next reload; named sounds and controller profiles are kept. MIDI permissions must still be granted, and the selected ports must be available. Browser copies of SoundFonts follow the SOUND setting (see [Built-in SoundFont Player](#manual-built-in-soundfont-player)).
@@ -603,7 +605,7 @@ Collapsed, the fieldset shows the four output switches and the main fields of en
 
 In MPE, CC74 carries per-note timbre and channel pressure per-note pressure. `MPE+ PB` adds CC87 low-bit messages for higher-resolution pitch bend on compatible instruments; it produces a dense MIDI stream and suits only fast interfaces.
 
-Built-in sounds and OSC can be layered with any of these outputs.
+Built-in sounds and OSC can be layered with any of these outputs. With an output enabled, `Timing` shifts the attacks sent to external MIDI, for lining up an external synth or DAW with the built-in sounds; it works like the engines’ Timing faders (see [User Sounds](#manual-user-sounds)) and is kept with the MIDI settings.
 
 ### Monophonic Single-Channel MIDI
 

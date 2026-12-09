@@ -3,7 +3,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/preact";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import useSynthWiring from "./use-synth-wiring.js";
 import { smoothOutputToggle } from "./output-toggle.js";
-import { WebMidi } from "webmidi";
+import { WebMidi } from "../midi/webmidi-runtime.js";
 
 const factories = vi.hoisted(() => ({ sample: vi.fn(), osc: vi.fn(), local: vi.fn(), mpe: vi.fn(), mts: vi.fn(), fluid: vi.fn() }));
 const fluid = vi.hoisted(() => ({ engine: null }));
@@ -14,7 +14,7 @@ vi.mock("./sample/index.js", () => ({ create_sample_synth: factories.sample }));
 vi.mock("./osc/index.js", () => ({ create_osc_synth: factories.osc }));
 vi.mock("./mpe/index.js", () => ({ default: factories.mpe }));
 vi.mock("./mts/index.js", () => ({ create_mts_synth: factories.mts }));
-vi.mock("webmidi", () => ({ WebMidi: { enabled: false } }));
+vi.mock("../midi/webmidi-runtime.js", () => ({ WebMidi: { enabled: false }, loadWebMidi: async () => {} }));
 vi.mock("./composite/index.js", () => ({
   create_composite_synth: children => ({ children, setVolume: vi.fn() }),
 }));
@@ -865,7 +865,8 @@ it("disposes late OSC creation after routing is disabled", async () => {
   view.rerender(<Harness settings={{ ...settings, output_osc: false }} />);
   const candidate = engine();
   await act(async () => pending.resolve(candidate));
-  expect(candidate.shutdown).toHaveBeenCalledOnce();
+  // The OSC module loads on demand, so its factory settles a few ticks later.
+  await waitFor(() => expect(candidate.shutdown).toHaveBeenCalledOnce());
   expect(candidate.allSoundOff).not.toHaveBeenCalled();
   expect(current.synth.children).toEqual([]);
 });

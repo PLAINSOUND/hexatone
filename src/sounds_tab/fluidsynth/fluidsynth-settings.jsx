@@ -1,4 +1,5 @@
 import { rememberWorkingBank, selectActiveProgram } from "../../shared/audio/sound-selector.js";
+import TimingOffsetFader from "../timing-offset-fader.jsx";
 import { useSoundfontCopyKeys } from "../../shared/audio/fluidsynth/use-soundfont-copy-keys.js";
 import { isMobileDevice } from "../../shared/ui/device.js";
 import { inspectPresetFile, extractPresetFile } from "../../shared/audio/fluidsynth/preset-file.js";
@@ -641,6 +642,8 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
           onChange={(event) => event.currentTarget.checked ? void enablePlayer() : onChange("output_fluidsynth", false)}
         />
       </label>
+      {settings.output_fluidsynth && <TimingOffsetFader session={soundSession}
+        parameter="timing_offset_fluidsynth" engineLabel="FluidSynth" />}
 
       <div class="preset-actions preset-actions--end">
         <button type="button" class="preset-utility-btn" disabled={!canShutdown}

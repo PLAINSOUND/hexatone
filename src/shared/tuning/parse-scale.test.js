@@ -732,3 +732,13 @@ describe("fileToPreset — description-less .ascl", () => {
     expect(preset.drSteps).toBe(4);
   });
 });
+
+describe("scalaToCentsCached", () => {
+  it("matches scalaToCents for strings and numbers", async () => {
+    const { scalaToCents, scalaToCentsCached } = await import("./parse-scale.js");
+    for (const value of ["28/27", "9/8", "100.0", "3/2", 1.5]) {
+      expect(scalaToCentsCached(value)).toBe(scalaToCents(value));
+      expect(scalaToCentsCached(value)).toBe(scalaToCents(value));
+    }
+  });
+});

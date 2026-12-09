@@ -5,6 +5,11 @@
  */
 
 import { options } from "preact";
+import { loadWebMidi } from "./src/shared/midi/webmidi-runtime.js";
+
+// The app loads WebMidi.js when MIDI is enabled. Tests spy on its singleton
+// directly, so load it up front for the facade to delegate to.
+await loadWebMidi();
 
 // Schedule passive effects on the jsdom window. Its teardown cancels these
 // timers, including any remaining after a component has unmounted.

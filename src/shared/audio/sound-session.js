@@ -3,8 +3,9 @@ import { DSF_DEFAULTS, dsfControlsFromSettings } from "./dsf/controls.js";
 import { SAMPLE_ENVELOPE_LIMITS, sampleEnvelopeControlsFromSettings } from "./sample/envelope.js";
 import { isMixerParameter, mixerValue, readMixerValue } from "./sound-mixer.js";
 import { countAudioTestEvent } from "./runtime-diagnostics.js";
+import { clampTimingOffset, isTimingOffsetKey, setEngineTimingOffsets } from "./engine-timing.js";
 
-export const isSoundParameter = key => key === "osc_brightness" || Object.hasOwn(releaseControls, key) ||
+export const isSoundParameter = key => key === "osc_brightness" || isTimingOffsetKey(key) || Object.hasOwn(releaseControls, key) ||
   Object.hasOwn(SAMPLE_ENVELOPE_LIMITS, key) || isMixerParameter(key) ||
   (key.startsWith("dsf_") && typeof DSF_DEFAULTS[key.slice(4)] === "number");
 
@@ -29,6 +30,7 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
     const sampleEnvelope = Object.hasOwn(SAMPLE_ENVELOPE_LIMITS, key)
       ? sampleEnvelopeControlsFromSettings(settings)[key === "sample_attack_ms" ? "attackMs" : "releaseMs"]
       : undefined;
+    if (isTimingOffsetKey(key)) return clampTimingOffset(pending[key] ?? committed[key] ?? settings[key] ?? 0);
     return pending[key] ?? committed[key] ?? settings[key] ?? releaseControls[key]?.defaultValue ??
       sampleEnvelope ?? (key === "osc_brightness" ? 0.2 : DSF_DEFAULTS[key.slice(4)]);
   };
@@ -82,6 +84,13 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
         if (readParameter(key) === next) return;
         pending[key] = next;
         bindings.releaseHandlers[key](next);
+      } else if (isTimingOffsetKey(key)) {
+        if (!Number.isFinite(value)) return;
+        const next = clampTimingOffset(value);
+        if (readParameter(key) === next) return;
+        pending[key] = next;
+        // Live: the next attack already uses it.
+        setEngineTimingOffsets({ [key]: next });
       } else if (brightness) {
         const base = workingSettings(bindings.settings);
         const next = Math.max(0, Math.min(1, Number(value) || 0));
@@ -124,6 +133,7 @@ export function createSoundSession(getBindings, { settleMs = 200 } = {}) {
       committed = {};
       mixer.clear();
       dsfControls = undefined;
+      setEngineTimingOffsets(getBindings().settings ?? {});
     },
   };
 }

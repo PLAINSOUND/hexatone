@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useRef, useState } from "preact/hooks";
-import { WebMidi } from "webmidi";
+import { WebMidi } from "../shared/midi/webmidi-runtime.js";
 import PropTypes from "prop-types";
 import { buildAutoSelectInputProps } from "../shared/ui/input-selection.js";
 import { resolveBulkDumpName, sanitizeBulkDumpName } from "../shared/tuning/mts-format.js";
@@ -20,6 +20,7 @@ import { sendMpeZonePitchBendRange } from "../shared/midi/rpn.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import OutputPortPicker from "./output-port-picker.js";
 import MonoOutputSettings from "./mono-output-settings.jsx";
+import { clampTimingOffset, formatTimingOffset, SOUND_TIMING_KEYS, TIMING_OFFSET_LIMITS } from "../shared/audio/engine-timing.js";
 
 const voiceChannels = (masterCh) => {
   if (masterCh === "1") return Array.from({ length: 15 }, (_, i) => i + 2);
@@ -76,6 +77,9 @@ const MidiOutputs = (props) => {
   // midiTick is unused directly — its presence as a changing prop forces
   // re-render when MIDI devices connect/disconnect, refreshing the outputs list.
   const { settings, onChange, midi, midiTick: _midiTick } = props;
+  // "Off" while every timing offset, built-in and MIDI, is zero.
+  const midiTimingOff = ["timing_offset_midi", ...SOUND_TIMING_KEYS]
+    .every((key) => clampTimingOffset(settings[key] ?? 0) === 0);
   const [fsVolume, setFsVolume] = useState(
     parseInt(localStorage.getItem("fluidsynth_volume_pref") ?? "127"),
   );
@@ -880,6 +884,26 @@ const MidiOutputs = (props) => {
         </>
       )}
       </>
+      {(settings.output_mts || settings.output_mpe || settings.output_mono) && (
+        <label title="Moves attacks sent to external MIDI outputs later (+) or earlier (−) relative to the built-in sounds, to line up with an external synth or DAW. Live playing waits for the latest engine.">
+          Timing
+          <span class="sidebar-input settings-form__range-row">
+            <CustomRangeSlider bindingTarget="timing_offset_midi" bindingLabel="MIDI Output Timing"
+              ariaLabel="MIDI output timing offset"
+              ariaValueText={formatTimingOffset(clampTimingOffset(settings.timing_offset_midi ?? 0), midiTimingOff)}
+              min={TIMING_OFFSET_LIMITS.min} max={TIMING_OFFSET_LIMITS.max} step={TIMING_OFFSET_LIMITS.step}
+              defaultValue={0} value={clampTimingOffset(settings.timing_offset_midi ?? 0)}
+              onInputValue={(next) => {
+                const value = clampTimingOffset(next);
+                onChange("timing_offset_midi", value);
+                try { localStorage.setItem("timing_offset_midi", String(value)); } catch { /* Session only. */ }
+              }} />
+            <span class="settings-form__range-value">
+              {formatTimingOffset(clampTimingOffset(settings.timing_offset_midi ?? 0), midiTimingOff)}
+            </span>
+          </span>
+        </label>
+      )}
       </div>
     </fieldset>
   );

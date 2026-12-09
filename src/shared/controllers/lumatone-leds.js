@@ -51,6 +51,7 @@
  */
 
 import { adjustLumatoneColour, normalizeLumatoneColourMultiplier } from "./lumatone-color-adjustments.js";
+import { subscribeMidiInput } from "../midi/midi-input-dispatcher.js";
 
 const ACK_TIMEOUT_MS = 300;
 const INITIAL_ACK_TIMEOUT_MS = 1200;
@@ -773,9 +774,10 @@ export class LumatoneLEDs {
 
   _attachInputListener() {
     if (!this._in) return;
-    // WebMidi.js owns the selected input's native onmidimessage callback and
-    // redispatches every packet through its EventEmitter. Subscribe there when
-    // available so notes and Lumatone SysEx replies share the proven path.
+    // Share the raw MIDI dispatcher with note input: one native listener per
+    // port, and WebMidi.js does not parse messages nobody listens to.
+    this._inputSubscription = subscribeMidiInput(this._in, { message: this._onMessage });
+    if (this._inputSubscription) return;
     if (typeof this._in.addListener === "function") {
       this._inputListenerHandle = this._in.addListener("midimessage", this._onMessage);
       return;
@@ -796,6 +798,11 @@ export class LumatoneLEDs {
 
   _detachInputListener() {
     if (!this._in) return;
+    if (this._inputSubscription) {
+      this._inputSubscription();
+      this._inputSubscription = null;
+      return;
+    }
     if (this._inputListenerHandle) {
       this._inputListenerHandle.remove?.();
       this._inputListenerHandle = null;

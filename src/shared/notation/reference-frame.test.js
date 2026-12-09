@@ -1,7 +1,10 @@
 import fs from "fs";
-import { findPresetTuningByName } from "../../hexatone_tab/preset-tunings/index.js";
+import { beforeAll } from "vitest";
+import { findPresetTuningByName, preloadAllPresetTunings } from "../../hexatone_tab/preset-tunings/index.js";
 import { parseScale } from "../tuning/parse-scale.js";
 import { createReferenceFrame, spellScaleFromReferenceFrame } from "./reference-frame.js";
+
+beforeAll(() => preloadAllPresetTunings());
 
 const LEGACY_PRESET_NOTE_NAMES = {
   // Restored from historical built-in preset data (commit 1dd1d43) after the

@@ -173,6 +173,12 @@ export const SETTINGS_IMPACT_IGNORED_FIELDS = {
     ...dsfRuntimeOnlyFields,
     "sample_attack_ms",
     "sample_release_ms",
+    // Read by the composite at each attack; nothing is rebuilt.
+    "timing_offset_samples",
+    "timing_offset_dsf",
+    "timing_offset_fluidsynth",
+    "timing_offset_supercollider",
+    "timing_offset_midi",
     "osc_volume_pluck",
     "osc_volume_buzz",
     "osc_volume_formant",

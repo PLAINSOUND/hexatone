@@ -120,6 +120,10 @@ export function setLatencyMeasurementEnabled(enabled) {
   soundfontLoads.length = 0;
   awaitingFirstNote = null;
   previousAttack = null;
+  midiInput.clear();
+  midiSecond = 0; midiSecondCount = 0; midiPeakPerSecond = 0;
+  Object.assign(longTasks, { count: 0, maxMs: 0, totalMs: 0, supported: false });
+  observeLongTasks(enabled);
   recordAudioRuntime("latency-measurement", { enabled });
   for (const listener of latencyListeners) listener();
 }
@@ -132,6 +136,70 @@ export function markInputHandler(event) {
   const stages = eventStages.get(event) ?? {};
   stages.handlerAt ??= performance.now();
   eventStages.set(event, stages);
+}
+// MIDI input load while measuring: per message type, the synchronous handler
+// time and the input age (event timestamp to handler start, which shows a
+// backed-up main thread), plus the peak message rate and long tasks.
+const MIDI_SAMPLES_KEPT = 2000;
+const midiInput = new Map(); // kind -> { count, handlerMs: ring, ageMs: ring }
+let midiSecond = 0, midiSecondCount = 0, midiPeakPerSecond = 0;
+const longTasks = { count: 0, maxMs: 0, totalMs: 0, supported: false };
+let longTaskObserver = null;
+const ring = () => ({ values: [], next: 0 });
+const ringPush = (target, value) => {
+  if (target.values.length < MIDI_SAMPLES_KEPT) target.values.push(value);
+  else target.values[target.next] = value;
+  target.next = (target.next + 1) % MIDI_SAMPLES_KEPT;
+};
+function observeLongTasks(enabled) {
+  longTaskObserver?.disconnect();
+  longTaskObserver = null;
+  if (!enabled || typeof PerformanceObserver !== "function" ||
+      !PerformanceObserver.supportedEntryTypes?.includes?.("longtask")) return;
+  longTasks.supported = true;
+  longTaskObserver = new PerformanceObserver(list => {
+    for (const entry of list.getEntries()) {
+      longTasks.count++;
+      longTasks.totalMs += entry.duration;
+      longTasks.maxMs = Math.max(longTasks.maxMs, entry.duration);
+    }
+  });
+  try { longTaskObserver.observe({ type: "longtask" }); } catch { longTaskObserver = null; }
+}
+export function measureMidiInput(kind, eventTimestamp, handler) {
+  if (!latencyEnabled) return handler();
+  const start = performance.now();
+  try {
+    return handler();
+  } finally {
+    const end = performance.now();
+    let row = midiInput.get(kind);
+    if (!row) midiInput.set(kind, row = { count: 0, handlerMs: ring(), ageMs: ring() });
+    row.count++;
+    ringPush(row.handlerMs, end - start);
+    if (Number.isFinite(eventTimestamp) && eventTimestamp > 0)
+      ringPush(row.ageMs, Math.max(0, start - eventTimestamp));
+    const second = Math.floor(end / 1000);
+    if (second !== midiSecond) { midiSecond = second; midiSecondCount = 0; }
+    midiPeakPerSecond = Math.max(midiPeakPerSecond, ++midiSecondCount);
+    if (currentStage) currentStage.counts.midiMessages = (currentStage.counts.midiMessages ?? 0) + 1;
+  }
+}
+function midiInputReport() {
+  const stats = values => {
+    if (!values.length) return null;
+    const sorted = [...values].sort((x, y) => x - y);
+    const at = q => sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * q) - 1)];
+    const round = v => Math.round(v * 1000) / 1000;
+    return { count: sorted.length, median: round(at(0.5)), p99: round(at(0.99)), max: round(sorted.at(-1)) };
+  };
+  return {
+    peakMessagesPerSecond: midiPeakPerSecond,
+    byType: Object.fromEntries([...midiInput].map(([kind, row]) => [kind, {
+      count: row.count, handlerMs: stats(row.handlerMs.values), inputAgeMs: stats(row.ageMs.values),
+    }])),
+    longTasks: { ...longTasks, totalMs: Math.round(longTasks.totalMs) },
+  };
 }
 export function countAudioTestEvent(kind) {
   if (!currentStage) return;
@@ -310,6 +378,8 @@ export function audioRuntimeReport() {
       seconds: [...entry.seconds], stalls: [...entry.stalls], induced: [...entry.induced] })),
     acousticProbes: acousticProbes.map(probe => ({ ...probe })),
     soundfontLoads: soundfontLoads.map(trace => ({ ...trace })),
+    midiInput: midiInputReport(),
+    midiInputMeaning: "Incoming MIDI while measurement is on. byType counts messages per type (noteOn, noteOff, polyPressure, cc, channelPressure, pitchBend, sysex). handlerMs is the synchronous time in Hexatone's handler, including dispatch to every engine; it excludes the MIDI library's own parsing and awaited work. inputAgeMs is the time from the message's timestamp to the start of its handler: a rising value means messages queue behind other main-thread work. Statistics cover the latest 2000 messages per type. peakMessagesPerSecond is the highest count in one wall-clock second. longTasks counts main-thread tasks over 50 ms where the browser reports them (supported: false in Safari and Firefox).",
     soundfontLoadMeaning: "One row per SoundFont load while measurement is on. stagesMs: cacheCheck (resident-bank query), gapWait (waiting for a pause in playing), read (database or network read into memory, including databaseOpenMs), transfer (posting the bytes to the worklet until it acknowledged or loaded), stagedWait (staged bank waiting for silence), suspendedCommit (all audio suspended while the worklet loaded). worklet holds the worklet's own virtualFile, nativeLoad and presetSetup times. memoryBefore/memoryAfter are WASM heap sizes. firstNoteAfterLoadMs is the time to the next timed FluidSynth attack. outcome is loaded, cached, cancelled or failed.",
     renderTimingMeaning: "One output tap per AudioContext compares wall-clock and audio time each render quantum. maxCallbackGapMs approximates the device buffer period and maxBurstQuanta the quanta rendered per buffer; a change in either after a stall suggests the output buffer changed. A render-stall is recorded when wall-clock time minus audio time rises at least 75 ms above its recent minimum: the render thread fell behind real time. skippedFrames counts audio frames the tap never saw. render-stall-induced rows are deliberate test stalls. acousticProbes are microphone round trips from click output to detected input, including output, input and acoustic delay; compare them before and after an event on the same device and route.",
   latencyMeaning: "Across engines, inputToOutputFirstSignalMs and inputToOutputAttackLevelMs measure time to rendering the first sample crossing 0.00001 and 0.01 full scale respectively at the individual engine output before master gain. These need 20 ms of preceding silence and exclude device buffering. outputProbeStatus explains unavailable or incomplete measurements. inputAgeMs is event timestamp to the browser note handler (mouse, keyboard or touch). eventToCaptureMs ends at window capture; captureToHandlerMs measures propagation to the canvas handler. handlerPreparationMs is included in dispatchMs (handler entry to backend submission). recentEventLoopDelayMs is the largest 25ms timer delay observed in the preceding second, contextual evidence only, not an additive latency. Pre-capture delay cannot distinguish OS/browser input processing from main-thread waiting. inputToRenderMs measures event to FluidSynth rendered attack block using millisecond wall clocks; handlerToRenderMs excludes input age, and renderReplyDelayMs measures the return-message delay. inputToFirstSignalRenderMs observes the first non-silent mixed-output block after an attack from silence; it includes the sound envelope but excludes browser/device output buffering. These wall-clock measurements are approximate and clock jumps invalidate them. inputToRenderConfirmationMs includes the return-message trip and main-thread waiting. estimatedOutputMs adds scheduling and browser latency estimates; it excludes envelopes, engine queues and speaker measurement. Missing output latency is unknown, not zero. Async attacks are not attributed. Per-row context: dispatchOrder is the engine's position when one input event starts several engines (each later engine's dispatchMs includes the earlier ones); drawMs is the pressed-key canvas draw after the attacks; msSincePreviousAttack is the time from the previous timed input event; outputPrecedingSilenceMs is the silence at this engine's output before the onset; touchInputMode, contextId, sampleRate and liveContexts describe the set-up. engine-ready events give per-engine start times by stage." };
