@@ -1,5 +1,6 @@
 import { useEffect, useRef, useMemo } from "preact/hooks";
 import { isXlDawSource, openXlDaw, xlPorts } from "./launch-control-xl.js";
+import { debugLog } from "../../debug/logging.js";
 
 import { masterMute, readMasterOutput, subscribeMasterOutput } from "../audio/master-output.js";
 
@@ -33,6 +34,7 @@ export function useLaunchControlXL(midi, midiTick, manager, running, settings, l
   useEffect(() => manager.setXlPorts(inputs), [inputs, manager]);
   useEffect(() => {
     const stop = () => { light.current?.close(); light.current = null; };
+    debugLog("xl3", "ports", { input: input?.name ?? null, inputState: input?.state, output: output?.name ?? null, outputState: output?.state });
     const sync = event => {
       const wanted = manager.bindings.some(b => isXlDawSource(b.source, input)) ||
         (manager.builtin && manager.selected === "HEXATONE_DAW");
@@ -43,13 +45,28 @@ export function useLaunchControlXL(midi, midiTick, manager, running, settings, l
         light.current.setBindings(manager.bindings);
       } else stop();
     };
+    // Like the Exquis App Mode recovery: focus and visibility often arrive
+    // together, so one re-entry covers both.
+    let recoveredAt = -Infinity;
+    const recover = event => {
+      if (document.visibilityState && document.visibilityState !== "visible") return;
+      const now = performance.now();
+      if (now - recoveredAt < 500) return;
+      recoveredAt = now;
+      if (!light.current) debugLog("xl3", "no DAW session to recover", event.type);
+      light.current?.recover(event.type);
+    };
     sync();
     manager.changes.addEventListener("change", sync);
     window.addEventListener("pagehide", stop);
     window.addEventListener("pageshow", sync);
+    window.addEventListener("focus", recover);
+    document.addEventListener("visibilitychange", recover);
     return () => {
       window.removeEventListener("pagehide", stop);
       window.removeEventListener("pageshow", sync);
+      window.removeEventListener("focus", recover);
+      document.removeEventListener("visibilitychange", recover);
       manager.changes.removeEventListener("change", sync);
       stop();
     };

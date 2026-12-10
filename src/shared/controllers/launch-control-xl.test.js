@@ -310,3 +310,31 @@ it("reports the button 14 transport state on the DAW OLED", () => {
     driver.close();
   }
 });
+it("re-enters DAW Control on recovery, unless the user chose another mode on the unit", () => {
+  const input = port("in", "LCXL3 DAW"), output = port("out", "LCXL3 DAW");
+  const driver = openXlDaw(input, output, false, true);
+  output.send.mockClear();
+  // Another host disabled DAW mode: the unit does not report it, so recover.
+  driver.recover();
+  expect(output.send.mock.calls.slice(0, 2)).toEqual([[[0x9f, 12, 127]], [[0xb6, 30, 2]]]);
+  expect(output.send.mock.calls.length).toBeGreaterThan(2); // LEDs and OLED labels repainted
+  // A report while the window is unfocused may follow another host: recover.
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [0xb6, 30, 6] }));
+  output.send.mockClear();
+  driver.recover();
+  expect(output.send.mock.calls[0]).toEqual([[0x9f, 12, 127]]);
+  // The user picks Custom Mode 1 on the unit while working here: leave it there.
+  focus.mockReturnValue(true);
+  input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [0xb6, 30, 6] }));
+  output.send.mockClear();
+  driver.recover();
+  expect(output.send).not.toHaveBeenCalled();
+  // Back to DAW Control on the unit: recovery resumes.
+  input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [0xb6, 30, 2] }));
+  output.send.mockClear();
+  driver.recover();
+  expect(output.send.mock.calls[0]).toEqual([[0x9f, 12, 127]]);
+  focus.mockRestore();
+  driver.close();
+});

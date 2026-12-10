@@ -2,6 +2,7 @@ import { exquisOctaveButtonRgb } from "../input/exquis-control-bindings.js";
 import { layerSwitches } from "../audio/layer-switches.js";
 import { masterVolume, masterFloor, masterMute } from "../audio/master-output.js";
 import { canvasControls, transportButtons } from "../input/workspace-bindings.js";
+import { debugLog } from "../../debug/logging.js";
 
 const mixer = [
   ["dsf_volume", "DSF Volume"], ["synth_volume", "Internal Sounds Volume"],
@@ -232,7 +233,16 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     for (let i = 0; i < 8; i++) paintSwitch(i);
     paintPlay(51, playing);
   };
+  // The surface reports mode changes (B6 1E <mode>). Only a change made while
+  // this window has focus counts as the user's choice to leave DAW Control: a
+  // report while unfocused may follow another host's request.
+  let userLeftDawControl = false;
   const receive = ({ data: [status, cc, value] }) => {
+    if (status === 0xb6 && cc === 30) {
+      const focused = typeof document === "undefined" || document.hasFocus?.() !== false;
+      userLeftDawControl = focused && value !== 2;
+      debugLog("xl3", "surface mode report", value, focused ? "(focused)" : "(unfocused)");
+    }
     if (sysexEnabled && status === 0xbf && knobColours.has(cc) && values.get(cc) !== value) {
       values.set(cc, value);
       paintKnob(cc, value);
@@ -265,13 +275,26 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
   };
   input.addEventListener("midimessage", receive);
   const activate = () => {
+    userLeftDawControl = false;
+    debugLog("xl3", "enter DAW Control", { input: input.name, output: output.name, outputState: output.state });
     send([0x9f, 12, 127]);
     send([0xb6, 30, 2]);
     paint();
     for (const [target, name] of labels) writeLabel(target, name);
   };
   activate();
-  return { activate, setBindings, setOctave(next) {
+  // DAW mode has no keepalive: it lasts until a host disables it, for example
+  // another Hexatone window closing or a DAW taking the port. Re-enter it when
+  // this page returns, unless the user chose another mode on the unit here.
+  const recover = reason => {
+    if (userLeftDawControl) {
+      debugLog("xl3", "recovery skipped: mode chosen on the unit", reason);
+      return;
+    }
+    debugLog("xl3", "recovery", reason);
+    activate();
+  };
+  return { activate, recover, setBindings, setOctave(next) {
     if (octave === next) return;
     octave = next;
     if (pendingButton?.octave) {
@@ -316,6 +339,7 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     }
     for (let i = 0; i < 8; i++) if (changed & (1 << i)) paintSwitch(i);
   }, close() {
+    debugLog("xl3", "leave DAW mode");
     clearInterval(pauseTimer);
     clearTimeout(displayTimer);
     for (const timer of flashTimers.values()) clearTimeout(timer);
