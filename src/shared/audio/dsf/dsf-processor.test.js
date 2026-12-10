@@ -952,3 +952,51 @@ it("reports voices that finish in the same block in one message", () => {
   expect(ended).toEqual([{ type: "ended", ids: [1, 2] }]);
   expect(p.voices.size).toBe(0);
 });
+it("gives each note the Phase setting plus its own Random share, and glides sounding notes", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { phase: 90, phaseRandom: 0 } });
+  const centred = vi.spyOn(Math, "random").mockReturnValue(0.5); // share 0
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 100 });
+  render(p, 1);
+  centred.mockRestore();
+  const first = p.voices.get(1).osc;
+  expect(first.tap).toBe(true);
+  expect(first.phaseOffset).toBeCloseTo(Math.PI / 2, 12);
+
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.75); // share +0.5
+  send(p, { command: "controls", controls: { phase: 90, phaseRandom: 40 } });
+  send(p, { command: "start", id: 2, frequency: 330, velocity: 100 });
+  render(p, 1);
+  random.mockRestore();
+  const second = p.voices.get(2).osc;
+  expect(second.phaseOffset).toBeCloseTo((90 + 20) * Math.PI / 180, 12);
+  // Note 1's share is 0, so raising Random leaves it in place.
+  expect(first.phaseTarget).toBeCloseTo(Math.PI / 2, 12);
+
+  send(p, { command: "controls", controls: { phase: 0, phaseRandom: 40 } });
+  expect(first.phaseTarget).toBe(0);
+  expect(second.phaseTarget).toBeCloseTo(20 * Math.PI / 180, 12);
+  expect(second.phaseRemaining).toBeGreaterThan(0);
+  for (let block = 0; block < 100; block++) render(p);
+  expect(first.tap).toBe(false);
+  expect(second.phaseOffset).toBeCloseTo(20 * Math.PI / 180, 12);
+
+  send(p, { command: "controls", controls: { phase: 0, phaseRandom: 40, phaseCompensation: false } });
+  expect(second.compensatePhaseLevel).toBe(false);
+});
+it("moves each note's phase with pressure, centred on the Phase setting, except in Bypass", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "pressure", phase: 30, pressureToPhase: -60 } });
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 100, pressure: 0.5 });
+  render(p, 1);
+  const osc = p.voices.get(1).osc;
+  expect(osc.phaseOffset).toBeCloseTo(0, 12); // 30° − 0.5 × 60°
+  send(p, { command: "expression", id: 1, pressure: 1 });
+  render(p, 1);
+  expect(osc.phaseTarget).toBeCloseTo(-30 * Math.PI / 180, 12);
+  for (let block = 0; block < 100; block++) render(p);
+  expect(osc.phaseOffset).toBeCloseTo(-30 * Math.PI / 180, 12);
+  send(p, { command: "controls", controls: { expressionMode: "bypass", phase: 30, pressureToPhase: -60 } });
+  expect(p.controls.pressureToPhase).toBe(0);
+  expect(osc.phaseTarget).toBeCloseTo(30 * Math.PI / 180, 12);
+});

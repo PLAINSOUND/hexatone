@@ -4,7 +4,8 @@ export const DSF_EXPRESSION_MODES = Object.freeze(["bypass", "envelopes", "press
 export const DSF_DEFAULTS = Object.freeze({ partials: 1024, timbre: 0.25, timbreTiltFrequency: 1000, timbreTiltAmount: 0, timbreLag: 0, releaseAmount: 0, releaseSpeed: 8, releaseDuration: 180, attack: 12, decay: 1500, sustain: 1.5, release: 120,
   volumeEnvelope: true, timbreEnvelope: true,
   timbrePeakOffset: -0.5, timbreAttack: 750, timbreDecay: 5000, timbreSustainOffset: -0.75, timbreRelease: 2,
-  volume: 0.25, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureToVolume: 0.5, pressureToVolumeCurve: 0.5, pressureToTimbre: 0.5, expressionY: 0.5, iso226: 0, expressionMode: "envelopes", generateYZ: false });
+  volume: 0.25, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureToVolume: 0.5, pressureToVolumeCurve: 0.5, pressureToTimbre: 0.5, expressionY: 0.5, iso226: 0, expressionMode: "envelopes", generateYZ: false,
+  phase: 0, phaseRandom: 0, phaseCompensation: true, pressureToPhase: 0 });
 // The editor and the engine accept the same runtime ranges. Percent scaling
 // belongs to presentation and the User Sound file format.
 const DSF_RANGES = {
@@ -15,6 +16,7 @@ const DSF_RANGES = {
   attack: [0, 2000], decay: [0, 5000], sustain: [0, 2], release: [0, 4000],
   timbreAttack: [0, 2000], timbreDecay: [0, 5000], timbreRelease: [0, 4000],
   timbrePeakOffset: [-1, 1], timbreSustainOffset: [-1, 1], partials: [1, 1024],
+  phase: [0, 180], phaseRandom: [0, 180], pressureToPhase: [-180, 180],
 };
 const unitRange = [0, 1];
 export const dsfRange = key => DSF_RANGES[key] ?? unitRange;
@@ -70,6 +72,10 @@ export function normalizeDsfControls(values = {}) {
         : values.pressureToTimbre, DSF_DEFAULTS.pressureToTimbre, ...dsfRange("pressureToTimbre")),
     expressionY: bounded(values.expressionY === "true" ? 1 : values.expressionY === "false" ? 0 : values.expressionY, DSF_DEFAULTS.expressionY, 0, 1),
     iso226: bounded(values.iso226 === "true" ? 1 : values.iso226 === "false" ? 0 : values.iso226, DSF_DEFAULTS.iso226, 0, 1),
+    phase: control("phase"),
+    phaseRandom: control("phaseRandom"),
+    pressureToPhase: control("pressureToPhase"),
+    phaseCompensation: values.phaseCompensation !== false && values.phaseCompensation !== "false",
   };
 }
 // Keep migration at the settings boundary; rendering only sees normalized amounts.

@@ -99,7 +99,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
         controls.volumeEnvelope = controls.timbreEnvelope = false;
         controls.velocityToVolume = controls.velocityToTimbre = controls.velocityToAttack = controls.releaseVelocityToRelease = 0;
         controls.velocity = controls.releaseVelocity = false;
-        controls.pressureToVolume = controls.pressureToTimbre = controls.expressionY = 0;
+        controls.pressureToVolume = controls.pressureToTimbre = controls.pressureToPhase = controls.expressionY = 0;
         controls.generateYZ = false;
         controls.releaseAmount = controls.timbreLag = 0;
       } else if (controls.expressionMode === "pressure") {
@@ -123,6 +123,10 @@ export class DsfProcessor extends AudioWorkletProcessor {
         this.controls.pressureToTimbre !== controls.pressureToTimbre || this.controls.expressionY !== controls.expressionY;
       const pressureChanged = expressionModeChanged || generationChanged || this.controls.pressureToVolume !== controls.pressureToVolume || this.controls.pressureToVolumeCurve !== controls.pressureToVolumeCurve;
       const compensationChanged = this.controls.iso226 !== controls.iso226;
+      const phaseChanged = this.controls.phase !== controls.phase || this.controls.phaseRandom !== controls.phaseRandom ||
+        this.controls.pressureToPhase !== controls.pressureToPhase || (expressionModeChanged && controls.pressureToPhase !== 0) ||
+        (generationChanged && controls.pressureToPhase !== 0);
+      const phaseLevelChanged = this.controls.phaseCompensation !== controls.phaseCompensation;
       const volumeChanged = this.controls.volume !== controls.volume;
       this.controls = controls;
       this.prepareControls();
@@ -130,8 +134,11 @@ export class DsfProcessor extends AudioWorkletProcessor {
         this.volumeRemaining = Math.max(1, Math.round(sampleRate * TRANSITION_SECONDS));
         this.volumeStep = (this.controls.volume - this.volume) / this.volumeRemaining;
       }
-      if (!spectrumChanged && !pressureChanged && !compensationChanged && !sustainChanged && !volumeEnvelopeChanged && !velocityChanged) return;
+      if (!spectrumChanged && !pressureChanged && !compensationChanged && !sustainChanged && !volumeEnvelopeChanged && !velocityChanged &&
+        !phaseChanged && !phaseLevelChanged) return;
       for (const voice of this.voices.values()) {
+        if (phaseLevelChanged) voice.osc.setPhaseCompensation(controls.phaseCompensation);
+        if (phaseChanged) voice.osc.setPhaseOffset(this.phaseOffsetFor(voice));
         if (leavingHandoff) this.clearHandoffState(voice);
         if (timbrePeakOffsetChanged || timbreSustainOffsetChanged) {
           if (!controls.timbreEnvelope || (controls.timbrePeakOffset === 0 && controls.timbreSustainOffset === 0)) voice.timbreEnvelope = null;
@@ -580,6 +587,10 @@ export class DsfProcessor extends AudioWorkletProcessor {
       this.initTimbreEnvelope(voice);
       const hasPressure = voice.generatedValues != null || voice.pressure != null;
       voice.mappedPressureTimbre = this.controls.timbreLag && hasPressure ? 0 : this.pressureTimbreTarget(voice);
+      // Each note keeps its random share, so moving the faders moves every note.
+      voice.phaseSpread = Math.random() * 2 - 1;
+      osc.compensatePhaseLevel = this.controls.phaseCompensation;
+      osc.setInitialPhaseOffset(this.phaseOffsetFor(voice));
       osc.configure(event.frequency, this.timbreFor(voice, voice.mappedPressureTimbre), this.controls.partials);
       if (!isBypassMode(this.controls.expressionMode) && this.controls.timbreLag) this.transition(voice, event.frequency);
       voice.expressionGain = this.pressureLevel(voice);
@@ -610,6 +621,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
           this.addReleasePluck(voice, voice.pressure, pressure);
         voice.pressure = pressure;
         voice.timbre = timbre;
+        if (pressureChanged) this.followPressurePhase(voice);
         if (voice.generated) {
           if (this.controls.expressionMode === "pressure") {
             if (pressureChanged) this.expressiveGain(voice);
@@ -666,6 +678,23 @@ export class DsfProcessor extends AudioWorkletProcessor {
 
   normalized(value) { return unitValue(value); }
 
+  // Degrees from the Phase fader, plus the note's share of Phase Random and
+  // Pressure → Phase. Offsets past 0° or 180° fold back: the sound depends on
+  // |θ| only. Pressure uses the same source as Pressure → Timbre.
+  phaseOffsetFor(voice) {
+    let degrees = this.controls.phase + (voice.phaseSpread ?? 0) * this.controls.phaseRandom;
+    if (this.controls.pressureToPhase && !isBypassMode(this.controls.expressionMode)) {
+      const z = usesPressureControls(this.controls.expressionMode)
+        ? voice.pressure : (voice.generatedValues ?? voice).pressure;
+      if (z != null) degrees += z * this.controls.pressureToPhase;
+    }
+    return degrees * Math.PI / 180;
+  }
+
+  followPressurePhase(voice) {
+    if (this.controls.pressureToPhase && !voice.released) voice.osc.setPhaseOffset(this.phaseOffsetFor(voice));
+  }
+
   envelopeTime(milliseconds, velocity) {
     return milliseconds * velocityAttackMultiplier(this.modulation.attackFactor, tangentVelocityCurve(velocity));
   }
@@ -689,6 +718,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
       if (values.pressure !== voice.generatedValues.pressure || values.timbre !== voice.generatedValues.timbre) {
         if (!voice.released) this.addReleasePluck(voice, voice.generatedValues.pressure, values.pressure);
         voice.generatedValues = values;
+        this.followPressurePhase(voice);
         this.expressiveGain(voice);
         this.transition(voice, voice.frequency);
       }

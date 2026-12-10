@@ -78,7 +78,7 @@ it("double-clicks Pressure to 6 dB, centers pressure timbre and resets Timbre La
   const timbrePressure = screen.getByRole("slider", { name: "DSF Pressure → Timbre" });
   fireEvent(timbrePressure, new MouseEvent("dblclick", { bubbles: true }));
   expect(localStorage.getItem("dsf_pressureToTimbre")).toBe("0.5");
-  expect(timbrePressure.getAttribute("aria-valuetext")).toBe("0.00");
+  expect(timbrePressure.getAttribute("aria-valuetext")).toBe("Off");
   const lag = screen.getByRole("slider", { name: "DSF Timbre Lag" });
   expect(lag.querySelector(".settings-range-slider__thumb").style.left).toBe("80%");
   fireEvent(lag, new MouseEvent("dblclick", { bubbles: true }));
@@ -91,7 +91,7 @@ it("places each envelope under its fader and hides bypassed controls without era
   const settings = { output_dsf: true, dsf_attack: 75, dsf_timbrePeakOffset: .4 };
   const view = render(<DsfSettings settings={settings} onChange={onChange} />);
   const sliders = screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"));
-  expect(sliders.slice(0, 7)).toEqual(["DSF timing offset", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release"]);
+  expect(sliders.slice(0, 9)).toEqual(["DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release"]);
   const timbre = screen.getByRole("slider", { name: "DSF Timbre" });
   const tiltFrequency = screen.getByRole("slider", { name: "DSF Timbre Tilt Frequency" });
   const tiltAmount = screen.getByRole("slider", { name: "DSF Timbre Tilt Amount" });
@@ -126,7 +126,7 @@ it("keeps collapsed Envelopes controls as compact as Bypass and restores its pro
       setSettings(current => ({ ...current, [key]: value }))} />;
   }
   render(<Harness />);
-  const compactSliders = ["DSF timing offset", "DSF Volume", "DSF ISO-226 compensation amount",
+  const compactSliders = ["DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 compensation amount",
     "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount"];
   const compact = () => screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"));
   expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("envelopes");
@@ -195,7 +195,7 @@ it("hides Pressure expression controls when the DSF section is collapsed", () =>
     expect(screen.queryByRole("slider", { name })).toBeNull();
   expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);
   expect(screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"))).toEqual([
-    "DSF timing offset", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
+    "DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
   ]);
 });
 it.each([[0, "Favours low"], [.5, "Linear"], [1, "Favours high"]])(
@@ -359,7 +359,7 @@ it("defaults to the compact controls, uses the shared animated toggle and rememb
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(toggle.querySelector(".disclosure-toggle-glyph--collapsed")).toBeTruthy();
   expect(screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"))).toEqual([
-    "DSF timing offset", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
+    "DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
   ]);
   expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("envelopes");
   expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);
@@ -410,4 +410,56 @@ it("plays fader edits immediately and saves the working value before the drag co
   expect(commit).toHaveBeenCalledExactlyOnceWith({ dsf_iso226: 0.5 });
   expect(localStorage.getItem("dsf_iso226")).toBe("0.5");
   localStorage.removeItem(USER_SOUNDS_KEY);
+});
+it("shows Pressure → Phase with the pressure routes, centred on Off, and hides it in Bypass", () => {
+  const onChange = vi.fn();
+  const view = render(<DsfSettings settings={{ output_dsf: true, dsf_pressureToPhase: -45 }} onChange={onChange} />);
+  const slider = screen.getByRole("slider", { name: "DSF Pressure → Phase" });
+  expect(slider.getAttribute("aria-valuetext")).toBe("−45.0°");
+  expect(slider.getAttribute("aria-valuemin")).toBe("-180");
+  expect(slider.getAttribute("aria-valuemax")).toBe("180");
+  expect(screen.getByRole("checkbox", { name: "Phase Level Compensation" })).toBeTruthy();
+  fireEvent.keyDown(slider, { key: "End" });
+  expect(onChange).toHaveBeenLastCalledWith("dsf_pressureToPhase", 180);
+  view.rerender(<DsfSettings settings={{ output_dsf: true, dsf_pressureToPhase: 0 }} onChange={onChange} />);
+  expect(screen.getByRole("slider", { name: "DSF Pressure → Phase" }).getAttribute("aria-valuetext")).toBe("Off");
+  view.rerender(<DsfSettings settings={{ output_dsf: true, dsf_expressionMode: "bypass", dsf_pressureToPhase: 90 }} onChange={onChange} />);
+  expect(screen.queryByRole("slider", { name: "DSF Pressure → Phase" })).toBeNull();
+  localStorage.removeItem("dsf_pressureToPhase");
+});
+it("reads Off and greys out Expression controls that have no effect", () => {
+  render(<DsfSettings settings={{ output_dsf: true, dsf_expressionMode: "envelopes",
+    dsf_velocityToVolume: 0, dsf_velocityToTimbre: 0, dsf_velocityToAttack: 0, dsf_releaseVelocityToRelease: 0,
+    dsf_pressureToVolume: 0, dsf_pressureToTimbre: 0.5, dsf_timbreLag: 300, dsf_releaseAmount: 0,
+    dsf_releaseSpeed: 8, dsf_releaseDuration: 180, dsf_expressionY: 0 }} onChange={vi.fn()} />);
+  const label = name => screen.getByRole("slider", { name: `DSF ${name}` }).closest("label");
+  for (const name of ["Velocity → Volume", "Velocity → Timbre", "Velocity → Attack", "Release Velocity → Release",
+    "Pressure → Volume (Peak)", "Pressure → Timbre", "Expression (Y/Mod/Foot)", "Release Amount"]) {
+    expect(screen.getByRole("slider", { name: `DSF ${name}` }).getAttribute("aria-valuetext")).toBe("Off");
+    expect(label(name).classList.contains("dsf-pressure-off")).toBe(true);
+  }
+  // Disabled by another control: greyed, value kept.
+  for (const name of ["Timbre Lag", "Release Speed", "Release Duration"])
+    expect(label(name).classList.contains("dsf-pressure-off")).toBe(true);
+  expect(label("Timbre Lag").textContent).toContain("300 ms");
+  expect(label("Release Speed").textContent).toContain("8 ms");
+});
+it("keeps Pressure → Volume (Peak) live at 0 in Pressure mode, where pressure always drives volume", () => {
+  render(<DsfSettings settings={{ output_dsf: true, dsf_expressionMode: "pressure", dsf_pressureToVolume: 0 }} onChange={vi.fn()} />);
+  const slider = screen.getByRole("slider", { name: "DSF Pressure → Volume (Peak)" });
+  expect(slider.getAttribute("aria-valuetext")).toBe("0.0 dB");
+  expect(slider.closest("label").classList.contains("dsf-pressure-off")).toBe(false);
+});
+it("shows Phase as 0.0° rather than Off while Random or Pressure → Phase moves around it", () => {
+  const phase = () => screen.getByRole("slider", { name: "DSF Phase" });
+  const view = render(<DsfSettings settings={{ output_dsf: true, dsf_phase: 0, dsf_phaseRandom: 0 }} onChange={vi.fn()} />);
+  expect(phase().getAttribute("aria-valuetext")).toBe("Off");
+  expect(phase().closest("label").classList.contains("dsf-pressure-off")).toBe(true);
+  view.rerender(<DsfSettings settings={{ output_dsf: true, dsf_phase: 0, dsf_phaseRandom: 20 }} onChange={vi.fn()} />);
+  expect(phase().getAttribute("aria-valuetext")).toBe("0.0°");
+  expect(phase().closest("label").classList.contains("dsf-pressure-off")).toBe(false);
+  view.rerender(<DsfSettings settings={{ output_dsf: true, dsf_phase: 0, dsf_pressureToPhase: 30 }} onChange={vi.fn()} />);
+  expect(phase().getAttribute("aria-valuetext")).toBe("0.0°");
+  view.rerender(<DsfSettings settings={{ output_dsf: true, dsf_expressionMode: "bypass", dsf_phase: 0, dsf_pressureToPhase: 30 }} onChange={vi.fn()} />);
+  expect(phase().getAttribute("aria-valuetext")).toBe("Off");
 });

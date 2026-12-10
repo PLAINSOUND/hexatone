@@ -425,6 +425,8 @@ SoundFont files are stored separately: recall uses a browser copy if there is on
 
 Enable `Use Oscillator` for a polyphonic additive sound. The fieldset arrow shows the envelope and velocity controls.
 
+`Phase` (0–180°, below Timing) mixes a second copy of each note's waveform, shifted by that phase, into the first. Harmonic n is scaled by |cos(n·phase/2)|: small settings thin the sound gently, 90° removes the 2nd, 6th, 10th… harmonics, and 180° removes the fundamental and every odd harmonic, leaving the timbre an octave up. At Off the sound is unchanged. `Phase Random` gives each new note its own phase, up to that far either side of the Phase setting; each note keeps its share, so moving either fader moves every sounding note. Changes glide smoothly on sounding notes. `Pressure → Phase` (with the other pressure routes, ±180°, Off at the centre) adds pressure × that amount to each note's phase, using the same pressure as Pressure → Timbre; it is inactive in Bypass and kept per Expression mode. `Phase Level Compensation` (on by default) restores the loudness lost to cancellation, by up to 12 dB. Phase is saved with the sound (`dsf_phaseDegrees`, `dsf_phaseRandomDegrees`, `dsf_phaseLevelCompensation`, `dsf_pressureToPhaseDegrees` in sound JSON).
+
 `Expression` sets how a note responds:
 
 - `Bypass`: fixed Volume and Timbre

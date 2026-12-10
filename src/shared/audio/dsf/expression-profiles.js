@@ -6,12 +6,12 @@ const envelopesProfileKeys = Object.freeze([
   "timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease",
   "velocity", "velocityToVolume", "velocityToTimbre", "velocityToAttack",
   "releaseVelocity", "releaseVelocityToRelease",
-  "pressureToVolume", "pressureToTimbre", "expressionY", "generateYZ",
+  "pressureToVolume", "pressureToTimbre", "pressureToPhase", "expressionY", "generateYZ",
   "timbreLag", "releaseAmount", "releaseSpeed", "releaseDuration",
 ]);
 const pressureProfileKeys = Object.freeze([
   "velocityToVolume", "velocityToTimbre", "pressureToVolume", "pressureToVolumeCurve",
-  "pressureToTimbre", "expressionY", "generateYZ",
+  "pressureToTimbre", "pressureToPhase", "expressionY", "generateYZ",
   "releaseVelocity", "releaseVelocityToRelease",
   "timbreLag", "releaseAmount", "releaseSpeed", "releaseDuration",
 ]);

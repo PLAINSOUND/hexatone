@@ -23,6 +23,8 @@ const fields = [
   ["sc_releaseTimeMs", "osc_releaseTime", 1000],
   ["sc_releaseRasterOnly", "osc_releaseRasterOnly"], ["sc_retriggerBuzzFormant", "osc_retrigger_buzz_formant"],
   ...["pluck", "buzz", "formant", "saw"].map(layer => ["sc_" + layer, "osc_volume_" + layer]),
+  ["dsf_phaseDegrees", "dsf_phase"], ["dsf_phaseRandomDegrees", "dsf_phaseRandom"],
+  ["dsf_phaseLevelCompensation", "dsf_phaseCompensation"], ["dsf_pressureToPhaseDegrees", "dsf_pressureToPhase"],
   ["timingOffsetInternalMs", "timing_offset_samples"], ["timingOffsetDsfMs", "timing_offset_dsf"],
   ["timingOffsetFluidSynthMs", "timing_offset_fluidsynth"], ["timingOffsetSuperColliderMs", "timing_offset_supercollider"],
 ];

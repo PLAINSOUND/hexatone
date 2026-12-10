@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { DsfOscillator } from "./dsf-oscillator.js";
 
 it("starts at phase zero", () => {
@@ -192,4 +192,98 @@ it("keeps a single partial independent of timbre", () => {
   sine.configure(110, 0, 1);
   bright.configure(110, 1, 1);
   for (let n = 0; n < 1000; n++) expect(bright.nextSample()).toBe(sine.nextSample());
+});
+
+describe("phase-offset copy", () => {
+  const RATE = 48000;
+  const FREQUENCY = 480; // 100 samples per period
+
+  function render(oscillator, frames) {
+    const out = new Float64Array(frames);
+    for (let i = 0; i < frames; i++) out[i] = oscillator.nextSample();
+    return out;
+  }
+  function harmonicAmplitude(samples, harmonic, start = 0, periods = 40) {
+    let re = 0, im = 0;
+    const length = periods * 100;
+    for (let i = 0; i < length; i++) {
+      const angle = 2 * Math.PI * harmonic * i / 100;
+      re += samples[start + i] * Math.cos(angle);
+      im += samples[start + i] * Math.sin(angle);
+    }
+    return 2 * Math.hypot(re, im) / length;
+  }
+  function oscillatorAt(theta, { compensate = false, timbre = 0.9 } = {}) {
+    const oscillator = new DsfOscillator(RATE);
+    oscillator.compensatePhaseLevel = compensate;
+    oscillator.setInitialPhaseOffset(theta);
+    oscillator.configure(FREQUENCY, timbre, 1024);
+    return oscillator;
+  }
+  const rms = samples => Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+
+  it("scales harmonic n by |cos(nθ/2)|", () => {
+    const reference = render(oscillatorAt(0), 4000);
+    for (const theta of [Math.PI / 2, Math.PI, Math.PI / 3]) {
+      const shifted = render(oscillatorAt(theta), 4000);
+      for (const n of [1, 2, 3, 4, 5, 6]) {
+        const expected = harmonicAmplitude(reference, n) * Math.abs(Math.cos(n * theta / 2));
+        expect(harmonicAmplitude(shifted, n)).toBeCloseTo(expected, 4);
+      }
+    }
+  });
+
+  it("starts at zero for any offset, like a single copy", () => {
+    for (const theta of [0.3, Math.PI / 2, Math.PI, -2]) {
+      expect(oscillatorAt(theta).nextSample()).toBeCloseTo(0, 10);
+      const sine = new DsfOscillator(RATE);
+      sine.setInitialPhaseOffset(theta);
+      sine.configure(FREQUENCY, 0, 1024);
+      expect(sine.nextSample()).toBeCloseTo(0, 10);
+    }
+  });
+
+  it("glides along the exact two-copy waveform, without steps or DC", () => {
+    const oscillator = oscillatorAt(0);
+    render(oscillator, 1000);
+    // The exact waveform: the sine-phase series of each copy at its phase.
+    const exact = oscillatorAt(0);
+    const series = phase => exact.integratedAt(phase);
+    oscillator.setPhaseOffset(Math.PI);
+    let largestError = 0;
+    for (let i = 0; i < 12000; i++) {
+      const phase = oscillator.phase, offset = oscillator.phaseOffset, tap = oscillator.tap;
+      const expected = tap ? 0.5 * (series(phase) + series(phase + offset)) : series(phase);
+      largestError = Math.max(largestError, Math.abs(oscillator.nextSample() - expected));
+    }
+    expect(largestError).toBeLessThan(2e-3);
+    expect(oscillator.phaseRemaining).toBe(0);
+    expect(oscillator.phaseOffset).toBe(Math.PI);
+    const after = render(oscillator, 4000);
+    const mean = after.reduce((sum, value) => sum + value, 0) / after.length;
+    expect(Math.abs(mean)).toBeLessThan(1e-3);
+    const reference = render(oscillatorAt(Math.PI), 4000);
+    for (const n of [1, 2, 3, 4]) expect(harmonicAmplitude(after, n)).toBeCloseTo(harmonicAmplitude(reference, n), 3);
+  });
+
+  it("switches the copy off after gliding back to zero", () => {
+    const oscillator = oscillatorAt(0);
+    render(oscillator, 500);
+    oscillator.setPhaseOffset(1);
+    render(oscillator, 10000);
+    oscillator.setPhaseOffset(0);
+    render(oscillator, 10000);
+    expect(oscillator.tap).toBe(false);
+    expect(oscillator.level).toBe(1);
+  });
+
+  it("compensates the level lost to cancellation, up to +12 dB", () => {
+    const reference = rms(render(oscillatorAt(0), 4000));
+    const compensated = rms(render(oscillatorAt(Math.PI / 2, { compensate: true }), 4000));
+    expect(compensated / reference).toBeGreaterThan(0.95);
+    expect(compensated / reference).toBeLessThan(1.05);
+    const dark = oscillatorAt(Math.PI, { compensate: true, timbre: 0 });
+    expect(dark.level).toBe(4);
+    expect(oscillatorAt(Math.PI / 2).level).toBe(1);
+  });
 });

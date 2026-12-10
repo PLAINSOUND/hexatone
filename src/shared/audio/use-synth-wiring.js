@@ -597,6 +597,7 @@ const useSynthWiring = (
     settings.dsf_volumeEnvelope, settings.dsf_timbreEnvelope,
     settings.dsf_timbrePeakOffset, settings.dsf_timbreLag, settings.dsf_releaseAmount, settings.dsf_releaseSpeed, settings.dsf_releaseDuration, settings.dsf_timbreAttack, settings.dsf_timbreDecay, settings.dsf_timbreSustainOffset, settings.dsf_timbreRelease,
     settings.dsf_volume, settings.dsf_velocity, settings.dsf_velocityToVolume, settings.dsf_velocityToTimbre, settings.dsf_velocityToAttack, settings.dsf_releaseVelocity, settings.dsf_releaseVelocityToRelease, settings.dsf_iso226, settings.dsf_expressionMode, settings.dsf_generateYZ, settings.dsf_pressureToVolume, settings.dsf_pressureToVolumeCurve, settings.dsf_pressureToTimbre, settings.dsf_expressionY,
+    settings.dsf_phase, settings.dsf_phaseRandom, settings.dsf_phaseCompensation, settings.dsf_pressureToPhase,
   ]);
   const sampleSynthRef = useRef({ key: null, synth: null });
   const retiringSampleSynthsRef = useRef(new Set());

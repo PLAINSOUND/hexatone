@@ -22,6 +22,9 @@ const FADER_HELP = Object.freeze({
   expressionY: modulationRouteDescription("expressionY"),
   timbrePeakOffset: "Attack peak offset relative to the Timbre setting. −100% reaches 0, +100% reaches 1, and 0% stays at the base setting. Sustain is independent; release returns to base.",
   timbreSustainOffset: "Independent sustain offset relative to the Timbre setting: −100% reaches 0, +100% reaches 1, and 0% stays at base. Can lie above or below the peak.",
+  phase: "Mixes in a second copy of the waveform shifted by this phase. Harmonic n is scaled by |cos(n·phase/2)|: small values thin the sound gently, 90° removes the 2nd, 6th, 10th… harmonics, and 180° removes the fundamental and every odd harmonic. Changes glide smoothly on sounding notes.",
+  pressureToPhase: "Adds pressure × this amount to each note's Phase: at full pressure the phase moves this far from the Phase setting, in either direction. Uses the same pressure as Pressure → Timbre, and glides smoothly.",
+  phaseRandom: "Gives each new note its own phase, up to this far either side of the Phase setting. Moving either fader moves every sounding note by its own share.",
   iso226: "Relative level compensation by note fundamental, based on the ISO 226:2023 60-phon contour with a gentle 80–200 Hz reduction. 0% is off; 100% applies the full contour and level trim. Intermediate amounts scale the adjustment in decibels. Not calibrated SPL or a per-harmonic EQ.",
 });
 const COMPACT_CONTROLS = new Set(["volume", "iso226", "partials", "timbre", "timbreTiltFrequency", "timbreTiltAmount"]);
@@ -31,7 +34,7 @@ const ENVELOPE_TIME_CONTROLS = new Set(["attack", "decay", "release", "timbreAtt
 const FINE_DRAG_CONTROLS = new Set([...ENVELOPE_TIME_CONTROLS, "timbreLag"]);
 const PRESSURE_MODE_AMOUNT_ROUTES = new Set(["velocityToVolume", "velocityToTimbre", "releaseVelocityToRelease"]);
 const VALUE_TEXT_CONTROLS = new Set(["velocityToVolume", "velocityToTimbre", "velocityToAttack",
-  "releaseVelocityToRelease", "pressureToVolume", "pressureToVolumeCurve", "pressureToTimbre"]);
+  "releaseVelocityToRelease", "pressureToVolume", "pressureToVolumeCurve", "pressureToTimbre", "phase", "phaseRandom", "pressureToPhase"]);
 const ENVELOPE_DIVIDER_CONTROLS = new Set(["release", "timbreRelease"]);
 const velocityVolumeBoostLabel = amount => {
   const { high } = velocityVolumeRange(amount);
@@ -46,12 +49,14 @@ const pressureVolumeBoostLabel = amount => {
 };
 const pressureTimbreDepthLabel = amount => {
   const offset = pressureTimbreDepth(amount);
-  return offset < 0 ? `−${Math.abs(offset).toFixed(2)}` : offset > 0 ? `+${offset.toFixed(2)}` : "0.00";
+  return offset < 0 ? `−${Math.abs(offset).toFixed(2)}` : offset > 0 ? `+${offset.toFixed(2)}` : "Off";
 };
+const degreesLabel = (value, prefix = "") => value ? `${prefix}${value.toFixed(1)}°` : "Off";
 const timbreTiltAmountLabel = amount => amount < 0 ? `−${Math.abs(amount).toFixed(2)}` : amount > 0 ? `+${amount.toFixed(2)}` : "0.00";
 const pressureVolumeCurveLabel = amount => amount <= 0 ? "Favours low" : amount >= 1 ? "Favours high"
   : amount === .5 ? "Linear" : `Exp ${pressureVolumeCurveExponent(amount).toFixed(2)}`;
 const velocityRouteValue = (control, controls) => {
+  if (!controls[control]) return "Off";
   if (control === "velocityToVolume") return velocityVolumeBoostLabel(controls.velocityToVolume);
   if (control === "velocityToTimbre") return velocityTimbreDepthLabel(controls.velocityToTimbre);
   if (control === "velocityToAttack") return velocityAttackFactorLabel(controls.velocityToAttack);
@@ -107,11 +112,13 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     : key === "pressureToVolume" ? 1
       : key === "pressureToVolumeCurve" ? .5
       : (FINE_DRAG_CONTROLS.has(key) || key === "partials") ? undefined : DSF_DEFAULTS[key];
-  const renderFader = ([key, label, step, display]) => {
+  // Expression controls with no effect read Off (or keep their value when
+  // another control disables them) and are greyed out.
+  const renderFader = ([key, label, step, display, inactive = false]) => {
     const timeControl = ENVELOPE_TIME_CONTROLS.has(key);
     const ariaValueText = VALUE_TEXT_CONTROLS.has(key) || display === "Off" ? display : undefined;
     return <label
-      class={display === "Off" ? "dsf-pressure-off" : undefined}
+      class={display === "Off" || inactive ? "dsf-pressure-off" : undefined}
       title={FADER_HELP[key] ?? (timeControl ? "Hold Shift while dragging for fine adjustment." : undefined)}>
       {label}<span class="sidebar-input settings-form__range-row">
         <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={ariaValueText}
@@ -152,6 +159,16 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     </label>
     {settings.output_dsf && <>
       <TimingOffsetFader session={soundSession} parameter="timing_offset_dsf" engineLabel="DSF" />
+      {/* At 0° Phase is still the centre that Random and Pressure → Phase move around. */}
+      {renderFader(["phase", "Phase", 0.5, controls.phase || controls.phaseRandom > 0 ||
+        (!isBypass && controls.pressureToPhase !== 0) ? `${controls.phase.toFixed(1)}°` : "Off"])}
+      {renderFader(["phaseRandom", "Phase Random", 0.5, degreesLabel(controls.phaseRandom, "±")])}
+      {(controls.phase > 0 || controls.phaseRandom > 0 || (!isBypass && controls.pressureToPhase !== 0)) &&
+        <label class="settings-form__checkbox-row" title="Restores the loudness lost to cancellation, by up to 12 dB.">
+          <input type="checkbox" name="dsf_phaseCompensation" checked={controls.phaseCompensation}
+            onChange={event => save("dsf_phaseCompensation", event.currentTarget.checked)} />
+          Phase Level Compensation
+        </label>}
       <label>Expression
         <select class="sidebar-input" name="dsf_expressionMode" aria-label="Expression"
           value={controls.expressionMode}
@@ -190,14 +207,18 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
       </>}
       {!compactControls && [...(isPressureControlMode ? [] : [["pressureToVolume", "Pressure → Volume (Peak)"]]), ["pressureToTimbre", "Pressure → Timbre"]].map(([key, label]) =>
         <Fragment key={key}>{renderFader([key, label, 0.01, key === "pressureToVolume"
-          ? pressureVolumeBoostLabel(controls.pressureToVolume)
+          ? (controls.pressureToVolume ? pressureVolumeBoostLabel(controls.pressureToVolume) : "Off")
           : pressureTimbreDepthLabel(controls.pressureToTimbre)])}</Fragment>)}
+      {!compactControls && renderFader(["pressureToPhase", "Pressure → Phase", 0.5,
+        controls.pressureToPhase > 0 ? degreesLabel(controls.pressureToPhase, "+")
+          : controls.pressureToPhase < 0 ? `−${Math.abs(controls.pressureToPhase).toFixed(1)}°` : "Off"])}
       {!compactControls && <>
-        {renderFader(["timbreLag", "Timbre Lag", dsfEnvelopeStep, `${controls.timbreLag} ms`])}
+        {renderFader(["timbreLag", "Timbre Lag", dsfEnvelopeStep, controls.timbreLag ? `${controls.timbreLag} ms` : "Off",
+          pressureTimbreDepth(controls.pressureToTimbre) === 0])}
         {renderFader(["releaseAmount", "Release Amount", .01, controls.releaseAmount ? `${Math.round(controls.releaseAmount * 100)}%` : "Off"])}
-        {renderFader(["releaseSpeed", "Release Speed", .1, `${Math.round(controls.releaseSpeed)} ms`])}
-        {renderFader(["releaseDuration", "Release Duration", .1, `${Math.round(controls.releaseDuration)} ms`])}
-        {renderFader(["expressionY", "Expression (Y/Mod/Foot)", 0.01, `${Math.round(controls.expressionY * 100)}%`])}
+        {renderFader(["releaseSpeed", "Release Speed", .1, `${Math.round(controls.releaseSpeed)} ms`, !controls.releaseAmount])}
+        {renderFader(["releaseDuration", "Release Duration", .1, `${Math.round(controls.releaseDuration)} ms`, !controls.releaseAmount])}
+        {renderFader(["expressionY", "Expression (Y/Mod/Foot)", 0.01, controls.expressionY ? `${Math.round(controls.expressionY * 100)}%` : "Off"])}
         <label class="settings-form__checkbox-row" title="Generate per-note Y and Z from attack velocity and aftertouch using the EaganMatrix output mapping.">
           <input type="checkbox" name="dsf_generateYZ" checked={controls.generateYZ}
             onChange={event => save("dsf_generateYZ", event.currentTarget.checked)} />
