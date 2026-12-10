@@ -1170,6 +1170,7 @@ MIDIio.propTypes = {
     lumatone_degree_filter_mode: PropTypes.string,
     lumatone_degree_filter: PropTypes.string,
     lumatone_degree_filter_snapshots: PropTypes.bool,
+    lumatone_degree_filter_send_with_snapshot: PropTypes.bool,
     linnstrument_led_sync: PropTypes.bool,
     linnstrument_channel_allocation: PropTypes.string,
     linnstrument_pitch_bend_mode: PropTypes.string,

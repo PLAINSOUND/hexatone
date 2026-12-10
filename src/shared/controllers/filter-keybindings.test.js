@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { rememberFilterSelection, resolveFilterBinding } from "./filter-keybindings.js";
+import { rememberFilterSelection, resolveFilterBinding, resolveSnapshotFilter } from "./filter-keybindings.js";
 import { writeContinuumRasterFilterLibrary } from "./continuum-raster-filters.js";
 import { writeLumatoneColorFilterLibrary } from "./lumatone-color-filters.js";
 import { applyMidiBindingSetting, readMidiBindingSetting } from "../input/midi-setting-bindings.js";
@@ -42,4 +42,22 @@ it("uses the slider units for Lumatone LEDs and boolean state for bypass", () =>
   expect(readMidiBindingSetting("lumatone_led_brightness", { lumatone_led_brightness: 1.5 })).toBe(150);
   applyMidiBindingSetting("midiin_bend_bypass", 1, onChange);
   expect(onChange).toHaveBeenCalledWith("midiin_bend_bypass", true);
+});
+
+it("resolves one snapshot's filter for Send with Snapshot", () => {
+  const settings = { fundamental: 440, reference_degree: 0 };
+  const tuning = { scale: [0, 400, 700], equivInterval: 1200 };
+  const snapshots = [
+    { notes: [{ frequency: 440 }, { frequency: 440 * 2 ** (7 / 12) }] },
+    { notes: [] },
+  ];
+  expect(resolveSnapshotFilter("lumatone", 0, settings, snapshots, tuning)).toEqual({
+    selectionKey: "hexatone_lumatone_color_filter_selected",
+    name: "Snapshot 1",
+    updates: { lumatone_degree_filter_mode: "filter", lumatone_degree_filter: "0,2" },
+  });
+  // No mappable notes or no snapshot: the current filter stays.
+  expect(resolveSnapshotFilter("lumatone", 1, settings, snapshots, tuning)).toBeUndefined();
+  expect(resolveSnapshotFilter("lumatone", 5, settings, snapshots, tuning)).toBeUndefined();
+  expect(resolveSnapshotFilter("exquis", 0, settings, snapshots, tuning)).toBeUndefined();
 });

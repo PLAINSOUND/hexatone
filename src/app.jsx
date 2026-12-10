@@ -1,6 +1,6 @@
 import { soundSelector } from "./shared/audio/sound-selector.js";
 import { useLaunchControlXL } from "./shared/controllers/use-launch-control-xl.js";
-import { rememberFilterSelection, resolveFilterBinding } from "./shared/controllers/filter-keybindings.js";
+import { rememberFilterSelection, resolveFilterBinding, resolveSnapshotFilter } from "./shared/controllers/filter-keybindings.js";
 import { saveControllerPref as persistMidiControllerPref } from "./shared/input/controller-anchor.js";
 import { applyMidiBindingSetting } from "./shared/input/midi-setting-bindings.js";
 import { exquisButtonInput } from "./shared/input/exquis-control-bindings.js";
@@ -2194,6 +2194,7 @@ const App = () => {
 
   useEffect(() => cancelPendingManualCueUiCommit, [cancelPendingManualCueUiCommit]);
 
+  const sendSnapshotFilterRef = useRef(null);
   const applySequencePlayback = useCallback(
     (stepIndex, markerIndex = null, notes = [], options = {}) => {
       cancelManualSnapshotGestures();
@@ -2223,6 +2224,7 @@ const App = () => {
       } else {
         keysRef.current?.stopSnapshot();
       }
+      sendSnapshotFilterRef.current?.(safeStepIndex);
       if (updateUi) {
         commitSequencePlaybackUi({
           safeStepIndex,
@@ -2654,6 +2656,7 @@ const App = () => {
         onComplete: releaseManualSnapshotGesture,
       });
       options.onReleaseReady?.(() => runtime.cancel(gestureId));
+      sendSnapshotFilterRef.current?.(stepIndex);
       const normalizedNotes = Array.isArray(notes) ? notes : [];
       const payload = {
         safeStepIndex: stepIndex,
@@ -4552,19 +4555,41 @@ const App = () => {
       },
     };
   }
+  function applyControllerFilterChoice(controller, choice, { send = false } = {}) {
+    if (!choice) return;
+    rememberFilterSelection(choice.selectionKey, choice.name);
+    for (const [key, next] of Object.entries(choice.updates))
+      persistMidiControllerPref(inputController, key, next, settings, choice.updates);
+    onAtomicChange(choice.updates);
+    if (controller === "lumatone" && keysRef.current?.settings) {
+      Object.assign(keysRef.current.settings, choice.updates);
+      if (send || settings.lumatone_led_sync) keysRef.current.syncLumatoneLEDs?.();
+    }
+  }
+  // Send with Snapshot: playing a snapshot selects its auto-generated Lumatone
+  // colour filter and sends it. Read through a ref so playback callbacks keep
+  // stable identities.
+  sendSnapshotFilterRef.current = (snapshotIndex) => {
+    if (inputController?.id !== "lumatone") return;
+    if (!settings.lumatone_degree_filter_snapshots) return;
+    if (!settings.lumatone_degree_filter_send_with_snapshot) return;
+    const choice = resolveSnapshotFilter("lumatone", snapshotIndex, settings, snapshots, tuningRuntime);
+    if (!choice) return;
+    const live = keysRef.current?.settings ?? settings;
+    const unchanged = Object.entries(choice.updates).every(([key, next]) => live[key] === next);
+    if (unchanged) {
+      rememberFilterSelection(choice.selectionKey, choice.name);
+      return;
+    }
+    applyControllerFilterChoice("lumatone", choice, { send: true });
+  };
   const keybindings = useKeybindings(soundSession, settings, midi, midiTick, soundRecall, setBoundEngine, {
     filter(controller, action, value) {
       if (inputController?.id !== controller) return;
-      const choice = resolveFilterBinding(controller, action, value, settings, snapshots, tuningRuntime);
-      if (!choice) return;
-      rememberFilterSelection(choice.selectionKey, choice.name);
-      for (const [key, next] of Object.entries(choice.updates))
-        persistMidiControllerPref(inputController, key, next, settings, choice.updates);
-      onAtomicChange(choice.updates);
-      if (controller === "lumatone" && keysRef.current?.settings) {
-        Object.assign(keysRef.current.settings, choice.updates);
-        if (settings.lumatone_led_sync) keysRef.current.syncLumatoneLEDs?.();
-      }
+      applyControllerFilterChoice(
+        controller,
+        resolveFilterBinding(controller, action, value, settings, snapshots, tuningRuntime),
+      );
     },
     setMidiSetting(id, value) {
       applyMidiBindingSetting(id, value, onChange, exquisLedsRef.current);

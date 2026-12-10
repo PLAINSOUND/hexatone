@@ -1,5 +1,5 @@
 import { adjacentRecord } from "../input/workspace-bindings.js";
-import { deriveSnapshotFilterEntries } from "../../sequencer_tab/snapshot-filter-library.js";
+import { deriveSnapshotDegreeList, deriveSnapshotFilterEntries } from "../../sequencer_tab/snapshot-filter-library.js";
 import { formatDegreeFilter, parseDegreeFilter } from "./degree-filter.js";
 import { CONTINUUM_RASTER_FILTER_SELECTED_KEY, readContinuumRasterFilterLibrary } from "./continuum-raster-filters.js";
 import { LUMATONE_COLOR_FILTER_SELECTED_KEY, readLumatoneColorFilterLibrary } from "./lumatone-color-filters.js";
@@ -15,6 +15,30 @@ export function observeFilterSelection(key, callback) {
   return () => selectionChanges.removeEventListener(key, callback);
 }
 
+function snapshotFilterRuntime(settings, tuning) {
+  return { ...(tuning ?? settings), referenceDegree: settings.reference_degree, fundamental: settings.fundamental };
+}
+
+/**
+ * The auto-generated filter of one snapshot, in the same shape as
+ * resolveFilterBinding returns. Undefined when the snapshot has no notes that
+ * map to scale degrees, so the current filter stays.
+ */
+export function resolveSnapshotFilter(controller, snapshotIndex, settings, snapshots, tuning) {
+  const lumatone = controller === "lumatone";
+  if (!lumatone && controller !== "hakenaudio") return;
+  const snapshot = Array.isArray(snapshots) ? snapshots[snapshotIndex] : null;
+  if (!snapshot) return;
+  const degrees = deriveSnapshotDegreeList(snapshot.notes ?? [], snapshotFilterRuntime(settings, tuning));
+  if (!degrees.length) return;
+  const prefix = lumatone ? "lumatone_degree_filter" : "hakenaudio_raster_filter";
+  return {
+    selectionKey: lumatone ? LUMATONE_COLOR_FILTER_SELECTED_KEY : CONTINUUM_RASTER_FILTER_SELECTED_KEY,
+    name: `Snapshot ${snapshotIndex + 1}`,
+    updates: { [prefix + "_mode"]: "filter", [prefix]: formatDegreeFilter(degrees) },
+  };
+}
+
 export function resolveFilterBinding(controller, action, value, settings, snapshots, tuning) {
   const lumatone = controller === "lumatone";
   if (!lumatone && controller !== "hakenaudio") return;
@@ -23,7 +47,7 @@ export function resolveFilterBinding(controller, action, value, settings, snapsh
   const options = [{ id: "all", mode: "all", filter: "" }];
   if (lumatone) options.push({ id: "dark", mode: "dark", filter: "" });
   if (settings[prefix + "_snapshots"]) {
-    const runtime = { ...(tuning ?? settings), referenceDegree: settings.reference_degree, fundamental: settings.fundamental };
+    const runtime = snapshotFilterRuntime(settings, tuning);
     for (const entry of deriveSnapshotFilterEntries(snapshots, runtime))
       options.push({ ...entry, mode: "filter", filter: formatDegreeFilter(entry.degrees) });
   }

@@ -528,6 +528,23 @@ const LumatoneSettings = ({
                 />
                 <span>Auto-Generate from Snapshots</span>
               </label>
+              {showSnapshotFilters && (
+                <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+                  <input
+                    type="checkbox"
+                    checked={!!settings.lumatone_degree_filter_send_with_snapshot}
+                    onChange={(e) => {
+                      onChange("lumatone_degree_filter_send_with_snapshot", e.target.checked);
+                      saveControllerPref?.(
+                        null,
+                        "lumatone_degree_filter_send_with_snapshot",
+                        e.target.checked,
+                      );
+                    }}
+                  />
+                  <span>Send with Snapshot</span>
+                </label>
+              )}
               <label class="settings-form__inline-label-row">
                 <span class="settings-form__inline-label settings-form__label-nowrap">
                   Scale degrees

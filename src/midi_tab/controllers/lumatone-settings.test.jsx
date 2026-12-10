@@ -270,10 +270,50 @@ describe("LumatoneSettings", () => {
       "All Keys Dark",
     ]);
 
+    expect(screen.queryByLabelText("Send with Snapshot")).toBeNull();
+
     fireEvent.click(screen.getByLabelText("Auto-Generate from Snapshots"));
 
     expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_snapshots", true);
     expect(saveControllerPref).toHaveBeenCalledWith(null, "lumatone_degree_filter_snapshots", true);
+  });
+
+  it("shows Send with Snapshot under Auto-Generate from Snapshots and saves it", () => {
+    const onChange = vi.fn();
+    const saveControllerPref = vi.fn();
+    render(
+      <LumatoneSettings
+        settings={{
+          midi_passthrough: false,
+          lumatone_out_port: null,
+          lumatone_degree_filter_mode: "all",
+          lumatone_degree_filter: "",
+          lumatone_degree_filter_snapshots: true,
+          lumatone_degree_filter_send_with_snapshot: false,
+          scale: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
+          equivInterval: 1200,
+          reference_degree: 9,
+          fundamental: 440,
+        }}
+        snapshots={[]}
+        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
+        midiOutputs={new Map()}
+        keysRef={{ current: null }}
+        hasSysexMidi={true}
+        onChange={onChange}
+        saveControllerPref={saveControllerPref}
+      />,
+    );
+
+    const checkbox = screen.getByLabelText("Send with Snapshot");
+    expect(checkbox.checked).toBe(false);
+    fireEvent.click(checkbox);
+    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_send_with_snapshot", true);
+    expect(saveControllerPref).toHaveBeenCalledWith(
+      null,
+      "lumatone_degree_filter_send_with_snapshot",
+      true,
+    );
   });
 
   it("applies an enabled snapshot-derived filter against the current tuning", () => {

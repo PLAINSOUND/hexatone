@@ -100,6 +100,7 @@ export const SETTINGS_IMPACT_FIELDS = {
     "lumatone_degree_filter_mode",
     "lumatone_degree_filter",
     "lumatone_degree_filter_snapshots",
+    "lumatone_degree_filter_send_with_snapshot",
     "exquis_led_sync",
     "exquis_orientation",
     "exquis_sustain_cc",
