@@ -8,7 +8,8 @@
  * "which tuning is active" and "what should happen when that source changes".
  */
 import { EXQUIS_LAYOUT_FIELDS, EXQUIS_PRESET_LAYOUT_FIELDS } from "../controllers/exquis-layout.js";
-import { useState, useEffect, useMemo } from "preact/hooks";
+import { useState, useEffect, useMemo, useRef } from "preact/hooks";
+import { restoresOnReload, setRestoreOnReload, subscribeRestorePreferences } from "../persistence/restore-preferences.js";
 import { IO_SETTING_KEYS } from "../persistence/io-reload-policy.js";
 import {
   defaultTuningRecord,
@@ -306,8 +307,6 @@ export const isDirty = (snap, s, modulationLibrary = [], currentControllerId) =>
   );
 };
 
-// localStorage key for the "restore Tuning and Sequence on reload" preference
-const PERSIST_ON_RELOAD_KEY = "hexatone_persist_on_reload";
 const RESTORED_PRESET_PAYLOAD_KEY = "hexatone_restored_preset_payload";
 
 function schedulePresetRuntimeReset(callback) {
@@ -386,8 +385,7 @@ function writeRestorablePresetPayload(source, appliedSettings, savedLibrary = []
   }
   const raw = JSON.stringify(payload);
   sessionStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, raw);
-  if (localStorage.getItem(PERSIST_ON_RELOAD_KEY) === "true")
-    localStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, raw);
+  if (restoresOnReload("tunings")) localStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, raw);
 }
 
 function readRestorablePresetPayload(storage) {
@@ -454,19 +452,20 @@ const usePresets = (
   // Snapshot stored in state so updating it triggers a re-render and
   // isPresetDirty recalculates correctly.
   const [savedPresetSnapshot, setSavedPresetSnapshot] = useState(null);
-  // Defaults to false (clean start on reload) — opt-in, stored in localStorage.
-  const [persistOnReload, setPersistOnReloadState] = useState(
-    () => localStorage.getItem(PERSIST_ON_RELOAD_KEY) === "true",
-  );
-
-  const setPersistOnReload = (value) => {
-    localStorage.setItem(PERSIST_ON_RELOAD_KEY, String(value));
-    const selected = value && readRestorablePresetPayload(sessionStorage);
-    if (selected && selected.source === activeSource && selected.name === activePresetName)
+  // The Tunings choice in Restore on Reload (on by default).
+  const [persistOnReload, setPersistOnReloadState] = useState(() => restoresOnReload("tunings"));
+  const selectionRef = useRef({});
+  selectionRef.current = { activeSource, activePresetName };
+  useEffect(() => subscribeRestorePreferences(({ id, enabled }) => {
+    if (id !== "tunings") return;
+    const { activeSource: source, activePresetName: name } = selectionRef.current;
+    const selected = enabled && readRestorablePresetPayload(sessionStorage);
+    if (selected && selected.source === source && selected.name === name)
       localStorage.setItem(RESTORED_PRESET_PAYLOAD_KEY, JSON.stringify(selected));
     else localStorage.removeItem(RESTORED_PRESET_PAYLOAD_KEY);
-    setPersistOnReloadState(value);
-  };
+    setPersistOnReloadState(enabled);
+  }), []);
+  const setPersistOnReload = (value) => setRestoreOnReload("tunings", value);
 
   // Prefer this tab on reload. A newly launched tab can recover the same
   // selection and workspace from the opt-in persistent copy.

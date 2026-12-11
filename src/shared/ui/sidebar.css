@@ -838,6 +838,10 @@ td.scale-color-col .color-input {
   margin-top: 0.4em;
 }
 
+.restore-on-reload__actions {
+  margin-top: 0.4em;
+}
+
 .settings-form__action-row {
   display: flex;
   justify-content: space-between;

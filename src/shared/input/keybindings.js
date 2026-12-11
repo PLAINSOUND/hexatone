@@ -103,6 +103,17 @@ function uniqueName(name, records) {
   return result;
 }
 
+// With Keybindings off in Restore on Reload, a new page starts from the
+// built-in commands. Saved keybinding presets are kept.
+export function resetKeybindingSelection(storage) {
+  try {
+    const saved = JSON.parse(storage.getItem(storageKey) || "null");
+    const presets = Array.isArray(saved?.presets) ? saved.presets : [];
+    storage.setItem(storageKey, JSON.stringify({ bindings: [], presets, selected: "Built-in Commands",
+      builtin: true, builtinEdited: false, metadata: { name: "Built-in Commands", description: builtinKeybindings[0].description } }));
+  } catch { /* Storage unavailable: nothing was restored either. */ }
+}
+
 export function createKeybindings(storage, apply, read) {
   let exquisPort;
   let xlInputs = {};

@@ -1,3 +1,5 @@
+import RestoreOnReload from "./shared/ui/restore-on-reload.jsx";
+import { restoresOnReload, subscribeRestorePreferences } from "./shared/persistence/restore-preferences.js";
 import { soundSelector } from "./shared/audio/sound-selector.js";
 import { useLaunchControlXL } from "./shared/controllers/use-launch-control-xl.js";
 import { rememberFilterSelection, resolveFilterBinding, resolveSnapshotFilter } from "./shared/controllers/filter-keybindings.js";
@@ -252,7 +254,10 @@ const loadHakenController = (() => {
 
 export function applyReloadPersistencePolicy({
   navigationType = performance.getEntriesByType("navigation")[0]?.type,
-  shouldPersist = localStorage.getItem("hexatone_persist_on_reload") === "true",
+  // Shorthand for both areas (tests and callers that treat them together).
+  shouldPersist,
+  restoreTunings = shouldPersist ?? restoresOnReload("tunings"),
+  restoreSequences = shouldPersist ?? restoresOnReload("sequences"),
 } = {}) {
   // Reading position is session-only, just like other sidebar scroll positions.
   // Remove stale Manual link targets before rendering so neither the browser nor
@@ -263,15 +268,17 @@ export function applyReloadPersistencePolicy({
     url.hash = "";
     history.replaceState(history.state, "", url);
   }
-  if (navigationType !== "reload" || shouldPersist) return;
+  if (navigationType !== "reload") return;
 
-  // SCALE_KEYS_TO_CLEAR covers all scale/preset keys.
   // Clear musical workspace state only. MIDI access and auto-send intent are
   // governed independently by the I/O reload policy before defaults are read.
+  if (!restoreSequences) sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
+  if (restoreTunings) return;
+  // SCALE_KEYS_TO_CLEAR covers all scale/preset keys. The calculator follows
+  // the tuning it was given.
   const extraKeysToClear = [
     "hexatone_preset_source",
     "hexatone_preset_name",
-    SEQUENCE_WORKSPACE_STORAGE_KEY,
     CALCULATOR_WORKSPACE_STORAGE_KEY,
   ];
   [...SCALE_KEYS_TO_CLEAR, ...extraKeysToClear].forEach((key) => sessionStorage.removeItem(key));
@@ -1069,6 +1076,13 @@ const App = () => {
   const [soundfontLookupComplete, setSoundfontLookupComplete] = useState(false);
   const [restoringLocalSoundfont, setRestoringLocalSoundfont] = useState(false);
   const [soundfontRestoreProgress, setSoundfontRestoreProgress] = useState(null);
+  // Turning Built-in Sounds on or off in Restore on Reload saves or clears
+  // the working sound for the next page.
+  const restoreSettingsRef = useRef(settings);
+  restoreSettingsRef.current = settings;
+  useEffect(() => subscribeRestorePreferences(({ id }) => {
+    if (id === "sounds") rememberSoundSession(restoreSettingsRef.current);
+  }), []);
   const [soundfontRecoveryChoice, setSoundfontRecoveryChoice] = useState(null);
   const [soundfontRecoveryChoiceBusy, setSoundfontRecoveryChoiceBusy] = useState(false);
   const soundfontRecoveryChoiceBusyRef = useRef(false);
@@ -1105,8 +1119,6 @@ const App = () => {
     activePresetName,
     restoredOnMount,
     isPresetDirty,
-    persistOnReload,
-    setPersistOnReload,
     onLoadBuiltinPreset,
     onLoadCustomPreset,
     onSaveCustomPreset,
@@ -1690,7 +1702,7 @@ const App = () => {
 
   useEffect(() => {
     if (typeof localStorage === "undefined") return;
-    if (localStorage.getItem("hexatone_persist_on_reload") !== "true") return;
+    if (!restoresOnReload("sequences")) return;
     const restoredSequence = loadSequenceWorkspaceFromSession();
     if (!restoredSequence) return;
     const workspace = buildRestoredSequenceWorkspace(restoredSequence);
@@ -6660,6 +6672,10 @@ const App = () => {
           </p>
         ) : null}
 
+        {/* SOUNDS places it below Diagnostics. */}
+        {["hexatone", "sequencer", "midi", "bind"].includes(workspaceTab) && !activeManualView &&
+          <RestoreOnReload />}
+
         {/* Hidden auxiliary workspaces must not suspend the visible Manual. */}
         <Suspense fallback={workspaceTab === "calculator" && !activeManualView
           ? <SidebarLoadingFallback /> : null}>
@@ -6821,8 +6837,6 @@ const App = () => {
                   currentModulationLibrary={modulationState?.history ?? presetModulationLibrary}
                   canCommitModulation={hasCommittableModulation}
                   onCommitCurrentModulation={onCommitCurrentModulation}
-                  persistOnReload={persistOnReload}
-                  setPersistOnReload={setPersistOnReload}
                   onRevertBuiltin={onRevertBuiltin}
                   onRevertUser={onRevertUser}
                   settings={settings}

@@ -4,12 +4,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import TuningLibrary from "./tuning-library.jsx";
 import { peekPresetTuning, presetTuningGroups } from "./preset-tunings/index.js";
 import { saveUserTunings } from "./user-tunings.js";
+import RestoreOnReload, { resetRestoreOnReloadSession } from "../shared/ui/restore-on-reload.jsx";
 
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
   localStorage.clear();
   vi.restoreAllMocks();
+  resetRestoreOnReloadSession();
 });
 
 it.each(["builtin", "user"])("restores the %s tuning menu and workspace after quitting and restarting Safari", async source => {
@@ -26,13 +28,13 @@ it.each(["builtin", "user"])("restores the %s tuning menu and workspace after qu
     return <><output>{settings.name}</output><TuningLibrary settings={settings} presetGroups={presetTuningGroups}
       activeSource={selection.activeSource} activePresetName={selection.activePresetName}
       onLoadBuiltinTuning={selection.onLoadBuiltinPreset} onLoadUserTuning={selection.onLoadCustomPreset}
-      persistOnReload={selection.persistOnReload} setPersistOnReload={selection.setPersistOnReload}
-      currentModulationLibrary={[]} /></>;
+      currentModulationLibrary={[]} /><RestoreOnReload /></>;
   }
   const first = render(<Harness />);
   const label = source === "builtin" ? "Built-in tunings" : "User tunings";
+  // Tunings are restored by default.
+  expect(screen.getByLabelText("Tunings").checked).toBe(true);
   fireEvent.change(screen.getByLabelText(label), { target: { value: preset.name } });
-  fireEvent.click(screen.getByLabelText("Restore Tuning and Sequence on reload"));
   first.unmount();
   sessionStorage.clear(); // A quit and relaunch can create a new browsing session.
   wake.mockClear();
@@ -42,7 +44,7 @@ it.each(["builtin", "user"])("restores the %s tuning menu and workspace after qu
   expect(document.querySelector("output").textContent).toBe(preset.name);
   expect(wake).not.toHaveBeenCalled();
 
-  fireEvent.click(screen.getByLabelText("Restore Tuning and Sequence on reload"));
+  fireEvent.click(screen.getByLabelText("Tunings"));
   cleanup();
   sessionStorage.clear();
   render(<Harness />);

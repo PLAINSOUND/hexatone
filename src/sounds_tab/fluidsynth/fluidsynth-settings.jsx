@@ -1,3 +1,4 @@
+import { restoresOnReload } from "../../shared/persistence/restore-preferences.js";
 import { rememberWorkingBank, selectActiveProgram } from "../../shared/audio/sound-selector.js";
 import TimingOffsetFader from "../timing-offset-fader.jsx";
 import { useSoundfontCopyKeys } from "../../shared/audio/fluidsynth/use-soundfont-copy-keys.js";
@@ -17,7 +18,7 @@ import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import { findSound, loadUserSounds, restoreSelection } from "../../shared/persistence/user-sounds.js";
 import { createSoundfontSource, recallCandidates, readySoundfontRecall } from "../../shared/audio/fluidsynth/soundfont-source.js";
 import { importedSoundfonts, rememberImportedSoundfont, removeSoundfontCopy, soundfontStorageKey, readWorkingSoundfont, storeSoundfontCopy, saveSoundfontFile } from "../../shared/audio/fluidsynth/soundfont-storage.js";
-import { rememberSoundSession, restoreSoundOnReload } from "../../shared/persistence/io-reload-policy.js";
+import { rememberSoundSession } from "../../shared/persistence/io-reload-policy.js";
 import {
   clearPreparedSoundfonts,
   loadFluidSynthSoundFont,
@@ -301,7 +302,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
             // potentially large bank just to switch back to it.
             if (bankSource.cachedBankKey !== key) await storeSoundfontCopy(bankSource, bankSource instanceof Blob ? bankSource : bytes);
             if (current()) setStorageStatus("");
-            if (restoreSoundOnReload()) void navigator.storage?.persist?.().catch(() => {});
+            if (restoresOnReload("soundfonts")) void navigator.storage?.persist?.().catch(() => {});
           } catch (error) {
             if (current()) setStorageStatus(`Couldn’t save a browser copy of ${bankSource.name}. ${error.message}`);
           }
@@ -310,7 +311,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       if (!current()) return;
       if (individualPreset) {
         rememberImportedSoundfont(source);
-        if (restoreSoundOnReload()) void storeSoundfontCopy(source, source).catch(() => {});
+        if (restoresOnReload("soundfonts")) void storeSoundfontCopy(source, source).catch(() => {});
       }
       dismissBankNotice();
       const nextPresets = result.presets || [];

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SOUND_RESTORE_KEY } from "../../persistence/io-reload-policy.js";
+// "Keep downloaded SoundFonts" in Restore on Reload.
+const SOUND_RESTORE_KEY = "hexatone_keep_soundfonts_on_reload";
 
 let storage;
 async function loadStorage() {

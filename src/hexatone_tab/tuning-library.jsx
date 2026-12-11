@@ -1,4 +1,3 @@
-import KeepScreenAwake from "../shared/ui/keep-screen-awake.jsx";
 import PresetInfo from "../shared/ui/preset-info.jsx";
 import { checkTextImportFiles } from "../shared/persistence/import-limits.js";
 /**
@@ -18,6 +17,7 @@ import { exportFilename } from "../shared/persistence/export-filename.js";
 import { orderPresetsByName } from "../shared/persistence/preset-name-order.js";
 import { settingsToTuningRecord, serializeTuningRecord } from "./tuning-record.js";
 import { fileToPreset } from "../shared/tuning/parse-scale.js";
+import KeepScreenAwake from "../shared/ui/keep-screen-awake.jsx";
 import {
   clearUserTunings,
   deleteUserTuning,
@@ -50,8 +50,6 @@ const TuningLibrary = ({
   activeSource,
   activePresetName,
   isPresetDirty,
-  persistOnReload,
-  setPersistOnReload,
   showActivateAudioContext,
   activateAudioContext,
   onLoadBuiltinTuning,
@@ -449,8 +447,8 @@ const TuningLibrary = ({
             </button>
           )}
         </label>
-        <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
-          {showActivateAudioContext && activateAudioContext ? (
+        {showActivateAudioContext && activateAudioContext && (
+          <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
             <button
               type="button"
               class="preset-action-btn settings-form__activate-audio-btn"
@@ -458,17 +456,8 @@ const TuningLibrary = ({
             >
               Activate Audio Context
             </button>
-          ) : (
-            <label class="settings-form__checkbox-row settings-form__reload-checkbox">
-              <input
-                type="checkbox"
-                checked={persistOnReload}
-                onChange={(e) => setPersistOnReload(e.target.checked)}
-              />
-              <em class="settings-form__global-preference">Restore Tuning and Sequence on reload</em>
-            </label>
-          )}
-        </div>
+          </div>
+        )}
         <KeepScreenAwake />
       </fieldset>
 
@@ -627,8 +616,6 @@ TuningLibrary.propTypes = {
   activeSource: PropTypes.string,
   activePresetName: PropTypes.string,
   isPresetDirty: PropTypes.bool,
-  persistOnReload: PropTypes.bool,
-  setPersistOnReload: PropTypes.func.isRequired,
   showActivateAudioContext: PropTypes.bool,
   activateAudioContext: PropTypes.func,
   onLoadBuiltinTuning: PropTypes.func.isRequired,

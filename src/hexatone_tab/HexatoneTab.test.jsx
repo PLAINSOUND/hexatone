@@ -10,22 +10,12 @@ vi.mock("./preset-tunings/index.js", () => ({
 vi.mock("./tuning-library.jsx", () => ({
   default: (props) => (
     <div>
-      {props.showActivateAudioContext && props.activateAudioContext ? (
+      {props.showActivateAudioContext && props.activateAudioContext && (
         <button onClick={props.activateAudioContext}
           type="button"
         >
           Activate Audio Context
         </button>
-      ) : (
-        <label>
-          <input
-            type="checkbox"
-            aria-label="Restore Tuning and Sequence on reload"
-            checked={props.persistOnReload}
-            onChange={(e) => props.setPersistOnReload(e.target.checked)}
-          />
-          Restore Tuning and Sequence on reload
-        </label>
       )}
       Tuning Library Stub
     </div>
@@ -66,8 +56,6 @@ const baseProps = {
   activeSource: "",
   activePresetName: "",
   isPresetDirty: false,
-  persistOnReload: false,
-  setPersistOnReload: () => {},
   showActivateAudioContext: false,
   activateAudioContext: null,
   onRevertBuiltin: () => {},
@@ -92,19 +80,6 @@ const baseProps = {
 };
 
 describe("Settings MIDI Setup fieldset", () => {
-  it("stores I/O restore independently without changing live settings", () => {
-    localStorage.removeItem("hexatone_restore_io_on_reload");
-    localStorage.removeItem("hexatone_restore_sound_on_reload");
-    const onChange = vi.fn();
-    render(<SoundsTab visible {...baseProps} onChange={onChange} />);
-    const checkbox = screen.getByLabelText("Restore SOUND settings on reload");
-    expect(checkbox.checked).toBe(true);
-    fireEvent.click(checkbox);
-    expect(localStorage.getItem("hexatone_restore_sound_on_reload")).toBe("false");
-    expect(onChange).not.toHaveBeenCalled();
-    localStorage.removeItem("hexatone_restore_io_on_reload");
-    localStorage.removeItem("hexatone_restore_sound_on_reload");
-  });
   beforeEach(() => {
     scaleMockState.props.length = 0;
   });
@@ -159,20 +134,16 @@ describe("Settings MIDI Setup fieldset", () => {
 
   it("shows an activate-audio-context button when restored audio needs activation", () => {
     const activateAudioContext = vi.fn();
-    const setPersistOnReload = vi.fn();
     render(
       <Settings
         {...baseProps}
         showActivateAudioContext={true}
         activateAudioContext={activateAudioContext}
-        setPersistOnReload={setPersistOnReload}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Activate Audio Context" }));
     expect(activateAudioContext).toHaveBeenCalledTimes(1);
-    expect(setPersistOnReload).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText("Restore Tuning and Sequence on reload")).toBeNull();
   });
 
   it("requests sysex MIDI when Enable Sysex is clicked from basic state", () => {

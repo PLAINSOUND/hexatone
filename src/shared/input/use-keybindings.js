@@ -6,7 +6,8 @@ import { adjacentRecord, bindingMenuNames, menuTargets } from "./workspace-bindi
 import { orderPresetsByName } from "../persistence/preset-name-order.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { createKeybindings, isEngineBinding, midiBindingInput } from "./keybindings.js";
+import { createKeybindings, isEngineBinding, midiBindingInput, resetKeybindingSelection } from "./keybindings.js";
+import { restoresOnReload } from "../persistence/restore-preferences.js";
 import { BUILTIN_USER_SOUNDS, findSound, restoreSelection, loadUserSounds } from "../persistence/user-sounds.js";
 
 export function useKeybindings(session, settings, midi, midiTick, recall, setEngine, workspace) {
@@ -16,7 +17,9 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
   engineAction.current = setEngine;
   const latest = useRef(settings);
   latest.current = settings;
-  const [manager] = useState(() => createKeybindings(localStorage, (id, value) => {
+  const [manager] = useState(() => {
+    if (!restoresOnReload("keybindings")) resetKeybindingSelection(localStorage);
+    return createKeybindings(localStorage, (id, value) => {
     if (isSoundSelector(id)) return controls.current.selectSoundOption(id, value);
     if (layerSwitches.includes(id)) return controls.current.setLayerEnabled(layerSwitches.indexOf(id), Boolean(value));
     if (id === masterVolume || id === masterMute) return setMasterOutput(id, value);
@@ -66,7 +69,8 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     id === masterVolume || id === masterMute ? readMasterOutput(id) :
     id === "sequencer:snap" ? Number(controls.current.snap) :
     Object.hasOwn(midiSettingBindings, id) ? readMidiBindingSetting(id, latest.current) :
-    id.startsWith("transport:") ? controls.current.read(id) : isEngineBinding(id) ? Number(Boolean(latest.current[id])) : session.readParameter(id)));
+    id.startsWith("transport:") ? controls.current.read(id) : isEngineBinding(id) ? Number(Boolean(latest.current[id])) : session.readParameter(id));
+  });
   useEffect(() => {
     const open = e => {
       if (e.type !== "contextmenu" && !(e.altKey && e.button === 0)) return;

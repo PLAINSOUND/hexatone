@@ -1,6 +1,6 @@
 import { exquisButtonInput } from "./exquis-control-bindings.js";
 import { expect, it, vi } from "vitest";
-import { createKeybindings, describeSource, midiBindingInput } from "./keybindings.js";
+import { builtinKeybindings, createKeybindings, describeSource, midiBindingInput, resetKeybindingSelection } from "./keybindings.js";
 import { launchControlPreset } from "../controllers/launch-control-xl.js";
 
 const timbre = { id: "dsf_timbre", label: "DSF Timbre", min: 0, max: 1, step: 0.001 };
@@ -270,4 +270,16 @@ it.each(["Built-in only", "No bindings"])("restores %s as Built-in Commands", se
   const manager = createKeybindings(localStorage, vi.fn(), () => 0);
   expect(manager.selected).toBe("Built-in Commands");
   expect(manager.dirty).toBe(false);
+});
+
+it("starts from the built-in commands when keybindings are not restored, keeping saved presets", () => {
+  const { manager, make } = setup();
+  manager.savePreset("Mine", true);
+  expect(manager.presets.map(preset => preset.name)).toEqual(["Mine"]);
+  resetKeybindingSelection(localStorage);
+  const next = make();
+  expect(next.selected).toBe("Built-in Commands");
+  expect(next.builtin).toBe(true);
+  expect(next.bindings).toEqual(builtinKeybindings[0].bindings);
+  expect(next.presets.map(preset => preset.name)).toEqual(["Mine"]);
 });

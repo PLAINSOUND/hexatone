@@ -374,6 +374,29 @@ describe("applyReloadPersistencePolicy", () => {
     expect(sessionStorage.getItem(RELOAD_WORKSPACE_TAB_KEY)).toBe("calculator");
   });
 
+  it("restores sequences and tunings independently", () => {
+    sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({ snapshots: [{ id: 1 }] }));
+    sessionStorage.setItem("hexatone_preset_name", "Kept");
+    applyReloadPersistencePolicy({ navigationType: "reload", restoreTunings: true, restoreSequences: false });
+    expect(sessionStorage.getItem(SEQUENCE_WORKSPACE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem("hexatone_preset_name")).toBe("Kept");
+    sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({ snapshots: [{ id: 1 }] }));
+    applyReloadPersistencePolicy({ navigationType: "reload", restoreTunings: false, restoreSequences: true });
+    expect(sessionStorage.getItem(SEQUENCE_WORKSPACE_STORAGE_KEY)).not.toBeNull();
+    expect(sessionStorage.getItem("hexatone_preset_name")).toBeNull();
+    sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
+  });
+
+  it("restores tunings and sequences by default", () => {
+    sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({ snapshots: [{ id: 1 }] }));
+    sessionStorage.setItem("hexatone_preset_name", "Kept");
+    applyReloadPersistencePolicy({ navigationType: "reload" });
+    expect(sessionStorage.getItem(SEQUENCE_WORKSPACE_STORAGE_KEY)).not.toBeNull();
+    expect(sessionStorage.getItem("hexatone_preset_name")).toBe("Kept");
+    sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
+    sessionStorage.removeItem("hexatone_preset_name");
+  });
+
   it("keeps the query string on reload when restore-on-reload is enabled", () => {
     history.replaceState({}, "", "http://localhost/?scale=3/2,2/1&instrument=WMRIByzantineST");
 

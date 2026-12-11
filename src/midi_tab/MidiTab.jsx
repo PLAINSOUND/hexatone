@@ -38,7 +38,7 @@ export default function MidiTab({
         enableWebMidi={enableWebMidi}
         disableWebMidi={disableWebMidi}
       >
-        {visible && <IOPreferences midiPanel settings={settings} />}
+        {visible && <IOPreferences />}
       </WebMIDISettings>
       <MIDIio
         exquisPendingSettings={exquisPendingSettings}

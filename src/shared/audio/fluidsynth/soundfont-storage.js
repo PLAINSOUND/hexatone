@@ -1,6 +1,6 @@
 /** Disk-backed copies, with one best-effort memory copy if browser storage fails. */
 import { canonicalSoundfontKey, legacyLocalSoundfontKey } from "./soundfont-catalog.js";
-import { restoreSoundOnReload } from "../../persistence/io-reload-policy.js";
+import { restoresOnReload } from "../../persistence/restore-preferences.js";
 
 const DATABASE = "hexatone-soundfonts";
 const STORE = "banks";
@@ -85,8 +85,10 @@ function cleanUpCopies(db) {
   return cleanupPromise;
 }
 
+// "Keep downloaded SoundFonts" in Restore on Reload. Off: a new page starts
+// without the previous pages' browser copies.
 export function initializeSoundfontStorage() {
-  if (restoreSoundOnReload()) return Promise.resolve();
+  if (restoresOnReload("soundfonts")) return Promise.resolve();
   discardPreviousCopies = true;
   return withDatabase(cleanUpCopies);
 }

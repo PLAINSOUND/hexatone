@@ -79,36 +79,6 @@ it("delegates menu recalls to the shared runtime and stores the patch", async ()
 });
 
 
-it("keeps SOUND and MIDI reload preferences independent without changing live settings", async () => {
-  const props = { settings: {}, onChange: vi.fn(), onAtomicChange: vi.fn() };
-  const view = render(<IOSettings {...props} panel="sounds" />);
-  const preferencesAtBottom = (legend, restore) => {
-    const fieldset = screen.getByText(legend, { exact: true, selector: "legend b" }).closest("fieldset");
-    const patch = screen.getByLabelText("Change patches immediately and rearticulate");
-    const awakeRow = fieldset.lastElementChild;
-    expect(awakeRow.contains(screen.getByLabelText("Keep screen awake while playing"))).toBe(true);
-    const patchRow = awakeRow.previousElementSibling;
-    expect(patchRow.contains(patch)).toBe(true);
-    expect(patchRow.previousElementSibling.contains(restore)).toBe(true);
-  };
-  const sound = await screen.findByLabelText("Restore SOUND settings on reload");
-  preferencesAtBottom("User Sounds", sound);
-  fireEvent.click(sound);
-  expect(localStorage.getItem("hexatone_restore_sound_on_reload")).toBe("false");
-  view.rerender(<IOSettings {...props} panel="midi" />);
-  const midi = await screen.findByLabelText("Restore MIDI settings on reload");
-  preferencesAtBottom("MIDI Setup", midi);
-  expect(midi.checked).toBe(true);
-  fireEvent.click(midi);
-  expect(localStorage.getItem("hexatone_restore_midi_on_reload")).toBe("false");
-  view.rerender(<IOSettings {...props} panel="sounds" />);
-  fireEvent.click(screen.getByLabelText("Restore SOUND settings on reload"));
-  view.rerender(<IOSettings {...props} panel="midi" />);
-  expect(screen.getByLabelText("Restore MIDI settings on reload").checked).toBe(false);
-  expect(props.onChange).not.toHaveBeenCalled();
-  expect(props.onAtomicChange).not.toHaveBeenCalled();
-});
-
 it("shares the patch policy between MIDI and Sounds and defaults to preserving voices", async () => {
   const beginPatch = vi.fn();
   const soundRecall = createSoundRecall(() => ({ beginPatch, discardEdits: vi.fn() }));

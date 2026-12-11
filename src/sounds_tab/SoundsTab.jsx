@@ -1,3 +1,4 @@
+import RestoreOnReload from "../shared/ui/restore-on-reload.jsx";
 import UserSounds from "./user-sounds.jsx";
 import { useSoundRecallState } from "../shared/audio/use-sound-session.js";
 import DsfSettings from "./dsf/dsf-settings.jsx";
@@ -40,8 +41,9 @@ export default function SoundsTab({
       {/* Pages is a production-optimised preview build, so DEV alone is false.
           Opt in at build time only; normal production builds keep this hidden. */}
       {visible && (import.meta.env.DEV || import.meta.env.VITE_AUDIO_DIAGNOSTICS === "true") && <AudioDiagnostics keysRef={keysRef} onSaveReport={onSaveAudioReport} onRecreateContexts={onRecreateAudioContexts} onCycleContexts={onCycleAudioContexts} onRestartFluidSynthWorklet={onRestartFluidSynthWorklet} />}
+      {visible && <RestoreOnReload />}
       <UserSounds nameVisible={soundNameVisible} settings={settings} soundSession={soundSession} workingSoundChanges={workingSoundChanges} soundRecall={soundRecall}>
-        {visible && <IOPreferences settings={settings} />}
+        {visible && <IOPreferences />}
       </UserSounds>
       <DsfSettings settings={settings} onChange={onChange} soundSession={soundSession} />
       <SampleSynth soundRecall={soundRecall} key={`sample-${revision}`}

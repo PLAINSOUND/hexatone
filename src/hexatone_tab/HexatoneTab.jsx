@@ -30,8 +30,6 @@ const Settings = ({
   currentModulationLibrary,
   canCommitModulation,
   onCommitCurrentModulation,
-  persistOnReload,
-  setPersistOnReload,
   showActivateAudioContext,
   activateAudioContext,
   onRevertBuiltin,
@@ -92,8 +90,6 @@ const Settings = ({
         onLoadUserTuning={onLoadCustomPreset}
         onSaveUserTuning={onSaveCustomPreset}
         onClearWorkspace={onClearUserPresets}
-        persistOnReload={persistOnReload}
-        setPersistOnReload={setPersistOnReload}
         showActivateAudioContext={showActivateAudioContext}
         activateAudioContext={activateAudioContext}
         onRevertBuiltin={onRevertBuiltin}

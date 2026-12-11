@@ -184,7 +184,12 @@ export function preloadStartupPresetTuning(storage = globalThis) {
     const session = storage.sessionStorage;
     const source = session?.getItem("hexatone_preset_source");
     let name = source === "builtin" ? session.getItem("hexatone_preset_name") : null;
-    if (!source && storage.localStorage?.getItem("hexatone_persist_on_reload") === "true") {
+    // Mirrors restoresOnReload("tunings") without loading the settings registry
+    // before the first render.
+    const local = storage.localStorage;
+    const restoreTunings = (local?.getItem("hexatone_restore_tunings_on_reload") ??
+      local?.getItem("hexatone_persist_on_reload")) !== "false";
+    if (!source && restoreTunings) {
       const payload = JSON.parse(storage.localStorage.getItem("hexatone_restored_preset_payload") || "null");
       if (payload?.source === "builtin") name = payload.name;
     }
