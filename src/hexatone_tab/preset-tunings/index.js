@@ -158,13 +158,20 @@ export function peekPresetTuning(name) {
 /** Synchronous lookup of a loaded built-in tuning (see peekPresetTuning). */
 export const findPresetTuningByName = peekPresetTuning;
 
-export function loadPresetTuning(name) {
+// All built-in tunings as one chunk (see all-presets.js), fetched once.
+let bundle = null;
+const loadBundle = () => (bundle ??= import("./all-presets.js").then(module => module.default));
+
+// single: fetch just this file (startup, before first render) rather than
+// the whole bundle.
+export function loadPresetTuning(name, { single = false } = {}) {
   const target = String(name ?? "").trim();
   if (records.has(target)) return Promise.resolve(records.get(target));
   const path = pathByName.get(target);
   if (!path || !loaders[path]) return Promise.resolve(null);
   if (!pending.has(target)) {
-    pending.set(target, loaders[path]()
+    const json = single && !bundle ? loaders[path]() : loadBundle().then(all => all[path]);
+    pending.set(target, json
       .then(json => remember(target, json))
       .catch(() => null)
       .finally(() => pending.delete(target)));
@@ -193,7 +200,7 @@ export function preloadStartupPresetTuning(storage = globalThis) {
       const payload = JSON.parse(storage.localStorage.getItem("hexatone_restored_preset_payload") || "null");
       if (payload?.source === "builtin") name = payload.name;
     }
-    return name ? loadPresetTuning(name) : Promise.resolve(null);
+    return name ? loadPresetTuning(name, { single: true }) : Promise.resolve(null);
   } catch {
     return Promise.resolve(null);
   }

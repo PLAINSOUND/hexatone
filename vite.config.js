@@ -54,39 +54,55 @@ function resolveDevHttpsConfig() {
   };
 }
 
-// Names of the built-in tunings, read from their JSON files at build time, so
-// the tuning menu does not pull every tuning into the main chunk.
+// Built-in tunings, read from their JSON files at build time:
+// - virtual:preset-tuning-index: names only, so the tuning menu does not pull
+//   every tuning into the main chunk;
+// - virtual:preset-tuning-bundle: every tuning inlined in one module, so
+//   loading them all costs one request instead of one per file.
 function presetTuningIndexPlugin() {
-  const id = 'virtual:preset-tuning-index';
-  const resolved = '\0' + id;
+  const indexId = 'virtual:preset-tuning-index';
+  const bundleId = 'virtual:preset-tuning-bundle';
+  const ids = new Set([indexId, bundleId]);
   const dir = path.resolve(__dirname, 'src/hexatone_tab/preset-tunings');
   const isTuningFile = (file) => file.startsWith(dir + path.sep) && file.endsWith('.json') &&
     path.basename(file) !== 'preset-registry.json';
+  const readTunings = (context) => {
+    const entries = [];
+    for (const category of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!category.isDirectory()) continue;
+      const folder = path.join(dir, category.name);
+      for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.json')).sort()) {
+        const full = path.join(folder, file);
+        context.addWatchFile(full);
+        let json = null;
+        try { json = JSON.parse(fs.readFileSync(full, 'utf8')); } catch { /* Skipped by the loader. */ }
+        entries.push({ path: `./${category.name}/${file}`, json });
+      }
+    }
+    return entries;
+  };
   return {
     name: 'preset-tuning-index',
     resolveId(source) {
-      return source === id ? resolved : null;
+      return ids.has(source) ? '\0' + source : null;
     },
     load(loadId) {
-      if (loadId !== resolved) return null;
-      const entries = [];
-      for (const category of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (!category.isDirectory()) continue;
-        const folder = path.join(dir, category.name);
-        for (const file of fs.readdirSync(folder).filter((name) => name.endsWith('.json')).sort()) {
-          const full = path.join(folder, file);
-          this.addWatchFile(full);
-          let name = '';
-          try { name = JSON.parse(fs.readFileSync(full, 'utf8'))?.name ?? ''; } catch { /* Skipped by the loader. */ }
-          entries.push({ path: `./${category.name}/${file}`, name });
-        }
+      if (loadId === '\0' + indexId) {
+        const entries = readTunings(this).map(({ path, json }) => ({ path, name: json?.name ?? '' }));
+        return `export default ${JSON.stringify(entries)};`;
       }
-      return `export default ${JSON.stringify(entries)};`;
+      if (loadId === '\0' + bundleId) {
+        const bundle = Object.fromEntries(readTunings(this).filter(({ json }) => json).map(({ path, json }) => [path, json]));
+        return `export default ${JSON.stringify(bundle)};`;
+      }
+      return null;
     },
     hotUpdate({ file }) {
       if (!isTuningFile(file)) return;
-      const module = this.environment.moduleGraph.getModuleById(resolved);
-      if (module) this.environment.moduleGraph.invalidateModule(module);
+      for (const id of ids) {
+        const module = this.environment.moduleGraph.getModuleById('\0' + id);
+        if (module) this.environment.moduleGraph.invalidateModule(module);
+      }
     },
   };
 }
