@@ -99,6 +99,14 @@ describe("SuperCollider scsynth settings", () => {
     expect(description.closest("em")).toBeTruthy();
   });
 
+  it("describes the chosen server below its menu while SuperCollider is off", () => {
+    const view = render(<SuperColliderSettings settings={{ output_osc: false, osc_local: true }} onChange={vi.fn()} />);
+    expect(screen.getByText(/SynthDefs run directly in the browser/)).toBeTruthy();
+    expect(screen.queryByRole("slider", { name: "Pluck volume" })).toBeNull();
+    view.rerender(<SuperColliderSettings settings={{ output_osc: false, osc_server_off: true }} onChange={vi.fn()} />);
+    expect(screen.queryByText(/SynthDefs run directly|WebSocket→OSC bridge/)).toBeNull();
+  });
+
   it("shuts down the local server while collapsed and restarts it from the output checkbox", () => {
     const onChange = vi.fn();
     const settings = { osc_local: true, output_osc: false };

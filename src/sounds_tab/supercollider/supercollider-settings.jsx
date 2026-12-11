@@ -128,15 +128,16 @@ const SuperColliderSettings = ({
           <option value="bridge">Local via OSC Bridge</option>
         </select>
       </label>
+      {/* Shown whenever a server is chosen, so the choice explains itself. */}
+      {!settings.osc_server_off && <p class="settings-form__intro-copy">
+        <em>
+          {settings.osc_local
+            ? "SynthDefs run directly in the browser; no OSC bridge to a local server required."
+            : 'OSC is sent to SuperCollider via a local WebSocket→OSC bridge. Run "yarn osc-bridge" in a locally cloned repo and use the Synths/SuperCollider-OSC folder to initialise the synths and servers.'}
+        </em>
+      </p>}
       {settings.output_osc && !settings.osc_server_off && (
         <>
-          <p class="settings-form__intro-copy">
-            <em>
-              {settings.osc_local
-                ? "SynthDefs run directly in the browser; no OSC bridge to a local server required."
-                : 'OSC is sent to SuperCollider via a local WebSocket→OSC bridge. Run "yarn osc-bridge" in a locally cloned repo and use the Synths/SuperCollider-OSC folder to initialise the synths and servers.'}
-            </em>
-          </p>
           {!settings.osc_local && (
             <>
             <label>
