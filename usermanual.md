@@ -1,6 +1,6 @@
 # User Manual
 
-Updated: 2026-12-10
+Updated: 2026-12-11
 
 ## About
 
