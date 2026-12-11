@@ -114,9 +114,6 @@ const SuperColliderSettings = ({
           />
         </span>
       </div>
-      {settings.output_osc && <TimingOffsetFader session={soundSession}
-        parameter="timing_offset_supercollider" engineLabel="SuperCollider" />}
-
       <label>
         Server
         <select class="sidebar-input" aria-label="scsynth Server"
@@ -172,6 +169,8 @@ const SuperColliderSettings = ({
             </>
           )}
 
+          <TimingOffsetFader session={soundSession}
+            parameter="timing_offset_supercollider" engineLabel="SuperCollider" />
           {["Pluck", "Buzz", "Formant", "Saw"].map((label, index) =>
             <MixerFader key={label} session={soundSession} parameter={OSC_LAYER_KEYS[index]}
               label={label} ariaLabel={label + " volume"} layerIndex={index} switches={oscLayerSwitches} />)}
