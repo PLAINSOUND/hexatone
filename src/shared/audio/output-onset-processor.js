@@ -7,7 +7,6 @@
 const RENDER_STALL_MS = 75;
 // Lets the baseline follow slow device/system clock drift (1 ms per second).
 const BASELINE_CREEP = 0.001;
-const MAX_INDUCED_STALL_MS = 1000;
 
 class OutputOnsetProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -17,25 +16,10 @@ class OutputOnsetProcessor extends AudioWorkletProcessor {
     this.onset = null;
     this.stopped = false;
     this.render = null;
-    this.inducedStallMs = 0;
     this.port.onmessage = ({ data }) => {
       if (data.stop) { this.stopped = true; return; }
       if (data.watchRender !== undefined) {
         this.render = data.watchRender ? { lastWall: null } : null;
-        return;
-      }
-      // Block from the message handler, as an immediate SoundFont load does.
-      // Used while every context is suspended, so no render call is pending.
-      if (data.blockPortMs !== undefined) {
-        const requestedMs = Math.min(MAX_INDUCED_STALL_MS, Math.max(0, Number(data.blockPortMs) || 0));
-        const start = Date.now();
-        while (Date.now() - start < requestedMs) { /* busy wait on the worklet thread */ }
-        this.port.postMessage({ type: "render-stall-induced", requestedMs, blockedMs: Date.now() - start,
-          whileSuspended: true, audioTime: currentFrame / sampleRate, epochMs: start });
-        return;
-      }
-      if (data.induceStallMs !== undefined) {
-        this.inducedStallMs = Math.min(MAX_INDUCED_STALL_MS, Math.max(0, Number(data.induceStallMs) || 0));
         return;
       }
       if (this.trace) this.finish("superseded");
@@ -103,21 +87,10 @@ class OutputOnsetProcessor extends AudioWorkletProcessor {
         maxBurstQuanta: render.burst, skippedFrames: 0, stalls: 0 });
     }
   }
-  // Diagnostic experiment only: block this context's render thread once, to
-  // test whether a stall alone changes output latency without any engine load.
-  induceStall() {
-    const requestedMs = this.inducedStallMs;
-    this.inducedStallMs = 0;
-    const start = Date.now();
-    while (Date.now() - start < requestedMs) { /* busy wait on the render thread */ }
-    this.port.postMessage({ type: "render-stall-induced", requestedMs, blockedMs: Date.now() - start,
-      audioTime: currentFrame / sampleRate, epochMs: start });
-  }
   process([channels], outputs) {
     if (this.stopped) return false;
     const frames = outputs[0][0].length;
     if (this.render) this.observeRender(frames);
-    if (this.inducedStallMs > 0) this.induceStall();
     if (this.trace && currentFrame > this.trace.expires)
       this.finish(this.onset?.claimed ? "below-attack-level" : "no-signal");
     for (let i = 0; i < frames; i++) {

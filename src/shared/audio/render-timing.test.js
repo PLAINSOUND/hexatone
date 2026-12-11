@@ -1,7 +1,7 @@
-// Render-timing watch and induced stalls in the output tap, and their report.
+// Render-timing watch in the output tap, and its report.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createOutputOnsetMonitor } from "./output-onset.js";
-import { audioRuntimeReport, induceRenderStall, recordRenderTiming,
+import { audioRuntimeReport, recordRenderTiming,
   setLatencyMeasurementEnabled, setOutputOnsetMonitor } from "./runtime-diagnostics.js";
 
 describe("output tap render timing", () => {
@@ -52,26 +52,6 @@ describe("output tap render timing", () => {
     const stalls = posted("render-stall");
     expect(stalls).toHaveLength(1);
     expect(stalls[0].excessMs).toBeGreaterThanOrEqual(185);
-  });
-
-  it("blocks the render thread once for an induced stall and reports it", () => {
-    const now = Date.now;
-    Date.now.mockImplementation(() => (wall += 1));
-    processor.port.onmessage({ data: { induceStallMs: 50 } });
-    render();
-    render();
-    const [induced] = posted("render-stall-induced");
-    expect(induced).toMatchObject({ requestedMs: 50 });
-    expect(induced.blockedMs).toBeGreaterThanOrEqual(50);
-    expect(posted("render-stall-induced")).toHaveLength(1);
-    expect(now).toBe(Date.now);
-  });
-
-  it("caps induced stalls at one second", () => {
-    Date.now.mockImplementation(() => (wall += 10));
-    processor.port.onmessage({ data: { induceStallMs: 60000 } });
-    render();
-    expect(posted("render-stall-induced")[0].requestedMs).toBe(1000);
   });
 });
 
@@ -125,44 +105,9 @@ describe("render timing across contexts", () => {
     monitor.close();
   });
 
-  it("induces a stall on the shared engine context, not SuperSonic's", async () => {
-    setLatencyMeasurementEnabled(true);
-    const { monitor, engines, nodes } = setup();
-    setOutputOnsetMonitor(monitor);
-    monitor.refresh();
-    await vi.waitFor(() => expect(nodes).toHaveLength(3));
-    const target = induceRenderStall(200);
-    expect(target.backends).toEqual(expect.arrayContaining(["dsf", "fluidsynth"]));
-    const sonicNode = engines[0].getDiagnosticOutput().connect.mock.calls[0][0];
-    expect(sonicNode.port.postMessage).not.toHaveBeenCalledWith({ induceStallMs: 200 });
-    expect(nodes.some(node => node.port.postMessage.mock.calls.some(([m]) => m.induceStallMs === 200))).toBe(true);
-    monitor.close();
-  });
-
-  it("records nothing and induces nothing while measurement is off", () => {
+  it("records nothing while measurement is off", () => {
     recordRenderTiming({ type: "render-stall", contextId: 1, excessMs: 100 });
-    expect(induceRenderStall(200)).toBeNull();
     setLatencyMeasurementEnabled(true);
     expect(audioRuntimeReport().renderTiming).toEqual([]);
-  });
-});
-
-describe("output tap stall from the message handler", () => {
-  it("blocks the worklet thread once and reports it as a suspended stall", async () => {
-    let processor;
-    let wall = 1_000_000;
-    vi.stubGlobal("sampleRate", 48000);
-    vi.stubGlobal("currentFrame", 4800);
-    vi.spyOn(Date, "now").mockImplementation(() => (wall += 1));
-    vi.stubGlobal("AudioWorkletProcessor", class { port = { postMessage: vi.fn() }; });
-    vi.stubGlobal("registerProcessor", (_name, Processor) => { processor = new Processor(); });
-    vi.resetModules();
-    await import("./output-onset-processor.js");
-    processor.port.onmessage({ data: { blockPortMs: 40 } });
-    const [message] = processor.port.postMessage.mock.calls.map(([data]) => data);
-    expect(message).toMatchObject({ type: "render-stall-induced", requestedMs: 40, whileSuspended: true, audioTime: 0.1 });
-    expect(message.blockedMs).toBeGreaterThanOrEqual(40);
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 });
