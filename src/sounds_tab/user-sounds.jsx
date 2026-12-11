@@ -3,10 +3,26 @@ import { masterFloor, masterVolume, masterMute, readMasterOutput, setMasterOutpu
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import { countAudioTestEvent } from "../shared/audio/runtime-diagnostics.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, restoreSelection, storeSoundSelection, availableUserSoundName, captureUserSound, loadUserSounds, parseUserSounds, saveUserSounds, sameSoundSettings, userSoundHasChanges } from "../shared/persistence/user-sounds.js";
+import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, normalizeUserSound, restoreSelection, storeSoundSelection, availableUserSoundName, captureUserSound, loadUserSounds, parseUserSounds, saveUserSounds, sameSoundSettings, userSoundHasChanges } from "../shared/persistence/user-sounds.js";
 import { orderPresetsByName } from "../shared/persistence/preset-name-order.js";
 import { exportFilename } from "../shared/persistence/export-filename.js";
 import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "../shared/audio/fluidsynth/index.js";
+import { fluidSynthDeclined } from "../shared/persistence/io-reload-policy.js";
+import { useSoundRecallState } from "../shared/audio/use-sound-session.js";
+
+// One line naming the SoundFont a sound uses when it is not playing it:
+// FluidSynth turned off, or the bank not in this browser.
+function SoundfontNote({ sound, fluidOn, soundRecall }) {
+  const state = useSoundRecallState(soundRecall);
+  let record;
+  try { record = sound && normalizeUserSound(sound); } catch { record = null; }
+  const reference = record?.soundfont;
+  if (!record?.settings.output_fluidsynth || !reference?.name) return null;
+  const names = reference.fallback?.name ? `${reference.name} or ${reference.fallback.name}` : reference.name;
+  const text = !fluidOn || fluidSynthDeclined() ? `Uses SoundFont ${names}; FluidSynth is off.`
+    : state?.phase === "missing" ? `Uses SoundFont ${names}, not loaded in this browser.` : "";
+  return text ? <p class="settings-form__feedback" role="status">{text}</p> : null;
+}
 
 function MasterOutputControls() {
   const [, refresh] = useState(0);
@@ -28,7 +44,7 @@ function MasterOutputControls() {
   </>;
 }
 
-function SoundName({ name, onInput, selectedSound, capture, soundSession, workingSoundChanges, visible }) {
+function SoundName({ name, onInput, selectedSound, capture, soundSession, workingSoundChanges, visible, onDirtyChange }) {
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const lastDirty = useRef(false);
@@ -43,6 +59,7 @@ function SoundName({ name, onInput, selectedSound, capture, soundSession, workin
       lastDirty.current = next;
       countAudioTestEvent("soundDirtyTransitions");
       setDirty(next);
+      onDirtyChange?.(next);
     };
     const schedule = () => {
       if (frame === null) frame = requestAnimationFrame(check);
@@ -70,6 +87,8 @@ function SoundName({ name, onInput, selectedSound, capture, soundSession, workin
   {dirty && <span hidden id="user-sound-unsaved" aria-label="Unsaved sound changes">Unsaved sound changes</span>}
   </>;
 }
+
+const EDITED_VALUE = "edited:";
 
 export default function UserSounds({ settings, onApply, workingSoundChanges, soundSession, soundRecall, nameVisible = true, children }) {
   const [sounds, setSounds] = useState(loadUserSounds);
@@ -138,21 +157,38 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     setSounds(saveUserSounds(next));
     updateSelection(`user:${record.name}`, record.name, record.description);
   });
+  // While the sound has unsaved edits, the menu shows a hidden "Name *" entry,
+  // so choosing the sound itself is a change and reloads it.
+  const [edited, setEdited] = useState(false);
+  const editedLabel = selectedSound ? `${selectedSound.name} *` : "";
+  const pickerValue = edited && editedLabel ? EDITED_VALUE : selected;
+  const pickerValueRef = useRef(pickerValue);
+  pickerValueRef.current = pickerValue;
   const changePickerRef = useRef(null);
   changePickerRef.current = ({ currentTarget }) => {
-    if (!recall(currentTarget.value)) currentTarget.value = selected;
+    if (!recall(currentTarget.value)) currentTarget.value = pickerValueRef.current;
   };
 
   // Keep live sound edits in the name field's dirty indicator. Changing a
   // native option's text can recreate an open popup, even with focus intact.
+  // The selected entry changes only while the list is closed: when the menu
+  // has focus its list may be open, so wait until the user opens it again.
+  const syncPicker = () => {
+    const picker = pickerRef.current;
+    if (picker && picker.value !== pickerValueRef.current) picker.value = pickerValueRef.current;
+  };
+  const syncRef = useRef(syncPicker);
+  syncRef.current = syncPicker;
   useLayoutEffect(() => {
-    if (pickerRef.current.value !== selected) pickerRef.current.value = selected;
-  }, [selected, sounds]);
+    if (document.activeElement !== pickerRef.current) syncPicker();
+  }, [pickerValue, sounds]);
 
   const soundPicker = useMemo(() => {
     const option = (sound, value) => <option key={value} value={value}>{sound.name}</option>;
     return <select data-binding-menu="sound" ref={pickerRef} aria-label="User sounds"
+      onPointerDown={() => syncRef.current()} onMouseDown={() => syncRef.current()} onKeyDown={() => syncRef.current()}
       onChange={event => changePickerRef.current(event)}>
+      {editedLabel && <option value={EDITED_VALUE} hidden disabled>{editedLabel}</option>}
       <optgroup label="Built-in">
         {BUILTIN_USER_SOUNDS.map((sound, index) => option(sound, `builtin:${index}`))}
       </optgroup>
@@ -160,7 +196,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
         {orderPresetsByName(sounds).map(sound => option(sound, `user:${sound.name}`))}
       </optgroup>}
     </select>;
-  }, [sounds]);
+  }, [sounds, editedLabel]);
 
   return <><fieldset>
     <legend><b>User Sounds</b></legend>
@@ -206,6 +242,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
           setTimeout(() => URL.revokeObjectURL(url), 0);
         })}>Export .json</button>
     </div>
+    <SoundfontNote sound={selectedSound} fluidOn={!!settings?.output_fluidsynth} soundRecall={soundRecall} />
     {error && <p class="preset-error" role="alert">{error}</p>}
     <MasterOutputControls />
     {children}
@@ -214,6 +251,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     <legend><b>Name and Description</b></legend>
     <SoundName name={name} visible={nameVisible} capture={capture} selectedSound={selectedSound}
       soundSession={soundSession} workingSoundChanges={workingSoundChanges}
+      onDirtyChange={setEdited}
       onInput={event => updateSelection(selected, event.currentTarget.value, description)} />
     <label><textarea aria-label="Sound description" autoComplete="off" autoCorrect="off"
       autoCapitalize="off" spellCheck={false} value={description}

@@ -410,7 +410,8 @@ SOUNDS holds User Sounds and four built-in engines, which can be used alone or l
 Choose Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, or Test Tone from the menu’s Built-in group; your saved and imported sounds appear under User. A sound stores each engine’s enabled state, instrument, levels, envelopes, and expression settings. Turning an engine off and on keeps its working settings.
 
 - `Save` updates the selected user sound; `Save as copy` creates a new one. Built-in sounds can only be saved as copies.
-- An asterisk after the name marks unsaved edits; ⟳ restores the saved settings.
+- An asterisk after the name marks unsaved edits, also in the menu; ⟳, or choosing the same sound again, restores the saved settings.
+- When a sound uses a SoundFont it is not playing, a line below the buttons names it: FluidSynth is off, or the bank is not in this browser.
 - `Open File(s)` imports sound JSON; `Export .json` saves the current named sound.
 
 Sound JSON uses the same units as the controls. In version 2, `dsf_timbreTiltFrequency` is in Hz and `dsf_timbreTiltAmount` ranges from −0.5 to +0.5 Timbre units. `dsf_timbrePeakOffsetPercent` and `dsf_timbreSustainOffsetPercent` range from −100 to 100; a peak offset of 50 moves halfway from the base Timbre to its maximum during the attack. `dsf_expressionYPercent` sets the Expression (Y/Mod/Foot) depth from 0 to 100. DSF volume-envelope sustain ranges from 0 to 200 percent. Fields ending in `Ms` are in milliseconds, including the SuperCollider release time (10–4000). Version 1 files still import.

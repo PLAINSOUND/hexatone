@@ -8,6 +8,8 @@ const fluidMock = vi.hoisted(() => ({ engine: null }));
 vi.mock("../shared/audio/fluidsynth/index.js", () => ({ peekFluidSynthEngine: () => fluidMock.engine,
   subscribeFluidSynthEngine: () => () => {} }));
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); fluidMock.engine = null; });
+// The menu shows a hidden "Name *" entry while the chosen sound has edits.
+const shownSound = picker => picker.selectedOptions[0]?.textContent.replace(/ \*$/, "");
 const builtinValue = name => `builtin:${BUILTIN_USER_SOUNDS.findIndex(sound => sound.name === name)}`;
 
 it("keeps maximum-length copies and imported sounds distinct and selectable", async () => {
@@ -129,7 +131,7 @@ it("saves, names, copies, recalls and deletes sound snapshots", () => {
   expect(screen.getByLabelText("Sound name").value).toBe("Warm");
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(loadUserSounds().map(sound => sound.name)).toEqual(["Warm 2"]);
-  expect(screen.getByLabelText("User sounds").value).toBe(builtinValue("Default"));
+  expect(shownSound(screen.getByLabelText("User sounds"))).toBe("Default");
   expect(onApply).toHaveBeenLastCalledWith(BUILTIN_USER_SOUNDS[0]);
   expect(onApply.mock.lastCall[0].settings).toMatchObject({
     output_sample: false,
@@ -162,7 +164,7 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
   render(<UserSounds settings={{ dsf_timbre: 0.9 }} onApply={onApply} />);
   const menu = screen.getByLabelText("User sounds");
   expect([...menu.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Built-in"]);
-  expect([...menu.options].map(option => option.textContent)).toEqual([
+  expect([...menu.options].filter(option => !option.hidden).map(option => option.textContent)).toEqual([
     "Default", "Reed Organ", "Hammond", "Baroque Organ", "Harpsichord", "Test Tone",
   ]);
   fireEvent.change(menu, { target: { value: builtinValue("Test Tone") } });
@@ -408,7 +410,7 @@ it("shows Default until another sound is selected and restores edited state with
 
   const hammond = BUILTIN_USER_SOUNDS.find(sound => sound.name === "Hammond");
   const restored = render(<UserSounds settings={{ ...hammond.settings, dsf_attack: 99 }} onApply={onApply} />);
-  expect(screen.getByLabelText("User sounds").value).toBe(builtinValue("Hammond"));
+  expect(shownSound(screen.getByLabelText("User sounds"))).toBe("Hammond");
   expect(screen.getByLabelText("Unsaved sound changes")).toBeTruthy();
   expect(screen.getByLabelText("Sound description").value).toBe("Working draft");
   expect(onApply).toHaveBeenCalledOnce();
@@ -481,7 +483,7 @@ it("restores the active sound in the native picker when recall fails", () => {
   render(<UserSounds settings={{}} onApply={onApply} />);
   const picker = screen.getByRole("combobox", { name: "User sounds" });
   fireEvent.change(picker, { target: { value: builtinValue("Harpsichord") } });
-  expect(picker.value).toBe(builtinValue("Default"));
+  expect(shownSound(picker)).toBe("Default");
   expect(screen.getByRole("alert").textContent).toBe("Sound unavailable");
 });
 
@@ -534,4 +536,33 @@ it("coalesces a controller burst, clears the star on return, and skips checks wh
     fireEvent.click(screen.getByRole("button", { name: "Save as copy" }));
     expect(loadUserSounds()[0].settings.dsf_timbre).toBe(0.66);
   } finally { setLatencyMeasurementEnabled(false); }
+});
+
+it("lets an edited sound be chosen again from the menu to reload it", () => {
+  const index = BUILTIN_USER_SOUNDS.findIndex(sound => sound.name === "Hammond");
+  function WorkingSound() {
+    const [settings, setSettings] = useState({});
+    return <>
+      <UserSounds settings={settings} onApply={sound => setSettings(sound.settings)} />
+      <button onClick={() => setSettings(current => ({ ...current, output_osc: !current.output_osc }))}>Toggle engine</button>
+    </>;
+  }
+  render(<WorkingSound />);
+  const picker = screen.getByLabelText("User sounds");
+  fireEvent.change(picker, { target: { value: `builtin:${index}` } });
+  expect(picker.value).toBe(`builtin:${index}`);
+  fireEvent.click(screen.getByRole("button", { name: "Toggle engine" }));
+  expect(screen.getByLabelText("Unsaved sound changes")).toBeTruthy();
+  expect(picker.selectedOptions[0].textContent).toBe("Hammond *");
+  fireEvent.change(picker, { target: { value: `builtin:${index}` } });
+  expect(screen.queryByLabelText("Unsaved sound changes")).toBeNull();
+  expect(picker.value).toBe(`builtin:${index}`);
+});
+
+it("names the SoundFont of a sound that uses FluidSynth while FluidSynth is off", () => {
+  const defaults = BUILTIN_USER_SOUNDS.find(sound => sound.name === "Default");
+  const view = render(<UserSounds settings={{ ...defaults.settings, output_fluidsynth: false }} onApply={vi.fn()} />);
+  expect(screen.getByRole("status").textContent).toMatch(/^Uses SoundFont .+; FluidSynth is off\.$/);
+  view.rerender(<UserSounds settings={{ ...defaults.settings, output_fluidsynth: true }} onApply={vi.fn()} />);
+  expect(screen.queryByRole("status")).toBeNull();
 });
