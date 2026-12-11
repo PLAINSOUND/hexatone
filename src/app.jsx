@@ -69,6 +69,7 @@ import useAudioRecovery from "./shared/audio/use-audio-recovery.js";
 import { needsMobileBackgroundRecovery } from "./shared/audio/background-policy.js";
 import useScreenWakeLock from "./shared/ui/use-screen-wake-lock.js";
 import MissingSoundfontAlert from "./shared/audio/missing-soundfont-alert.jsx";
+import { audioBannerMessage } from "./shared/audio/audio-banner-state.js";
 import AudioRecoveryAlert from "./shared/audio/recovery-alert.jsx";
 import { useMidiGuardian } from "./shared/midi/use-midi-guardian.js";
 import useDeferredModulationHistory from "./shared/tuning/use-deferred-modulation-history.js";
@@ -5924,13 +5925,15 @@ const App = () => {
   // Before the first click or key press the browser will not start audio, so
   // ask for that gesture instead of reporting a load that cannot finish.
   const gesturePrompt = !userHasInteracted && !audioStarting;
-  const recoveryAlert = (safariStartPrompt || (ready && !initialAudioPromptDismissed &&
-          audioRecovery.needsStart()) ||
-        (audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored")) || soundfontRecoveryChoice) && (
+  const bannerMessage = audioBannerMessage({
+    choice: soundfontRecoveryChoice?.message,
+    status: audioRecovery.status, kind: audioRecovery.kind,
+    starting: audioStarting, startPrompt: safariStartPrompt, gesturePrompt,
+    needsStart: ready && !initialAudioPromptDismissed && audioRecovery.needsStart(),
+  });
+  const recoveryAlert = bannerMessage && (
     <AudioRecoveryAlert
-          message={soundfontRecoveryChoice?.message ?? (audioRecovery.status && !audioRecovery.status.startsWith("Audio engines restored")
-            ? audioRecovery.status : safariStartPrompt || gesturePrompt ? "Start audio to play the built-in sounds."
-            : audioStarting ? "Starting audio…" : "Audio is not ready. Tap Retry to prepare built-in sounds.")}
+          message={bannerMessage}
           onIncreaseMemory={soundfontRecoveryChoice?.nextBudget
             ? () => void resolveSoundfontMemoryChoice("increase") : undefined}
           increaseMemoryLabel={soundfontRecoveryChoice?.nextBudget

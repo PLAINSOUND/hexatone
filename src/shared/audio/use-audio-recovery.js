@@ -41,21 +41,24 @@ export function needsInitialAudioStart(synth, settings = {}) {
 export default function useAudioRecovery(synthRef, keysRef, settings = {}, initialiseRef, engineLifecycleRef) {
   const recorder = useRef(null);
   if (!recorder.current) recorder.current = createAudioRecovery();
-  const [status, setStatus] = useState("");
+  const [{ status, kind }, setNotice] = useState({ status: "", kind: "" });
+  const setStatus = useCallback((status, kind = "") => {
+    setNotice(previous => previous.status === status && previous.kind === kind ? previous : { status, kind });
+  }, []);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const [restoring, setRestoring] = useState(false);
   const dismiss = useCallback(() => {
     recorder.current.record("alert-dismissed");
     setStatus("");
-  }, []);
+  }, [setStatus]);
   const busy = useRef(false);
   const retryRequested = useRef(false);
   const startupFailed = useCallback((backend, error) => {
     const message = withoutFinalStop(String(error.message ?? error));
     recorder.current.record("engine-startup-failed", { backend, error: message });
-    setStatus(`${backend} could not start: ${message}. Tap Retry, or Report to save diagnostics.`);
-  }, []);
+    setStatus(`${backend} could not start: ${message}. Tap Retry, or Report to save diagnostics.`, "failed");
+  }, [setStatus]);
   useEffect(() => {
     const log = recorder.current;
     const inputTypes = ["touchstart", "touchmove", "pointerdown", "pointermove", "mousedown", "mousemove", "keydown"];
@@ -128,14 +131,14 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       else if (wasHidden || event.persisted) {
         wasHidden = false;
         if (needsMobileBackgroundRecovery() && log.snapshot(synthRef.current).length)
-          setStatus("Audio may have been interrupted. Tap Retry if sound is missing.");
+          setStatus("Audio may have been interrupted. Tap Retry if sound is missing.", "stopped");
         else if (log.snapshot(synthRef.current).some(output =>
           ["suspended", "interrupted", "closed"].includes(
             (output.audioContext ?? output.engine?.audioContext)?.state)))
-          setStatus("Audio paused while away. Tap Retry to resume.");
+          setStatus("Audio paused while away. Tap Retry to resume.", "stopped");
       }
       if (!document.hidden && log.needsRestore(synthRef.current) && !busy.current)
-        setStatus("Audio paused while away. Tap Retry to resume.");
+        setStatus("Audio paused while away. Tap Retry to resume.", "stopped");
     };
     document.addEventListener("visibilitychange", lifecycle);
     window.addEventListener("pagehide", lifecycle);
@@ -157,7 +160,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         startupFailed("Built-in audio", new Error(startupErrors));
       }
       if (log.needsRestore(synthRef.current) && !busy.current)
-        setStatus("Audio paused while away. Tap Retry to resume.");
+        setStatus("Audio paused while away. Tap Retry to resume.", "stopped");
       const next = new Map();
       let allHealthy = outputs.length > 0;
       for (const output of outputs) {
@@ -198,7 +201,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           // Before the first gesture, suspension is normal browser policy,
           // not an interruption requiring a recovery popup.
           if (!busy.current && !initialiseRef?.current?.needed?.())
-            setStatus("Built-in audio needs attention.");
+            setStatus("Built-in audio needs attention.", "stopped");
           log.record("audio-needs-attention", {
             backend: output.backend,
             context,
@@ -224,7 +227,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       window.removeEventListener("pagehide", lifecycle);
       window.removeEventListener("pageshow", lifecycle);
     };
-  }, [synthRef, initialiseRef, engineLifecycleRef, startupFailed]);
+  }, [setStatus, synthRef, initialiseRef, engineLifecycleRef, startupFailed]);
   // Heavy worklet work (SoundFont loads) suspends every engine's context.
   useEffect(() => registerAudioContextProvider(() => {
     const contexts = [];
@@ -239,13 +242,13 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       // Serialize retries: concurrent context/worklet replacements can orphan
       // voices. Repeated taps coalesce into one fresh attempt, not a no-op.
       retryRequested.current = true;
-      setStatus("Retry requested… Waiting for the current audio attempt to finish.");
+      setStatus("Retry requested… Waiting for the current audio attempt to finish.", "starting");
       return;
     }
     busy.current = true;
     const starting = !!initialiseRef?.current?.needed?.();
     setRestoring(true);
-    setStatus(starting ? "Starting audio…" : "Restoring audio…");
+    setStatus(starting ? "Starting audio…" : "Restoring audio…", "starting");
     try {
       keysRef.current?.recoverCanvas?.();
       let startupErrors = [];
@@ -297,11 +300,12 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           : failed.length
           ? `Could not restore ${failed.map((result) => result.backend).join(", ")}. Retry?`
           : "Audio engines restored. Try a note; if silent, save a diagnostic report.",
+        startupErrors.length || failed.length ? "failed" : "",
       );
       return !startupErrors.length && !failed.length;
     } catch (error) {
       recorder.current.record("recovery-error", { error: String(error.message ?? error) });
-      setStatus(`Audio recovery failed: ${error.message ?? error}. Retry?`);
+      setStatus(`Audio recovery failed: ${error.message ?? error}. Retry?`, "failed");
     } finally {
       busy.current = false;
       setRestoring(false);
@@ -310,12 +314,12 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         void restore();
       }
     }
-  }, [synthRef, keysRef, initialiseRef]);
+  }, [setStatus, synthRef, keysRef, initialiseRef]);
   const cycleContexts = useCallback(async () => {
     if (busy.current) throw new Error("Another audio recovery is already in progress");
     busy.current = true;
     setRestoring(true);
-    setStatus("Suspending and resuming audio…");
+    setStatus("Suspending and resuming audio…", "starting");
     try {
       const results = await recorder.current.restore(synthRef.current, {
         restartOnly: true,
@@ -327,7 +331,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       setStatus("Audio engines restored by suspend/resume. Compare the response with the same sound.");
       return results;
     } catch (error) {
-      setStatus(`Audio suspend/resume failed: ${error.message ?? error}`);
+      setStatus(`Audio suspend/resume failed: ${error.message ?? error}`, "failed");
       throw error;
     } finally {
       busy.current = false;
@@ -337,7 +341,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         void restore();
       }
     }
-  }, [synthRef, keysRef, restore]);
+  }, [setStatus, synthRef, keysRef, restore]);
   const restartFluidSynthWorklet = useCallback(async () => {
     if (busy.current) throw new Error("Another audio recovery is already in progress");
     const outputs = synthRef.current?.childSynths?.() ?? [synthRef.current];
@@ -348,7 +352,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       throw new Error("Load and enable FluidSynth with running audio first");
     busy.current = true;
     setRestoring(true);
-    setStatus("Restarting FluidSynth worklet…");
+    setStatus("Restarting FluidSynth worklet…", "starting");
     recorder.current.record("before-fluidsynth-worklet-restart", {
       outputs: recorder.current.snapshot(synthRef.current),
     });
@@ -384,7 +388,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       recorder.current.record("fluidsynth-worklet-restart-error", { error: String(error.message ?? error) });
       // The context also serves samples; a failed worklet must not block them.
       allowAudioAttacks(context);
-      setStatus(`FluidSynth worklet restart failed: ${error.message ?? error}`);
+      setStatus(`FluidSynth worklet restart failed: ${error.message ?? error}`, "failed");
       throw error;
     } finally {
       busy.current = false;
@@ -394,7 +398,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         void restore();
       }
     }
-  }, [synthRef, keysRef, restore]);
+  }, [setStatus, synthRef, keysRef, restore]);
   const save = useCallback(async () => {
     const audioSettings = Object.fromEntries(
       Object.entries(settings).filter(
@@ -413,6 +417,6 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     report.serviceWorker = await serviceWorkerDiagnostics();
     saveAudioReport(report);
   }, [synthRef, keysRef, settings]);
-  return { status, restoring, restore, cycleContexts, restartFluidSynthWorklet, save, dismiss, startupFailed,
+  return { status, kind, restoring, restore, cycleContexts, restartFluidSynthWorklet, save, dismiss, startupFailed,
     needsStart: () => needsInitialAudioStart(synthRef.current, settings) };
 }
