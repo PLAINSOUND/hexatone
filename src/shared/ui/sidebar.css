@@ -656,18 +656,19 @@ td.scale-color-col .color-input {
   margin-top: 0.25em;
 }
 
+/* Loaded and Memory are one piece of information: tight lines, no gap. */
 .fluidsynth-settings__bank-summary {
   display: grid;
-  gap: 0.25em;
+  gap: 0;
   padding-top: 0.25em;
 }
 
-/* The summary's own padding and gap space its lines; outrank the status-line margin. */
+/* Outrank the status-line margin and padding. */
 .fluidsynth-settings__bank-summary p,
 .output-routing-fieldset .fluidsynth-settings__bank-summary p.settings-form__feedback {
   margin: 0;
   line-height: 1.25em;
-  padding-block: 0.125em;
+  padding-block: 0;
 }
 
 /* Memory, then the All buttons at the right; they wrap below when needed. */

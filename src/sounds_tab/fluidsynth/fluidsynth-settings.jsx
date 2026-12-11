@@ -129,6 +129,12 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
   const residentName = residentTarget?.candidate.name;
   const residentProgram = residentTarget?.candidate.preset;
   const selection = selectedBankName || residentName || availableRequired || "";
+  // Remove All acts only on banks with a copy in this browser.
+  const copyKeys = new Set([...storedKeys, ...Array.from(importedSoundfonts.values(), soundfontStorageKey)]);
+  const hasBrowserCopy = name => {
+    const bank = playbackBanks.get(name);
+    return !!bank && copyKeys.has(soundfontStorageKey(bank));
+  };
   const currentName = presetOrigins.get(selection)?.name ?? selection;
   const playingOrigin = presetOrigins.get(source?.name);
 
@@ -659,7 +665,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
 
       {!settings.output_fluidsynth && currentMessage && <p role="status" class="settings-form__feedback">{currentMessage}</p>}
 
-      <PrepareSoundfonts onBusyChange={setPreparing} onLoadStart={cancelStartupRestore} onRemove={removeBank} name={presetOrigins.get(libraryBankName)?.name ?? (libraryBankName || playingOrigin?.name || "")} onSelectName={setLibraryBankName} feedbackOwner={feedbackOwner} onManualSelection={() => { setFeedbackOwner("preload"); setStatus(""); setStorageStatus(""); }} request={preparationRequest} onBanksLoaded={selectPreparedSoundBank} onBankAvailableOrDownloading={name => { if (matchSoundfontVariant(requiredBank, name)) dismissBankNotice(); }} cache={cache} disabled={busy || recallPending} canLoadColdBank={canLoadColdBank}
+      <PrepareSoundfonts onBusyChange={setPreparing} onLoadStart={cancelStartupRestore} onRemove={removeBank} name={presetOrigins.get(libraryBankName)?.name ?? (libraryBankName || playingOrigin?.name || "")} onSelectName={setLibraryBankName} hasBrowserCopy={hasBrowserCopy} activeBankName={() => peekFluidSynthEngine()?.soundfontSource?.name} feedbackOwner={feedbackOwner} onManualSelection={() => { setFeedbackOwner("preload"); setStatus(""); setStorageStatus(""); }} request={preparationRequest} onBanksLoaded={selectPreparedSoundBank} onBankAvailableOrDownloading={name => { if (matchSoundfontVariant(requiredBank, name)) dismissBankNotice(); }} cache={cache} disabled={busy || recallPending} canLoadColdBank={canLoadColdBank}
         onBrowsePresets={name => {
           allocationFailures.current.add(soundfontStorageKey({ name }));
           setSelectedBankName(name);

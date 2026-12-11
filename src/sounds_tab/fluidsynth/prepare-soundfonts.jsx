@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { soundfontAdmission } from "../../shared/audio/fluidsynth/cache-budget.js";
+import { soundfontAdmission, soundfontCacheBudget } from "../../shared/audio/fluidsynth/cache-budget.js";
 import { isSoundfontAllocationError, soundfontErrorDetail } from "../../shared/audio/fluidsynth/load-error.js";
 import { isMobileDevice } from "../../shared/ui/device.js";
 import { catalogDownloadMB, HOSTED_SOUNDFONTS, hostedSoundfontUrl, isLargeHostedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
@@ -8,6 +8,13 @@ import { createSoundfontSource, remoteSoundfontSize } from "../../shared/audio/f
 import { markSoundfontDownload, readWorkingSoundfont, saveSoundfontFile, soundfontStorageKey, storeSoundfontCopy } from "../../shared/audio/fluidsynth/soundfont-storage.js";
 
 const formatMiB = bytes => `${Math.ceil(bytes / (1024 * 1024)).toLocaleString()} MiB`;
+// Binary sizes, labelled MB/GB: used in MB ("1,830 MB"), the limit in GB
+// from 1 GB up ("3 GB", "1.5 GB").
+export const formatMB = bytes => `${Math.ceil(bytes / (1024 * 1024)).toLocaleString()} MB`;
+export function formatMemory(bytes) {
+  const mib = bytes / (1024 * 1024);
+  return mib < 1024 ? formatMB(bytes) : `${Math.round(mib / 1024 * 10) / 10} GB`;
+}
 
 function loadFailures(failures) {
   const messages = new Set();
@@ -24,14 +31,14 @@ function loadFailures(failures) {
   return [...messages].join(" · ");
 }
 
-export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove, name, onSelectName, request, cache, disabled, canLoadColdBank, onBrowsePresets, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, children }) {
+export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove, name, onSelectName, activeBankName, hasBrowserCopy, request, cache, disabled, canLoadColdBank, onBrowsePresets, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, children }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const [status, setStatus] = useState("");
-  const [unloadingBank, setUnloadingBank] = useState(null);
+  const [unloadingBanks, setUnloadingBanks] = useState([]);
   const [download, setDownload] = useState(null);
   const beginManual = () => {
-    setUnloadingBank(null);
+    setUnloadingBanks([]);
     setStatus("");
     onManualSelection?.();
   };
@@ -58,16 +65,17 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
     }).catch(() => {});
     return () => controller.abort();
   }, [name, downloadable, catalogMB]);
-  const sizeText = catalogMB ? `about ${catalogMB} MB` :
-    sizeResult?.name !== name ? "checking…" : sizeResult.bytes ? `${(sizeResult.bytes / 1e6).toFixed(1)} MB` : "unavailable";
+  // Shown only once the size is known.
+  const sizeKnown = !!catalogMB || (sizeResult?.name === name && !!sizeResult.bytes);
+  const sizeText = catalogMB ? `ca. ${Math.round(Number(catalogMB))} MB` : sizeKnown ? `ca. ${Math.round(sizeResult.bytes / 1e6)} MB` : "";
   const mobile = isMobileDevice();
   const directDownload = !state && !busy && HOSTED_SOUNDFONTS.includes(name) && (mobile || isLargeHostedSoundfont(name));
   const deviceDownloadOnly = mobile && directDownload && isLargeHostedSoundfont(name);
   const residentNames = names.filter(candidate => bankState(reference(candidate)) === "loaded");
-  const waitingForUnload = unloadingBank && residentNames.includes(unloadingBank);
+  const waitingForUnload = unloadingBanks.filter(bank => residentNames.includes(bank));
   useEffect(() => {
-    if (unloadingBank && !waitingForUnload) setUnloadingBank(null);
-  }, [unloadingBank, waitingForUnload]);
+    if (unloadingBanks.length && !waitingForUnload.length) setUnloadingBanks([]);
+  }, [unloadingBanks, waitingForUnload]);
   const deferredBanks = restoreProgress?.unavailable?.filter(({ name }) =>
     references.get(name)?.preload && !residentNames.includes(name)) ?? [];
   const saveCopy = (source, bytes) => {
@@ -178,8 +186,9 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
         }
       }
       if (loadedNames.length && !signal.aborted) await onBanksLoaded?.(loadedNames, signal);
-      const lastBank = banks.at(-1);
-      if (!signal.aborted && lastBank?.name) onSelectName(lastBank.name);
+      // Show the playing bank afterwards; without one, the last bank loaded.
+      const shown = activeBankName?.() || banks.at(-1)?.name;
+      if (!signal.aborted && shown) onSelectName(shown);
       show(loadFailures(errors));
     } catch (error) {
       show(error.name === "AbortError" ? "Loading cancelled." : error.message);
@@ -192,7 +201,45 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
       }
     }
   };
+  // Remove All deletes browser copies; loaded banks without one need Unload All.
+  const removableNames = names.filter(candidate => hasBrowserCopy?.(candidate));
+  function unloadBanks(bankNames) {
+    for (const bankName of bankNames) clearPreparedSoundfonts(keyFor(bankName));
+    onRemember(bankNames.map(reference), false);
+    setUnloadingBanks(bankNames);
+  }
+  async function removeAll() {
+    if (!window.confirm(`Remove ${removableNames.length === 1 ? removableNames[0] : `all ${removableNames.length} SoundFonts`} from this browser?`)) return;
+    beginManual();
+    setBusy(true);
+    const failed = [];
+    try {
+      for (const bankName of removableNames) {
+        try {
+          await onRemove(reference(bankName));
+        } catch { failed.push(bankName); }
+      }
+      setUnsavedCopies(previous => previous.filter(candidate => !removableNames.includes(candidate) || failed.includes(candidate)));
+      if (failed.length) setStatus(`Could not remove ${failed.join(", ")}.`);
+    } finally { setBusy(false); }
+  }
   return <>
+    {/* Any .sf2/.sf3 imported here joins the Load SoundFonts menu. */}
+    <div class="preset-actions preset-actions--end fluidsynth-settings__import-row">
+      <button type="button" class="preset-action-btn" disabled={disabled || busy}
+        onClick={() => localInput.current?.click()}>Import Local SoundFont(s)</button>
+      <input ref={localInput} type="file" multiple aria-label="Local SoundFonts to load"
+        class="settings-form__hidden-file-input" disabled={disabled || busy} onChange={event => {
+          const input = event.currentTarget;
+          const files = Array.from(input.files ?? []);
+          input.value = "";
+          if (!files.length) return;
+          beginManual();
+          if (files.some(file => !/\.(sf2|sf3)$/i.test(file.name))) {
+            setStatus("Choose SoundFont files in .sf2 or .sf3 format.");
+          } else void prepare(files);
+        }} />
+    </div>
     <label>
       Load SoundFonts
       <select class="sidebar-input" value={name} disabled={disabled || busy}
@@ -203,9 +250,13 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
         </option>)}
       </select>
     </label>
-    {downloadable && <p class="settings-form__feedback">Download size: {sizeText}</p>}
     <div class="fluidsynth-settings__load-row">
-      <div class="preset-actions preset-actions--end fluidsynth-settings__prepare-actions">
+      {/* Text left, the menu's buttons right; when both don't fit, the buttons
+          go above the text (wrap-reverse), next to the menu they act on. */}
+      <div class="fluidsynth-settings__status-row">
+        {downloadable && sizeKnown &&
+          <span class="settings-form__feedback fluidsynth-settings__download-size">Download {sizeText}</span>}
+      <div class="preset-actions preset-actions--end fluidsynth-settings__prepare-actions fluidsynth-settings__menu-buttons">
         {name && (state || (!HOSTED_SOUNDFONTS.includes(name) && references.has(name))) &&
           <button type="button" class="preset-action-btn" disabled={disabled || busy}
             onClick={async () => {
@@ -226,31 +277,18 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
           link.click();
           onRemember([{ ...reference(name), deviceCopy: true }]);
         }}>Download to Device</button>}
-        {!deviceDownloadOnly && (busy || state !== "loaded") && <button type="button" class="preset-action-btn"
-          disabled={!busy && (disabled || !name || (!state && !HOSTED_SOUNDFONTS.includes(name)))}
+        {/* Shown only when it can act: cancel a load, or load/download the chosen bank. */}
+        {!deviceDownloadOnly && (busy || (name && state !== "loaded" && (state || HOSTED_SOUNDFONTS.includes(name)))) &&
+          <button type="button" class="preset-action-btn" disabled={!busy && disabled}
           onClick={() => busy ? request.current?.abort() : void prepare([name])}>
           {busy ? (download ? "Cancel Download" : "Cancel Load") : state === "available" ? "Load" : "Download to Hexatone"}
         </button>}
         {state === "loaded" &&
           <button type="button" class="preset-action-btn" disabled={disabled || busy} onClick={() => {
             beginManual();
-            clearPreparedSoundfonts(keyFor(name));
-            onRemember([reference(name)], false);
-            setUnloadingBank(name);
+            unloadBanks([name]);
           }}>Unload</button>}
-        <button type="button" class="preset-action-btn" disabled={disabled || busy}
-          onClick={() => localInput.current?.click()}>Import a Local SoundFont</button>
-        <input ref={localInput} type="file" multiple aria-label="Local SoundFonts to load"
-          class="settings-form__hidden-file-input" disabled={disabled || busy} onChange={event => {
-            const input = event.currentTarget;
-            const files = Array.from(input.files ?? []);
-            input.value = "";
-            if (!files.length) return;
-            beginManual();
-            if (files.some(file => !/\.(sf2|sf3)$/i.test(file.name))) {
-              setStatus("Choose SoundFont files in .sf2 or .sf3 format.");
-            } else void prepare(files);
-          }} />
+      </div>
       </div>
     </div>
     {feedbackOwner === "restore" && restoreProgress && restoreProgress.phase !== "complete" &&
@@ -263,14 +301,22 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
     </p>}
     <div class="fluidsynth-settings__bank-summary">
       <p class="settings-form__feedback">Loaded: {residentNames.join(", ") || "None"}</p>
-      <p class="settings-form__feedback">
-        {residentNames.length && !Number.isFinite(cache?.estimatedBytes)
-          ? "Checking SoundFont memory…"
-          : `Memory: ${Math.ceil((cache?.estimatedBytes ?? 0) / (1024 * 1024)).toLocaleString()} MB`}
-      </p>
+      {/* Memory, with Unload All and Remove All beside it when they would do something. */}
+      {(Number.isFinite(cache?.estimatedBytes) || residentNames.length > 0 || removableNames.length > 0) &&
+        <div class="fluidsynth-settings__summary-line">
+          {Number.isFinite(cache?.estimatedBytes) ? <p class="settings-form__feedback">
+            Memory: {formatMB(cache.estimatedBytes)} of {formatMemory(cache?.budgetBytes ?? soundfontCacheBudget())}
+          </p> : residentNames.length ? <p class="settings-form__feedback">Checking SoundFont memory…</p> : <span />}
+          {(residentNames.length > 0 || removableNames.length > 0) && <div class="preset-actions preset-actions--end">
+            {residentNames.length > 0 && <button type="button" class="preset-action-btn" disabled={disabled || busy}
+              onClick={() => { beginManual(); unloadBanks(residentNames); }}>Unload All</button>}
+            {removableNames.length > 0 && <button type="button" class="preset-action-btn" disabled={disabled || busy}
+              onClick={removeAll}>Remove All</button>}
+          </div>}
+        </div>}
     </div>
-    {feedbackOwner === "preload" && waitingForUnload && <p role="status" class="settings-form__feedback">
-      {unloadingBank} will unload when the player is silent.
+    {feedbackOwner === "preload" && !!waitingForUnload.length && <p role="status" class="settings-form__feedback">
+      {waitingForUnload.join(", ")} will unload when the player is silent.
     </p>}
     {feedbackOwner === "preload" && status && <p role="status" class="settings-form__feedback">{status}
       {download && <> <progress aria-label={`Downloading ${download.name}`} max="100" value={download.percent} />
