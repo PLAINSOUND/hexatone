@@ -129,6 +129,17 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
   const residentName = residentTarget?.candidate.name;
   const residentProgram = residentTarget?.candidate.preset;
   const selection = selectedBankName || residentName || availableRequired || "";
+  // What the player shows:
+  // - Current SoundFont: when a bank can be chosen (loaded or with a copy
+  //   here), or while one loads.
+  // - Preset and sound controls: when a bank plays, a choosable bank is chosen,
+  //   or while one loads. A remembered name that can no longer be chosen
+  //   counts for neither.
+  const choosableBanks = [...playbackBanks.values()].filter(bank => bank && bankState(bank));
+  const loadingBank = busy || recallPending;
+  const chosenBank = choosableBanks.some(bank => bank.name === selection) ? selection : "";
+  const showCurrentMenu = choosableBanks.length > 0 || loadingBank;
+  const showBankControls = activeEngine?.soundfontId != null || !!chosenBank || loadingBank;
   // Remove All acts only on banks with a copy in this browser.
   const copyKeys = new Set([...storedKeys, ...Array.from(importedSoundfonts.values(), soundfontStorageKey)]);
   const hasBrowserCopy = name => {
@@ -425,8 +436,12 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
     const sounds = loadUserSounds();
     const sound = findSound(restoreSelection(sounds).selection, sounds);
     const reference = sound?.soundfont ?? soundRecall?.state?.reference;
-    const candidate = soundfontVariantsFor(reference).find(bank => names.includes(bank.name)) ??
-      { name: names.at(-1) };
+    const variant = soundfontVariantsFor(reference).find(bank => names.includes(bank.name));
+    // Preloading another bank leaves the selected sound's playing bank alone.
+    const engine = peekFluidSynthEngine();
+    if (!variant && engine?.soundfontId != null && !engine.pendingSoundfont &&
+      matchSoundfontVariant(reference, engine.soundfontSource?.name)) return;
+    const candidate = variant ?? { name: names.at(-1) };
     const source = createSoundfontSource({ name: candidate.name, url: soundfontStorageKey(candidate) });
     const controller = new AbortController();
     downloadControllerRef.current = controller;
@@ -660,8 +675,6 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       </div>
       {/* Shut down, the player shows only its on/off row. */}
       {canShutdown && <>
-      {settings.output_fluidsynth && <TimingOffsetFader session={soundSession}
-        parameter="timing_offset_fluidsynth" engineLabel="FluidSynth" />}
 
       {!settings.output_fluidsynth && currentMessage && <p role="status" class="settings-form__feedback">{currentMessage}</p>}
 
@@ -693,16 +706,16 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
 
       {settings.output_fluidsynth && (
         <>
-      <label>
+      {showCurrentMenu && <label>
         Current SoundFont
         <select class="sidebar-input" aria-label="Current SoundFont"
-          value={playbackBanks.has(currentName) ? currentName : ""}
+          value={choosableBanks.some(bank => bank.name === currentName) ? currentName : ""}
           disabled={busy && !canCancelLoad} onChange={event => selectSoundfont(event.currentTarget.value)}>
-          <option value="" disabled>{playbackBanks.size ? "Choose a SoundFont…" : "Add a bank in Load SoundFonts…"}</option>
-          {[...playbackBanks.values()].map(bank =>
+          <option value="" disabled>{choosableBanks.length ? "Choose a SoundFont…" : "Add a bank in Load SoundFonts…"}</option>
+          {choosableBanks.map(bank =>
             <option key={bank.name} value={bank.name}>{bankLabel(bank)}</option>)}
         </select>
-      </label>
+      </label>}
       {canCancelLoad && <div class="fluidsynth-settings__load-row">
         <div class="preset-actions preset-actions--end fluidsynth-settings__prepare-actions">
           <button type="button" class="preset-action-btn" onClick={cancelLoad}>
@@ -711,6 +724,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
         </div>
       </div>}
 
+          {showBankControls && <>
           <label>
             Preset
             <select
@@ -734,6 +748,8 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
               ))}
             </select>
           </label>
+          <TimingOffsetFader session={soundSession}
+            parameter="timing_offset_fluidsynth" engineLabel="FluidSynth" />
           <MixerFader session={soundSession} parameter={FLUID_VOLUME_KEY} label="Volume"
             ariaLabel="FluidSynth volume" max={127} defaultValue={100} disabled={!loaded} />
           <MixerFader session={soundSession} parameter={REVERB_KEY} label="Reverb"
@@ -766,6 +782,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
             </span>
           </label>
 
+          </>}
           </>}
 
       {recalled?.phase === "waiting" && <p class="settings-form__feedback" role="status">

@@ -415,7 +415,7 @@ Choose Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, or Test Tone fr
 
 Sound JSON uses the same units as the controls. In version 2, `dsf_timbreTiltFrequency` is in Hz and `dsf_timbreTiltAmount` ranges from −0.5 to +0.5 Timbre units. `dsf_timbrePeakOffsetPercent` and `dsf_timbreSustainOffsetPercent` range from −100 to 100; a peak offset of 50 moves halfway from the base Timbre to its maximum during the attack. `dsf_expressionYPercent` sets the Expression (Y/Mod/Foot) depth from 0 to 100. DSF volume-envelope sustain ranges from 0 to 200 percent. Fields ending in `Ms` are in milliseconds, including the SuperCollider release time (10–4000). Version 1 files still import.
 
-Each enabled engine has a `Timing` fader below its switch (−50 to +50 ms, in 0.1 ms steps; it reads Off while all four engines are at 0) for lining up attacks when engines are layered, for example a sharp sample attack against a SuperCollider pluck. Positive values make that engine sound later, negative values earlier. The engine with the lowest setting sounds at once and the others wait for the difference, so live playing gains latency equal to the spread between the highest and lowest settings. Releases move with their attacks, so note lengths are unchanged; pitch bend, pressure and timbre are not shifted. With a single engine, Timing has no effect. Timing is saved with the sound (`timingOffset…Ms` in sound JSON).
+Each enabled engine has a `Timing` fader below its switch (in the SoundFont Player, below `Preset`; −50 to +50 ms, in 0.1 ms steps; it reads Off while all four engines are at 0) for lining up attacks when engines are layered, for example a sharp sample attack against a SuperCollider pluck. Positive values make that engine sound later, negative values earlier. The engine with the lowest setting sounds at once and the others wait for the difference, so live playing gains latency equal to the spread between the highest and lowest settings. Releases move with their attacks, so note lengths are unchanged; pitch bend, pressure and timbre are not shifted. With a single engine, Timing has no effect. Timing is saved with the sound (`timingOffset…Ms` in sound JSON).
 
 SoundFont files are stored separately: recall uses a browser copy if there is one, or asks you for the bank. Baroque Organ uses the full Organ bank on desktop and the smaller Principal bank on phones and tablets. Recalling a sound doesn’t change the tuning or MIDI connections.
 
@@ -457,7 +457,7 @@ Enable the sample engine, choose an `Instrument`, and set its `Volume`. The libr
 
 ### Built-in SoundFont Player
 
-`Load SoundFonts` manages the bank library. `Current SoundFont` selects the bank to play, and `Preset` the instrument within it. Both menus show the same bank status:
+`Load SoundFonts` manages the bank library. `Current SoundFont` selects the bank to play, and `Preset` the instrument within it. Current SoundFont lists only banks that are loaded or available here; until there is one, it and the controls below it are hidden. Both menus show the same bank status:
 
 | Menu label | What you can do |
 |---|---|
