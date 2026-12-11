@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registeredAudioContexts, withAudioSuspended } from "../audio-suspension.js";
-import { createSuperSonicOutput, disposeSuperSonicOutputs, getPendingSuperSonicDiagnostics } from "./index.js";
+import { createSuperSonicOutput, disposeSuperSonicOutputs, getPendingSuperSonicDiagnostics, SUPERSONIC_MAX_BUFFER_MEMORY } from "./index.js";
 
 afterEach(() => {
   disposeSuperSonicOutputs();
@@ -85,6 +85,17 @@ function setup({ stallSecond = false, initialisation, blocked = false } = {}) {
 }
 
 describe("recoverable SuperSonic engine", () => {
+  it("keeps the unused sample-buffer memory small and releases the engine on page unload", async () => {
+    const { create, engines } = setup();
+    await create();
+    expect(engines[0].options.maxBufferMemory).toBe(SUPERSONIC_MAX_BUFFER_MEMORY);
+    expect(SUPERSONIC_MAX_BUFFER_MEMORY).toBeLessThanOrEqual(16 * 1024 * 1024);
+    // A page kept in the back/forward cache keeps its engine; a real unload releases it.
+    window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+    expect(engines[0].destroy).not.toHaveBeenCalled();
+    window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false }));
+    await vi.waitFor(() => expect(engines[0].destroy).toHaveBeenCalled());
+  });
   it("waits for a cold bank commit before creating a context and exposes it during startup", async () => {
     let finishInit;
     const initialisation = new Promise(resolve => { finishInit = resolve; });

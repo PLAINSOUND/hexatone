@@ -22,6 +22,16 @@ if (import.meta.hot) {
   import.meta.hot.dispose(disposeSuperSonicOutputs);
   import.meta.hot.on("vite:beforeFullReload", disposeSuperSonicOutputs);
 }
+// A reload must not find this page's engine still holding its WASM memory:
+// phones can refuse the next page's allocation. A page kept in the
+// back/forward cache (persisted) keeps its engine.
+globalThis.addEventListener?.("pagehide", event => {
+  if (!event.persisted) disposeSuperSonicOutputs();
+});
+
+// scsynth sample buffers are unused here (synths only), so their growable
+// memory stays small: the 768 MB default reservation can fail on phones.
+export const SUPERSONIC_MAX_BUFFER_MEMORY = 16 * 1024 * 1024;
 
 export async function create_supersonic_synth(...args) {
   const signal = args[10]?.signal;
@@ -122,6 +132,7 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
         // output gate has been installed. Clockwork supports manual routing.
         autoConnect: false,
         scsynthOptions: { maxNodes: 4096, realTimeMemorySize: 64 * 1024 },
+        maxBufferMemory: SUPERSONIC_MAX_BUFFER_MEMORY,
         });
       } catch (error) {
         // Constructor allocation can fail before normal engine cleanup exists.

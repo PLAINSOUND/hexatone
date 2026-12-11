@@ -109,6 +109,13 @@ export async function stopFluidSynthEngine({ naturalRelease = false, rememberBan
   recordAudioRuntime("fluidsynth-shutdown-detached");
 }
 
+// Release the worklet and its WASM heap when the page really unloads, so a
+// reload on a phone does not start while this page's memory is still held.
+// Remembered banks in storage are kept (rememberBank).
+globalThis.addEventListener?.("pagehide", event => {
+  if (!event.persisted && (engine || enginePromise)) void stopFluidSynthEngine({ rememberBank: true });
+});
+
 const baseUrl = import.meta.env.BASE_URL || "/";
 
 // Breadcrumb for loads that never finish: if iOS kills the tab while a large
