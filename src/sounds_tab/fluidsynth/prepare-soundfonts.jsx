@@ -7,7 +7,6 @@ import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine 
 import { createSoundfontSource, remoteSoundfontSize } from "../../shared/audio/fluidsynth/soundfont-source.js";
 import { markSoundfontDownload, readWorkingSoundfont, saveSoundfontFile, soundfontStorageKey, storeSoundfontCopy } from "../../shared/audio/fluidsynth/soundfont-storage.js";
 
-const formatMiB = bytes => `${Math.ceil(bytes / (1024 * 1024)).toLocaleString()} MiB`;
 // Binary sizes, labelled MB/GB: used in MB ("1,830 MB"), the limit in GB
 // from 1 GB up ("3 GB", "1.5 GB").
 export const formatMB = bytes => `${Math.ceil(bytes / (1024 * 1024)).toLocaleString()} MB`;
@@ -16,17 +15,12 @@ export function formatMemory(bytes) {
   return mib < 1024 ? formatMB(bytes) : `${Math.round(mib / 1024 * 10) / 10} GB`;
 }
 
+// A preload that does not fit alongside the others loads when it is chosen.
 function loadFailures(failures) {
   const messages = new Set();
   for (const { name, reason } of failures) {
-    if (/memory budget exceeded/i.test(reason)) {
-      messages.add('Preload memory full. Please select the desired soundfont manually in "Current SoundFont".');
-    }
-    else if (isSoundfontAllocationError(reason)) messages.add(soundfontErrorDetail(reason));
-    else {
-      const detail = soundfontErrorDetail(reason);
-      messages.add(`Could not load ${name}: ${detail}`);
-    }
+    if (/memory budget exceeded/i.test(reason)) messages.add(`Memory full; ${name} loads when chosen`);
+    else messages.add(reason.tooLarge ? reason.text : `Couldn't load ${name}: ${soundfontErrorDetail(reason)}`);
   }
   return [...messages].join(" · ");
 }
@@ -108,9 +102,9 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
         setDownload(null);
         let downloading = false;
         onRemember([typeof bank === "string" ? reference(bank) : bank], true);
-        const prefix = banks.length > 1 ? `${index + 1} of ${banks.length} · ` : "";
+        const count = banks.length > 1 ? ` (${index + 1}/${banks.length})` : "";
         const hosted = typeof bank === "string" && HOSTED_SOUNDFONTS.includes(bankName);
-        show(`${prefix}Loading ${bankName}…`);
+        show(`Loading ${bankName}${count}`);
 
         let source;
         let retainedBlob;
@@ -132,7 +126,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
               retainedBlob = blob;
               if (downloaded) markSoundfontDownload(soundfontStorageKey(file));
               if (downloaded && !await saveCopy(file, blob))
-                throw new Error("Save the downloaded SoundFont to your device before loading it.");
+                throw new Error("Download to Device first");
               signal.throwIfAborted();
               checkAdmission(blob.size);
             },
@@ -143,7 +137,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
                 setDownload({ name: bankName });
                 onBankAvailableOrDownloading?.(bankName);
               }
-              show(`${prefix}${phase} ${bankName}…`);
+              show(`${downloading ? "Downloading" : "Loading"} ${bankName}${count}`);
             },
           }) : bank;
           if (typeof bank !== "string") {
@@ -161,9 +155,9 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
             onDownloadComplete: () => {
               if (signal.aborted) return;
               setDownload(null);
-              show(`${prefix}Loading ${bankName}…`);
+              show(`Loading ${bankName}${count}`);
             },
-            onWaitingForSilence: () => show(`${prefix}Waiting for silence to load ${bankName}…`),
+            onWaitingForSilence: () => show(`${bankName} loads when notes stop`),
           });
           signal.throwIfAborted();
           if (result?.presets?.length) onRemember([{ name: bankName, url: source.url, presets: result.presets }]);
@@ -181,8 +175,8 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
             continue;
           }
           if (admission?.fitsAlone === false || isSoundfontAllocationError(error)) onBrowsePresets(bankName);
-          errors.push({ name: bankName, reason: admission?.fitsAlone === false
-            ? `This bank needs ${formatMiB(admission.estimate)} estimated. The player limit is ${formatMiB(admission.budget)}. Choose an individual preset in Current SoundFont.`
+          errors.push({ name: bankName, reason: admission?.fitsAlone === false || isSoundfontAllocationError(error)
+            ? { tooLarge: true, text: `${bankName} is too large to preload; choose it in Current SoundFont to load one preset.` }
             : error.message });
         }
       }
@@ -192,7 +186,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
       if (!signal.aborted && shown) onSelectName(shown);
       show(loadFailures(errors));
     } catch (error) {
-      show(error.name === "AbortError" ? "Loading cancelled." : error.message);
+      show(error.name === "AbortError" ? "" : error.message);
     } finally {
       if (request.current === controller) {
         markSoundfontDownload(null);
@@ -221,7 +215,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
         } catch { failed.push(bankName); }
       }
       setUnsavedCopies(previous => previous.filter(candidate => !removableNames.includes(candidate) || failed.includes(candidate)));
-      if (failed.length) setStatus(`Could not remove ${failed.join(", ")}.`);
+      if (failed.length) setStatus(`Couldn't remove ${failed.join(", ")}`);
     } finally { setBusy(false); }
   }
   return <>
@@ -237,7 +231,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
           if (!files.length) return;
           beginManual();
           if (files.some(file => !/\.(sf2|sf3)$/i.test(file.name))) {
-            setStatus("Choose SoundFont files in .sf2 or .sf3 format.");
+            setStatus("Only .sf2 and .sf3 files");
           } else void prepare(files);
         }} />
     </div>
@@ -266,7 +260,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
               try {
                 await onRemove(reference(name));
                 setUnsavedCopies(previous => previous.filter(candidate => candidate !== name));
-              } catch (error) { setStatus(`Could not remove ${name}: ${soundfontErrorDetail(error)}`); }
+              } catch (error) { setStatus(`Couldn't remove ${name}: ${soundfontErrorDetail(error)}`); }
               finally { setBusy(false); }
             }}>Remove</button>}
         {directDownload && <button type="button" class="preset-action-btn" onClick={() => {
@@ -294,11 +288,12 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
     </div>
     {feedbackOwner === "restore" && restoreProgress && restoreProgress.phase !== "complete" &&
       <p role="status" class="settings-form__feedback">
-        {restoreProgress.phase === "starting" ? "Restoring saved SoundFonts…" :
-          `${restoreProgress.phase === "waiting" ? "Waiting for silence to load" : "Loading"} ${restoreProgress.name} (${restoreProgress.index} of ${restoreProgress.total})…`}
+        {restoreProgress.phase === "starting" ? "Loading saved SoundFonts" :
+          restoreProgress.phase === "waiting" ? `${restoreProgress.name} loads when notes stop`
+            : `Loading ${restoreProgress.name} (${restoreProgress.index}/${restoreProgress.total})`}
       </p>}
     {feedbackOwner === "restore" && !!deferredBanks.length && <p class="settings-form__feedback">
-      Could not reload: {[...new Set(deferredBanks.map(bank => bank.name))].join(", ")}
+      Couldn't reload {[...new Set(deferredBanks.map(bank => bank.name))].join(", ")}
     </p>}
     <div class="fluidsynth-settings__bank-summary">
       <p class="settings-form__feedback">Loaded: {residentNames.join(", ") || "None"}</p>
@@ -307,7 +302,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
         <div class="fluidsynth-settings__summary-line">
           {Number.isFinite(cache?.estimatedBytes) ? <p class="settings-form__feedback">
             Memory: {formatMB(cache.estimatedBytes)} of {formatMemory(cache?.budgetBytes ?? soundfontCacheBudget())}
-          </p> : residentNames.length ? <p class="settings-form__feedback">Checking SoundFont memory…</p> : <span />}
+          </p> : <span />}
           {(residentNames.length > 0 || removableNames.length > 0) && <div class="preset-actions preset-actions--end">
             {residentNames.length > 0 && <button type="button" class="preset-action-btn" disabled={disabled || busy}
               onClick={() => { beginManual(); unloadBanks(residentNames); }}>Unload All</button>}
@@ -317,23 +312,23 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
         </div>}
     </div>
     {feedbackOwner === "preload" && !!waitingForUnload.length && <p role="status" class="settings-form__feedback">
-      {waitingForUnload.join(", ")} will unload when the player is silent.
+      {waitingForUnload.join(", ")} {waitingForUnload.length === 1 ? "unloads" : "unload"} when notes stop
     </p>}
     {feedbackOwner === "preload" && status && <p role="status" class="settings-form__feedback">{status}
       {download && <> <progress aria-label={`Downloading ${download.name}`} max="100" value={download.percent} />
         {download.percent != null && ` ${download.percent}%`}</>}
     </p>}
     {!!unsavedCopies.length && <p class="settings-form__feedback">
-      Could not save browser copies of {unsavedCopies.join(", ")}. These files may need to be added again after reload.
+      {unsavedCopies.join(", ")} not saved in browser; add again after reload
     </p>}
     {state === "available" && !references.get(name)?.deviceCopy && <div class="preset-actions preset-actions--end">
       <button type="button" class="preset-action-btn" onClick={async () => {
         try {
           const blob = localFiles.get(name) ?? (await readWorkingSoundfont(keyFor(name)))?.blob;
-          if (!blob) throw new Error("The browser copy is unavailable.");
+          if (!blob) throw new Error("copy unavailable");
           saveSoundfontFile(name, blob);
           onRemember([{ ...reference(name), deviceCopy: true }]);
-        } catch (error) { beginManual(); setStatus(`File save failed: ${error.message}`); }
+        } catch (error) { beginManual(); setStatus(`Couldn't save: ${error.message}`); }
       }}>Save Selected SoundFont</button>
     </div>}
     {children}

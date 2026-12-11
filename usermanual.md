@@ -141,7 +141,7 @@ Buttons along the bottom of the app, also mapped to key commands:
 
 Hexatone supports various controllers and uses a 2D hexagonal layout to represent tunings. It also acts as a bridge for devices connected in MIDI, sending coordinated tuning and expression data from multichannel and MPE devices to several instruments and programs.
 
-`Keep screen awake`, below `Restore Tuning and Sequence on reload`, prevents automatic screen locking during playback or held notes, where the browser permits. It is saved separately from tuning restoration. Locking the screen manually or system power saving can still interrupt audio.
+`Keep screen awake while playing`, also in Built-in Sequences, User Sounds and MIDI Setup, prevents automatic screen locking during playback or held notes, where the browser permits. It is saved separately from tuning restoration. Locking the screen manually or system power saving can still interrupt audio.
 
 ### Mouse, Touch, Computer Keyboard
 
@@ -420,7 +420,7 @@ Each enabled engine has a `Timing` fader below its switch (in the SoundFont Play
 
 SoundFont files are stored separately: recall uses a browser copy if there is one, or asks you for the bank. Baroque Organ uses the full Organ bank on desktop and the smaller Principal bank on phones and tablets. Recalling a sound doesn’t change the tuning or MIDI connections.
 
-In `Restore on Reload`, `Built-in Sounds`, `Keep downloaded SoundFonts`, and `MIDI settings` are independent. Reloading with `MIDI settings` unchecked resets MIDI routing and controller preferences for all controllers, including disconnected devices. Bypass Bend starts off, so pitch bend is active. With MIDI restoration enabled, each controller recalls its saved preference.
+`Restore on Reload`, at the top of the HEXATONE, SEQUENCER, SOUNDS, MIDI and BIND tabs, chooses what a reload brings back: `Tunings`, `Sequences`, `Built-in Sounds`, `Keep downloaded SoundFonts`, `MIDI settings` and `Keybindings`. All are on by default, and each tab shows the same choices. `Select All` and `Select None` change them together. Reloading with `MIDI settings` unchecked resets MIDI routing and controller preferences for all controllers, including disconnected devices. Bypass Bend starts off, so pitch bend is active. With MIDI restoration enabled, each controller recalls its saved preference.
 
 ### Built-in DSF Synthesis
 
@@ -468,6 +468,8 @@ Enable the sample engine, choose an `Instrument`, and set its `Volume`. The libr
 
 Before a performance, load your banks and check `Memory` (used of the budget). `Unload All` and `Remove All` beside it act on every loaded bank and every browser copy; each appears only when there is something to act on. The estimated bank budget is 3 GiB on desktop and 1 GiB on iPhone and iPad. Android uses 512 MiB below 4 GB of reported memory, 1 GiB from 4 GB, and 2 GiB from 8 GB. When Android does not report memory, the budget is 1 GiB. When a new bank needs more space, the player can unload older eligible banks.
 
+If a sound needs a SoundFont that this browser doesn't have, a notice offers `Load SoundFonts`, `Don't use FluidSynth`, or `Dismiss`. After `Don't use FluidSynth`, sounds still load with their other layers, and `User Sounds` names the SoundFont each would use. Turning `Use FluidSynth Sounds` on again ends this.
+
 Selecting a sound chooses its bank automatically when available. With `Change patches immediately and rearticulate` off (the default), new notes use the new patch and held notes finish with their old timbre. Turn it on to retrigger held notes once the new sound is ready. If a bank still has to load, release the notes or use `Release Sustain` in the alert.
 
 Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth`, left of the checkbox, frees its memory and hides the rest of the player until FluidSynth is turned on again. On restart, the player reloads the previously resident banks from browser copies. Enable `Keep downloaded SoundFonts` to retain browser copies across reloads. When it is off, keep a file on your device if you need it later.
@@ -494,7 +496,7 @@ See the [Developer Quickstart](./DEVELOPER_QUICKSTART.md) for local setup, and [
 
 ### Audio Recovery
 
-If audio needs activation or recovery, use `Retry` in the audio popup; `Report` saves diagnostics, and `Dismiss` hides the popup.
+If audio has not started or has stopped, for example after the device sleeps, the audio banner asks you to tap anywhere; the next tap or key press starts it. If an engine fails to start, the banner offers `Retry` and `Report`, which saves diagnostics. `Dismiss` hides the banner.
 
 ### MIDI Setup
 
@@ -541,7 +543,7 @@ Support varies by controller; each device’s geometry is preserved where it hel
 
 With non-MPE input and `Pitch Wheel → Most Recent`, `Pitch Wheel Handoff Portamento` glides the bend back to an older held note when the newest is released. It is on by default at 60 ms; `Portamento Time` ranges from 0 to 500 ms. The glide starts slowly and accelerates. Moving the wheel during a glide updates its destination without restarting it or extending its time. New attacks and wheel movements outside a handoff stay immediate. MPE per-note expression is unaffected.
 
-`Bypass Bend`, where pitch bend is available, keeps tracking the incoming bend without applying it. Turning it on glides back to the unbent pitch; turning it off glides to the current bend.
+`Bypass Bend`, where pitch bend is available, keeps tracking the incoming bend without applying it. Turning it on glides back to the unbent pitch; turning it off glides to the current bend. It is remembered for each controller and set to that controller's value when you select it (off for a controller used for the first time).
 
 Newly activated outputs receive the last timbre value received from the selected controller before held notes join them, so you don’t need to move the wheel or pedal again. Output-specific mappings apply, including the optional `Eagan Brightness / Tilt EQ`. Hexatone cannot know a controller position the device hasn’t sent yet.
 
@@ -553,7 +555,7 @@ Lumatone has two modes. The default is 2D-geometry-aware: it uses a custom layou
 
 `Mod Wheel → Timbre` (CC1, on by default) and `Foot Controller → Timbre` (CC4, off by default) drive the timbre mapping of the active outputs. With both on, soft pickup prevents jumps: the inactive control takes over when it reaches or crosses the current value. Foot-controller values are calibrated first: 18 and below become 0, 125 and above become 127, scaled linearly in between. An unassigned foot controller still forwards CC4 with this calibration. Turning off Mod Wheel → Timbre removes the wheel’s CC1 timbre route.
 
-Turning on automatic sending in 2D mode sends the layout and colours together. This also happens when a saved automatic-send setting meets a newly selected or detected Lumatone, and when leaving 2D bypass. Later colour changes are sent automatically. In 2D bypass, sending the layout is manual.
+`Automatically Send Layout and Colours` is on by default; it works once Hexatone has found both the Lumatone's input and output. Turning on automatic sending in 2D mode sends the layout and colours together. This also happens when a saved automatic-send setting meets a newly selected or detected Lumatone, and when leaving 2D bypass. Later colour changes are sent automatically. In 2D bypass, sending the layout is manual.
 
 `LED Brightness` and `LED Saturation` adjust the colours from 0 to 200%, with the original colours at 100%. Brightness 0% turns the LEDs off; saturation 0% makes them grey. The settings are saved, apply after colour matching, and don’t change the screen palette. Moving either fader updates the last layout Hexatone sent, including a manually sent bypass layout. Firmware 1.5.0 or newer updates colours in bulk; older firmware updates keys one by one.
 

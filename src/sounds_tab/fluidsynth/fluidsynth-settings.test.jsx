@@ -272,7 +272,7 @@ describe("FluidSynth settings", () => {
     const view = render(<FluidSynthSettings {...props}
       restoreProgress={{ phase: "waiting", name: "Organ.sf2", index: 1, total: 2 }} />);
     const loadMenu = screen.getByLabelText("Load SoundFonts");
-    expect(screen.getByRole("status").textContent).toContain("Waiting for silence to load Organ.sf2");
+    expect(screen.getByRole("status").textContent).toContain("Organ.sf2 loads when notes stop");
     // A saved reference with no copy here is not choosable: no Current SoundFont yet.
     expect(screen.queryByLabelText("Current SoundFont")).toBeNull();
     expect(within(loadMenu).getByRole("option", { name: "Organ.sf2" })).toBeTruthy();
@@ -283,7 +283,7 @@ describe("FluidSynth settings", () => {
     expect(within(screen.getByLabelText("Current SoundFont")).getByRole("option", { name: "Organ.sf2 (loaded)" })).toBeTruthy();
     expect(within(loadMenu).getByRole("option", { name: "Organ.sf2 (loaded)" })).toBeTruthy();
     expect(screen.getByText("Loaded: Organ.sf2")).toBeTruthy();
-    expect(screen.getByText("Could not reload: Missing.sf2")).toBeTruthy();
+    expect(screen.getByText("Couldn't reload Missing.sf2")).toBeTruthy();
   });
 
   it("discovers an unlisted browser copy and consolidates phone allocation failures across both menus", async () => {
@@ -297,7 +297,7 @@ describe("FluidSynth settings", () => {
       const menu = within(screen.getByLabelText(label));
       for (const name of names) expect(await menu.findByRole("option", { name: name + " (available)" })).toBeTruthy();
     }
-    expect(screen.getByText("Could not reload: " + names.slice(0, 4).join(", "))).toBeTruthy();
+    expect(screen.getByText("Couldn't reload " + names.slice(0, 4).join(", "))).toBeTruthy();
     expect(screen.queryByText(/RangeError/)).toBeNull();
   });
 
@@ -445,7 +445,7 @@ describe("FluidSynth settings", () => {
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: name } });
     fireEvent.click(screen.getByRole("button", { name: "Download to Hexatone" }));
-    await screen.findByText(/The player limit is/);
+    await screen.findByText(/too large to preload/);
     expect(nativeLoad).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Save Selected SoundFont" }));
     await vi.waitFor(() => expect(storageMock.save).toHaveBeenCalledWith(name, expect.objectContaining({ size: 3 })));
@@ -477,8 +477,8 @@ describe("FluidSynth settings", () => {
     expect(screen.getByRole("button", { name: "Cancel Download" }).disabled).toBe(false);
     expect(screen.queryByText(/Principal.sf2 exceeds/)).toBeNull();
     finish();
-    await screen.findByText(/Preload memory full/);
-    expect(screen.getAllByText(/Preload memory full/)).toHaveLength(1);
+    await screen.findByText(/Memory full; /);
+    expect(screen.getAllByText(/Memory full; /)).toHaveLength(1);
   });
 
   it("hides an earlier missing Principal recall when a manual Lute preload fails", async () => {
@@ -487,11 +487,11 @@ describe("FluidSynth settings", () => {
     fluidsynthMock.load.mockRejectedValue(new Error("SoundFont memory budget exceeded"));
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
       soundRecall={{ name: principal, preset: "0:3" }} />);
-    await screen.findByText(`Add ${principal} in Load SoundFonts.`);
     fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: lute } });
     fireEvent.click(screen.getByRole("button", { name: "Download to Hexatone" }));
-    await screen.findByText(/Preload memory full/);
-    expect(screen.queryByText(`Add ${principal} in Load SoundFonts.`)).toBeNull();
+    await screen.findByText(`Memory full; ${lute} loads when chosen`);
+    // The missing Principal is the FluidSynth notice's to report, not the panel's.
+    expect(screen.queryAllByRole("status").some(status => status.textContent.includes(principal))).toBe(false);
   });
 
   it("replaces a restore warning with one readable failure when the same bank is retried", async () => {
@@ -501,8 +501,8 @@ describe("FluidSynth settings", () => {
     fluidsynthMock.load.mockRejectedValueOnce(new Error(reason));
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
       restoreProgress={{ phase: "complete", unavailable: [{ name, reason }] }} />);
-    const message = /browser could not allocate memory/;
-    expect(screen.getByText("Could not reload: " + name)).toBeTruthy();
+    const message = /too large to preload/;
+    expect(screen.getByText("Couldn't reload " + name)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), {
       target: { files: [new File(["bank"], name)] },
     });
@@ -598,7 +598,7 @@ describe("FluidSynth settings", () => {
     const menu = await screen.findByLabelText("Current SoundFont");
     fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: name } });
     fireEvent.click(screen.getByRole("button", { name: "Unload" }));
-    const warning = name + " will unload when the player is silent.";
+    const warning = name + " unloads when notes stop";
     expect(screen.getByText(warning)).toBeTruthy();
     act(() => {
       fluidsynthMock.engine = { soundfontId: null, presets: [] };
@@ -642,7 +642,7 @@ describe("FluidSynth settings", () => {
     const onChange = vi.fn();
     const view = render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={onChange} />);
     fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), { target: { files: [file] } });
-    expect(await screen.findByText('Preload memory full. Please select the desired soundfont manually in "Current SoundFont".')).toBeTruthy();
+    expect(await screen.findByText(`Memory full; ${name} loads when chosen`)).toBeTruthy();
     expect(storageMock.store).toHaveBeenCalledWith(file, file);
     expect(readPerformanceBanks()).toEqual([{ name, url: "", preload: true, deviceCopy: true }]);
     expect(onChange).not.toHaveBeenCalled();
@@ -724,7 +724,7 @@ describe("FluidSynth settings", () => {
     const playback = await chooseCurrent("Next.sf2");
     fireEvent.click(await screen.findByRole("button", { name: "Cancel Load" }));
     expect(playback.value).toBe("Current.sf2");
-    expect(screen.getByText("SoundFont load cancelled.")).toBeTruthy();
+    expect(screen.queryByText(/loads when notes stop/)).toBeNull();
   });
 
   it("does not save a temporary working bank as offline again during recall", async () => {
@@ -836,9 +836,8 @@ describe("FluidSynth settings", () => {
       fluidsynthMock.load.mockResolvedValue({ presets: [{ bank: 0, program }] });
       render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={onChange}
         soundRecall={sound.soundfont} />);
-      expect(await screen.findByText(/Add PlainsoundHarpsichord.sf2 or PlainsoundHarpsichordLute.sf2/)).toBeTruthy();
       const library = screen.getByLabelText("Load SoundFonts");
-      expect(library.value).toBe("PlainsoundHarpsichordLute.sf2");
+      await vi.waitFor(() => expect(library.value).toBe("PlainsoundHarpsichordLute.sf2"));
       fireEvent.change(library, { target: { value: name } });
       expect(library.value).toBe(name);
       fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), {
@@ -882,7 +881,9 @@ describe("FluidSynth settings", () => {
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
       soundRecall={{ name: "Missing.sf2", preset: "0:4", volume: 30, reverb: 15,
         smoothing: { pressureMs: 100, expressionMs: 80, minimumMs: 10 } }} />);
-    expect(await screen.findByText("Add Missing.sf2 in Load SoundFonts.")).toBeTruthy();
+    await act(async () => {});
+    // The FluidSynth notice reports the missing bank; the panel stays quiet.
+    expect(screen.queryByText(/Missing.sf2/)).toBeNull();
     expect(fluidsynthMock.load).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -1101,7 +1102,7 @@ describe("FluidSynth settings", () => {
     fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), {
       target: { files: [new File(["text"], "notes.txt")] },
     });
-    expect(screen.getByText("Choose SoundFont files in .sf2 or .sf3 format.")).toBeTruthy();
+    expect(screen.getByText("Only .sf2 and .sf3 files")).toBeTruthy();
     expect(fluidsynthMock.load).not.toHaveBeenCalled();
   });
 });

@@ -67,7 +67,7 @@ it("identifies a cold restore waiting on held notes during startup", () => {
   const recall = { state: null, changes: new EventTarget() };
   const release = vi.fn();
   const view = render(<MissingSoundfontAlert recall={recall} waitingForRestore startingAudio onReleaseSustain={release} />);
-  expect(screen.getByRole("status").textContent).toContain("Waiting for all notes");
+  expect(screen.getByRole("status").textContent).toContain("Waiting for notes to end");
   fireEvent.click(screen.getByRole("button", { name: "Release Sustain" }));
   expect(release).toHaveBeenCalledOnce();
   view.rerender(<MissingSoundfontAlert recall={recall} />);
@@ -77,7 +77,7 @@ it("identifies a cold restore waiting on held notes during startup", () => {
 it("shows engine startup while FluidSynth output is off and clears on completion", () => {
   const recall = { state: { phase: "complete", revision: 2 }, changes: new EventTarget() };
   const view = render(<MissingSoundfontAlert recall={recall} enabled={false} startingAudio />);
-  expect(screen.getByRole("status").textContent).toBe("Starting Audio...");
+  expect(screen.getByRole("status").textContent).toBe("Starting audio…");
   view.rerender(<MissingSoundfontAlert recall={recall} enabled={false} startingAudio={false} />);
   expect(screen.queryByRole("status")).toBeNull();
 });

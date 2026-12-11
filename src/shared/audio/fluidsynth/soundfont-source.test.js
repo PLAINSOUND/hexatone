@@ -38,9 +38,9 @@ it("uses the bank already checked by recall instead of reading storage again", a
 
 it("never falls back to a download during automatic recall", async () => {
   storage.read.mockResolvedValue(null);
-  await expect(make().arrayBuffer()).rejects.toThrow("No stored copy");
+  await expect(make().arrayBuffer()).rejects.toThrow("no copy in this browser");
   storage.read.mockRejectedValue(new Error("Storage denied"));
-  await expect(make().arrayBuffer()).rejects.toThrow("Stored copy unavailable");
+  await expect(make().arrayBuffer()).rejects.toThrow("copy unavailable");
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -79,7 +79,7 @@ it("rejects incomplete downloads and releases their stream reader", async () => 
   const response = new Response(new Uint8Array([1, 2]), { headers: { "content-length": "3" } });
   fetch.mockResolvedValue(response);
   await expect(make({ allowDownload: true }).arrayBuffer()).rejects.toThrow(
-    "download was incomplete",
+    "download incomplete",
   );
   expect(response.body.locked).toBe(false);
 });

@@ -102,7 +102,7 @@ it("names the locally available slim bank without reading its bytes when recall 
   const recall = createSoundRecall(() => ({ beginPatch: vi.fn(), discardEdits: vi.fn() }));
   expect(await recall.recall(sound("Harpsichord"))).toBe(false);
   expect(recall.state).toMatchObject({ phase: "over-budget", name,
-    message: 'Preload memory full. Please select PlainsoundHarpsichordLute.sf2 manually in "Current SoundFont".' });
+    message: "Memory full; PlainsoundHarpsichordLute.sf2 loads when chosen" });
   expect(blob.arrayBuffer).not.toHaveBeenCalled();
   expect(fluid.load).not.toHaveBeenCalled();
 });

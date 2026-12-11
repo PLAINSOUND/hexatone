@@ -162,7 +162,7 @@ export function createSoundRecall(getBindings) {
         }
         if (!target) {
           const names = reference.fallback ? `${reference.name} or ${reference.fallback.name}` : reference.name;
-          return complete("missing", { message: `Add ${names} in Load SoundFonts.` });
+          return complete("missing", { name: names });
         }
 
         const player = peekFluidSynthEngine();
@@ -172,7 +172,7 @@ export function createSoundRecall(getBindings) {
         }
         const { active, candidate, source } = target;
         const manualLoad = () => complete("over-budget", { name: candidate.name, preset: candidate.preset,
-          message: `Preload memory full. Please select ${candidate.name} manually in "Current SoundFont".` });
+          message: `Memory full; ${candidate.name} loads when chosen` });
         const cache = peekFluidSynthEngine()?.soundfontCache;
         const admission = soundfontAdmission(target.fileBytes, cache);
         if (!admission.fitsAlone) return manualLoad();
@@ -214,7 +214,7 @@ export function createSoundRecall(getBindings) {
         const preset = chosen ? `${chosen.bank}:${chosen.program}` : candidate.preset;
         getBindings().updateBank(preset, !!source);
         return complete("complete", { name: candidate.name, preset, presets });
-      })().catch(error => complete("failed", { message: `SoundFont recall failed: ${soundfontErrorDetail(error)}` }));
+      })().catch(error => complete("failed", { message: `Couldn't load ${reference.name}: ${soundfontErrorDetail(error)}` }));
       return bankReady;
     },
     bankRemoved(reference) {

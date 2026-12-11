@@ -21,27 +21,27 @@ function memoryChoiceError(message, { source, preset, forceExtract = false, canE
 async function extractPlayablePreset(source, preferredPreset, signal) {
   const key = soundfontStorageKey(source);
   const bank = await readWorkingSoundfont(key);
-  if (!bank?.blob) throw new Error(`Could not read ${source.name} to extract its selected preset.`);
+  if (!bank?.blob) throw new Error(`Could not read ${source.name}`);
   const directory = await inspectPresetFile(bank.blob);
   const requested = directory.presets.some(preset => `${preset.bank}:${preset.program}` === preferredPreset)
     ? preferredPreset : directory.presets[0] && `${directory.presets[0].bank}:${directory.presets[0].program}`;
-  if (!requested) throw new Error(`${source.name} contains no usable presets.`);
+  if (!requested) throw new Error(`${source.name} has no usable presets`);
   let blob;
   try {
     blob = await extractPresetFile(directory, requested, size => {
       signal?.throwIfAborted();
       if (!soundfontAdmission(size, peekFluidSynthEngine()?.soundfontCache).fitsAlone)
-        throw memoryChoiceError("The extracted preset exceeds the current memory allotment.", {
+        throw memoryChoiceError("The preset is too large for this device.", {
           source, preset: requested, forceExtract: true,
         });
     });
   } catch (error) {
     if (error.code === "SOUNDFONT_MEMORY_CHOICE") throw error;
     if (isSoundfontAllocationError(error))
-      throw memoryChoiceError("The browser could not allocate memory to extract this preset.", {
+      throw memoryChoiceError("Not enough memory for this preset.", {
         source, preset: requested, forceExtract: true,
       });
-    throw new Error(`Could not extract the selected preset: ${error.message ?? error}`, { cause: error });
+    throw new Error(`Couldn't extract the preset: ${error.message ?? error}`, { cause: error });
   }
   const preset = directory.presets.find(item => `${item.bank}:${item.program}` === requested);
   const name = `${source.name.replace(/\.sf2$/i, "")} – ${preset?.name || "Preset"} (${requested.replace(":", "-")}).sf2`;
@@ -54,7 +54,7 @@ async function loadPlayableSoundfont(source, preferredPreset, fileBytes, {
   const cache = peekFluidSynthEngine()?.soundfontCache;
   const oversized = fileBytes != null && !soundfontAdmission(fileBytes, cache).fitsAlone;
   if (forceSelectedSound && oversized && !forceExtract) {
-    throw memoryChoiceError(`${source.name} exceeds the current memory allotment.`, {
+    throw memoryChoiceError(`${source.name} is too large for this device.`, {
       source, preset: preferredPreset, canExtract: true,
     });
   }
@@ -70,8 +70,8 @@ async function loadPlayableSoundfont(source, preferredPreset, fileBytes, {
     if (!forceSelectedSound ||
         !(isSoundfontAllocationError(error) || /SoundFont memory budget exceeded/i.test(error.message ?? ""))) throw error;
     throw memoryChoiceError(extracted
-      ? "The extracted preset exceeds the current memory allotment."
-      : `${source.name} could not fit in the current memory allotment.`, {
+      ? "The preset is too large for this device."
+      : `${source.name} is too large for this device.`, {
       source, preset, forceExtract: !!extracted, canExtract: !extracted, loadAttempted: true,
     });
   }
@@ -173,7 +173,7 @@ export async function restoreLocalSoundfont({ signal, preferredPreset, canLoadCo
     let bank;
     try { bank = await readWorkingSoundfont(key); }
     catch (error) {
-      if (forceSelectedSound) throw new Error(`Could not read the available copy of ${remembered.name}: ${error.message}`);
+      if (forceSelectedSound) throw new Error(`Couldn't read ${remembered.name}: ${error.message}`);
       return null;
     }
     if (!bank?.blob) {

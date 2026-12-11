@@ -33,7 +33,7 @@ async function readResponseWithProgress(response, onProgress) {
   }));
   const blob = await new Response(stream).blob();
   if (total && loaded !== total)
-    throw new Error(`SoundFont download was incomplete (${loaded} of ${total} bytes)`);
+    throw new Error("download incomplete");
   return blob;
 }
 
@@ -62,7 +62,7 @@ export function createSoundfontSource({
         if (error.name === "AbortError" || isSoundfontAllocationError(error)) throw error;
         if (!allowDownload)
           throw new Error(
-            "Stored copy unavailable. Add the bank again in Load SoundFonts.",
+            "copy unavailable",
             { cause: error },
           );
         onCacheError?.();
@@ -79,7 +79,7 @@ export function createSoundfontSource({
         return bytes;
       }
       if (!allowDownload)
-        throw new Error("No stored copy. Add the bank again in Load SoundFonts.");
+        throw new Error("no copy in this browser");
       let checkedSize;
       if (beforeRead) {
         checkedSize = await remoteSoundfontSize(url, signal);
@@ -91,7 +91,7 @@ export function createSoundfontSource({
       signal?.throwIfAborted();
       onPhase?.("Downloading");
       const response = await fetch(url, { mode: "cors", signal });
-      if (!response.ok) throw new Error(`SoundFont download failed (${response.status})`);
+      if (!response.ok) throw new Error(`download failed (${response.status})`);
       const actualSize = responseFileSize(response);
       if (beforeRead && actualSize && actualSize !== checkedSize) {
         try { await beforeRead(actualSize); }

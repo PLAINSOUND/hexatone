@@ -40,12 +40,12 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, w
   const manual = useSoundRecallState(recall, () => recall.manualProgress);
   const pending = manual ?? state;
   const waiting = pending?.phase === "waiting" || waitingForRestore;
-  const progress = waiting ? "Waiting for all notes to be released..." :
-    manual?.phase === "starting" ? "Starting FluidSynth…" :
-    startingAudio && !(enabled && (missing || overBudget)) ? "Starting Audio..." :
-    pending?.phase === "loading" ? `Loading SoundFont: ${pending.name}…` : null;
+  const progress = waiting ? "Waiting for notes to end…" :
+    manual?.phase === "starting" ? "Starting audio…" :
+    startingAudio && !(enabled && (missing || overBudget)) ? "Starting audio…" :
+    pending?.phase === "loading" ? `Loading ${pending.name}…` : null;
   if ((!enabled && !progress) || (!progress && !missing && !overBudget) || (!manual && dismissed === revision)) return children ?? null;
-  const missingMessage = `FluidSynth has no SoundFont (${reference?.name}) in this browser.`;
+  const missingMessage = `FluidSynth has no SoundFont${reference?.name ? ` (${reference.name})` : ""} in this browser.`;
   return <AudioRecoveryAlert
     onReleaseSustain={waiting ? onReleaseSustain : undefined}
     message={progress ?? (overBudget ? state.message : missingMessage)}

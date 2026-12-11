@@ -266,7 +266,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
     setBusy(false);
     setLoadingProgress(null);
     setSelectedBankName(source?.name ?? "");
-    setStatus(waitingForSilence ? "SoundFont load cancelled." : "Download cancelled.");
+    setStatus("");
   };
 
   const changeSmoothing = (key, value, commit = false) => {
@@ -295,7 +295,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
     const preferredPreset = requestedPreset ?? soundPreset ?? readSavedPreset(soundfontStorageKey(source)) ??
       (source.name === localStorage.getItem(LAST_BANK_KEY) ? settings.fluidsynth_preset : undefined);
     setBusy(true);
-    setStatus(source.url ? "" : `${loaded ? "Replacing" : "Loading"} ${source.name}…`);
+    setStatus("");
     setStorageStatus("");
     setLoadingProgress({
       name: source.name,
@@ -315,7 +315,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
         const blob = await extractPresetFile(index.directory, requestedPreset, size => {
           signal.throwIfAborted();
           if (!soundfontAdmission(size, peekFluidSynthEngine()?.soundfontCache ?? cache).fitsAlone)
-            throw Object.assign(new Error("The selected preset alone exceeds the player memory limit."), {
+            throw Object.assign(new Error(`${libraryName} is too large for this device.`), {
               code: "SOUNDFONT_MEMORY_CHOICE", forceExtract: true,
             });
         });
@@ -354,7 +354,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
             if (current()) setStorageStatus("");
             if (restoresOnReload("soundfonts")) void navigator.storage?.persist?.().catch(() => {});
           } catch (error) {
-            if (current()) setStorageStatus(`Couldn’t save a browser copy of ${bankSource.name}. ${error.message}`);
+            if (current()) setStorageStatus(`${bankSource.name} not saved in browser: ${error.message}`);
           }
         },
       });
@@ -393,7 +393,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       return true;
     } catch (error) {
       if (!current() || error.name === "AbortError") return;
-      setStatus(`SoundFont load failed: ${soundfontErrorDetail(error)}`);
+      setStatus(`Couldn't load ${libraryName}: ${soundfontErrorDetail(error)}`);
       if (error.code === "SOUNDFONT_MEMORY_CHOICE") {
         setMemoryChoice({ name: libraryName, preset: requestedPreset, canExtract: false,
           forceExtract: true, message: error.message });
@@ -402,16 +402,16 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       }
       if (individualPreset && isSoundfontAllocationError(error)) {
         setMemoryChoice({ name: libraryName, preset: requestedPreset, canExtract: false,
-          forceExtract: true, message: "The browser could not allocate memory for this extracted preset." });
-        setStatus("The browser could not allocate memory for this extracted preset.");
+          forceExtract: true, message: "Not enough memory for this preset." });
+        setStatus("Not enough memory for this preset.");
         return false;
       }
       if (!individualPreset && manual && isSoundfontAllocationError(error)) {
         allocationFailures.current.add(soundfontStorageKey(source));
         setSelectedBankName(libraryName);
         setMemoryChoice({ name: libraryName, preset: preferredPreset, canExtract: true, forceExtract: false,
-          message: "The player could not allocate memory for the whole SoundFont." });
-        setStatus("The player could not allocate memory for the whole SoundFont. Choose an individual preset to extract.");
+          message: `${libraryName} is too large for this device.` });
+        setStatus(`${libraryName} is too large for this device; choose a preset to extract.`);
         return false;
       }
       if (individualPreset) return false; // Keep the full bank browsable for another selection.
@@ -547,14 +547,14 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
     if (!requestedPreset && bankState(bank) === "available" && bankExceedsBudget) {
       allocationFailures.current.add(soundfontStorageKey(bank));
       setMemoryChoice({ name: bank.name, preset: bankPreset, canExtract: true, forceExtract: false,
-        message: `${bank.name} exceeds the current memory allotment.` });
-      setStatus(`${bank.name} exceeds the current memory allotment. Choose an individual preset to extract.`);
+        message: `${bank.name} is too large for this device.` });
+      setStatus(`${bank.name} is too large for this device; choose a preset to extract.`);
       return;
     }
     const deviceDownloadOnly = isMobileDevice() && isLargeHostedSoundfont(name);
     if (deviceDownloadOnly && !bankState(bank)) {
       setLibraryBankName(name);
-      setStatus("Choose Download to Device in Load SoundFonts to save the full bank.");
+      setStatus("Use Download to Device to save the full bank.");
       return;
     }
     const controller = new AbortController();
@@ -570,15 +570,15 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
         if (downloaded) {
           try { await storeSoundfontCopy(file, blob); }
           catch (error) {
-            if (!controller.signal.aborted) setStorageStatus(`Couldn’t save a browser copy of ${file.name}. ${error.message}`);
+            if (!controller.signal.aborted) setStorageStatus(`${file.name} not saved in browser: ${error.message}`);
           }
           file.cachedBankKey = soundfontStorageKey(file);
         }
         if (!soundfontAdmission(blob.size, peekFluidSynthEngine()?.soundfontCache).fitsAlone) {
           allocationFailures.current.add(soundfontStorageKey(file));
           setMemoryChoice({ name: file.name, preset: bankPreset, canExtract: true, forceExtract: false,
-            message: `${file.name} exceeds the current memory allotment.` });
-          setStatus(`${file.name} exceeds the current memory allotment. Choose an individual preset to extract.`);
+            message: `${file.name} is too large for this device.` });
+          setStatus(`${file.name} is too large for this device; choose a preset to extract.`);
           controller.abort();
           controller.signal.throwIfAborted();
         }
@@ -595,7 +595,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
   const extractSelectedPreset = () => {
     if (!memoryChoice?.canExtract || !memoryChoice.preset) return;
     if (!index?.directory) {
-      setStatus("Reading the available bank so its preset can be extracted…");
+      setStatus("Reading the bank…");
       return;
     }
     selectSoundfont(memoryChoice.name, memoryChoice.preset);
@@ -805,8 +805,8 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
           </>}
           </>}
 
-      {recalled?.phase === "waiting" && <p class="settings-form__feedback" role="status">
-        Waiting for silence to load {recalled.name}…
+      {recalled?.phase === "waiting" && !busy && <p class="settings-form__feedback" role="status">
+        {recalled.name} loads when notes stop
       </p>}
       {busy && loadingProgress ? (
         <div
@@ -814,29 +814,17 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
           role="status"
           aria-live="polite"
         >
-          <p>
-            {loadingProgress.phase} {loadingProgress.name}
-            {loadingProgress.url ? (
-              <>
-                {" — "}
-                <a href={loadingProgress.url} target="_blank" rel="noreferrer">
-                  {loadingProgress.url}
-                </a>
-              </>
-            ) : null}
-          </p>
-          {loadingProgress.phase !== "Downloading" ? null : loadingProgress.percent == null ? (
-            <p>Download progress unavailable</p>
-          ) : (
-            <p>
-              <progress
-                aria-label={`Loading ${loadingProgress.name}`}
-                max="100"
-                value={loadingProgress.percent}
-              />{" "}
-              {loadingProgress.percent}%
-            </p>
-          )}
+          {loadingProgress.phase === "Waiting for silence to load"
+            ? <p>{loadingProgress.name} loads when notes stop</p>
+            : <p>
+              {loadingProgress.phase === "Downloading" ? "Downloading" : "Loading"} {loadingProgress.name}
+              {loadingProgress.phase === "Downloading" && <>
+                {" "}
+                <progress aria-label={`Loading ${loadingProgress.name}`} max="100"
+                  value={loadingProgress.percent ?? undefined} />
+                {loadingProgress.percent != null && ` ${loadingProgress.percent}%`}
+              </>}
+            </p>}
         </div>
       ) : currentMessage ? (
         <div class="settings-form__feedback">
@@ -848,8 +836,8 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
             </button>}
           </div>}
           {memoryChoice?.canExtract && memoryChoice.preset && !index?.directory &&
-            <p>Reading the available bank so its preset can be extracted…</p>}
-          {memoryChoice?.canExtract && !memoryChoice.preset && <p>Select a preset in the Preset menu to extract it.</p>}
+            <p>Reading the bank…</p>}
+          {memoryChoice?.canExtract && !memoryChoice.preset && <p>Choose a preset to extract.</p>}
         </div>
       ) : null}
         </>
