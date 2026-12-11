@@ -130,10 +130,13 @@ it.each([
     const quietRecall = loadFluidSynthSoundFont(source, {
       preferredPreset: "2:7", retainSoundingVoices: true, onWaitingForSilence: waitForSilence,
     }).then(readyToPlay);
-    await vi.waitFor(() => expect(waitForSilence).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(engine.pendingSoundfont).toBeTruthy());
+    expect(waitForSilence).not.toHaveBeenCalled();
     expect(readyToPlay).not.toHaveBeenCalled();
     const [request] = nodes[0].port.postMessage.mock.lastCall;
     expect(request).toMatchObject({ type: "replace-soundfont", waitForSilence: true });
+    nodes[0].emit({ type: "soundfont-waiting", requestId: request.requestId });
+    expect(waitForSilence).toHaveBeenCalledOnce();
     nodes[0].emit({ type: "soundfont-loaded", requestId: request.requestId, deferredCommit: true,
       soundfontId: 1, presets: [{ bank: 2, program: 7 }] });
     await quietRecall;

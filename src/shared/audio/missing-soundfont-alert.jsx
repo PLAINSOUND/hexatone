@@ -33,7 +33,7 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, w
       (engine?.soundfontId != null && engine.soundfontSource?.name === bank.name &&
         origin.preset === engine.selectedPreset?.bank + ":" + engine.selectedPreset?.program);
   });
-  const missing = !hasCopy && !hasPreset && !available && !engine?.pendingSoundfont && (state?.phase === "missing" ||
+  const missing = !!reference?.name && !hasCopy && !hasPreset && !available && !engine?.pendingSoundfont && (state?.phase === "missing" ||
     ((lookupComplete || state?.phase === "complete") && (!state || state.phase === "complete")));
   const revision = state?.revision ?? 0;
   const overBudget = state?.phase === "over-budget" && !available && !hasPreset;
@@ -45,7 +45,7 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, w
     startingAudio && !(enabled && (missing || overBudget)) ? "Starting Audio..." :
     pending?.phase === "loading" ? `Loading SoundFont: ${pending.name}…` : null;
   if ((!enabled && !progress) || (!progress && !missing && !overBudget) || (!manual && dismissed === revision)) return children ?? null;
-  const missingMessage = `FluidSynth has no SoundFont${reference?.name ? ` (${reference.name})` : ""} in this browser.`;
+  const missingMessage = `FluidSynth has no SoundFont (${reference?.name}) in this browser.`;
   return <AudioRecoveryAlert
     onReleaseSustain={waiting ? onReleaseSustain : undefined}
     message={progress ?? (overBudget ? state.message : missingMessage)}

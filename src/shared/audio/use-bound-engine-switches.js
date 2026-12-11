@@ -31,7 +31,7 @@ export function useBoundEngineSwitches({ settings, keysRef, soundRecall, onChang
       if (signal.aborted) return;
       const preset = result.selectedPreset;
       if (preset) setSettings(current => ({ ...current, fluidsynth_preset: preset.bank + ":" + preset.program }));
-    })
+    }, soundRecall.state?.reference)
       .catch(error => { if (!controller.signal.aborted) onError(error); })
       .finally(() => { if (boundFluidStart.current === controller) boundFluidStart.current = null; });
   };

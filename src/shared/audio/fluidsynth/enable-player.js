@@ -10,13 +10,16 @@ export async function enableFluidPlayer(canLoadColdBank, signal, load, currentRe
   if (wasDeclined) setFluidSynthDeclined(false);
   const engine = await getFluidSynthEngine(canLoadColdBank, { signal });
   signal.throwIfAborted();
-  const sounds = loadUserSounds();
-  const selected = findSound(restoreSelection(sounds).selection, sounds);
-  const presetBank = currentReference ?? selected?.soundfont;
+  let presetBank = currentReference;
+  if (!presetBank) {
+    const sounds = loadUserSounds();
+    presetBank = findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
+  }
   const reference = wasDeclined ? presetBank : readManualSoundfont() ??
     (presetBank?.name ? presetBank : readRememberedSoundfont());
   if (engine.soundfontId != null) {
     if (!await ensureFluidSynthEngineAwake()) throw new Error("FluidSynth could not resume.");
+    signal.throwIfAborted();
     const active = matchSoundfontVariant(reference, engine.soundfontSource?.name);
     if (!reference || (active && !wasDeclined)) return;
     if (active) return load(engine.soundfontSource, signal, active.preset);

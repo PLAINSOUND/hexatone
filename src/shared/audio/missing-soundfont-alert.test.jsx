@@ -29,6 +29,14 @@ it("waits for lookup, clears when a bank loads, and reports a missing requested 
   expect(screen.queryByRole("status")).toBeNull();
 });
 
+it("allows FluidSynth to start with an empty bank when Hammond is selected", () => {
+  sessionStorage.setItem(ACTIVE_SOUND_KEY, JSON.stringify({ builtinName: "Hammond" }));
+  bank.engine = {};
+  const recall = { state: null, changes: new EventTarget() };
+  render(<MissingSoundfontAlert enabled lookupComplete recall={recall} />);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
 it("reports missing Principal after restoring Baroque Organ with only Gedackt resident", () => {
   sessionStorage.setItem(ACTIVE_SOUND_KEY, JSON.stringify({ builtinName: "Baroque Organ" }));
   const recall = { state: null, changes: new EventTarget() };

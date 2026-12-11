@@ -656,10 +656,10 @@ async function openFluidSynthEngine() {
   return enginePromise;
 }
 
-export async function getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence } = {}) {
+export async function getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence, onLoadingBank } = {}) {
   signal?.throwIfAborted();
   // Compiling WASM on the audio worklet also needs a gap on first activation.
-  if (!engine && !enginePromise) await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
+  if (!engine && !enginePromise) await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence, onLoadingBank);
   signal?.throwIfAborted();
   const active = await openFluidSynthEngine();
   if (restoringBanks) await restoringBanks.promise;
@@ -695,7 +695,7 @@ export async function getFluidSynthEngine(canLoadColdBank, { signal, onWaitingFo
   return active;
 }
 
-export async function waitForColdBankGap(canLoad, signal, onWaiting) {
+export async function waitForColdBankGap(canLoad, signal, onWaiting, onReady) {
   if (!canLoad || canLoad()) return;
   onWaiting?.();
   do {
@@ -710,10 +710,11 @@ export async function waitForColdBankGap(canLoad, signal, onWaiting) {
     });
     signal?.throwIfAborted();
   } while (!canLoad());
+  onReady?.();
 }
 
 export async function loadFluidSynthSoundFont(file, options = {}) {
-  const { canLoadColdBank, signal, onWaitingForSilence } = options;
+  const { canLoadColdBank, signal, onWaitingForSilence, onLoadingBank } = options;
   if (!file) throw new Error("Choose a SoundFont file first");
   const detail = { bank: file.name, operation: options.prepareOnly ? "preload" : "select" };
   recordAudioRuntime("fluidsynth-soundfont-load-start", detail);
@@ -724,7 +725,7 @@ export async function loadFluidSynthSoundFont(file, options = {}) {
         throw new Error("Audio is suspended. Activate audio before loading SoundFonts.");
       }
     }
-    const active = await getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence });
+    const active = await getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence, onLoadingBank });
     const result = await loadBankIntoEngine(active, file, options);
     recordAudioRuntime("fluidsynth-soundfont-load-complete", { ...detail, currentBank: active.soundfontSource?.name });
     return result;
@@ -802,7 +803,7 @@ async function loadBankIntoEngine(active, file, {
     const beforeRead = async fileBytes => {
       const admission = soundfontAdmission(fileBytes, active.soundfontCache);
       if (!admission.fitsAlone || admission.fitsAlongside) return;
-      await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
+      await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence, onLoadingBank);
       const node = active.node;
       const room = waitForMessage(node, data => data.type === "soundfont-room-result" &&
         data.requestId === requestId, true, Infinity, { signal, observe: data => {
@@ -829,7 +830,7 @@ async function loadBankIntoEngine(active, file, {
     stage("storeCopy");
     signal?.throwIfAborted();
     if (engine !== active) throw new DOMException("FluidSynth was turned off", "AbortError");
-    await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence);
+    await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence, onLoadingBank);
     stage("gapWait");
     if (engine !== active) throw new DOMException("FluidSynth was turned off", "AbortError");
     const replacing = active.soundfontId != null;
@@ -844,11 +845,10 @@ async function loadBankIntoEngine(active, file, {
         if (data?.type === "memory-snapshot" && data.phase === "before-soundfont-load") trace.memoryBefore = data.memory;
         if (data?.type === "soundfont-commit-ready" && matchRequest(data)) stage("stagedWait");
         if (data?.type === "soundfont-loading" && matchRequest(data)) onLoadingBank?.();
-        if (data?.type === "soundfont-waiting" && matchRequest(data) && onLoadingBank) onWaitingForSilence?.();
+        if (data?.type === "soundfont-waiting" && matchRequest(data)) onWaitingForSilence?.();
         if (data?.type === "soundfont-staged" && matchRequest(data)) {
           stage("transfer");
           if (!prepareOnly) active.pendingSoundfont = { source, cacheKey, requestId, preferredPreset: requestedPreset };
-          if (!onLoadingBank) onWaitingForSilence?.();
         }
       },
     });
