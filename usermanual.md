@@ -465,7 +465,7 @@ Enable the sample engine, choose an `Instrument`, and set its `Volume`. The libr
 | (available) | The browser has a copy. `Load` prepares it for smooth switching in performance; selecting it in Current SoundFont plays it. |
 | (loaded) | The bank is in player memory. `Unload` releases it when safe; `Remove` also deletes the browser copy. `Save Current SoundFont` saves the playing bank to your device. |
 
-Before a performance, load your banks and check `SoundFonts in memory`. The memory allotment is 384 MiB on phones and tablets and 2,048 MiB on desktop. When a new bank needs more space, the player can unload older eligible banks.
+Before a performance, load your banks and check `Memory`. The estimated bank budget is 3 GiB on desktop and 1 GiB on iPhone and iPad. Android uses 512 MiB below 4 GB of reported memory, 1 GiB from 4 GB, and 2 GiB from 8 GB. When Android does not report memory, the budget is 1 GiB. When a new bank needs more space, the player can unload older eligible banks.
 
 Selecting a sound chooses its bank automatically when available. With `Change patches immediately and rearticulate` off (the default), new notes use the new patch and held notes finish with their old timbre. Turn it on to retrigger held notes once the new sound is ready. If a bank still has to load, release the notes or use `Release Sustain` in the alert.
 

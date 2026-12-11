@@ -31,7 +31,6 @@ import { Suspense, lazy } from "preact/compat";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "preact/hooks";
 import { canLoadColdSoundfont, readPerformanceBanks } from "./shared/audio/fluidsynth/performance-banks.js";
 import { peekFluidSynthEngine, stopFluidSynthEngine } from "./shared/audio/fluidsynth/index.js";
-import { increaseSoundfontCacheBudget, nextSoundfontCacheBudget, formatSoundfontMemoryLimit } from "./shared/audio/fluidsynth/cache-budget.js";
 import { fluidSynthDeclined, setFluidSynthDeclined, rememberSoundSession, restoreSoundOnReload } from "./shared/persistence/io-reload-policy.js";
 
 import Keyboard from "./shared/keyboard/index.js";
@@ -1272,9 +1271,6 @@ const App = () => {
               setSoundfontRecoveryChoice({
                 message: error.message,
                 canExtract: error.canExtract,
-                forceExtract: error.forceExtract,
-                loadAttempted: error.loadAttempted,
-                nextBudget: nextSoundfontCacheBudget(),
               });
             } else setSoundfontRecoveryChoice(null);
             return { error };
@@ -1330,20 +1326,16 @@ const App = () => {
     (!soundfontLookupComplete && !!settings.output_fluidsynth && peekFluidSynthEngine()?.soundfontId == null) ||
     (audioRecovery.needsStart() && (enginesLoading || engineStartupErrors.length > 0));
 
-  const resolveSoundfontMemoryChoice = async action => {
+  const extractRecoveryPreset = async () => {
     const choice = soundfontRecoveryChoice;
     if (!choice || soundfontRecoveryChoiceBusyRef.current) return;
     soundfontRecoveryChoiceBusyRef.current = true;
     setSoundfontRecoveryChoiceBusy(true);
     try {
       await primeAudioFromUserInteraction();
-      if (action === "increase") {
-        if (!choice.nextBudget) throw new Error("No higher SoundFont memory allotment is available on this device.");
-        if (!increaseSoundfontCacheBudget()) throw new Error("The SoundFont memory allotment could not be increased.");
-      }
       if (peekFluidSynthEngine()) await audioRecovery.restartFluidSynthWorklet();
       const restored = await restoreRememberedSoundfont({ forceSelectedSound: true,
-        forceExtract: action === "extract" || choice.forceExtract });
+        forceExtract: true });
       if (restored?.error) return;
       const recovered = await restoreBuiltInAudio();
       if (!recovered) return;
@@ -5947,12 +5939,8 @@ const App = () => {
   const recoveryAlert = bannerMessage && (
     <AudioRecoveryAlert
           message={bannerMessage}
-          onIncreaseMemory={soundfontRecoveryChoice?.nextBudget
-            ? () => void resolveSoundfontMemoryChoice("increase") : undefined}
-          increaseMemoryLabel={soundfontRecoveryChoice?.nextBudget
-            ? `Increase Memory allotment to ${formatSoundfontMemoryLimit(soundfontRecoveryChoice.nextBudget)} and restart audio engines` : undefined}
           onExtractBank={soundfontRecoveryChoice?.canExtract
-            ? () => void resolveSoundfontMemoryChoice("extract") : undefined}
+            ? () => void extractRecoveryPreset() : undefined}
           choiceBusy={soundfontRecoveryChoiceBusy}
           activateLabel={safariStartPrompt || !userHasInteracted ? "Start Audio" : "Retry"}
           onActivate={async () => {

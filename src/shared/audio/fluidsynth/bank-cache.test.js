@@ -192,7 +192,7 @@ it("admits the 400, 400 and 80 MiB performance banks within the desktop budget",
   }
   expect(p.port.postMessage).toHaveBeenNthCalledWith(p.port.postMessage.mock.calls.length - 1, expect.objectContaining({
     type: "soundfont-cache", preparedKeys: ["Organ", "Harpsichord", "Srutibox"],
-    estimatedBytes: 1760 * 1024 * 1024, budgetBytes: 2048 * 1024 * 1024,
+    estimatedBytes: 1760 * 1024 * 1024, budgetBytes: 3072 * 1024 * 1024,
   }));
   expect(p.port.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: "soundfont-loaded", cacheKey: "Srutibox" }));
 });

@@ -80,14 +80,10 @@ and queued MIDI releases. New attacks select their bank and program on the
 allocated channel. Four groups of 64 channels can lend unused channels to one
 another, with independent MTS tuning in banks 0 and 1.
 Recently used native banks and their virtual files share an estimated memory
-budget of 2 GiB on desktop and 384 MiB on phones and tablets (twice file bytes).
-When a selected bank does not fit, the app offers extraction of its selected
-preset or an explicit increase to the next cache limit. Desktop can increase to
-3 GiB; phones and tablets can increase through 768 MiB to 1 GiB. The increased
-limit is saved for this browser and takes effect after the FluidSynth worklet
-restarts. It is an accounting limit, not RAM reserved up front; the WASM heap
-can grow on demand up to 3 GiB. The cache budget is an estimate based on bank
-file size, so browser and device memory limits can still prevent an allocation.
+budget of 3 GiB on desktop and 1 GiB on iPhone and iPad. Android uses
+512 MiB, 1 GiB or 2 GiB depending on reported device memory.
+Admission estimates twice the file size. The heap grows on demand, and actual
+allocations may fail earlier. A single preset can be extracted from an oversized bank.
 The selected bank is always retained;
 playing voices temporarily pin other banks. Eviction runs only when native
 voices and the audible reverb tail are idle. Cache state and staged-byte counts are exposed in diagnostics.

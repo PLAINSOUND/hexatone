@@ -1,44 +1,25 @@
-import { isMobileDevice } from "../../ui/device.js";
+import { isAppleTouchDevice, isMobileDevice } from "../../ui/device.js";
 
 const MiB = 1024 * 1024;
 const GiB = 1024 * MiB;
-export const SOUNDFONT_MEMORY_LIMIT_KEY = "fluidsynth_soundfont_memory_limit";
+// The FluidSynth WebAssembly heap is built with MAXIMUM_MEMORY = 3 GiB.
+const HEAP_CEILING = 3 * GiB;
 
-const budgetSteps = device => isMobileDevice(device)
-  ? [384, 768, 1024].map(value => value * MiB)
-  : [2048, 3072].map(value => value * MiB);
-
-export function soundfontCacheBudgetMaximum(device = globalThis.navigator) {
-  return budgetSteps(device).at(-1);
+// Android Chromium reports navigator.deviceMemory in GB (rounded down to a
+// power of two, capped at 8). iOS exposes nothing, and WebKit can end the tab
+// without a catchable error when memory runs out, so it gets a fixed 1 GiB.
+function deviceAllowance(device) {
+  if (!isMobileDevice(device)) return HEAP_CEILING;
+  if (isAppleTouchDevice(device)) return 1 * GiB;
+  const reported = Number(device?.deviceMemory);
+  if (!Number.isFinite(reported) || reported <= 0) return 1 * GiB;
+  if (reported >= 8) return 2 * GiB;
+  if (reported >= 4) return 1 * GiB;
+  return 512 * MiB;
 }
 
-// Use the same mobile/tablet detection as audio recovery, independent of zoom
-// and viewport size. Touchscreen laptops retain the desktop allowance. The
-// larger limits are opt-in and only take effect after the worklet is restarted.
 export function soundfontCacheBudget(device = globalThis.navigator) {
-  const steps = budgetSteps(device);
-  try {
-    const saved = Number(localStorage.getItem(SOUNDFONT_MEMORY_LIMIT_KEY));
-    if (steps.includes(saved)) return saved;
-  } catch { /* Storage restrictions retain the device default. */ }
-  return steps[0];
-}
-
-export function nextSoundfontCacheBudget(device = globalThis.navigator) {
-  const current = soundfontCacheBudget(device);
-  return budgetSteps(device).find(step => step > current) ?? null;
-}
-
-export function increaseSoundfontCacheBudget(device = globalThis.navigator) {
-  const next = nextSoundfontCacheBudget(device);
-  if (!next) return null;
-  try { localStorage.setItem(SOUNDFONT_MEMORY_LIMIT_KEY, String(next)); }
-  catch { throw new Error("Could not save the increased SoundFont memory allotment in this browser."); }
-  return next;
-}
-
-export function formatSoundfontMemoryLimit(bytes) {
-  return bytes % GiB === 0 ? `${bytes / GiB} GiB` : `${Math.round(bytes / MiB)} MiB`;
+  return Math.min(deviceAllowance(device), HEAP_CEILING);
 }
 
 // Mirror the worklet estimate before asking the browser to allocate bank bytes.
