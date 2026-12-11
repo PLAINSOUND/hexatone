@@ -25,7 +25,7 @@ function loadFailures(failures) {
   return [...messages].join(" · ");
 }
 
-export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove, name, onSelectName, activeBankName, hasBrowserCopy, request, cache, disabled, canLoadColdBank, onBrowsePresets, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, children }) {
+export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove, name, onSelectName, activeBankName, hasBrowserCopy, request, cache, disabled, canLoadColdBank, onBrowsePresets, banks, onRemember, onBankAvailableOrDownloading, onBanksLoaded, onManualSelection, playbackBanks, bankState, localFiles, onReplaceForMemory, bankLabel, feedbackOwner, restoreProgress, hidden = false, children }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const [status, setStatus] = useState("");
@@ -218,6 +218,8 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
       if (failed.length) setStatus(`Couldn't remove ${failed.join(", ")}`);
     } finally { setBusy(false); }
   }
+  // Hidden stays mounted, so collapsing never aborts a load in progress.
+  if (hidden) return null;
   return <>
     {/* Any .sf2/.sf3 imported here joins the Load SoundFonts menu. */}
     <div class="preset-actions preset-actions--end fluidsynth-settings__import-row">

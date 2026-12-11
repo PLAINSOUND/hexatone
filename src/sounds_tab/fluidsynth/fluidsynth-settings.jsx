@@ -698,7 +698,8 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
 
       {!settings.output_fluidsynth && currentMessage && <p role="status" class="settings-form__feedback">{currentMessage}</p>}
 
-      <PrepareSoundfonts onBusyChange={setPreparing} onLoadStart={cancelStartupRestore} onRemove={removeBank} name={presetOrigins.get(libraryBankName)?.name ?? (libraryBankName || playingOrigin?.name || "")} onSelectName={setLibraryBankName} hasBrowserCopy={hasBrowserCopy} activeBankName={() => peekFluidSynthEngine()?.soundfontSource?.name} feedbackOwner={feedbackOwner} onManualSelection={() => { setFeedbackOwner("preload"); setStatus(""); setStorageStatus(""); }} request={preparationRequest} onBanksLoaded={selectPreparedSoundBank} onBankAvailableOrDownloading={name => { if (matchSoundfontVariant(requiredBank, name)) dismissBankNotice(); }} cache={cache} disabled={busy || recallPending} canLoadColdBank={canLoadColdBank}
+      {/* Off and collapsed, the player shows only its on/off row. */}
+      <PrepareSoundfonts hidden={!settings.output_fluidsynth && collapsed} onBusyChange={setPreparing} onLoadStart={cancelStartupRestore} onRemove={removeBank} name={presetOrigins.get(libraryBankName)?.name ?? (libraryBankName || playingOrigin?.name || "")} onSelectName={setLibraryBankName} hasBrowserCopy={hasBrowserCopy} activeBankName={() => peekFluidSynthEngine()?.soundfontSource?.name} feedbackOwner={feedbackOwner} onManualSelection={() => { setFeedbackOwner("preload"); setStatus(""); setStorageStatus(""); }} request={preparationRequest} onBanksLoaded={selectPreparedSoundBank} onBankAvailableOrDownloading={name => { if (matchSoundfontVariant(requiredBank, name)) dismissBankNotice(); }} cache={cache} disabled={busy || recallPending} canLoadColdBank={canLoadColdBank}
         onBrowsePresets={name => {
           allocationFailures.current.add(soundfontStorageKey({ name }));
           setSelectedBankName(name);

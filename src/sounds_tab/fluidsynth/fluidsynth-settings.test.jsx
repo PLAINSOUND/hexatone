@@ -888,6 +888,23 @@ describe("FluidSynth settings", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("hides the bank library while the player is off and collapsed", () => {
+    sessionStorage.setItem("hexatone_fluidsynth_collapsed", "true");
+    fluidsynthMock.engine = { soundfontId: 1, soundfontSource: { name: "MyOrgan.sf2" },
+      presets: [{ bank: 0, program: 0, name: "Organ" }] };
+    const view = render(<FluidSynthSettings settings={{ output_fluidsynth: false }} onChange={vi.fn()} />);
+    expect(screen.getByLabelText("Use FluidSynth output")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Import Local SoundFont(s)" })).toBeNull();
+    expect(screen.queryByLabelText("Load SoundFonts")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show SoundFont Player settings" }));
+    expect(screen.getByRole("button", { name: "Import Local SoundFont(s)" })).toBeTruthy();
+    expect(screen.getByLabelText("Load SoundFonts")).toBeTruthy();
+    view.unmount();
+    sessionStorage.setItem("hexatone_fluidsynth_collapsed", "true");
+    render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Import Local SoundFont(s)" })).toBeTruthy();
+  });
+
   it("collapses only smoothing with the shared toggle and remembers the choice", () => {
     sessionStorage.removeItem("hexatone_fluidsynth_collapsed");
     localStorage.setItem("fluidsynth_internal_smoothing", JSON.stringify({ pressureMs: 100, expressionMs: 80, minimumMs: 20 }));
