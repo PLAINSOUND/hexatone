@@ -159,8 +159,8 @@ it("lets an explicit recall supersede active-bank restore while completing saved
     .toEqual([["Organ.sf2", false], ["Lute.sf2", true]]);
 });
 
-it("makes Default's available Gedackt current before preloading another window's remembered banks", async () => {
-  const name = "PlainsoundOrganGedackt.sf2";
+it("makes Default's full Organ current on a laptop before preloading another window's remembered banks", async () => {
+  const name = "PlainsoundOrgan.sf2";
   rememberPerformanceBanks([], [{ name: "Organ.sf2" }], true);
   mocks.read.mockResolvedValue({ blob: new Blob(["bank"]) });
   mocks.load.mockResolvedValue({ presets: [] });

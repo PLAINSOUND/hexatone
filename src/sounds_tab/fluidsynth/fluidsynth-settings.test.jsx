@@ -114,7 +114,7 @@ describe("FluidSynth settings", () => {
       expect(onChange).toHaveBeenCalledWith("output_fluidsynth", true);
       expect(fluidSynthDeclined()).toBe(false);
       await vi.waitFor(() => expect(fluidsynthMock.load).toHaveBeenCalledWith(
-        expect.objectContaining({ name: "PlainsoundOrganGedackt.sf2" }), expect.objectContaining({ preferredPreset: "0:1" })));
+        expect.objectContaining({ name: "PlainsoundOrgan.sf2" }), expect.objectContaining({ preferredPreset: "0:1" })));
       expect(picker).not.toHaveBeenCalled();
     } finally { picker.mockRestore(); }
   });
@@ -793,14 +793,14 @@ describe("FluidSynth settings", () => {
     expect(screen.getByRole("slider", { name: "FluidSynth volume" }).getAttribute("aria-valuenow")).toBe("30");
   });
 
-  it("loads slim Principal for Baroque Organ when both files are stored but cold", async () => {
+  it("loads the full Organ for Baroque Organ on a laptop when both files are stored but cold", async () => {
     storageMock.read.mockResolvedValue({ blob: new Blob([new Uint8Array([1])]) });
     fluidsynthMock.load.mockResolvedValue({ presets: [{ bank: 0, program: 3 }] });
     const sound = BUILTIN_USER_SOUNDS.find(sound => sound.name === "Baroque Organ");
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
       soundRecall={sound.soundfont} />);
     await vi.waitFor(() => expect(fluidsynthMock.load).toHaveBeenCalled());
-    expect(fluidsynthMock.load.mock.calls[0][0].name).toBe("PlainsoundOrganPrincipal.sf2");
+    expect(fluidsynthMock.load.mock.calls[0][0].name).toBe("PlainsoundOrgan.sf2");
     expect(fluidsynthMock.load.mock.calls[0][1].preferredPreset).toBe("0:3");
   });
 
@@ -837,7 +837,7 @@ describe("FluidSynth settings", () => {
       render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={onChange}
         soundRecall={sound.soundfont} />);
       const library = screen.getByLabelText("Load SoundFonts");
-      await vi.waitFor(() => expect(library.value).toBe("PlainsoundHarpsichordLute.sf2"));
+      await vi.waitFor(() => expect(library.value).toBe("PlainsoundHarpsichord.sf2"));
       fireEvent.change(library, { target: { value: name } });
       expect(library.value).toBe(name);
       fireEvent.change(screen.getByLabelText("Local SoundFonts to load"), {

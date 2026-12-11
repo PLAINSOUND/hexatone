@@ -2,6 +2,7 @@
 import { isSoundfontAllocationError } from "./load-error.js";
 import { catalogDownloadMB, hostedSoundfontUrl, isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
+import { isMobileDevice } from "../../ui/device.js";
 
 function responseFileSize(response) {
   const size = Number(response.headers.get("content-length"));
@@ -107,9 +108,12 @@ export function createSoundfontSource({
   return source;
 }
 
-export function recallCandidates(reference) {
+// Laptops try the full bank first, for its larger preset set; phones try the
+// slim bank first. The other variant is the fallback.
+export function recallCandidates(reference, device = globalThis.navigator) {
+  const slimFirst = isMobileDevice(device);
   return soundfontVariantsFor(reference).sort((a, b) =>
-    Number(isSlimSoundfont(b.name)) - Number(isSlimSoundfont(a.name)));
+    (Number(isSlimSoundfont(b.name)) - Number(isSlimSoundfont(a.name))) * (slimFirst ? 1 : -1));
 }
 
 // Check every equivalent resident bank before looking at files on disk.

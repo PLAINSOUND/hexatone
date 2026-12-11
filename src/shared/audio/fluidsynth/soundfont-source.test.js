@@ -5,7 +5,7 @@ vi.mock("./soundfont-storage.js", async importOriginal => ({
   soundfontStorageKey: (await importOriginal()).soundfontStorageKey,
   readWorkingSoundfont: storage.read,
 }));
-import { createSoundfontSource, resolveSoundfontRecall } from "./soundfont-source.js";
+import { createSoundfontSource, recallCandidates, resolveSoundfontRecall } from "./soundfont-source.js";
 
 const url = "https://soundfonts.plainsound.org/PlainsoundOrgan.sf2";
 const make = (options) => createSoundfontSource({ name: "PlainsoundOrgan.sf2", url, ...options });
@@ -94,14 +94,26 @@ it("uses the prepared compact fallback without reading a cold primary bank", asy
   expect(storage.read).not.toHaveBeenCalled();
 });
 
-it("prefers a resident Principal bank even when the full Organ is playing", async () => {
+it("keeps the playing full Organ on a laptop even when Principal is resident", async () => {
   const fallback = { name: "PlainsoundOrganPrincipal.sf2", preset: "0:3" };
   const principalKey = "https://soundfonts.plainsound.org/PlainsoundOrganPrincipal.sf2";
   const engine = { soundfontSource: { name: "PlainsoundOrgan.sf2" }, soundfontCache: { keys: [url, principalKey] } };
   const result = await resolveSoundfontRecall({ name: "PlainsoundOrgan.sf2", preset: "0:3", fallback },
     () => engine, () => true);
-  expect(result).toMatchObject({ candidate: fallback, source: { url: principalKey } });
+  expect(result).toMatchObject({ candidate: { name: "PlainsoundOrgan.sf2" }, active: engine });
   expect(storage.read).not.toHaveBeenCalled();
+});
+
+it("orders the full bank first on laptops and the slim bank first on phones", () => {
+  const reference = { name: "PlainsoundOrgan.sf2", preset: "0:3",
+    fallback: { name: "PlainsoundOrganPrincipal.sf2", preset: "0:3" } };
+  const names = device => recallCandidates(reference, device).map(bank => bank.name);
+  expect(names({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 0 }))
+    .toEqual(["PlainsoundOrgan.sf2", "PlainsoundOrganPrincipal.sf2"]);
+  expect(names({ userAgent: "Mozilla/5.0 (Linux; Android 14)" }))
+    .toEqual(["PlainsoundOrganPrincipal.sf2", "PlainsoundOrgan.sf2"]);
+  expect(names({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)" }))
+    .toEqual(["PlainsoundOrganPrincipal.sf2", "PlainsoundOrgan.sf2"]);
 });
 
 it("reuses a resident full bank before reading a slim bank from disk", async () => {
