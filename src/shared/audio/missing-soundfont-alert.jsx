@@ -9,7 +9,7 @@ import { findSound, loadUserSounds, restoreSelection } from "../persistence/user
 import { readySoundfontRecall } from "./fluidsynth/soundfont-source.js";
 import AudioRecoveryAlert from "./recovery-alert.jsx";
 
-export default function MissingSoundfontAlert({ enabled = true, startingAudio, lookupComplete, recall, onReleaseSustain, onLoadSoundfonts, onDisableFluidSynth, children }) {
+export default function MissingSoundfontAlert({ enabled = true, startingAudio, waitingForRestore, lookupComplete, recall, onReleaseSustain, onLoadSoundfonts, onDisableFluidSynth, children }) {
   const state = useSoundRecallState(recall);
   const reference = useMemo(() => {
     if (state?.reference) return state.reference;
@@ -39,13 +39,16 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, l
   const overBudget = state?.phase === "over-budget" && !available && !hasPreset;
   const manual = useSoundRecallState(recall, () => recall.manualProgress);
   const pending = manual ?? state;
-  const progress = pending?.phase === "waiting" ? "Waiting for all notes to be released..." :
+  const waiting = pending?.phase === "waiting" || waitingForRestore;
+  const progress = waiting ? "Waiting for all notes to be released..." :
+    manual?.phase === "starting" ? "Starting FluidSynth…" :
     startingAudio && !(enabled && (missing || overBudget)) ? "Starting Audio..." :
     pending?.phase === "loading" ? `Loading SoundFont: ${pending.name}…` : null;
   if ((!enabled && !progress) || (!progress && !missing && !overBudget) || (!manual && dismissed === revision)) return children ?? null;
+  const missingMessage = `FluidSynth has no SoundFont${reference?.name ? ` (${reference.name})` : ""} in this browser.`;
   return <AudioRecoveryAlert
-    onReleaseSustain={pending?.phase === "waiting" ? onReleaseSustain : undefined}
-    message={progress ?? (overBudget ? state.message : "A Hexatone SoundFont is not yet loaded in this browser. To use Built-in FluidSynth player, please go to the SOUNDS tab to download or provide a local file.")}
+    onReleaseSustain={waiting ? onReleaseSustain : undefined}
+    message={progress ?? (overBudget ? state.message : missingMessage)}
     onDismiss={() => manual ? recall.setManualLoadProgress(null) : recall.dismissBankNotice(revision)}>
     {missing && !progress && onLoadSoundfonts && <button type="button" onClick={() => {
       recall.dismissBankNotice(revision);

@@ -18,7 +18,7 @@ it("waits for lookup, clears when a bank loads, and reports a missing requested 
   const view = render(<MissingSoundfontAlert lookupComplete={false} recall={recall} />);
   expect(screen.queryByRole("status")).toBeNull();
   view.rerender(<MissingSoundfontAlert lookupComplete recall={recall} />);
-  expect(screen.getByRole("status").textContent).toContain("go to the SOUNDS tab");
+  expect(screen.getByRole("status").textContent).toContain("FluidSynth has no SoundFont");
   act(() => { bank.engine = { soundfontId: 0, soundfontSource: { name: "PlainsoundOrganGedackt.sf2" } }; bank.update(); });
   expect(screen.queryByRole("status")).toBeNull();
   act(() => {
@@ -36,7 +36,7 @@ it("reports missing Principal after restoring Baroque Organ with only Gedackt re
   render(<MissingSoundfontAlert lookupComplete recall={recall}>
     <span role="status">Audio is not ready</span>
   </MissingSoundfontAlert>);
-  expect(screen.getByRole("status").textContent).toContain("A Hexatone SoundFont");
+  expect(screen.getByRole("status").textContent).toContain("PlainsoundOrgan");
   act(() => { bank.engine.soundfontSource.name = "PlainsoundOrgan.sf2"; bank.update(); });
   expect(screen.getByRole("status").textContent).toBe("Audio is not ready");
 });
@@ -55,6 +55,17 @@ it("offers sustain release while waiting and removes the action when loading beg
   expect(screen.getByRole("status").textContent).toContain("Organ.sf2");
 });
 
+it("identifies a cold restore waiting on held notes during startup", () => {
+  const recall = { state: null, changes: new EventTarget() };
+  const release = vi.fn();
+  const view = render(<MissingSoundfontAlert recall={recall} waitingForRestore startingAudio onReleaseSustain={release} />);
+  expect(screen.getByRole("status").textContent).toContain("Waiting for all notes");
+  fireEvent.click(screen.getByRole("button", { name: "Release Sustain" }));
+  expect(release).toHaveBeenCalledOnce();
+  view.rerender(<MissingSoundfontAlert recall={recall} />);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
 it("shows engine startup while FluidSynth output is off and clears on completion", () => {
   const recall = { state: { phase: "complete", revision: 2 }, changes: new EventTarget() };
   const view = render(<MissingSoundfontAlert recall={recall} enabled={false} startingAudio />);
@@ -69,7 +80,7 @@ it("dismisses a missing bank notice when the required file becomes available wit
   const recall = { state: { phase: "missing", reference: { name } }, changes: new EventTarget() };
   try {
     render(<MissingSoundfontAlert recall={recall} />);
-    expect(screen.getByRole("status").textContent).toContain("A Hexatone SoundFont");
+    expect(screen.getByRole("status").textContent).toBe("FluidSynth has no SoundFont (Wanted.sf2) in this browser.");
     act(() => rememberImportedSoundfont(new File([], name)));
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   } finally {

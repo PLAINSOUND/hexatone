@@ -177,6 +177,26 @@ describe("Keys MIDI input integration", () => {
     keys.deconstruct();
   });
 
+  it("delivers MIDI attacks and releases in order during a canvas activation", () => {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Lumatone",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "lumatone" });
+    vi.stubGlobal("navigator", Object.create(navigator, { userActivation: { value: { isActive: true } } }));
+    const events = [];
+    try {
+      keys._onFirstInteraction = vi.fn();
+      keys.synth.ensureAwake = vi.fn(() => new Promise(() => {}));
+      keys.midinoteOn = () => events.push("on");
+      keys.midinoteOff = () => events.push("off");
+      listeners.noteon(makeMidiEvent(60, 1));
+      listeners.noteoff(makeMidiEvent(60, 1));
+      expect(events).toEqual(["on", "off"]);
+      expect(keys._onFirstInteraction).not.toHaveBeenCalled();
+      expect(keys.synth.ensureAwake).not.toHaveBeenCalled();
+    } finally { keys.deconstruct(); }
+  });
+
   it("plays MIDI while a native select is focused without borrowing its audio-start gesture", () => {
     const listeners = {};
     vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Lumatone",

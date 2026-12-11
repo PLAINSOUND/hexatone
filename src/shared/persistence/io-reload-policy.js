@@ -81,6 +81,24 @@ export function rememberSoundSession(settings) {
   } catch { /* Keep playback usable when browser storage is unavailable. */ }
 }
 
+// A new tab restores its working bank from this snapshot independently of
+// the tab's last-bank keys. Prune only the source that lost its browser copy.
+export function forgetSoundSessionBank(matches) {
+  try {
+    const snapshot = JSON.parse(localStorage.getItem(SOUND_SESSION_KEY));
+    if (!snapshot) return;
+    let changed = false;
+    for (const key of ["fluidsynth_last_soundfont_source", MANUAL_SOUNDFONT_KEY]) {
+      const source = snapshot[key] && JSON.parse(snapshot[key]);
+      if (source?.name && matches(source)) {
+        delete snapshot[key];
+        changed = true;
+      }
+    }
+    if (changed) localStorage.setItem(SOUND_SESSION_KEY, JSON.stringify(snapshot));
+  } catch { /* Missing or unreadable snapshots have nothing to restore. */ }
+}
+
 export function restoreSoundSession() {
   if (!restoreSoundOnReload() || sessionStorage.getItem(ACTIVE_SOUND_KEY) !== null) return;
   try {

@@ -92,8 +92,9 @@ describe("FluidSynth settings", () => {
     await vi.waitFor(() => expect(screen.getByLabelText("FluidSynth preset").value).toBe("0:1"));
   });
 
-  it("re-enables a declined player without loading a remembered bank or opening the file picker", async () => {
+  it("re-enables a declined player with the current sound’s available bank and program", async () => {
     setFluidSynthDeclined(true);
+    storageMock.read.mockResolvedValue({ blob: new Blob(["bank"]) });
     const onChange = vi.fn();
     const picker = vi.spyOn(HTMLInputElement.prototype, "click");
     try {
@@ -102,10 +103,25 @@ describe("FluidSynth settings", () => {
       await vi.waitFor(() => expect(fluidsynthMock.engine).toBeTruthy());
       expect(onChange).toHaveBeenCalledWith("output_fluidsynth", true);
       expect(fluidSynthDeclined()).toBe(false);
-      expect(storageMock.read).not.toHaveBeenCalled();
-      expect(fluidsynthMock.load).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(fluidsynthMock.load).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "PlainsoundOrganGedackt.sf2" }), expect.objectContaining({ preferredPreset: "0:1" })));
       expect(picker).not.toHaveBeenCalled();
     } finally { picker.mockRestore(); }
+  });
+
+  it("applies Srutibox pressure defaults when selected from Current SoundFont", async () => {
+    const name = "PlainsoundSrutibox.sf2";
+    const presets = [{ bank: 0, program: 1 }];
+    const setSmoothing = vi.fn();
+    fluidsynthMock.engine = { soundfontId: 1, soundfontSource: { name: "Other.sf2" }, presets, setSmoothing };
+    fluidsynthMock.load.mockImplementation(async source => {
+      fluidsynthMock.engine.soundfontSource = source;
+      return { presets };
+    });
+    render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Current SoundFont"), { target: { value: name } });
+    await vi.waitFor(() => expect(setSmoothing).toHaveBeenCalledWith({ pressureMs: 80, minimumMs: 20, expressionMs: 0 }));
+    expect(screen.getByRole("slider", { name: "Minimum Smoothing (ms)" }).getAttribute("aria-valuenow")).toBe("20");
   });
 
   it.each([
@@ -172,7 +188,7 @@ describe("FluidSynth settings", () => {
     });
     expect(await screen.findByText(`Loaded: ${files.map(file => file.name).join(", ")}`)).toBeTruthy();
     expect(screen.getByLabelText("Load SoundFonts").value).toBe(files.at(-1).name);
-    expect(screen.getByText("SoundFonts in memory: 15 MiB estimated of 512 MiB.")).toBeTruthy();
+    expect(screen.getByText("Memory: 15 MB")).toBeTruthy();
     expect(screen.queryByText(/Selected files:|ready for patch changes/)).toBeNull();
     expect(fluidsynthMock.load.mock.calls.filter(([, options]) => options.prepareOnly).map(([file]) => file)).toEqual(files);
     expect(fluidsynthMock.load.mock.lastCall[0].name).toBe("PlainsoundOrgan.sf2");
@@ -185,14 +201,14 @@ describe("FluidSynth settings", () => {
     const onChange = vi.fn();
     render(<FluidSynthSettings settings={{ output_fluidsynth: false }} onChange={onChange} />);
     expect(screen.getByText("Loaded: None")).toBeTruthy();
-    expect(screen.getByText(/SoundFonts in memory: 0 MiB estimated of/)).toBeTruthy();
+    expect(screen.getByText("Memory: 0 MB")).toBeTruthy();
     const mib = 1024 * 1024;
     act(() => {
       fluidsynthMock.engine = { soundfontCache: { estimatedBytes: 200 * mib, preparedBytes: 100 * mib, budgetBytes: 384 * mib,
         wasmHeapCapacityBytes: 120 * mib, preparedKeys: [] } };
       fluidsynthMock.listeners.forEach(listener => listener(fluidsynthMock.engine));
     });
-    expect(screen.getByText("SoundFonts in memory: 200 MiB estimated of 384 MiB.")).toBeTruthy();
+    expect(screen.getByText("Memory: 200 MB")).toBeTruthy();
     expect(screen.queryByText(/WASM heap capacity/)).toBeNull();
     expect(screen.getByRole("button", { name: "Download to Hexatone" }).closest(".fluidsynth-settings__load-row")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Prepare Organ, Harpsichord and Srutibox" })).toBeNull();
@@ -218,7 +234,7 @@ describe("FluidSynth settings", () => {
     fluidsynthMock.engine = { soundfontCache: { keys: ["local:Organ.sf2"], preparedKeys: ["local:Organ.sf2"] } };
     act(() => fluidsynthMock.listeners.forEach(listener => listener(fluidsynthMock.engine)));
     view.rerender(<FluidSynthSettings {...props} restoreProgress={{ phase: "complete", prepared: 1,
-      unavailable: [{ name: "Missing.sf2", reason: "No saved browser copy" }] }} />);
+      unavailable: [{ name: "Missing.sf2", reason: "Database unavailable" }] }} />);
     expect(within(menu).getByRole("option", { name: "Organ.sf2 (loaded)" })).toBeTruthy();
     expect(within(loadMenu).getByRole("option", { name: "Organ.sf2 (loaded)" })).toBeTruthy();
     expect(screen.getByText("Loaded: Organ.sf2")).toBeTruthy();

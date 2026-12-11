@@ -9,6 +9,15 @@ export function normalizeFluidSynthSmoothing(value = {}) {
     minimumMs: Math.min(time(value?.minimumMs), enabled.length ? Math.min(...enabled) : 0) };
 }
 
+// Bank defaults apply when a User Sound supplies no explicit smoothing.
+const bankDefaults = new Map([
+  ["plainsoundsrutibox.sf2", { pressureMs: 80, minimumMs: 20 }],
+]);
+
+export function soundfontSmoothing(name, overrides) {
+  return normalizeFluidSynthSmoothing({ ...bankDefaults.get(name?.toLowerCase?.()), ...overrides });
+}
+
 export function readFluidSynthSmoothing() {
   try { return normalizeFluidSynthSmoothing(JSON.parse(localStorage.getItem(SMOOTHING_KEY) || "{}")); }
   catch { return normalizeFluidSynthSmoothing(); }

@@ -4,28 +4,26 @@ import { findSound, loadUserSounds, restoreSelection } from "../../persistence/u
 import { matchSoundfontVariant, readManualSoundfont, readRememberedSoundfont } from "./soundfont-catalog.js";
 import { resolveSoundfontRecall } from "./soundfont-source.js";
 
-export async function enableFluidPlayer(canLoadColdBank, signal, load) {
+export async function enableFluidPlayer(canLoadColdBank, signal, load, currentReference) {
   signal.throwIfAborted();
-  const manualBank = fluidSynthDeclined();
-  if (manualBank) setFluidSynthDeclined(false);
+  const wasDeclined = fluidSynthDeclined();
+  if (wasDeclined) setFluidSynthDeclined(false);
   const engine = await getFluidSynthEngine(canLoadColdBank, { signal });
   signal.throwIfAborted();
-  if (manualBank) return;
   const sounds = loadUserSounds();
   const selected = findSound(restoreSelection(sounds).selection, sounds);
-  const reference = readManualSoundfont() ??
-    (selected?.soundfont.name ? selected.soundfont : readRememberedSoundfont());
+  const presetBank = currentReference ?? selected?.soundfont;
+  const reference = wasDeclined ? presetBank : readManualSoundfont() ??
+    (presetBank?.name ? presetBank : readRememberedSoundfont());
   if (engine.soundfontId != null) {
     if (!await ensureFluidSynthEngineAwake()) throw new Error("FluidSynth could not resume.");
-    if (!reference || matchSoundfontVariant(reference, engine.soundfontSource?.name)) return;
+    const active = matchSoundfontVariant(reference, engine.soundfontSource?.name);
+    if (!reference || (active && !wasDeclined)) return;
+    if (active) return load(engine.soundfontSource, signal, active.preset);
   }
-  if (!reference?.name)
-    throw new Error("No SoundFont is selected. Choose one in Load SoundFonts.");
+  if (!reference?.name) return;
   const target = await resolveSoundfontRecall(reference, peekFluidSynthEngine, () => !signal.aborted);
   if (signal.aborted) return;
-  if (!target?.source) {
-    const names = reference.fallback ? `${reference.name} or ${reference.fallback.name}` : reference.name;
-    throw new Error(`No available copy of ${names}. Choose Load SoundFonts to add one.`);
-  }
+  if (!target?.source) return;
   return load(target.source, signal, target.candidate.preset);
 }

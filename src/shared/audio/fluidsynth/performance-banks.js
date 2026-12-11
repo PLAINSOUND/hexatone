@@ -1,5 +1,7 @@
 import { soundfontStorageKey } from "./soundfont-storage.js";
 
+export const performanceBankRemovals = new EventTarget();
+
 const LIBRARY_KEY = "hexatone_performance_soundfonts";
 
 export function readPerformanceBanks() {
@@ -33,7 +35,10 @@ export function rememberPerformanceBanks(previous, sources, preload) {
 
 export function forgetPerformanceBank(previous, key) {
   const next = previous.filter(bank => soundfontStorageKey(bank) !== key);
-  localStorage.setItem(LIBRARY_KEY, JSON.stringify(next));
+  if (next.length !== previous.length) {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(next));
+    performanceBankRemovals.dispatchEvent(new CustomEvent("change", { detail: next }));
+  }
   return next;
 }
 

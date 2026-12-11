@@ -7,7 +7,7 @@ import { dsfControlsFromSettings } from "../audio/dsf/controls.js";
 import { alignDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
 import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "./builtin-user-sounds.js";
-import { normalizeFluidSynthSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
+import { soundfontSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
 import { readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
 import { readFluidSynthReverb } from "../audio/fluidsynth/reverb.js";
 
@@ -68,7 +68,7 @@ export function normalizeUserSound(record) {
       } } : {}),
       volume: bounded(fluid.volume, 100, 0, 127),
       reverb: bounded(fluid.reverb, 20, 0, 127),
-      smoothing: normalizeFluidSynthSmoothing(fluid.smoothing),
+      smoothing: soundfontSmoothing(fluid.name, fluid.smoothing),
     },
   };
 }

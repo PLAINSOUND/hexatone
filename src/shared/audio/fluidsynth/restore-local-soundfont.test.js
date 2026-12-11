@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { LAST_SOUNDFONT_KEY, restoreLocalSoundfont, restorePerformanceSoundfonts, restoreSoundfontSession } from "./restore-local-soundfont.js";
-import { rememberPerformanceBanks } from "./performance-banks.js";
+import { readPerformanceBanks, rememberPerformanceBanks } from "./performance-banks.js";
 import { SOUND_RESTORE_KEY } from "../../persistence/io-reload-policy.js";
 const mocks = vi.hoisted(() => ({ read: vi.fn(), load: vi.fn(), peek: vi.fn(), unpin: vi.fn() }));
 vi.mock("./soundfont-storage.js", async importOriginal => ({
@@ -32,6 +32,18 @@ it.each(["missing", "denied"])("does not download when local storage is %s", asy
   expect(await restoreLocalSoundfont()).toBeNull();
   expect(mocks.load).not.toHaveBeenCalled();
 });
+it("finishes explicit startup when the requested SoundFont has no browser copy", async () => {
+  mocks.read.mockResolvedValue(null);
+  await expect(restoreLocalSoundfont({ forceSelectedSound: true })).resolves.toBeNull();
+  expect(mocks.load).not.toHaveBeenCalled();
+});
+
+it("propagates a real player failure when the requested bank exists", async () => {
+  mocks.read.mockResolvedValue({ blob: new Blob(["bank"]) });
+  mocks.load.mockRejectedValue(new Error("Worklet initialization failed"));
+  await expect(restoreLocalSoundfont({ forceSelectedSound: true })).rejects.toThrow("Worklet initialization failed");
+});
+
 it("does not replace a font already loaded manually", async () => {
   mocks.peek.mockReturnValue({ soundfontId: 1 });
   expect(await restoreLocalSoundfont()).toBeNull();
@@ -87,8 +99,29 @@ it("finishes session restore only after the worklet confirms the saved banks", a
   finishLute();
   await restoring;
   expect(onProgress).toHaveBeenLastCalledWith({ phase: "complete", prepared: 2,
-    unavailable: [{ name: "Missing.sf2", reason: "No saved browser copy" }] });
+    unavailable: [] });
   expect(complete).toHaveBeenCalledWith(expect.objectContaining({ selectedPreset: engine.selectedPreset }));
+});
+
+it("forgets an evicted bank across reloads while retaining banks with temporary errors", async () => {
+  rememberPerformanceBanks([], [{ name: "Lost.sf2" }, { name: "Blocked.sf2" }], true);
+  localStorage.setItem(LAST_SOUNDFONT_KEY, JSON.stringify({ name: "Lost.sf2" }));
+  const lost = localStorage.getItem(LAST_SOUNDFONT_KEY);
+  localStorage.setItem("hexatone_sound_session", JSON.stringify({
+    instrument: "MKII", [LAST_SOUNDFONT_KEY]: lost, hexatone_manual_soundfont: lost,
+  }));
+  mocks.read.mockImplementation(async key => {
+    if (key === "local:Blocked.sf2") throw new Error("storage blocked");
+    return null;
+  });
+  const result = await restorePerformanceSoundfonts();
+  expect(result.unavailable).toEqual([{ name: "Blocked.sf2", reason: "storage blocked" }]);
+  expect(readPerformanceBanks().map(bank => bank.name)).toEqual(["Blocked.sf2"]);
+  expect(localStorage.getItem(LAST_SOUNDFONT_KEY)).toBeNull();
+  expect(JSON.parse(localStorage.getItem("hexatone_sound_session"))).toEqual({ instrument: "MKII" });
+  mocks.read.mockClear();
+  await restoreSoundfontSession();
+  expect(mocks.read.mock.calls).toEqual([["local:Blocked.sf2"]]);
 });
 
 it("retains library references with Restore SOUND settings off and does not read the files", async () => {

@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
 import useAudioRecovery, { needsInitialAudioStart } from "./use-audio-recovery.js";
+import { withAudioSuspended } from "./audio-suspension.js";
 import { audioAttackAllowed } from "./attack-gate.js";
 import { setLatencyMeasurementEnabled } from "./runtime-diagnostics.js";
 
@@ -26,6 +27,10 @@ it("offers activation for a remembered SoundFont before its engine joins", () =>
   try {
     expect(needsInitialAudioStart(null, { output_fluidsynth: true })).toBe(true);
     expect(needsInitialAudioStart(null, { output_fluidsynth: false })).toBe(false);
+    expect(needsInitialAudioStart(null, { output_fluidsynth: true }, true)).toBe(false);
+    const suspended = { audioBackend: "fluidsynth", getAudioContext: () => ({ state: "suspended" }) };
+    expect(needsInitialAudioStart(suspended, { output_fluidsynth: true }, true)).toBe(true);
+    expect(needsInitialAudioStart(null, { output_dsf: true }, true)).toBe(true);
   } finally { localStorage.removeItem(key); }
 });
 
@@ -224,6 +229,31 @@ it("does not compare a new engine clock with the previous engine", async () => {
   await test.tick();
   expect(screen.getByTestId("status").textContent).toContain("needs attention");
 });
+it("starts a fresh clock comparison after a SoundFont load, including an asynchronous resume", async () => {
+  const test = harness();
+  const context = test.audio();
+  context.state = "running";
+  context.currentTime = 1;
+  let finishResume;
+  context.suspend = async () => { context.state = "suspended"; };
+  context.resume = () => new Promise(resolve => {
+    finishResume = () => { context.state = "running"; resolve(); };
+  });
+  await test.tick();
+  const load = withAudioSuspended(() => {}, [context]);
+  await test.tick(); // Native load finished, resume still pending.
+  expect(screen.getByTestId("status").textContent).toBe("");
+  finishResume();
+  await load;
+  await test.tick(); // Same clock value as before the load, first new observation.
+  expect(screen.getByTestId("status").textContent).toBe("");
+  context.currentTime = 2;
+  await test.tick();
+  expect(screen.getByTestId("status").textContent).toBe("");
+  await test.tick(); // A subsequent real stall still warns.
+  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+});
+
 it("checks installed engines for interruption while another engine loads", async () => {
   const test = harness();
   test.lifecycle.current.loading = true;

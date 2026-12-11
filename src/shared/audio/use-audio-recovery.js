@@ -9,12 +9,12 @@ import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, muteFluidSyn
   panicFluidSynth, peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { needsMobileBackgroundRecovery } from "./background-policy.js";
 import { serviceWorkerDiagnostics } from "./report-environment.js";
-import { audioSuspendedForWork, registerAudioContextProvider } from "./audio-suspension.js";
+import { audioSuspensionFor, registerAudioContextProvider } from "./audio-suspension.js";
 
 // Engine errors are full sentences; the status line adds its own full stop.
 const withoutFinalStop = text => String(text).replace(/\.+\s*$/, "");
 
-export function needsInitialAudioStart(synth, settings = {}) {
+export function needsInitialAudioStart(synth, settings = {}, soundfontLookupComplete = false) {
   const outputs = (synth?.childSynths?.() ?? [synth]).filter(Boolean);
   const ready = backend => outputs.some(output => {
     if ((output.audioBackend ?? (output.family === "sample" ? "samples" : null)) !== backend) return false;
@@ -28,7 +28,7 @@ export function needsInitialAudioStart(synth, settings = {}) {
   if (settings.output_osc && !settings.osc_server_off && settings.osc_local && !ready("supersonic")) return true;
   // A remembered bank awaits activation/restoration, even before its worklet
   // appears in the live graph. A genuinely unselected bank needs a file picker.
-  if (settings.output_fluidsynth && !outputs.some(output => output.audioBackend === "fluidsynth")) {
+  if (!soundfontLookupComplete && settings.output_fluidsynth && !outputs.some(output => output.audioBackend === "fluidsynth")) {
     try {
       if (JSON.parse(localStorage.getItem("fluidsynth_last_soundfont_source") || "null")?.name ||
           localStorage.getItem("fluidsynth_last_hosted_soundfont")) return true;
@@ -49,7 +49,10 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
   settingsRef.current = settings;
   // The graph and AudioContext state can change after the patch UI has rendered.
   // Refresh the banner only when its readiness actually crosses that boundary.
-  const needsStartForBanner = needsInitialAudioStart(synthRef.current, settings);
+  const needsStart = useCallback((currentSettings = settingsRef.current) =>
+    needsInitialAudioStart(synthRef.current, currentSettings, engineLifecycleRef?.current?.soundfontLookupComplete),
+  [synthRef, engineLifecycleRef]);
+  const needsStartForBanner = needsStart();
   const lastReadiness = useRef(needsStartForBanner);
   lastReadiness.current = needsStartForBanner;
   const [, refreshReadiness] = useReducer(value => value + 1, 0);
@@ -155,9 +158,9 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         previous = new Map();
         return;
       }
-      const needsStart = needsInitialAudioStart(synthRef.current, settingsRef.current);
-      if (lastReadiness.current !== needsStart) {
-        lastReadiness.current = needsStart;
+      const awaitingStart = needsStart();
+      if (lastReadiness.current !== awaitingStart) {
+        lastReadiness.current = awaitingStart;
         refreshReadiness();
       }
       onsetMonitor?.refresh();
@@ -179,7 +182,9 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       for (const [index, output] of outputs.entries()) {
         const context = output.audioContext ?? output.engine?.audioContext;
         if (!context) { allHealthy = false; continue; }
-        const last = previous.get(`${output.backend}:${output.contextId}`);
+        const suspension = audioSuspensionFor(children[index].getAudioContext?.());
+        const baseline = previous.get(`${output.backend}:${output.contextId}`);
+        const last = !suspension?.pending && baseline?.suspension === suspension ? baseline : undefined;
         const processCount = output.engine?.metrics?.engineProcessCount;
         const stalled =
           context.state === "running" &&
@@ -197,14 +202,14 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
             !(context.currentTime > last.currentTime) ||
             (Number.isFinite(processCount) && !(processCount > last.processCount)))
           allHealthy = false;
-        next.set(`${output.backend}:${output.contextId}`, { ...context, processCount });
+        if (!suspension?.pending)
+          next.set(`${output.backend}:${output.contextId}`, { ...context, processCount, suspension });
         if (
           stalled ||
           rendererStalled ||
           output.processorFailed ||
           ["interrupted", "closed"].includes(context.state) ||
-          // A SoundFont load suspends every context on purpose.
-          (context.state === "suspended" && last?.state === "running" && !audioSuspendedForWork())
+          (context.state === "suspended" && (last?.state === "running" || suspension?.resumeFailed))
         ) {
           const failedContext = children[index].getAudioContext?.();
           if (failedContext) {
@@ -226,13 +231,13 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       if (allHealthy && !busy.current && !log.needsRestore(synthRef.current) &&
           !engineLifecycleRef?.current?.loading && !startupErrors &&
           !initialiseRef?.current?.needed?.() &&
-          !needsStart) {
+          !awaitingStart) {
         for (const child of children) {
           const context = child.getAudioContext?.();
           if (context && watchdogBlocks.delete(context)) allowAudioAttacks(context);
         }
         setStatus("");
-      } else if (!children.length && !needsStart && !busy.current) {
+      } else if (!children.length && !awaitingStart && !busy.current) {
         setNotice(previous => previous.status === "Built-in audio needs attention."
           ? { status: "", kind: "" } : previous);
       }
@@ -248,7 +253,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       window.removeEventListener("pagehide", lifecycle);
       window.removeEventListener("pageshow", lifecycle);
     };
-  }, [setStatus, synthRef, initialiseRef, engineLifecycleRef, startupFailed]);
+  }, [setStatus, synthRef, initialiseRef, engineLifecycleRef, startupFailed, needsStart]);
   // Heavy worklet work (SoundFont loads) suspends every engine's context.
   useEffect(() => registerAudioContextProvider(() => {
     const contexts = [];
@@ -276,8 +281,8 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       const graph = synthRef.current;
       const missingFluidOutput = settingsRef.current.output_fluidsynth &&
         !(graph?.childSynths?.() ?? [graph]).some(output => output?.audioBackend === "fluidsynth") &&
-        needsInitialAudioStart(graph, { output_fluidsynth: true });
-      const needsPreparation = cycleOnStart ? needsInitialAudioStart(synthRef.current, settingsRef.current)
+        needsStart({ output_fluidsynth: true });
+      const needsPreparation = cycleOnStart ? needsStart()
         : !recorder.current.snapshot(graph).length || starting || missingFluidOutput;
       if (initialiseRef?.current && needsPreparation) {
         recorder.current.record("audio-initialisation-start");
@@ -335,7 +340,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         void restore();
       }
     }
-  }, [setStatus, synthRef, keysRef, initialiseRef]);
+  }, [setStatus, synthRef, keysRef, initialiseRef, needsStart]);
   const cycleContexts = useCallback(async () => {
     if (busy.current) throw new Error("Another audio recovery is already in progress");
     busy.current = true;
@@ -439,5 +444,5 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     saveAudioReport(report);
   }, [synthRef, keysRef, settings]);
   return { status, kind, restoring, restore, cycleContexts, restartFluidSynthWorklet, save, dismiss, startupFailed, needsStartForBanner,
-    needsStart: () => needsInitialAudioStart(synthRef.current, settings) };
+    needsStart };
 }

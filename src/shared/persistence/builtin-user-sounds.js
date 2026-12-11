@@ -104,7 +104,6 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
       soundfont: {
         name: "PlainsoundSrutibox.sf2",
         preset: "0:1",
-        smoothing: { pressureMs: 80, expressionMs: 0, minimumMs: 20 },
       },
     },
     {

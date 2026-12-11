@@ -7,7 +7,7 @@ import { allowAudioAttacks } from "./attack-gate.js";
 // inside withAudioSuspended, which suspends every app context first.
 
 const providers = new Set();
-const held = new Set();
+const lastSuspension = new WeakMap();
 let session = null;
 
 // The app registers its engines' contexts. Returns an unregister function.
@@ -28,7 +28,12 @@ export function registeredAudioContexts() {
 
 // True while a context is suspended on purpose for heavy worklet work.
 export function isSuspendedForWork(context) {
-  return held.has(context);
+  return lastSuspension.get(context)?.pending === true;
+}
+// A watchdog sample from before a bank commit cannot establish render progress
+// after it, even when the entire commit falls between two watchdog samples.
+export function audioSuspensionFor(context) {
+  return lastSuspension.get(context);
 }
 // True while any such suspension is in progress.
 export function audioSuspendedForWork() {
@@ -62,20 +67,28 @@ function hold(context) {
     });
     return resumeRequested;
   };
-  held.add(context);
+  const suspension = { pending: true, resumeFailed: false };
+  lastSuspension.set(context, suspension);
   return {
     suspended: running ? context.suspend().catch(() => {}) : Promise.resolve(),
-    restore() {
+    async restore() {
       if (own) Object.defineProperty(context, "resume", own);
       else delete context.resume;
-      held.delete(context);
+
       if (context.state === "closed" || (!running && !wake)) {
+        suspension.pending = false;
         wake?.resolve();
         return;
       }
-      const resumed = original.call(context);
-      if (wake) Promise.resolve(resumed).then(wake.resolve, wake.reject);
-      return resumed;
+      try {
+        await original.call(context);
+        wake?.resolve();
+      } catch (error) {
+        suspension.resumeFailed = true;
+        wake?.reject(error);
+      } finally {
+        suspension.pending = false;
+      }
     },
   };
 }

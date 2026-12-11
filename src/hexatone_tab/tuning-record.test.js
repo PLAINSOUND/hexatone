@@ -113,6 +113,12 @@ describe("normalizeTuningRecord", () => {
     );
   });
 
+  it.each([true, false])("preserves show_equaves=%s through export and import", showEquaves => {
+    const record = settingsToTuningRecord({ name: "Layout", scale: ["2/1"], show_equaves: showEquaves });
+    const imported = normalizeTuningRecord(JSON.parse(serializeTuningRecord(record)));
+    expect(imported.show_equaves).toBe(showEquaves);
+  });
+
   it("builds a canonical tuning record from live settings", () => {
     const record = settingsToTuningRecord(
       {

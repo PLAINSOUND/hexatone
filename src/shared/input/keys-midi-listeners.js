@@ -48,15 +48,6 @@ const HAKEN_IGNORED_TEST_CCS = new Set([111, 114, 117, 118]);
 const HAKEN_MPE_PLUS_CENTER_21 = 1048576;
 const EXQUIS_MTS_BEND_SMOOTHING_TAU_MS = 15;
 
-function hasTransientUserActivation() {
-  // Opening a native picker grants transient activation to the page. A MIDI
-  // note during that gesture should play without starting audio recovery.
-  if (globalThis.document?.activeElement?.tagName === "SELECT") return false;
-  const userActivation = globalThis.navigator?.userActivation;
-  // Older browsers do not expose the API; keep the previous behavior there.
-  return !userActivation || userActivation.isActive;
-}
-
 function recordMidiRestoreDiagnostic(entry = {}) {
   if (!isMidiRestoreDiagnosticsEnabled()) return;
   appendPersistedMidiRestoreDiagnostic({
@@ -744,10 +735,10 @@ export function setupMidiInput() {
       this._midiLearnCcCallback = null; // set by setMidiCcLearnMode()
 
       listenMidi("noteon", "noteOn", (e) => {
-        void withMidiJitterInput(
+        withMidiJitterInput(
           "noteOnIn",
           { channel: e.message.channel, note: e.note.number, value: e.note.rawAttack },
-          async () => {
+          () => {
             // MIDI learn: capture the next note-on as the new anchor, don't play it.
             if (this._midiLearnCallback) {
               // Pass both note number and channel so multi-channel controllers
@@ -761,15 +752,8 @@ export function setupMidiInput() {
               note: e.note.number,
               velocity: e.note.rawAttack,
             });
-            const canWakeAudio = hasTransientUserActivation();
-            if (canWakeAudio && this._onFirstInteraction) this._onFirstInteraction();
-            if (canWakeAudio) {
-              if (typeof this.synth?.ensureAwake === "function") {
-                await this.synth.ensureAwake();
-              } else if (typeof this.synth?.prepare === "function") {
-                await this.synth.prepare();
-              }
-            }
+            // The canvas and browser gesture handlers own audio activation.
+            // Keep MIDI note-on ordered with note-off even while they prepare audio.
             if (generation !== (this._midiInputGeneration ?? 0)) return;
             if (isLinnstrumentUfInputActive.call(this)) {
               const key = `${e.message.channel}.${e.note.number}`;

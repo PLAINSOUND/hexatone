@@ -158,3 +158,11 @@ it("round-trips every factory sound through the editable file format", () => {
     dsf_expressionYPercent: 75, sc_releaseTimeMs: 2000 } }).settings).toMatchObject({
     dsf_timbrePeakOffset: -0.25, dsf_expressionY: 0.75, osc_releaseTime: 2 });
 });
+
+it("uses the Srutibox profile unless a User Sound supplies smoothing, including off", () => {
+  const reed = BUILTIN_USER_SOUNDS.find(sound => sound.name === "Reed Organ");
+  const sound = smoothing => normalizeUserSound({ ...reed, soundfont: { ...reed.soundfont, smoothing } });
+  expect(sound(undefined).soundfont.smoothing).toEqual({ pressureMs: 80, minimumMs: 20, expressionMs: 0 });
+  expect(sound({ pressureMs: 0, minimumMs: 0 }).soundfont.smoothing)
+    .toEqual({ pressureMs: 0, minimumMs: 0, expressionMs: 0 });
+});

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { soundfontAdmission, soundfontCacheBudget } from "../../shared/audio/fluidsynth/cache-budget.js";
+import { soundfontAdmission } from "../../shared/audio/fluidsynth/cache-budget.js";
 import { isSoundfontAllocationError, soundfontErrorDetail } from "../../shared/audio/fluidsynth/load-error.js";
 import { isMobileDevice } from "../../shared/ui/device.js";
 import { catalogDownloadMB, HOSTED_SOUNDFONTS, hostedSoundfontUrl, isLargeHostedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
@@ -266,7 +266,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
       <p class="settings-form__feedback">
         {residentNames.length && !Number.isFinite(cache?.estimatedBytes)
           ? "Checking SoundFont memory…"
-          : `SoundFonts in memory: ${formatMiB(cache?.estimatedBytes ?? 0)} estimated of ${formatMiB(cache?.budgetBytes ?? soundfontCacheBudget())}.`}
+          : `Memory: ${Math.ceil((cache?.estimatedBytes ?? 0) / (1024 * 1024)).toLocaleString()} MB`}
       </p>
     </div>
     {feedbackOwner === "preload" && waitingForUnload && <p role="status" class="settings-form__feedback">

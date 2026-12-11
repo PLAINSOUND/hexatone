@@ -1089,6 +1089,7 @@ const App = () => {
   const [soundfontRecoveryChoice, setSoundfontRecoveryChoice] = useState(null);
   const [soundfontRecoveryChoiceBusy, setSoundfontRecoveryChoiceBusy] = useState(false);
   const soundfontRecoveryChoiceBusyRef = useRef(false);
+  engineLifecycleRef.current.soundfontLookupComplete = soundfontLookupComplete;
   const audioRecovery = useAudioRecovery(synthRef, keysRef, settings, initialiseAudioRef, engineLifecycleRef);
   const stopInterruptedManualPlaybackRef = useRef(null);
   const restoreAudioEngines = audioRecovery.restore;
@@ -1193,8 +1194,8 @@ const App = () => {
     soundSessionRef, patchTransitionRef, patchRevision,
     deferSampleActivation: deferRestoredSampleActivation,
   });
-  engineLifecycleRef.current = { loading: !ready || enginesLoading > 0 || restoringLocalSoundfont,
-    errors: engineStartupErrors };
+  engineLifecycleRef.current.loading = !ready || enginesLoading > 0 || restoringLocalSoundfont;
+  engineLifecycleRef.current.errors = engineStartupErrors;
   const localSoundfontAttemptedRef = useRef(false);
   const localSoundfontRestorePromiseRef = useRef(null);
   const localSoundfontRestoreControllerRef = useRef(null);
@@ -1285,7 +1286,7 @@ const App = () => {
         retrySignal?.removeEventListener("abort", abortForRetry);
         if (controller.signal.aborted) return;
         setRestoringLocalSoundfont(false);
-        setSoundfontRestoreProgress(progress => progress?.phase === "starting" ? null : progress);
+        setSoundfontRestoreProgress(progress => progress?.phase === "complete" ? progress : null);
       });
     return localSoundfontRestorePromiseRef.current;
   };
@@ -1303,7 +1304,7 @@ const App = () => {
     const wake = event => {
       // The alert owns its gesture. Starting here can replace the banner
       // during event capture, before its button receives the click.
-      if (event.target?.closest?.("select, option, .audio-recovery-alert")) return;
+      if (event.target?.closest?.("select, option, .audio-recovery-alert button")) return;
       if (event.isTrusted && (!userHasInteracted || (usesSharedAudio && peekSharedAudioContext()?.state !== "running")))
         void primeAudioFromUserInteraction();
     };
@@ -1326,7 +1327,7 @@ const App = () => {
     }] };
   };
   initialiseAudioRef.current.needed = () => !userHasInteracted ||
-    (!!settings.output_fluidsynth && peekFluidSynthEngine()?.soundfontId == null) ||
+    (!soundfontLookupComplete && !!settings.output_fluidsynth && peekFluidSynthEngine()?.soundfontId == null) ||
     (audioRecovery.needsStart() && (enginesLoading || engineStartupErrors.length > 0));
 
   const resolveSoundfontMemoryChoice = async action => {
@@ -5941,6 +5942,8 @@ const App = () => {
     starting: audioStarting, startPrompt: safariStartPrompt, gesturePrompt,
     needsStart: ready && !initialAudioPromptDismissed && audioRecovery.needsStartForBanner,
   });
+  const showRecoveryFirst = safariStartPrompt || soundfontRecoveryChoice ||
+    audioRecovery.kind === "failed" || audioRecovery.kind === "stopped";
   const recoveryAlert = bannerMessage && (
     <AudioRecoveryAlert
           message={bannerMessage}
@@ -5980,7 +5983,10 @@ const App = () => {
     >
       <BoundControlColors manager={keybindings} />
       <KeybindingDialog manager={keybindings} midi={midi} />
-      {safariStartPrompt ? recoveryAlert : <MissingSoundfontAlert startingAudio={startingPatchAudio} enabled={settings.output_fluidsynth} lookupComplete={soundfontLookupComplete} recall={soundRecall}
+      {showRecoveryFirst ? recoveryAlert : <MissingSoundfontAlert
+        waitingForRestore={soundfontRestoreProgress?.phase === "waiting" &&
+          (startingPatchAudio || audioRecovery.restoring || audioRecovery.needsStartForBanner)}
+        startingAudio={startingPatchAudio} enabled={settings.output_fluidsynth} lookupComplete={soundfontLookupComplete} recall={soundRecall}
         onDisableFluidSynth={() => {
           setFluidSynthDeclined(true);
           cancelStartupSoundfontRestore();

@@ -29,11 +29,11 @@ import {
 } from "../../shared/audio/fluidsynth/index.js";
 
 import { isLargeHostedSoundfont, matchSoundfontVariant, soundfontVariantsFor, BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, legacyLocalSoundfontKey, readRememberedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
-import { canLoadColdSoundfont, forgetPerformanceBank, readPerformanceBanks, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
+import { canLoadColdSoundfont, forgetPerformanceBank, performanceBankRemovals, readPerformanceBanks, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
 import MixerFader from "../mixer-fader.jsx";
 import { FLUID_VOLUME_KEY } from "../../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../../shared/audio/fluidsynth/reverb.js";
-import { SMOOTHING_KEY, normalizeFluidSynthSmoothing, readFluidSynthSmoothing } from "../../shared/audio/fluidsynth/smoothing.js";
+import { SMOOTHING_KEY, normalizeFluidSynthSmoothing, readFluidSynthSmoothing, soundfontSmoothing } from "../../shared/audio/fluidsynth/smoothing.js";
 
 const readSavedPreset = (key) => {
   try {
@@ -56,6 +56,11 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
   const [presets, setPresets] = useState(() => peekFluidSynthEngine()?.presets ?? []);
   const [cache, setCache] = useState(() => peekFluidSynthEngine()?.soundfontCache);
   const [banks, setBanks] = useState(readPerformanceBanks);
+  useEffect(() => {
+    const sync = event => setBanks(event.detail);
+    performanceBankRemovals.addEventListener("change", sync);
+    return () => performanceBankRemovals.removeEventListener("change", sync);
+  }, []);
   const preparationRequest = useRef(null);
   const rememberBanks = (sources, preload) => {
     const entries = sources.map(source => {
@@ -140,7 +145,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       if (storage.getItem(LAST_BANK_KEY) === bank.name) storage.removeItem(LAST_BANK_KEY);
     }
     rememberSoundSession(settings);
-    setBanks(previous => forgetPerformanceBank(previous, key));
+    forgetPerformanceBank(readPerformanceBanks(), key);
     if (settings.output_fluidsynth && noticeRevision === (soundRecall?.state?.revision ?? 0) &&
         matchSoundfontVariant(requiredBank, bank.name)) {
       soundRecall?.bankRemoved(requiredBank);
@@ -264,6 +269,8 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       phase: source.url ? "Checking stored copy" : "Reading local file",
     });
     const libraryName = source.name;
+    const previousSource = peekFluidSynthEngine()?.soundfontSource?.name;
+    const previousLibrary = presetOrigins.get(previousSource)?.name ?? previousSource;
     const individualPreset = manual && !forceFullBank && requestedPreset && index?.directory &&
       index.key === soundfontStorageKey(source) &&
       (!soundfontAdmission(index.size, peekFluidSynthEngine()?.soundfontCache ?? cache).fitsAlone ||
@@ -320,6 +327,15 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       if (individualPreset) {
         rememberImportedSoundfont(source);
         if (restoresOnReload("soundfonts")) void storeSoundfontCopy(source, source).catch(() => {});
+      }
+      if (previousLibrary !== libraryName) {
+        const next = soundfontSmoothing(libraryName, soundPreset ? requiredBank.smoothing :
+          { expressionMs: smoothingRef.current.expressionMs });
+        smoothingRef.current = next;
+        setSmoothing(next);
+        peekFluidSynthEngine()?.setSmoothing?.(next);
+        soundRecall?.editBankMix({ smoothing: next });
+        try { localStorage.setItem(SMOOTHING_KEY, JSON.stringify(next)); } catch { /* Storage is optional. */ }
       }
       dismissBankNotice();
       const nextPresets = result.presets || [];
@@ -452,14 +468,17 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
     const controller = new AbortController();
     downloadControllerRef.current = controller;
     const { signal } = controller;
+    soundRecall?.setManualLoadProgress?.("starting");
+    const startupNotice = soundRecall?.manualProgress;
     try {
-      await enableFluidPlayer(canLoadColdBank, signal, loadSoundFont);
+      await enableFluidPlayer(canLoadColdBank, signal, loadSoundFont, requiredBank);
     } catch (error) {
       if (!signal.aborted) {
         setFeedbackOwner("current");
         setStatus(soundfontErrorDetail(error));
       }
     } finally {
+      if (startupNotice && soundRecall.manualProgress === startupNotice) soundRecall.setManualLoadProgress(null);
       if (downloadControllerRef.current === controller) downloadControllerRef.current = null;
     }
   };
