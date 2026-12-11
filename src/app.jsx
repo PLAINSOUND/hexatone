@@ -1442,7 +1442,7 @@ const App = () => {
     barIndex: 0,
   });
   const sequenceRepeatPlaybackStateRef = useRef({});
-  const [keepScreenAwake, setKeepScreenAwake] = useScreenWakeLock(() => {
+  useScreenWakeLock(() => {
     if (Number.isFinite(timedPlaybackUiRef.current.clockSeconds)) return true;
     const keys = keysRef.current;
     const voices = [
@@ -6821,8 +6821,6 @@ const App = () => {
                   canCommitModulation={hasCommittableModulation}
                   onCommitCurrentModulation={onCommitCurrentModulation}
                   persistOnReload={persistOnReload}
-                  keepScreenAwake={keepScreenAwake}
-                  setKeepScreenAwake={setKeepScreenAwake}
                   setPersistOnReload={setPersistOnReload}
                   onRevertBuiltin={onRevertBuiltin}
                   onRevertUser={onRevertUser}

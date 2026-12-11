@@ -63,3 +63,14 @@ it("releases a late request after disabling the preference", async () => {
   expect(localStorage.getItem("hexatone_keep_screen_awake")).toBe("false");
   view.unmount();
 });
+
+it("shows one preference in every fieldset that carries the checkbox", async () => {
+  const { default: KeepScreenAwake } = await import("./keep-screen-awake.jsx");
+  const { fireEvent, screen } = await import("@testing-library/preact");
+  const view = render(<><KeepScreenAwake /><KeepScreenAwake /></>);
+  const [first, second] = screen.getAllByLabelText("Keep screen awake while playing");
+  fireEvent.click(first);
+  expect(second.checked).toBe(true);
+  expect(localStorage.getItem("hexatone_keep_screen_awake")).toBe("true");
+  view.unmount();
+});

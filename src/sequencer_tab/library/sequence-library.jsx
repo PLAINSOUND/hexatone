@@ -1,4 +1,5 @@
 import PresetInfo from "../../shared/ui/preset-info.jsx";
+import KeepScreenAwake from "../../shared/ui/keep-screen-awake.jsx";
 import { checkTextImportFiles } from "../../shared/persistence/import-limits.js";
 // SequenceLibrary owns the built-in and user sequence pickers.
 // It mirrors the Hexatone tuning-library workflow inside the Sequencer tab:
@@ -669,6 +670,7 @@ const SequenceLibrary = ({
             </button>
           </div>
         )}
+        <KeepScreenAwake />
       </fieldset>
 
       <fieldset>

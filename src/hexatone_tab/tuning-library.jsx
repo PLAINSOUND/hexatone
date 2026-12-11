@@ -1,3 +1,4 @@
+import KeepScreenAwake from "../shared/ui/keep-screen-awake.jsx";
 import PresetInfo from "../shared/ui/preset-info.jsx";
 import { checkTextImportFiles } from "../shared/persistence/import-limits.js";
 /**
@@ -51,8 +52,6 @@ const TuningLibrary = ({
   isPresetDirty,
   persistOnReload,
   setPersistOnReload,
-  keepScreenAwake,
-  setKeepScreenAwake,
   showActivateAudioContext,
   activateAudioContext,
   onLoadBuiltinTuning,
@@ -470,13 +469,7 @@ const TuningLibrary = ({
             </label>
           )}
         </div>
-        <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
-          <label class="settings-form__checkbox-row settings-form__reload-checkbox">
-            <input type="checkbox" checked={keepScreenAwake}
-              onChange={(e) => setKeepScreenAwake?.(e.target.checked)} />
-            <em class="settings-form__global-preference">Keep screen awake</em>
-          </label>
-        </div>
+        <KeepScreenAwake />
       </fieldset>
 
       <fieldset>
@@ -636,8 +629,6 @@ TuningLibrary.propTypes = {
   isPresetDirty: PropTypes.bool,
   persistOnReload: PropTypes.bool,
   setPersistOnReload: PropTypes.func.isRequired,
-  keepScreenAwake: PropTypes.bool,
-  setKeepScreenAwake: PropTypes.func,
   showActivateAudioContext: PropTypes.bool,
   activateAudioContext: PropTypes.func,
   onLoadBuiltinTuning: PropTypes.func.isRequired,

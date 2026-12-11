@@ -1,11 +1,30 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 const STORAGE_KEY = "hexatone_keep_screen_awake";
+// One preference, shown in several fieldsets.
+const changes = new EventTarget();
+
+const readKeepScreenAwake = () => {
+  try { return localStorage.getItem(STORAGE_KEY) === "true"; } catch { return false; }
+};
+
+export function setKeepScreenAwake(value) {
+  try { localStorage.setItem(STORAGE_KEY, String(!!value)); } catch { /* Private storage unavailable. */ }
+  changes.dispatchEvent(new CustomEvent("change", { detail: !!value }));
+}
+
+export function useKeepScreenAwake() {
+  const [enabled, setEnabled] = useState(readKeepScreenAwake);
+  useEffect(() => {
+    const sync = event => setEnabled(event.detail);
+    changes.addEventListener("change", sync);
+    return () => changes.removeEventListener("change", sync);
+  }, []);
+  return [enabled, setKeepScreenAwake];
+}
 
 export default function useScreenWakeLock(isPlaying) {
-  const [enabled, setEnabled] = useState(() => {
-    try { return localStorage.getItem(STORAGE_KEY) === "true"; } catch { return false; }
-  });
+  const [enabled] = useKeepScreenAwake();
   const activity = useRef(isPlaying);
   activity.current = isPlaying;
   useEffect(() => {
@@ -45,8 +64,5 @@ export default function useScreenWakeLock(isPlaying) {
       release();
     };
   }, [enabled]);
-  return [enabled, value => {
-    try { localStorage.setItem(STORAGE_KEY, String(value)); } catch { /* Private storage unavailable. */ }
-    setEnabled(value);
-  }];
+  return [enabled, setKeepScreenAwake];
 }

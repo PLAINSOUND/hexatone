@@ -1,3 +1,4 @@
+import KeepScreenAwake from "./keep-screen-awake.jsx";
 import { useState } from "preact/hooks";
 import { rememberSoundSession, PATCH_REARTICULATION_KEY, SOUND_RESTORE_KEY, MIDI_RESTORE_KEY, restoreSoundOnReload, restoreMidiOnReload } from "../persistence/io-reload-policy.js";
 
@@ -35,6 +36,7 @@ export default function IOPreferences({ midiPanel, settings }) {
           <em class="settings-form__global-preference">Change patches immediately and rearticulate</em>
         </label>
       </div>
+      <KeepScreenAwake />
     </>
   );
 }

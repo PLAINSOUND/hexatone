@@ -85,8 +85,11 @@ it("keeps SOUND and MIDI reload preferences independent without changing live se
   const preferencesAtBottom = (legend, restore) => {
     const fieldset = screen.getByText(legend, { exact: true, selector: "legend b" }).closest("fieldset");
     const patch = screen.getByLabelText("Change patches immediately and rearticulate");
-    expect(fieldset.lastElementChild.contains(patch)).toBe(true);
-    expect(fieldset.lastElementChild.previousElementSibling.contains(restore)).toBe(true);
+    const awakeRow = fieldset.lastElementChild;
+    expect(awakeRow.contains(screen.getByLabelText("Keep screen awake while playing"))).toBe(true);
+    const patchRow = awakeRow.previousElementSibling;
+    expect(patchRow.contains(patch)).toBe(true);
+    expect(patchRow.previousElementSibling.contains(restore)).toBe(true);
   };
   const sound = await screen.findByLabelText("Restore SOUND settings on reload");
   preferencesAtBottom("User Sounds", sound);
