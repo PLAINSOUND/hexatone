@@ -37,8 +37,13 @@ describe("snapshot-filter-library", () => {
       ),
     ).toEqual([
       { id: "__snapshot__:1", name: "Snapshot 1", degrees: [0, 4, 9] },
-      { id: "__snapshot__:2", name: "Snapshot 2", degrees: [2, 7] },
+      { id: "__snapshot__:2", name: "Snapshot 2", degrees: [0, 2, 7] },
     ]);
+  });
+
+  it("adds degree 0 as a reference only to snapshots that have notes", () => {
+    expect(deriveSnapshotFilterEntries([{ id: 1, notes: [] }, { id: 2, notes: [{ midicents: 67 }] }], runtime))
+      .toEqual([{ id: "__snapshot__:2", name: "Snapshot 2", degrees: [0, 7] }]);
   });
 
   it("derives snapshot degrees from raw Scala-style scale text", () => {

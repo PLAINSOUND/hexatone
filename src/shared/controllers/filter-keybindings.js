@@ -1,5 +1,5 @@
 import { adjacentRecord } from "../input/workspace-bindings.js";
-import { deriveSnapshotDegreeList, deriveSnapshotFilterEntries } from "../../sequencer_tab/snapshot-filter-library.js";
+import { deriveSnapshotFilterDegrees, deriveSnapshotFilterEntries } from "../../sequencer_tab/snapshot-filter-library.js";
 import { formatDegreeFilter, parseDegreeFilter } from "./degree-filter.js";
 import { CONTINUUM_RASTER_FILTER_SELECTED_KEY, readContinuumRasterFilterLibrary } from "./continuum-raster-filters.js";
 import { LUMATONE_COLOR_FILTER_SELECTED_KEY, readLumatoneColorFilterLibrary } from "./lumatone-color-filters.js";
@@ -29,7 +29,7 @@ export function resolveSnapshotFilter(controller, snapshotIndex, settings, snaps
   if (!lumatone && controller !== "hakenaudio") return;
   const snapshot = Array.isArray(snapshots) ? snapshots[snapshotIndex] : null;
   if (!snapshot) return;
-  const degrees = deriveSnapshotDegreeList(snapshot.notes ?? [], snapshotFilterRuntime(settings, tuning));
+  const degrees = deriveSnapshotFilterDegrees(snapshot.notes ?? [], snapshotFilterRuntime(settings, tuning));
   if (!degrees.length) return;
   const prefix = lumatone ? "lumatone_degree_filter" : "hakenaudio_raster_filter";
   return {
