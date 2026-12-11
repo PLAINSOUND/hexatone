@@ -19,6 +19,8 @@ describe("independent I/O reload policy", () => {
     sessionStorage.setItem("scale", "3/2,2/1");
     localStorage.setItem("instrument", "reed");
     localStorage.setItem("synth_volume", "0.3");
+    localStorage.setItem("lumatone__bypass__midiin_bend_bypass", "true");
+    localStorage.setItem("exquis_midiin_bend_bypass", "true");
     localStorage.setItem("hakenaudio_midiin_bend_range", "2/1");
   }
   it("defaults to restoring the existing I/O setup", () => {
@@ -44,7 +46,7 @@ describe("independent I/O reload policy", () => {
     expect(localStorage.getItem("instrument")).toBeNull();
     expect(localStorage.getItem("synth_volume")).toBeNull();
     expect(sessionStorage.getItem("scale")).toBe("3/2,2/1");
-    expect(localStorage.getItem("hakenaudio_midiin_bend_range")).toBe("2/1");
+    expect(localStorage.getItem("hakenaudio_midiin_bend_range")).toBeNull();
     expect(history.replaceState.mock.calls[0][2].searchParams.has("instrument")).toBe(false);
     expect(history.replaceState.mock.calls[0][2].searchParams.get("scale")).toBe("3/2");
   });
@@ -76,7 +78,9 @@ describe("independent I/O reload policy", () => {
       expect(sessionStorage.getItem("fluidsynth_device")).toBe(midi ? "external-midi-port" : null);
       expect(sessionStorage.getItem("webmidi_enabled")).toBe(midi ? "true" : null);
       expect(localStorage.getItem("hexatone_user_sounds")).toBe("keep-library");
-      expect(localStorage.getItem("hakenaudio_midiin_bend_range")).toBe("2/1");
+      expect(localStorage.getItem("hakenaudio_midiin_bend_range")).toBe(midi ? "2/1" : null);
+      expect(localStorage.getItem("lumatone__bypass__midiin_bend_bypass")).toBe(midi ? "true" : null);
+      expect(localStorage.getItem("exquis_midiin_bend_bypass")).toBe(midi ? "true" : null);
       expect(sessionStorage.getItem("scale")).toBe("3/2,2/1");
       if (!sounds || !midi) {
         const url = history.replaceState.mock.calls[0][2];

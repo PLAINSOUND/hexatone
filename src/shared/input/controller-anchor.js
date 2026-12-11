@@ -41,6 +41,7 @@ import {
   CROSS_CONTROLLER_ENTRIES,
 } from "../persistence/settings-registry.js";
 import {
+  CONTROLLER_REGISTRY,
   controllerRequiresMpeInput,
   getControllerMpeInputPolicy,
 } from "../controllers/registry.js";
@@ -72,6 +73,20 @@ function getModeScopedStorageKey(controller, modeKey, key) {
 
 function getLegacyStorageKey(controller, key) {
   return `${controller.id}_${key}`;
+}
+
+export function clearControllerProfiles(storage) {
+  const keys = [...PER_CONTROLLER_ENTRIES, ...MODE_SCOPED_URL_PREFS].map(entry => entry.key);
+  // Bend range was formerly stored per controller.
+  keys.push("anchor", "anchor_channel", "midiin_bend_range");
+  for (const controller of CONTROLLER_REGISTRY) {
+    storage.removeItem(getModeStorageKey(controller));
+    for (const key of keys) {
+      storage.removeItem(getLegacyStorageKey(controller, key));
+      for (const mode of Object.keys(controller.modes ?? {}))
+        storage.removeItem(getModeScopedStorageKey(controller, mode, key));
+    }
+  }
 }
 
 function getModeDefault(controller, modeKey, key) {

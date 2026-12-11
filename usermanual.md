@@ -419,7 +419,7 @@ Each enabled engine has a `Timing` fader below its switch (−50 to +50 ms, in 0
 
 SoundFont files are stored separately: recall uses a browser copy if there is one, or asks you for the bank. Baroque Organ uses the full Organ bank on desktop and the smaller Principal bank on phones and tablets. Recalling a sound doesn’t change the tuning or MIDI connections.
 
-`Restore SOUND settings on reload` and `Restore MIDI settings on reload` are independent. With either off, those settings reset on the next reload; named sounds and controller profiles are kept. MIDI permissions must still be granted, and the selected ports must be available. Browser copies of SoundFonts follow the SOUND setting (see [Built-in SoundFont Player](#manual-built-in-soundfont-player)).
+In `Restore on Reload`, `Built-in Sounds`, `Keep downloaded SoundFonts`, and `MIDI settings` are independent. Reloading with `MIDI settings` unchecked resets MIDI routing and controller preferences for all controllers, including disconnected devices. Bypass Bend starts off, so pitch bend is active. With MIDI restoration enabled, each controller recalls its saved preference.
 
 ### Built-in DSF Synthesis
 
@@ -469,7 +469,7 @@ Before a performance, load your banks and check `SoundFonts in memory`. The memo
 
 Selecting a sound chooses its bank automatically when available. With `Change patches immediately and rearticulate` off (the default), new notes use the new patch and held notes finish with their old timbre. Turn it on to retrigger held notes once the new sound is ready. If a bank still has to load, release the notes or use `Release Sustain` in the alert.
 
-Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth` frees its memory. On restart, the player reloads the previously resident banks from browser copies. With `Restore SOUND settings on reload` on, browser copies survive page reloads and remembered banks are prepared when audio starts; with it off, the copies can be cleared on reload, so keep a file on your device if you need it later.
+Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth` frees its memory. On restart, the player reloads the previously resident banks from browser copies. Enable `Keep downloaded SoundFonts` to retain browser copies across reloads. When it is off, keep a file on your device if you need it later.
 
 `Volume` and `Reverb` set the mix. Expand the fieldset for `Pressure Smoothing`, `Expression Y Smoothing`, and `Minimum Smoothing`. Each SoundFont determines how its instruments respond to expression.
 

@@ -1,9 +1,10 @@
 /**
  * Separates active I/O restoration from tuning/sequence preset restoration.
  * Selects I/O keys from settings-registry and resets session connection intent when
- * restore is disabled, without deleting saved controller preference profiles.
+ * restore is disabled, including saved controller preference profiles.
  */
 
+import { clearControllerProfiles } from "../input/controller-anchor.js";
 import { SETTINGS_REGISTRY } from "./settings-registry.js";
 
 // Legacy preference is a fallback until each new preference has been chosen.
@@ -14,11 +15,10 @@ export const PATCH_REARTICULATION_KEY = "hexatone_rearticulate_patch_changes";
 export const MANUAL_SOUNDFONT_KEY = "hexatone_manual_soundfont";
 export const ACTIVE_SOUND_KEY = "hexatone_active_sound";
 
-// Saved controller profiles remain user preferences, not active connections.
 export const IO_SETTING_KEYS = new Set(
   SETTINGS_REGISTRY.filter(
     ({ key }) =>
-      /^(midi|mono_|mpe_|mts_bulk_|output_|dsf_|osc_|webmidi_|fluidsynth_|sysex_|exquis_|linnstrument_|hakenaudio_|lumatone_)/.test(
+      /^(wheel_|midi|mono_|mpe_|mts_bulk_|output_|dsf_|osc_|webmidi_|fluidsynth_|sysex_|exquis_|linnstrument_|hakenaudio_|lumatone_)/.test(
         key,
       ) ||
       [
@@ -112,6 +112,7 @@ export function applyIOReloadPolicy({
     local.removeItem(key);
   }
   if (resetMidi) {
+    clearControllerProfiles(local);
     for (const key of [
       "output_direct", "mono_slide_cc", "direct_device", "direct_mode", "direct_channel",
       "direct__auto", "direct_sysex_auto", "direct_device_id",
