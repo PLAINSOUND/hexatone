@@ -132,7 +132,8 @@ function continuumAttackRasterFilter(keys) {
   if (glideMode !== "raster_to_notes" && !keys.inputRuntime.hakenApplyRasterInPitchBending) {
     return null;
   }
-  return continuumRasterFilterSetFromRuntime(keys.inputRuntime);
+  return continuumRasterFilterSetFromRuntime(keys.inputRuntime,
+    Number(keys.tuning?.equivSteps ?? keys.settings?.equivSteps) || undefined);
 }
 
 function clearContinuumRasterExitHandoff(hex) {
@@ -890,11 +891,11 @@ export function hakenRasterBend(entry, channel, bend14, scaleMode) {
     targetStepFloat,
     this.inputRuntime.hakenRasterStability ?? 25,
   );
-  const rasterFilter = continuumRasterFilterSetFromRuntime(this.inputRuntime);
   const equivSteps = Math.max(
     1,
     Number(this.tuning.equivSteps ?? this.settings.equivSteps ?? 1) || 1,
   );
+  const rasterFilter = continuumRasterFilterSetFromRuntime(this.inputRuntime, equivSteps);
   newSteps = continuumFilteredRasterTargetStep(currentSteps, newSteps, rasterFilter, equivSteps);
 
   if (hex._continuumRasterPendingHandoff) {

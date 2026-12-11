@@ -17,10 +17,18 @@ export function parseDegreeFilter(raw) {
   return uniqueSortedDegrees(degrees);
 }
 
-export function formatDegreeFilter(degrees) {
+// With the number of degrees per equave, an equave folds to degree 0 and
+// higher degrees to their place within the equave, each listed once.
+export function normalizeDegrees(degrees, period) {
+  const size = Number.isInteger(period) && period > 0 ? period : null;
   return uniqueSortedDegrees(
     (Array.isArray(degrees) ? degrees : [])
       .map((value) => Number.parseInt(value, 10))
-      .filter((value) => Number.isInteger(value) && value >= 0),
-  ).join(",");
+      .filter((value) => Number.isInteger(value) && value >= 0)
+      .map((value) => (size ? value % size : value)),
+  );
+}
+
+export function formatDegreeFilter(degrees, period) {
+  return normalizeDegrees(degrees, period).join(",");
 }

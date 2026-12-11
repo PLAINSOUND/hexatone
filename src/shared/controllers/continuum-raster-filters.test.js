@@ -51,3 +51,16 @@ describe("continuumRasterFilterSetFromRuntime", () => {
     ]).toEqual([0, 4, 7]);
   });
 });
+
+describe("equave folding", () => {
+  it("folds the equave to degree 0 and lists it once", () => {
+    expect(formatContinuumRasterFilter([0, 4, 7, 12], 12)).toBe("0,4,7");
+    expect(formatContinuumRasterFilter([12, 14], 12)).toBe("0,2");
+    expect(formatContinuumRasterFilter([0, 12])).toBe("0,12");
+  });
+
+  it("folds a saved equave when the filter is applied", () => {
+    const runtime = { hakenRasterFilterMode: "filter", hakenRasterFilter: "0,7,12" };
+    expect([...continuumRasterFilterSetFromRuntime(runtime, 12)]).toEqual([0, 7]);
+  });
+});

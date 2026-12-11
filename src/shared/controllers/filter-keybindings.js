@@ -29,9 +29,10 @@ export function resolveSnapshotFilter(controller, snapshotIndex, settings, snaps
   if (!lumatone && controller !== "hakenaudio") return;
   const snapshot = Array.isArray(snapshots) ? snapshots[snapshotIndex] : null;
   if (!snapshot) return;
-  const degrees = deriveSnapshotFilterDegrees(snapshot.notes ?? [], snapshotFilterRuntime(settings, tuning));
-  if (!degrees.length) return;
   const prefix = lumatone ? "lumatone_degree_filter" : "hakenaudio_raster_filter";
+  const degrees = deriveSnapshotFilterDegrees(snapshot.notes ?? [], snapshotFilterRuntime(settings, tuning),
+    { includeZero: !!settings[prefix + "_include_zero"] });
+  if (!degrees.length) return;
   return {
     selectionKey: lumatone ? LUMATONE_COLOR_FILTER_SELECTED_KEY : CONTINUUM_RASTER_FILTER_SELECTED_KEY,
     name: `Snapshot ${snapshotIndex + 1}`,
@@ -48,7 +49,8 @@ export function resolveFilterBinding(controller, action, value, settings, snapsh
   if (lumatone) options.push({ id: "dark", mode: "dark", filter: "" });
   if (settings[prefix + "_snapshots"]) {
     const runtime = snapshotFilterRuntime(settings, tuning);
-    for (const entry of deriveSnapshotFilterEntries(snapshots, runtime))
+    for (const entry of deriveSnapshotFilterEntries(snapshots, runtime, "Snapshot",
+      { includeZero: !!settings[prefix + "_include_zero"] }))
       options.push({ ...entry, mode: "filter", filter: formatDegreeFilter(entry.degrees) });
   }
   const library = lumatone ? readLumatoneColorFilterLibrary() : readContinuumRasterFilterLibrary();

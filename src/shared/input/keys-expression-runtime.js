@@ -187,8 +187,8 @@ export function applyContinuumRasterPitchShape(stepFloat, inputRuntime, equivSte
   if (!inputRuntime?.hakenShapeXGlideToRaster) {
     return applyContinuumPitchShape(stepFloat, inputRuntime);
   }
-  const filterSet = continuumRasterFilterSetFromRuntime(inputRuntime);
   const period = Math.max(1, Number(equivSteps) || 1);
+  const filterSet = continuumRasterFilterSetFromRuntime(inputRuntime, period);
   const usableFilter = new Set(
     [...(filterSet ?? [])].filter(
       (degree) => Number.isInteger(degree) && degree >= 0 && degree < period,

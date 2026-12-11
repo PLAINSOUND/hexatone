@@ -106,15 +106,18 @@ const HakenContinuumSettings = ({
       tuningRuntime,
     ],
   );
+  // Typed degrees fold into one equave: the equave itself becomes 0.
+  const degreesPerEquave = filterRuntime.scale?.length || undefined;
   const snapshotFilters = useMemo(
     () =>
       !showSnapshotFilters
         ? []
-        : deriveSnapshotFilterEntries(snapshots, filterRuntime).map((entry) => ({
+        : deriveSnapshotFilterEntries(snapshots, filterRuntime, "Snapshot",
+            { includeZero: !!settings.hakenaudio_raster_filter_include_zero }).map((entry) => ({
             ...entry,
             filter: formatContinuumRasterFilter(entry.degrees),
           })),
-    [filterRuntime, showSnapshotFilters, snapshots],
+    [filterRuntime, settings.hakenaudio_raster_filter_include_zero, showSnapshotFilters, snapshots],
   );
   const matchingGeneratedFilter = useMemo(
     () => snapshotFilters.find((entry) => entry.filter === activeFilter) ?? null,
@@ -138,7 +141,7 @@ const HakenContinuumSettings = ({
       setFilterError("Scale-degree filter must use non-negative integers separated by commas.");
       return false;
     }
-    const normalizedFilter = formatContinuumRasterFilter(parsed);
+    const normalizedFilter = formatContinuumRasterFilter(parsed, degreesPerEquave);
     setFilterError("");
     setDraftFilter(normalizedFilter);
     updateHakenPref("hakenaudio_raster_filter_mode", "filter", {
@@ -201,7 +204,7 @@ const HakenContinuumSettings = ({
       setFilterError("Scale-degree filter must use non-negative integers separated by commas.");
       return;
     }
-    const normalizedFilter = formatContinuumRasterFilter(parsed);
+    const normalizedFilter = formatContinuumRasterFilter(parsed, degreesPerEquave);
     const nextName = window.prompt(
       "Save Continuum raster filter as:",
       selectedSavedFilter?.name ?? "",
@@ -426,6 +429,20 @@ const HakenContinuumSettings = ({
         />
         <span>Auto-Generate from Snapshots</span>
       </label>
+      {showSnapshotFilters && (
+        <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+          <input
+            type="checkbox"
+            checked={!!settings.hakenaudio_raster_filter_include_zero}
+            onChange={(e) => {
+              updateHakenPref("hakenaudio_raster_filter_include_zero", e.target.checked, {
+                hakenaudio_raster_filter_include_zero: e.target.checked,
+              });
+            }}
+          />
+          <span>Include Degree 0</span>
+        </label>
+      )}
       <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
         <input
           type="checkbox"

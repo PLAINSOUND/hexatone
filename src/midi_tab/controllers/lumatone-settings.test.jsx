@@ -316,6 +316,36 @@ describe("LumatoneSettings", () => {
     );
   });
 
+  it("shows Include Degree 0 under Auto-Generate from Snapshots and saves it", () => {
+    const onChange = vi.fn();
+    const saveControllerPref = vi.fn();
+    render(
+      <LumatoneSettings
+        settings={{
+          lumatone_degree_filter_mode: "all",
+          lumatone_degree_filter: "",
+          lumatone_degree_filter_snapshots: true,
+          scale: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
+          equivInterval: 1200,
+          reference_degree: 9,
+          fundamental: 440,
+        }}
+        snapshots={[{ id: 1, notes: [{ midicents: 64 }, { midicents: 67 }] }]}
+        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
+        midiOutputs={new Map()}
+        keysRef={{ current: null }}
+        hasSysexMidi={true}
+        onChange={onChange}
+        saveControllerPref={saveControllerPref}
+      />,
+    );
+    const checkbox = screen.getByLabelText("Include Degree 0");
+    expect(checkbox.checked).toBe(false);
+    fireEvent.click(checkbox);
+    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_include_zero", true);
+    expect(saveControllerPref).toHaveBeenCalledWith(null, "lumatone_degree_filter_include_zero", true);
+  });
+
   it("applies an enabled snapshot-derived filter against the current tuning", () => {
     const onChange = vi.fn();
     const keysRef = {

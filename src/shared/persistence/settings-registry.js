@@ -328,6 +328,14 @@ export const SETTINGS_REGISTRY = [
     description: "Show auto-generated Continuum raster filters derived from captured snapshots",
   },
   {
+    key: "hakenaudio_raster_filter_include_zero",
+    tier: "local",
+    type: "bool",
+    default: false,
+    perController: true,
+    description: "Add degree 0 as a reference to each auto-generated Continuum snapshot filter",
+  },
+  {
     key: "hakenaudio_apply_raster_in_pitch_bending",
     tier: "local",
     type: "bool",
@@ -633,6 +641,14 @@ export const SETTINGS_REGISTRY = [
     default: false,
     perController: false,
     description: "Show auto-generated Lumatone colour filters derived from captured snapshots",
+  },
+  {
+    key: "lumatone_degree_filter_include_zero",
+    tier: "local",
+    type: "bool",
+    default: false,
+    perController: false,
+    description: "Add degree 0 as a reference to each auto-generated Lumatone snapshot filter",
   },
   {
     key: "lumatone_degree_filter_send_with_snapshot",

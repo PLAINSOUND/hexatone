@@ -1,4 +1,4 @@
-import { parseDegreeFilter as parseLumatoneDegreeFilter, formatDegreeFilter as formatLumatoneDegreeFilter } from "./degree-filter.js";
+import { normalizeDegrees, parseDegreeFilter as parseLumatoneDegreeFilter, formatDegreeFilter as formatLumatoneDegreeFilter } from "./degree-filter.js";
 export { parseLumatoneDegreeFilter, formatLumatoneDegreeFilter };
 /**
  * Parsing, normalisation and localStorage library for Lumatone LED degree filters.
@@ -65,9 +65,9 @@ export function importLumatoneColorFilterLibrary(payload) {
   return normalizeLumatoneColorFilterLibrary(payload?.filters);
 }
 
-export function degreeFilterSetFromSettings(settings) {
+export function degreeFilterSetFromSettings(settings, period) {
   if (settings?.lumatone_degree_filter_mode !== "filter") return null;
   const parsed = parseLumatoneDegreeFilter(settings?.lumatone_degree_filter ?? "");
   if (!parsed) return new Set();
-  return new Set(parsed);
+  return new Set(normalizeDegrees(parsed, period));
 }

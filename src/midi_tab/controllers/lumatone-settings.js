@@ -135,15 +135,18 @@ const LumatoneSettings = ({
       tuningRuntime,
     ],
   );
+  // Typed degrees fold into one equave: the equave itself becomes 0.
+  const degreesPerEquave = filterRuntime.scale?.length || undefined;
   const snapshotFilters = useMemo(
     () =>
       !showSnapshotFilters
         ? []
-        : deriveSnapshotFilterEntries(snapshots, filterRuntime).map((entry) => ({
+        : deriveSnapshotFilterEntries(snapshots, filterRuntime, "Snapshot",
+            { includeZero: !!settings.lumatone_degree_filter_include_zero }).map((entry) => ({
             ...entry,
             filter: formatLumatoneDegreeFilter(entry.degrees),
           })),
-    [filterRuntime, showSnapshotFilters, snapshots],
+    [filterRuntime, settings.lumatone_degree_filter_include_zero, showSnapshotFilters, snapshots],
   );
   const matchingGeneratedFilter = useMemo(
     () => snapshotFilters.find((entry) => entry.filter === activeFilter) ?? null,
@@ -170,7 +173,7 @@ const LumatoneSettings = ({
       setFilterError("Scale-degree filter must use non-negative integers separated by commas.");
       return false;
     }
-    const normalizedFilter = formatLumatoneDegreeFilter(parsed);
+    const normalizedFilter = formatLumatoneDegreeFilter(parsed, degreesPerEquave);
     setFilterError("");
     setDraftFilter(normalizedFilter);
     onChange("lumatone_degree_filter_mode", "filter");
@@ -241,7 +244,7 @@ const LumatoneSettings = ({
       setFilterError("Scale-degree filter must use non-negative integers separated by commas.");
       return;
     }
-    const normalizedFilter = formatLumatoneDegreeFilter(parsed);
+    const normalizedFilter = formatLumatoneDegreeFilter(parsed, degreesPerEquave);
     const suggestedName = selectedSavedFilter?.name ?? "";
     const nextName = window.prompt("Save Lumatone colour filter as:", suggestedName);
     if (nextName == null) return;
@@ -528,6 +531,23 @@ const LumatoneSettings = ({
                 />
                 <span>Auto-Generate from Snapshots</span>
               </label>
+              {showSnapshotFilters && (
+                <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+                  <input
+                    type="checkbox"
+                    checked={!!settings.lumatone_degree_filter_include_zero}
+                    onChange={(e) => {
+                      onChange("lumatone_degree_filter_include_zero", e.target.checked);
+                      saveControllerPref?.(
+                        null,
+                        "lumatone_degree_filter_include_zero",
+                        e.target.checked,
+                      );
+                    }}
+                  />
+                  <span>Include Degree 0</span>
+                </label>
+              )}
               {showSnapshotFilters && (
                 <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
                   <input

@@ -1,4 +1,4 @@
-import { parseDegreeFilter as parseContinuumRasterFilter, formatDegreeFilter as formatContinuumRasterFilter } from "./degree-filter.js";
+import { normalizeDegrees, parseDegreeFilter as parseContinuumRasterFilter, formatDegreeFilter as formatContinuumRasterFilter } from "./degree-filter.js";
 export { parseContinuumRasterFilter, formatContinuumRasterFilter };
 /**
  * Parsing, normalisation and localStorage library for Continuum degree filters.
@@ -64,9 +64,9 @@ export function importContinuumRasterFilterLibrary(payload) {
   return normalizeContinuumRasterFilterLibrary(payload?.filters);
 }
 
-export function continuumRasterFilterSetFromRuntime(inputRuntime) {
+export function continuumRasterFilterSetFromRuntime(inputRuntime, period) {
   if (inputRuntime?.hakenRasterFilterMode !== "filter") return null;
   const parsed = parseContinuumRasterFilter(inputRuntime?.hakenRasterFilter ?? "");
   if (!parsed) return new Set();
-  return new Set(parsed);
+  return new Set(normalizeDegrees(parsed, period));
 }

@@ -319,7 +319,8 @@ export function sendLumatoneBypassLayout() {
 export function buildLumatoneColorEntries() {
   const entries = [];
   const darkMode = this.settings?.lumatone_degree_filter_mode === LUMATONE_COLOR_FILTER_DARK;
-  const degreeFilter = degreeFilterSetFromSettings(this.settings);
+  const degreeFilter = degreeFilterSetFromSettings(this.settings,
+    this.settings?.equivSteps || this.tuning?.scale?.length);
   for (const [mapKey, coords] of this.controllerMap) {
     const dotIdx = mapKey.indexOf(".");
     const board = parseInt(mapKey.slice(0, dotIdx), 10);

@@ -141,17 +141,17 @@ export function deriveSnapshotDegreeList(notes, runtime) {
   return uniqueSorted(degrees);
 }
 
-// Controller filters from snapshots always include degree 0 as a reference.
-export function deriveSnapshotFilterDegrees(notes, runtime) {
+// Include Degree 0 adds the reference degree to every non-empty snapshot filter.
+export function deriveSnapshotFilterDegrees(notes, runtime, { includeZero = false } = {}) {
   const degrees = deriveSnapshotDegreeList(notes, runtime);
-  return degrees.length ? uniqueSorted([0, ...degrees]) : degrees;
+  return includeZero && degrees.length ? uniqueSorted([0, ...degrees]) : degrees;
 }
 
-export function deriveSnapshotFilterEntries(snapshots, runtime, prefix = "Snapshot") {
+export function deriveSnapshotFilterEntries(snapshots, runtime, prefix = "Snapshot", options = {}) {
   if (!Array.isArray(snapshots)) return [];
   return snapshots
     .map((snapshot, index) => {
-      const degrees = deriveSnapshotFilterDegrees(snapshot?.notes ?? [], runtime);
+      const degrees = deriveSnapshotFilterDegrees(snapshot?.notes ?? [], runtime, options);
       if (degrees.length === 0) return null;
       return {
         id: `__snapshot__:${index + 1}`,
