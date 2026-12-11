@@ -69,7 +69,8 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
   const sizeKnown = !!catalogMB || (sizeResult?.name === name && !!sizeResult.bytes);
   const sizeText = catalogMB ? `ca. ${Math.round(Number(catalogMB))} MB` : sizeKnown ? `ca. ${Math.round(sizeResult.bytes / 1e6)} MB` : "";
   const mobile = isMobileDevice();
-  const directDownload = !state && !busy && HOSTED_SOUNDFONTS.includes(name) && (mobile || isLargeHostedSoundfont(name));
+  // Saving a hosted bank as a file is always an option before it is in the browser.
+  const directDownload = !state && !busy && HOSTED_SOUNDFONTS.includes(name);
   const deviceDownloadOnly = mobile && directDownload && isLargeHostedSoundfont(name);
   const residentNames = names.filter(candidate => bankState(reference(candidate)) === "loaded");
   const waitingForUnload = unloadingBanks.filter(bank => residentNames.includes(bank));

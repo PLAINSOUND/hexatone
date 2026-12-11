@@ -76,7 +76,7 @@ function SoundName({ name, onInput, selectedSound, capture, soundSession, workin
       soundSession?.changes?.removeEventListener("change", schedule);
       workingSoundChanges?.removeEventListener("change", schedule);
     };
-  }, [visible, capture, name, selectedSound, workingSoundChanges, soundSession]);
+  }, [visible, capture, name, selectedSound, workingSoundChanges, soundSession, onDirtyChange]);
   return <><label>
     <input type="text" aria-label="Sound name" placeholder="User Sound"
       aria-describedby={dirty ? "user-sound-unsaved" : undefined}

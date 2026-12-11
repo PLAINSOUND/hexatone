@@ -462,7 +462,7 @@ Enable the sample engine, choose an `Instrument`, and set its `Volume`. The libr
 
 | Menu label | What you can do |
 |---|---|
-| Bank name | Choose `Download to Hexatone`, or `Import Local SoundFont(s)`, above the menu, to add local .sf2 or .sf3 files to it. |
+| Bank name | A hosted bank: `Download to Hexatone` adds it to the browser; `Download to Device` saves the file. `Import Local SoundFont(s)`, above the menu, adds local .sf2 or .sf3 files. |
 | (available) | The browser has a copy. `Load` prepares it for smooth switching in performance; selecting it in Current SoundFont plays it. |
 | (loaded) | The bank is in player memory. `Unload` releases it when safe; `Remove` also deletes the browser copy. `Save Current SoundFont` saves the playing bank to your device. |
 

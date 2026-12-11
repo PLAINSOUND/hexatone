@@ -51,3 +51,7 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
+
+# Local Claude instructions and notes
+CLAUDE.md
+_claude/
