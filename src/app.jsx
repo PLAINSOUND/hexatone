@@ -68,7 +68,7 @@ import useAudioRecovery from "./shared/audio/use-audio-recovery.js";
 import { needsMobileBackgroundRecovery } from "./shared/audio/background-policy.js";
 import useScreenWakeLock from "./shared/ui/use-screen-wake-lock.js";
 import MissingSoundfontAlert from "./shared/audio/missing-soundfont-alert.jsx";
-import { audioBannerMessage } from "./shared/audio/audio-banner-state.js";
+import { audioBannerState } from "./shared/audio/audio-banner-state.js";
 import AudioRecoveryAlert from "./shared/audio/recovery-alert.jsx";
 import { useMidiGuardian } from "./shared/midi/use-midi-guardian.js";
 import useDeferredModulationHistory from "./shared/tuning/use-deferred-modulation-history.js";
@@ -768,6 +768,25 @@ const App = () => {
   // once the restore itself has returned. Keep saying so for a while.
   const [audioSettling, setAudioSettling] = useState(false);
   const audioSettlingTimerRef = useRef(null);
+  // While the audio banner says "Tap anywhere", any tap or key press outside
+  // the banner starts or restarts audio. Set each render from the banner state.
+  const audioBannerTapRef = useRef(null);
+  const [audioTapTried, setAudioTapTried] = useState(false);
+  useEffect(() => {
+    const tap = event => {
+      if (!event.isTrusted || event.repeat || event.target?.closest?.(".audio-recovery-alert")) return;
+      // Opening a menu or typing in a field is not a request to start audio,
+      // and a restart would move focus and close the menu.
+      if (event.target?.closest?.("select, option, input, textarea, label, [contenteditable]")) return;
+      void audioBannerTapRef.current?.();
+    };
+    window.addEventListener("pointerup", tap, true);
+    window.addEventListener("keydown", tap, true);
+    return () => {
+      window.removeEventListener("pointerup", tap, true);
+      window.removeEventListener("keydown", tap, true);
+    };
+  }, []);
   useEffect(() => () => clearTimeout(audioSettlingTimerRef.current), []);
   const [showRotationDebug, setShowRotationDebug] = useState(getRotationDebugDefault);
   const [rotationDebugEvents, setRotationDebugEvents] = useState([]);
@@ -5922,33 +5941,45 @@ const App = () => {
   // Engines still loading or waking: say so instead of asking for Retry.
   const audioStarting = audioWaking || audioRecovery.restoring || enginesLoading > 0 ||
     restoringLocalSoundfont || audioSettling;
-  const bannerMessage = audioBannerMessage({
+  const audioBanner = audioBannerState({
     choice: soundfontRecoveryChoice?.message,
     status: audioRecovery.status, kind: audioRecovery.kind,
     starting: audioStarting, startPrompt: safariStartPrompt, beforeGesture: !userHasInteracted,
     needsStart: ready && !initialAudioPromptDismissed && audioRecovery.needsStartForBanner,
   });
+  const activateAudio = async () => {
+    if (safariStartPrompt) {
+      await restoreBuiltInAudio({ cycleOnStart: true });
+      setUserHasInteracted(true);
+    } else await restoreBuiltInAudio();
+    if (audioRecovery.needsStart()) {
+      setAudioSettling(true);
+      clearTimeout(audioSettlingTimerRef.current);
+      audioSettlingTimerRef.current = setTimeout(() => setAudioSettling(false), 15000);
+    }
+  };
+  // A new stop or start prompt gets its tap again.
+  if (!audioBanner?.tap && audioTapTried) setAudioTapTried(false);
+  // One tap is enough when it works. If audio still has not started after a
+  // tap, ask for a deliberate Retry instead of restarting on every tap.
+  const tapAudio = async () => {
+    await activateAudio();
+    setAudioTapTried(true);
+  };
+  audioBannerTapRef.current = audioBanner?.tap && !audioTapTried && !audioRecovery.restoring ? tapAudio : null;
+  if (audioBanner?.tap && audioTapTried) Object.assign(audioBanner, {
+    message: "Audio didn't start.", tap: false, retry: true, report: true });
   const showRecoveryFirst = safariStartPrompt || soundfontRecoveryChoice ||
     audioRecovery.kind === "failed" || audioRecovery.kind === "stopped";
-  const recoveryAlert = bannerMessage && (
+  const recoveryAlert = audioBanner && (
     <AudioRecoveryAlert
-          message={bannerMessage}
+          message={audioBanner.message}
           onExtractBank={soundfontRecoveryChoice?.canExtract
             ? () => void extractRecoveryPreset() : undefined}
           choiceBusy={soundfontRecoveryChoiceBusy}
-          activateLabel={safariStartPrompt || !userHasInteracted ? "Start Audio" : "Retry"}
-          onActivate={async () => {
-            if (safariStartPrompt) {
-              await restoreBuiltInAudio({ cycleOnStart: true });
-              setUserHasInteracted(true);
-            } else await restoreBuiltInAudio();
-            if (audioRecovery.needsStart()) {
-              setAudioSettling(true);
-              clearTimeout(audioSettlingTimerRef.current);
-              audioSettlingTimerRef.current = setTimeout(() => setAudioSettling(false), 15000);
-            }
-          }}
-          onSave={safariStartPrompt && !soundfontRecoveryChoice && audioRecovery.kind !== "failed" ? undefined : audioRecovery.save}
+          onTap={audioBanner.tap ? () => void tapAudio() : undefined}
+          onActivate={audioBanner.retry ? activateAudio : undefined}
+          onSave={audioBanner.report ? audioRecovery.save : undefined}
           onDismiss={() => {
             setInitialAudioPromptDismissed(true);
             setSoundfontRecoveryChoice(null);

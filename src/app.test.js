@@ -1227,7 +1227,7 @@ describe("App workspace tabs", () => {
     expect(screen.getByLabelText("Stop snapshot 1").disabled).toBe(false);
     const attacks = keys.playSnapshot.mock.calls.length;
     // No trusted gesture has started audio yet, so the alert asks for one.
-    fireEvent.click(await screen.findByRole("button", { name: "Start Audio" }));
+    fireEvent.click(await screen.findByText("Tap anywhere to start audio."));
     expect(screen.getByLabelText("Stop snapshot 1").disabled).toBe(true);
     expect(document.querySelector(".snapshot-palette-body .snapshot-playing")).toBeNull();
     expect(keys.stopSnapshot).toHaveBeenCalled();
@@ -1240,8 +1240,8 @@ describe("App workspace tabs", () => {
     sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
     const view = render(<App />);
     await waitFor(() => expect(lastUsePresetsOptions).not.toBeNull());
-    expect(await screen.findByRole("button", { name: "Start Audio" })).toBeTruthy();
-    expect(screen.getByText("Tap or click the keyboard, or press Start Audio, to play the built-in sounds.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start Audio" })).toBeNull();
+    expect(await screen.findByText("Tap anywhere to start audio.")).toBeTruthy();
     view.unmount();
     settings = { ...settings, osc_server_off: true, output_sample: false, output_fluidsynth: false };
     render(<App />);

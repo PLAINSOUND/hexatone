@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 
 // Status and actions are separate for every startup/recovery state.
 export default function AudioRecoveryAlert({ message, onActivate, activateLabel = "Retry", onReleaseSustain,
-  children, onExtractBank, choiceBusy = false, onSave, onDismiss }) {
+  children, onExtractBank, choiceBusy = false, onTap, onSave, onDismiss }) {
   // Answer a Retry/Start tap at once, whichever path then starts the audio.
   const [activating, setActivating] = useState(false);
   useEffect(() => setActivating(false), [message]);
@@ -16,7 +16,8 @@ export default function AudioRecoveryAlert({ message, onActivate, activateLabel 
   };
   return (
     <div className="audio-recovery-alert">
-      <span role="status">{activating ? "Starting audio…" : message}</span>
+      {/* With onTap the message itself starts audio, like a tap anywhere else. */}
+      <span role="status" onClick={onTap}>{activating ? "Starting audio…" : message}</span>
       {children}
       {onReleaseSustain && <button type="button" onClick={onReleaseSustain}>Release Sustain</button>}
       {onExtractBank && <button type="button" disabled={choiceBusy} onClick={onExtractBank}>Extract selected preset</button>}

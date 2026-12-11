@@ -74,10 +74,10 @@ it("coalesces Retry taps during startup into one serialized fresh attempt", asyn
   await act(async () => { first = recovery.restore(); });
   await act(async () => { await recovery.restore(); await recovery.restore(); });
   expect(initialise).toHaveBeenCalledTimes(1);
-  expect(screen.getByTestId("status").textContent).toContain("Retry requested");
+  expect(screen.getByTestId("status").textContent).toBe("Starting audio…");
   await act(async () => { finish({ errors: [] }); await first; });
   expect(initialise).toHaveBeenCalledTimes(2);
-  expect(screen.getByTestId("status").textContent).toContain("Audio engines restored");
+  expect(screen.getByTestId("status").textContent).toBe("");
 });
 
 function harness() {
@@ -163,7 +163,7 @@ it("cycles loaded audio from Start Audio without rebuilding", async () => {
   expect(synth.forceAudioRebuild).not.toHaveBeenCalled();
   expect(keysRef.current.releaseActiveBrowserNotes).toHaveBeenCalledOnce();
   expect(keysRef.current.rejoinRecoveredAudio).toHaveBeenCalledWith(["dsf"]);
-  expect(screen.getByTestId("cycle-status").textContent).toContain("restored");
+  expect(screen.getByTestId("cycle-status").textContent).toBe("");
 });
 
 it.each([false, true])("only preemptively mutes mobile audio when hidden (mobile=$mobile)", async (mobile) => {
@@ -191,7 +191,7 @@ it.each([false, true])("only preemptively mutes mobile audio when hidden (mobile
       context.state = "suspended";
       hidden.mockReturnValue(false);
       act(() => document.dispatchEvent(new Event("visibilitychange")));
-      expect(screen.getByTestId("status").textContent).toContain("Audio paused while away");
+      expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
     }
   } finally { cleanup(); ua.mockRestore(); hidden.mockRestore(); }
 });
@@ -209,7 +209,7 @@ it("prepares first startup without rebuilding the freshly initialised engines", 
   await act(async () => { await recovery.restore(); });
   expect(initialise).toHaveBeenCalledOnce();
   expect(rebuild).not.toHaveBeenCalled();
-  expect(screen.getByTestId("status").textContent).toContain("Audio engines restored");
+  expect(screen.getByTestId("status").textContent).toBe("");
 });
 
 it("does not report a normally suspended initial engine as interrupted", async () => {
@@ -227,7 +227,7 @@ it("does not compare a new engine clock with the previous engine", async () => {
   await test.tick();
   expect(screen.getByTestId("status").textContent).toBe("");
   await test.tick();
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
 });
 it("starts a fresh clock comparison after a SoundFont load, including an asynchronous resume", async () => {
   const test = harness();
@@ -251,7 +251,7 @@ it("starts a fresh clock comparison after a SoundFont load, including an asynchr
   await test.tick();
   expect(screen.getByTestId("status").textContent).toBe("");
   await test.tick(); // A subsequent real stall still warns.
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
 });
 
 it("checks installed engines for interruption while another engine loads", async () => {
@@ -259,21 +259,21 @@ it("checks installed engines for interruption while another engine loads", async
   test.lifecycle.current.loading = true;
   test.audio().state = "interrupted";
   await test.tick();
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
   test.lifecycle.current.loading = false;
   await test.tick();
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
 });
 
 it("clears a stale warning when every engine resumes outside Retry", async () => {
   const test = harness();
   test.audio().state = "interrupted";
   await test.tick();
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
   test.audio().state = "running";
   test.audio().currentTime = 1;
   await test.tick();
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
   test.audio().currentTime = 3;
   await test.tick();
   expect(screen.getByTestId("status").textContent).toBe("");
@@ -323,7 +323,7 @@ it("clears the watchdog alert and admits attacks after a gesture while an unused
   render(<Harness />);
   const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
   await tick();
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
   activeClock.state = "running";
   expect(audioAttackAllowed(activeClock)).toBe(false);
   await tick();
@@ -355,11 +355,11 @@ it("retains the warning until all renderers progress and startup finishes", asyn
   await tick();
   context.currentTime = 3;
   await tick(); // Context moves, SuperSonic processing is still frozen.
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
   lifecycle.current.loading = true;
   context.currentTime = 5; count++;
   await tick();
-  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
   lifecycle.current.loading = false;
   context.currentTime = 7; count++;
   await tick();

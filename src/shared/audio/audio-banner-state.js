@@ -1,18 +1,25 @@
-const startAudioPrompt = "Tap or click the keyboard, or press Start Audio, to play the built-in sounds.";
-const loadingStartPrompt = "Loading sounds. Tap or click the keyboard, or press Start Audio, to play them.";
+// The audio banner in one place. At most one message; an action only when a
+// tap anywhere on the page cannot do the job.
+//
+// kind comes from useAudioRecovery: "starting", "stopped", "failed", or ""
+// for an informational status.
+export const TAP_TO_START = "Tap anywhere to start audio.";
+export const TAP_TO_RESTART = "Audio stopped. Tap anywhere to restart.";
 
-// The SoundFont memory choice has its own actions. Keep its message visible
-// until the choice is resolved, even when the audio watchdog also reports.
-// Before the first tap, click or key press, audio may not start at all, so the
-// banner asks for that gesture rather than claiming audio is starting.
-export function audioBannerMessage({ choice, status, kind, starting, startPrompt, needsStart, beforeGesture }) {
-  if (choice) return choice;
-  if (kind === "failed") return status;
-  if (startPrompt) return startAudioPrompt;
-  if (beforeGesture && needsStart) return starting ? loadingStartPrompt : startAudioPrompt;
-  if (kind === "starting") return status;
-  if (starting && (needsStart || kind === "stopped")) return "Starting audio…";
-  if (kind === "stopped") return status;
-  if (needsStart) return "Audio is not ready. Tap Retry to prepare built-in sounds.";
+export function audioBannerState({ choice, status = "", kind = "", starting = false, startPrompt = false,
+  needsStart = false, beforeGesture = false } = {}) {
+  // The SoundFont memory choice has its own actions; keep it until resolved.
+  if (choice) return { message: choice, retry: true, report: true };
+  // A failure may repeat on every attempt, so it needs a deliberate Retry and
+  // a way to save diagnostics.
+  if (status && kind === "failed") return { message: status, retry: true, report: true };
+  if (startPrompt) return { message: TAP_TO_START, tap: true };
+  // Before the first tap, click or key press audio may not start at all, so
+  // ask for that gesture even while sounds load, rather than claim it starts.
+  if (beforeGesture && needsStart) return { message: TAP_TO_START, tap: true };
+  if (status && kind === "starting") return { message: status };
+  if (starting && (needsStart || kind === "stopped")) return { message: "Starting audio…" };
+  if (kind === "stopped" || needsStart) return { message: TAP_TO_RESTART, tap: true };
+  if (status && !kind) return { message: status };
   return null;
 }
