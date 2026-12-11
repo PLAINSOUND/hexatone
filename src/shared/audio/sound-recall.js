@@ -106,10 +106,10 @@ export function createSoundRecall(getBindings) {
       const bankReady = needsBank ? new Promise(resolve => { finish = resolve; }) : null;
       const request = { controller, finish };
       if (bankReady) pending = request;
-      const begin = () => {
+      const begin = (patchPolicy = policy) => {
         bindings.discardEdits();
         storeSoundPatch(outputs, sound);
-        bindings.beginPatch(outputs, deferPatch ? "preserve" : policy, bankReady, bankMix, signal);
+        bindings.beginPatch(outputs, patchPolicy, bankReady, bankMix, signal);
       };
       try {
         if (!deferPatch) begin();
@@ -147,25 +147,28 @@ export function createSoundRecall(getBindings) {
       };
 
       void (async () => {
-        if (deferPatch) {
-          await waitForColdBankGap(bindings.canLoadColdBank, signal, () =>
-            publish({ reference, phase: "waiting", name: reference.name }));
-          if (!current()) return;
-          begin();
-        }
-        const player = peekFluidSynthEngine();
-        if (enteringFluid && player && !isFluidSynthEngineRunning(player)) {
-          if (!await ensureFluidSynthEngineAwake()) throw new Error("FluidSynth could not resume.");
-          if (!current()) return;
-        }
-        const target = readyTarget(peekFluidSynthEngine()) ??
+        let target = readyTarget(peekFluidSynthEngine()) ??
           await resolveSoundfontRecall(reference, peekFluidSynthEngine, current);
         if (!current()) return;
+        if (deferPatch) {
+          if (target) {
+            await waitForColdBankGap(bindings.canLoadColdBank, signal, () =>
+              publish({ reference, phase: "waiting", name: reference.name }));
+            if (!current()) return;
+            target = readyTarget(peekFluidSynthEngine()) ?? target;
+          }
+          begin(target ? "preserve" : policy);
+        }
         if (!target) {
           const names = reference.fallback ? `${reference.name} or ${reference.fallback.name}` : reference.name;
           return complete("missing", { message: `Add ${names} in Load SoundFonts.` });
         }
 
+        const player = peekFluidSynthEngine();
+        if (enteringFluid && player && !isFluidSynthEngineRunning(player)) {
+          if (!await ensureFluidSynthEngineAwake()) throw new Error("FluidSynth could not resume.");
+          if (!current()) return;
+        }
         const { active, candidate, source } = target;
         const manualLoad = () => complete("over-budget", { name: candidate.name, preset: candidate.preset,
           message: `Preload memory full. Please select ${candidate.name} manually in "Current SoundFont".` });

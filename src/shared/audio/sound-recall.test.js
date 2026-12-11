@@ -23,6 +23,7 @@ const sound = name => BUILTIN_USER_SOUNDS.find(record => record.name === name);
 
 beforeEach(() => {
   fluid.load.mockReset();
+  readBank.mockReset().mockResolvedValue(null);
   fluid.engine = null;
   localStorage.clear();
   sessionStorage.clear();
@@ -65,7 +66,7 @@ it("aborts a waiting recall when a new sound is selected and ignores its late re
   const recall = createSoundRecall(() => ({ beginPatch, updateBank, discardEdits: vi.fn() }));
 
   const earlier = recall.recall(reed);
-  expect(recall.state.phase).toBe("waiting");
+  await vi.waitFor(() => expect(recall.state.phase).toBe("waiting"));
   localStorage.setItem(PATCH_REARTICULATION_KEY, "true");
   expect(await recall.recall(next)).toBe(true);
   expect(signal.aborted).toBe(true);
@@ -127,7 +128,7 @@ it("keeps sustain on the playing patch and commits only the last cold bank after
   const first = recall.recall(sound("Harpsichord"));
   const last = recall.recall(sound(name));
   expect(await first).toBe(false);
-  expect(recall.state.phase).toBe("waiting");
+  await vi.waitFor(() => expect(recall.state.phase).toBe("waiting"));
   expect(beginPatch).not.toHaveBeenCalled();
   expect(fluid.load).not.toHaveBeenCalled();
   held = false;
@@ -149,8 +150,9 @@ it.each(["Reed Organ", "Test Tone", "Hammond"])("cancels a cold recall and activ
   }));
   await recall.recall(original);
   beginPatch.mockClear();
+  readBank.mockResolvedValue({ blob: { size: 40 } });
   const cancelled = recall.recall(sound("Harpsichord"));
-  expect(recall.state.phase).toBe("waiting");
+  await vi.waitFor(() => expect(recall.state.phase).toBe("waiting"));
   expect(await recall.recall(sound(name))).toBe(true);
   expect(await cancelled).toBe(false);
   expect(recall.state.phase).toBe("complete");
@@ -179,7 +181,7 @@ it.each(["current", "cached", "suspended", "absent"])("recalls Baroque Organ fro
   beginPatch.mockClear();
   const ready = recall.recall(organ);
   if (mode !== "current") {
-    expect(recall.state.phase).toBe("waiting");
+    await vi.waitFor(() => expect(recall.state.phase).toBe("waiting"));
     expect(beginPatch).not.toHaveBeenCalled();
     expect(fluid.load).not.toHaveBeenCalled();
     held = false;
@@ -231,3 +233,14 @@ it.each([[true, "rearticulate"], [false, "preserve"]])(
     expect(changeFluidProgram).toHaveBeenCalledExactlyOnceWith(
       "1:8", policy);
   });
+
+it("applies the other layers of a missing-bank sound while notes are held", async () => {
+  const beginPatch = vi.fn();
+  const recall = createSoundRecall(() => ({ beginPatch, discardEdits: vi.fn(), canLoadColdBank: () => false }));
+  const phases = [];
+  recall.changes.addEventListener("change", () => phases.push(recall.state.phase));
+  expect(await recall.recall(sound("Reed Organ"))).toBe(false);
+  expect(phases).toEqual(["checking", "missing"]);
+  expect(beginPatch.mock.lastCall[0].output_sample).toBe(true);
+  expect(fluid.load).not.toHaveBeenCalled();
+});
