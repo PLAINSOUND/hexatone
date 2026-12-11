@@ -11,6 +11,7 @@ import { createLayerSwitches } from "./layer-switches.js";
  * and callbacks it returns.
  */
 
+import { noteMenuWatchEvent } from "../../debug/menu-close-watch.js";
 import { useState, useEffect, useCallback, useMemo, useRef } from "preact/hooks";
 import { enableMidi } from "../midi/enable-webmidi.js";
 import { rememberControllerAnchorForReload } from "../persistence/controller-anchor-reload.js";
@@ -731,7 +732,8 @@ const useSynthWiring = (
           if (!midiAccessObj) throw new Error("WebMidi did not expose its MIDI access interface.");
           debugLog("midi", sysex ? "Web MIDI API with sysex is ready!" : "Web MIDI API is ready!");
           midiPortsChangedListenerRef.current?.();
-          const refreshMidiPorts = () => {
+          const refreshMidiPorts = (event) => {
+            noteMenuWatchEvent("MIDI ports changed", event?.port?.name ?? event?.type ?? "");
             setMidiTick((t) => t + 1);
           };
           const webMidiPortsListener = WebMidi.addListener("portschanged", refreshMidiPorts);

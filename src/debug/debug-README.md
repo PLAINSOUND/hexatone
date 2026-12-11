@@ -8,7 +8,7 @@ Vite-managed imports use a `module:` source identifier rather than pretending
 it is the generated chunk URL; recent resource timings accompany import failures.
 Installed engine health checks continue while another engine is loading.
 
-SOUNDS → Audio Diagnostics → Measure audio latency is off by default and resets on
+SOUNDS → Diagnostics → Measure audio latency is off by default and resets on
 reload. While off, timing hooks return immediately and input capture listeners,
 the 25 ms timer probe, and the long-task observer are absent. Switching the toggle
 clears latency history. Recovery history remains capped at 180 events, runtime
@@ -26,6 +26,14 @@ FluidSynth additionally reports render-block queue lateness; SuperSonic reports
 node-start acknowledgement delay (including return-message delivery).
 Deferred attacks and sequence playback are not attributed to a recent touch.
 Long main-thread tasks are included where the browser supports that observer.
+
+`runtime.acousticProbes` are speaker-to-microphone round trips of played clicks.
+`runtime.eventToSound` comes from Measure event-to-sound delay: while it listens,
+each played note (touch, mouse, keyboard or MIDI note-on) is paired with the next
+onset the microphone hears that lasts at least 25 ms, so key, button and tap noise
+is ignored. Delays run from the input event's timestamp to the processing of the
+onset and include microphone input buffering and the speaker-to-microphone distance.
+Use a sustained sound with a fast attack and play single notes about a second apart.
 No pitches, raw controller payloads or audio assets are recorded.
 
 Hexatone currently exposes three kinds of debug controls:
@@ -348,3 +356,15 @@ Notes:
 - Entries are buffered and persisted at most once every two seconds, and empty context fields are omitted.
 - Uncaught errors and unhandled rejections bypass the buffer and persist immediately.
 - If an uncaught runtime error or rejection happens after that, the persisted log should show both the last commit context and the exception details.
+
+## Menus that close by themselves
+
+```js
+localStorage.setItem("hexatone_debug", "menus");
+```
+
+Open a menu and wait for it to close. The console logs, with milliseconds since
+opening: focus moving away (and the stack of any `focus()`/`blur()` call), the
+menu or an ancestor being removed or restyled, option changes, scrolling, the
+menu moving, window blur/focus/resize, and MIDI port changes. Watching ends on a
+choice, after 15 s, or when another menu opens.

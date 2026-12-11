@@ -12,12 +12,16 @@ import PropTypes from "prop-types";
 import App from "./app.jsx";
 import { debugLog, warnLog } from "./debug/logging.js";
 import "./debug/sequencer-crash-diagnostics.js";
+import { installMenuCloseWatch } from "./debug/menu-close-watch.js";
 import "normalize.css";
 import "./hex-style.css";
 import "./loader.css";
 import "./shared/ui/settings.css";
 import "./manual/manual-shared.css";
 import "./shared/keyboard/keyboard.css";
+
+// Idle unless the "menus" debug category is on.
+installMenuCloseWatch();
 
 if (import.meta.env.DEV) {
   // installs global prop type checking for app preact components
