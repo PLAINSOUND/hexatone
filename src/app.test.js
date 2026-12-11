@@ -1241,7 +1241,7 @@ describe("App workspace tabs", () => {
     const view = render(<App />);
     await waitFor(() => expect(lastUsePresetsOptions).not.toBeNull());
     expect(await screen.findByRole("button", { name: "Start Audio" })).toBeTruthy();
-    expect(screen.getByText("Tap the canvas or press Start Audio to play the built-in sounds.")).toBeTruthy();
+    expect(screen.getByText("Tap or click the keyboard, or press Start Audio, to play the built-in sounds.")).toBeTruthy();
     view.unmount();
     settings = { ...settings, osc_server_off: true, output_sample: false, output_fluidsynth: false };
     render(<App />);

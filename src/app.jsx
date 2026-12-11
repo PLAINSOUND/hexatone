@@ -5922,13 +5922,10 @@ const App = () => {
   // Engines still loading or waking: say so instead of asking for Retry.
   const audioStarting = audioWaking || audioRecovery.restoring || enginesLoading > 0 ||
     restoringLocalSoundfont || audioSettling;
-  // Before the first click or key press the browser will not start audio, so
-  // ask for that gesture instead of reporting a load that cannot finish.
-  const gesturePrompt = !userHasInteracted && !audioStarting;
   const bannerMessage = audioBannerMessage({
     choice: soundfontRecoveryChoice?.message,
     status: audioRecovery.status, kind: audioRecovery.kind,
-    starting: audioStarting, startPrompt: safariStartPrompt, gesturePrompt,
+    starting: audioStarting, startPrompt: safariStartPrompt, beforeGesture: !userHasInteracted,
     needsStart: ready && !initialAudioPromptDismissed && audioRecovery.needsStartForBanner,
   });
   const showRecoveryFirst = safariStartPrompt || soundfontRecoveryChoice ||
