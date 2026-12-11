@@ -20,6 +20,7 @@ import {
   saveAnchor,
   saveAnchorChannel,
   loadAnchorSettingsUpdate,
+  saveControllerPref,
 } from "../input/controller-anchor.js";
 import { REGISTRY_BY_KEY } from "../persistence/settings-registry.js";
 
@@ -186,6 +187,12 @@ const useSettingsChange = (
 
     // When the MIDI input device is selected, load the per-controller saved anchor note
     // (or fall back to the controller's built-in default on first use).
+    // Bypass Bend is remembered per controller and restored on connect.
+    if (key === "midiin_bend_bypass") {
+      const ctrl = getConnectedController(s.midiin_device, m, s.midiin_controller_override);
+      if (ctrl) saveControllerPref(ctrl, key, !!value, s);
+    }
+
     if (key === "midiin_device") {
       const input = m ? Array.from(m.inputs.values()).find((mm) => mm.id === value) : null;
       const overrideId = s.midiin_controller_override || "auto";
@@ -203,7 +210,8 @@ const useSettingsChange = (
         (prev) => ({
           ...prev,
           midiin_device: value,
-          ...(ctrl ? loadAnchorSettingsUpdate(ctrl, prev) : {}),
+          // A device with no controller profile starts with Bypass Bend off.
+          ...(ctrl ? loadAnchorSettingsUpdate(ctrl, prev) : { midiin_bend_bypass: false }),
         }),
         { updateUrl: false },
       );

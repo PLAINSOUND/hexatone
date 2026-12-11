@@ -154,8 +154,14 @@ export const SETTINGS_REGISTRY = [
     perController: true,
     description: "Reverse pitch bend direction for this controller",
   },
-  { key: "midiin_bend_bypass", tier: "session", type: "bool", default: false,
-    description: "Track incoming pitch bend without applying it" },
+  {
+    key: "midiin_bend_bypass",
+    tier: "local",
+    type: "bool",
+    default: false,
+    perController: true,
+    description: "Track incoming pitch bend without applying it (remembered per controller)",
+  },
   {
     key: "midiin_bend_range",
     tier: "local",
@@ -582,7 +588,8 @@ export const SETTINGS_REGISTRY = [
     key: "lumatone_led_sync",
     tier: "local",
     type: "bool",
-    default: false,
+    // On by default: sends only once both Lumatone ports are paired.
+    default: true,
     perController: false,
     description: "Auto Send Colours to Lumatone LEDs when scale changes",
   },

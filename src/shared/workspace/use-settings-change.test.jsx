@@ -222,6 +222,38 @@ describe("useSettingsChange", () => {
     expect(sessionStorage.getItem("hakenaudio_out_port")).toBeNull();
   });
 
+  it("remembers Bypass Bend per controller and restores each controller's value on selection", () => {
+    localStorage.clear();
+    const setSettings = vi.fn();
+    let handlers = null;
+    const midi = {
+      inputs: new Map([
+        ["haken", { id: "haken", name: "Haken Audio Continuum" }],
+        ["exquis", { id: "exquis", name: "Exquis" }],
+        ["other", { id: "other", name: "Some Keyboard" }],
+      ]),
+      outputs: new Map(),
+    };
+    render(
+      <HookHarness settings={{ midiin_device: "haken", midiin_controller_override: "auto" }}
+        setSettings={setSettings} midi={midi} capture={value => { handlers = value; }} />,
+    );
+    handlers.onChange("midiin_bend_bypass", true);
+    expect(Object.keys(localStorage).some(key => key.startsWith("hakenaudio") && key.endsWith("midiin_bend_bypass"))).toBe(true);
+
+    handlers.onChange("midiin_device", "exquis");
+    const toExquis = setSettings.mock.calls.at(-1)[0]({ midiin_device: "haken", midiin_bend_bypass: true });
+    expect(toExquis.midiin_bend_bypass).toBe(false);
+
+    handlers.onChange("midiin_device", "haken");
+    const toHaken = setSettings.mock.calls.at(-1)[0]({ midiin_device: "exquis", midiin_bend_bypass: false });
+    expect(toHaken.midiin_bend_bypass).toBe(true);
+
+    handlers.onChange("midiin_device", "other");
+    const toOther = setSettings.mock.calls.at(-1)[0]({ midiin_device: "haken", midiin_bend_bypass: true });
+    expect(toOther.midiin_bend_bypass).toBe(false);
+  });
+
   it("updates the live settings ref during atomic colour commits so a following spectrum toggle uses the committed state", () => {
     const setSettings = vi.fn();
     const updateColors = vi.fn();
