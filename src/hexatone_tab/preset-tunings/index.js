@@ -3,13 +3,14 @@
  *
  * The menu is built from a names index generated at build time
  * (`virtual:preset-tuning-index`, see vite.config.js), so the tuning files are
- * not part of the main chunk. Each file loads on demand:
+ * not part of the main chunk. The rest come as one bundle
+ * (`virtual:preset-tuning-bundle`, via all-presets.js), fetched once:
  *
  * - The default tuning is imported statically, so a fresh start needs no
  *   request.
- * - The tuning restored on reload is loaded before the first render
- *   (`preloadStartupPresetTuning`, called from index.jsx).
- * - All tunings are loaded during idle time after startup
+ * - Restoring a built-in tuning on reload fetches the bundle before the first
+ *   render (`preloadStartupPresetTuning`, called from index.jsx).
+ * - Otherwise the bundle loads during idle time after startup
  *   (`preloadAllPresetTunings`), so menu choices and bindings find them ready;
  *   `loadPresetTuning` covers a choice made before that.
  */
@@ -111,7 +112,6 @@ export function buildFilePresetTuningGroups({
 
 export const DEFAULT_PRESET_PATH = "./marc-sabat-nyky-ensemble/harry-partch-43-tone-just-intonation-scale.json";
 
-const loaders = import.meta.glob("./*/*.json", { import: "default" });
 const pathByName = new Map();
 const indexModules = Object.fromEntries(presetTuningIndex.map(({ path, name }) => {
   const trimmed = String(name ?? "").trim();
@@ -162,16 +162,13 @@ export const findPresetTuningByName = peekPresetTuning;
 let bundle = null;
 const loadBundle = () => (bundle ??= import("./all-presets.js").then(module => module.default));
 
-// single: fetch just this file (startup, before first render) rather than
-// the whole bundle.
-export function loadPresetTuning(name, { single = false } = {}) {
+export function loadPresetTuning(name) {
   const target = String(name ?? "").trim();
   if (records.has(target)) return Promise.resolve(records.get(target));
   const path = pathByName.get(target);
-  if (!path || !loaders[path]) return Promise.resolve(null);
+  if (!path) return Promise.resolve(null);
   if (!pending.has(target)) {
-    const json = single && !bundle ? loaders[path]() : loadBundle().then(all => all[path]);
-    pending.set(target, json
+    pending.set(target, loadBundle().then(all => all[path])
       .then(json => remember(target, json))
       .catch(() => null)
       .finally(() => pending.delete(target)));
@@ -200,7 +197,7 @@ export function preloadStartupPresetTuning(storage = globalThis) {
       const payload = JSON.parse(storage.localStorage.getItem("hexatone_restored_preset_payload") || "null");
       if (payload?.source === "builtin") name = payload.name;
     }
-    return name ? loadPresetTuning(name, { single: true }) : Promise.resolve(null);
+    return name ? loadPresetTuning(name) : Promise.resolve(null);
   } catch {
     return Promise.resolve(null);
   }
