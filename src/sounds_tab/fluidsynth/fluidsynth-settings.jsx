@@ -46,12 +46,32 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
   showLoader, setShowLoader, restoreProgress, cancelStartupRestore }) => {
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem("hexatone_fluidsynth_collapsed") !== "false");
   const fieldsetRef = useRef(null);
+  const placeFrame = useRef(null);
+  useEffect(() => () => cancelAnimationFrame(placeFrame.current), []);
   useEffect(() => {
     if (!showLoader) return;
     setCollapsed(false);
     sessionStorage.setItem("hexatone_fluidsynth_collapsed", "false");
-    fieldsetRef.current?.scrollIntoView?.({ block: "start" });
     setShowLoader(false);
+    // Put the fieldset just below the sticky workspace tabs, so its first
+    // rows (Import Local SoundFont(s), Load SoundFonts) are visible. The tab
+    // and fieldset are still expanding, so place it again for a few frames.
+    let frames = 0;
+    const place = () => {
+      const fieldset = fieldsetRef.current;
+      const sidebar = fieldset?.closest("#sidebar");
+      if (!fieldset) return;
+      if (!sidebar) { fieldset.scrollIntoView?.({ block: "start" }); return; }
+      const tabs = sidebar.querySelector(".workspace-tabs");
+      const deadzone = sidebar.querySelector(".workspace-tabs-deadzone")?.getBoundingClientRect().height ?? 0;
+      const top = sidebar.getBoundingClientRect().top;
+      const inset = tabs ? Math.max(0, tabs.getBoundingClientRect().bottom - top) + deadzone : 0;
+      const delta = fieldset.getBoundingClientRect().top - top - inset;
+      if (Math.abs(delta) > 1) sidebar.scrollTop += delta;
+      if (++frames < 15) placeFrame.current = requestAnimationFrame(place);
+    };
+    cancelAnimationFrame(placeFrame.current);
+    placeFrame.current = requestAnimationFrame(place);
   }, [showLoader, setShowLoader]);
   const [presets, setPresets] = useState(() => peekFluidSynthEngine()?.presets ?? []);
   const [cache, setCache] = useState(() => peekFluidSynthEngine()?.soundfontCache);
