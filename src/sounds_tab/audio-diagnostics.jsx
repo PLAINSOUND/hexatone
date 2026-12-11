@@ -13,14 +13,13 @@ export function eventToSoundSummary(result) {
 }
 
 // Development builds only (see SoundsTab).
-export default function AudioDiagnostics({ keysRef, onSaveReport, onCycleContexts, onRestartFluidSynthWorklet, onRecreateContexts }) {
+export default function AudioDiagnostics({ keysRef, onSaveReport }) {
   const [mode, setMode] = useState(getTouchInputMode);
   const [measureLatency, setMeasureLatency] = useState(getLatencyMeasurementEnabled);
   const [collapsed, setCollapsed] = useState(true);
   const [probing, setProbing] = useState(false);
   const [probeStatus, setProbeStatus] = useState("");
   const [listening, setListening] = useState(false);
-  const [recovering, setRecovering] = useState(false);
   const listenRef = useRef(null);
   useEffect(() => () => listenRef.current?.abort(), []);
   const listen = async () => {
@@ -73,7 +72,7 @@ export default function AudioDiagnostics({ keysRef, onSaveReport, onCycleContext
     </label>
     <p class="settings-form__helper-text">Both reset on reload. Measurements go into the audio report.</p>
     <div class="preset-actions audio-diagnostics__actions">
-    <button type="button" class="preset-action-btn" disabled={recovering || !measureLatency || probing || listening} onClick={async () => {
+    <button type="button" class="preset-action-btn" disabled={!measureLatency || probing || listening} onClick={async () => {
       setProbing(true);
       setProbeStatus("Measuring: keep quiet for about six seconds…");
       try {
@@ -87,25 +86,8 @@ export default function AudioDiagnostics({ keysRef, onSaveReport, onCycleContext
     }}>Measure speaker-to-microphone delay</button>
     </div>
     <div class="preset-actions audio-diagnostics__actions">
-      <button type="button" class="preset-action-btn" disabled={recovering || !measureLatency || probing}
+      <button type="button" class="preset-action-btn" disabled={!measureLatency || probing}
         onClick={listen}>{listening ? "Stop" : "Measure event-to-sound delay"}</button>
-    </div>
-    <div class="preset-actions audio-diagnostics__actions">
-      {[
-        ["Suspend & Resume Audio", onCycleContexts],
-        ["Restart FluidSynth worklet", onRestartFluidSynthWorklet],
-        ["Recreate audio contexts", onRecreateContexts],
-      ].map(([label, recover]) => <button key={label} type="button" class="preset-action-btn"
-        disabled={!recover || recovering || probing || listening} onClick={async () => {
-          setRecovering(true);
-          setProbeStatus(label + "…");
-          try {
-            await recover();
-            setProbeStatus(label + " completed.");
-          } catch (error) {
-            setProbeStatus(label + " failed: " + (error.message ?? error));
-          } finally { setRecovering(false); }
-        }}>{label}</button>)}
     </div>
     {probeStatus && <p role="status" class="settings-form__feedback">{probeStatus}</p>}
     <div class="preset-actions audio-diagnostics__actions">

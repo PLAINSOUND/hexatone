@@ -136,7 +136,7 @@ it("starts a suspended engine on the first Start Audio gesture without cycling i
   expect(recovery.needsStart()).toBe(false);
 });
 
-it.each(["diagnostics", "Start Audio"])("cycles loaded audio from %s without rebuilding", async action => {
+it("cycles loaded audio from Start Audio without rebuilding", async () => {
   vi.useFakeTimers();
   const context = { state: "running", get currentTime() { return Date.now() / 1000; },
     suspend: vi.fn(async () => {}), resume: vi.fn(async () => {}) };
@@ -154,7 +154,7 @@ it.each(["diagnostics", "Start Audio"])("cycles loaded audio from %s without reb
   }
   render(<Harness />);
   let work;
-  act(() => { work = action === "Start Audio" ? recovery.restore({ cycleOnStart: true }) : recovery.cycleContexts(); });
+  act(() => { work = recovery.restore({ cycleOnStart: true }); });
   expect(context.suspend).toHaveBeenCalledOnce();
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); await work; });
   expect(context.resume).toHaveBeenCalledOnce();

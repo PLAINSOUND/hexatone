@@ -341,33 +341,6 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       }
     }
   }, [setStatus, synthRef, keysRef, initialiseRef, needsStart]);
-  const cycleContexts = useCallback(async () => {
-    if (busy.current) throw new Error("Another audio recovery is already in progress");
-    busy.current = true;
-    setRestoring(true);
-    setStatus("Suspending and resuming audio…", "starting");
-    try {
-      const results = await recorder.current.restore(synthRef.current, {
-        restartOnly: true,
-        releaseNotes: () => keysRef.current?.releaseActiveBrowserNotes?.(),
-      });
-      keysRef.current?.rejoinRecoveredAudio?.(results.filter(result => result.ok).map(result => result.backend));
-      const failed = results.filter(result => !result.ok);
-      if (failed.length) throw new Error(failed.map(result => `${result.backend}: ${result.error}`).join("; "));
-      setStatus("Audio engines restored by suspend/resume. Compare the response with the same sound.");
-      return results;
-    } catch (error) {
-      setStatus(`Audio suspend/resume failed: ${error.message ?? error}`, "failed");
-      throw error;
-    } finally {
-      busy.current = false;
-      setRestoring(false);
-      if (retryRequested.current) {
-        retryRequested.current = false;
-        void restore();
-      }
-    }
-  }, [setStatus, synthRef, keysRef, restore]);
   const restartFluidSynthWorklet = useCallback(async () => {
     if (busy.current) throw new Error("Another audio recovery is already in progress");
     const outputs = synthRef.current?.childSynths?.() ?? [synthRef.current];
@@ -443,6 +416,6 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     report.serviceWorker = await serviceWorkerDiagnostics();
     saveAudioReport(report);
   }, [synthRef, keysRef, settings]);
-  return { status, kind, restoring, restore, cycleContexts, restartFluidSynthWorklet, save, dismiss, startupFailed, needsStartForBanner,
+  return { status, kind, restoring, restore, restartFluidSynthWorklet, save, dismiss, startupFailed, needsStartForBanner,
     needsStart };
 }

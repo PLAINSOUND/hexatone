@@ -5868,9 +5868,6 @@ const App = () => {
         panel={showingIO ? workspaceTab : null}
         exquisPendingSettings={exquisPendingSettings}
         onSaveAudioReport={audioRecovery.save}
-        onRecreateAudioContexts={() => audioRecovery.restore({ forceRecreate: true })}
-        onCycleAudioContexts={audioRecovery.cycleContexts}
-        onRestartFluidSynthWorklet={audioRecovery.restartFluidSynthWorklet}
         cancelStartupRestore={cancelStartupSoundfontRestore}
         showSoundfontLoader={showSoundfontLoader}
         setShowSoundfontLoader={setShowSoundfontLoader}

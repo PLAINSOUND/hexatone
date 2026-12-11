@@ -494,7 +494,7 @@ See the [Developer Quickstart](./DEVELOPER_QUICKSTART.md) for local setup, and [
 
 ### Audio Recovery
 
-If audio needs activation or recovery, use `Retry` in the audio popup; `Report` saves diagnostics, and `Dismiss` hides the popup. Audio Diagnostics also offers `Suspend & Resume Audio`, `Restart FluidSynth worklet`, and `Recreate audio contexts` for troubleshooting.
+If audio needs activation or recovery, use `Retry` in the audio popup; `Report` saves diagnostics, and `Dismiss` hides the popup.
 
 ### MIDI Setup
 

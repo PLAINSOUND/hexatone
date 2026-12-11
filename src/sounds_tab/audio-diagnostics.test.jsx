@@ -75,22 +75,3 @@ it("listens for event-to-sound delays until stopped, only while measuring", asyn
   await screen.findByText("Event to sound: MIDI: median 21.0 ms (20.0–22.0 ms), 2 notes.");
   expect(resolve).toBeTypeOf("function");
 });
-
-it("serializes manual recovery and keeps each action connected to its own handler", async () => {
-  let finish;
-  const cycle = vi.fn(() => new Promise(resolve => { finish = resolve; }));
-  const restart = vi.fn(), recreate = vi.fn();
-  render(<AudioDiagnostics keysRef={{ current: null }} onCycleContexts={cycle}
-    onRestartFluidSynthWorklet={restart} onRecreateContexts={recreate} />);
-  fireEvent.click(screen.getByRole("button", { name: "Show Diagnostics settings" }));
-  fireEvent.click(screen.getByRole("button", { name: "Suspend & Resume Audio" }));
-  const worklet = screen.getByRole("button", { name: "Restart FluidSynth worklet" });
-  expect(worklet.disabled).toBe(true);
-  finish();
-  await screen.findByText("Suspend & Resume Audio completed.");
-  fireEvent.click(worklet);
-  await screen.findByText("Restart FluidSynth worklet completed.");
-  fireEvent.click(screen.getByRole("button", { name: "Recreate audio contexts" }));
-  await screen.findByText("Recreate audio contexts completed.");
-  for (const action of [cycle, restart, recreate]) expect(action).toHaveBeenCalledOnce();
-});
