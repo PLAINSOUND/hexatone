@@ -1024,6 +1024,7 @@ const App = () => {
 
   const [settings, setSettings] = useQuery(APP_QUERY_SPEC, APP_SETTINGS_DEFAULTS, [], PRESET_SKIP_KEYS);
   const usesSharedAudio = !!(settings.output_dsf || settings.output_sample || settings.output_fluidsynth);
+  const usesLocalSuperSonic = !!(settings.output_osc && settings.osc_local && !settings.osc_server_off);
   const primeAudioFromUserInteraction = useCallback(async () => {
     // A previous wake may still be pending, or the engine may still be importing.
     // Issue resume before either wait, while Safari recognizes this gesture.
@@ -1102,7 +1103,6 @@ const App = () => {
     exquisLedsRef.current?.recoverIfHeartbeatStale?.({ force: true });
     return restoreAudioEngines(options);
   }, [restoreAudioEngines]);
-  const [safariAudioStarted, setSafariAudioStarted] = useState(false);
   const [initialAudioPromptDismissed, setInitialAudioPromptDismissed] = useState(false);
   const [modulationArmed, setModulationArmed] = useState(false);
   const [modulationMode, setModulationMode] = useState("idle");
@@ -1285,10 +1285,15 @@ const App = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, userHasInteracted]);
   useEffect(() => {
-    if (!ready || (!usesSharedAudio && (userHasInteracted || !restoreSoundOnReload() ||
-        !readPerformanceBanks().some(bank => bank.preload)))) return;
+    if (!ready) return;
+    if (!usesSharedAudio) {
+      if (userHasInteracted) return;
+      if (!usesLocalSuperSonic && !(restoreSoundOnReload() && readPerformanceBanks().some(bank => bank.preload))) return;
+    }
     const wake = event => {
-      if (event.target?.closest?.("select, option")) return;
+      // The alert owns its gesture. Starting here can replace the banner
+      // during event capture, before its button receives the click.
+      if (event.target?.closest?.("select, option, .audio-recovery-alert")) return;
       if (event.isTrusted && (!userHasInteracted || (usesSharedAudio && peekSharedAudioContext()?.state !== "running")))
         void primeAudioFromUserInteraction();
     };
@@ -1298,7 +1303,7 @@ const App = () => {
       window.removeEventListener("click", wake, true);
       window.removeEventListener("keydown", wake, true);
     };
-  }, [ready, userHasInteracted, usesSharedAudio, primeAudioFromUserInteraction]);
+  }, [ready, userHasInteracted, usesSharedAudio, usesLocalSuperSonic, primeAudioFromUserInteraction]);
   initialiseAudioRef.current = async (signal) => {
     // Begin shared-context activation on the original Restore gesture.
     await primeAudioFromUserInteraction();
@@ -5917,8 +5922,8 @@ const App = () => {
   );
 
   const safariStartPrompt = ready && isSafariOnly && !isIOS && /Macintosh|MacIntel/.test(ua) &&
-    !safariAudioStarted && !initialAudioPromptDismissed &&
-    (settings.output_dsf || (settings.output_sample && settings.instrument !== "OFF"));
+    !userHasInteracted && !initialAudioPromptDismissed &&
+    (usesSharedAudio || usesLocalSuperSonic);
   // Engines still loading or waking: say so instead of asking for Retry.
   const audioStarting = audioWaking || audioRecovery.restoring || enginesLoading > 0 ||
     restoringLocalSoundfont || audioSettling;
@@ -5944,7 +5949,8 @@ const App = () => {
           activateLabel={safariStartPrompt || !userHasInteracted ? "Start Audio" : "Retry"}
           onActivate={async () => {
             if (safariStartPrompt) {
-              if (!audioRecovery.restoring && await restoreBuiltInAudio({ cycleOnStart: true })) setSafariAudioStarted(true);
+              await restoreBuiltInAudio({ cycleOnStart: true });
+              setUserHasInteracted(true);
             } else await restoreBuiltInAudio();
             if (audioRecovery.needsStart()) {
               setAudioSettling(true);
@@ -5952,7 +5958,7 @@ const App = () => {
               audioSettlingTimerRef.current = setTimeout(() => setAudioSettling(false), 15000);
             }
           }}
-          onSave={audioRecovery.save}
+          onSave={safariStartPrompt && !soundfontRecoveryChoice && audioRecovery.kind !== "failed" ? undefined : audioRecovery.save}
           onDismiss={() => {
             setInitialAudioPromptDismissed(true);
             setSoundfontRecoveryChoice(null);

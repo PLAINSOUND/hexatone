@@ -283,7 +283,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       }
       // Initial preparation already wakes/builds the enabled outputs. Do not
       // immediately cycle those fresh contexts as though they had interrupted.
-      const cycleOrRecover = !starting || cycleOnStart;
+      const cycleOrRecover = cycleOnStart ? !needsPreparation : !starting;
       const results = !cycleOrRecover ? [] : await recorder.current.restore(synthRef.current, {
         releaseNotes: () => keysRef.current?.releaseActiveBrowserNotes?.(),
         forceRecreate, restartOnly: cycleOnStart,

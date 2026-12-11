@@ -92,6 +92,25 @@ function harness() {
     tick: () => act(async () => { await vi.advanceTimersByTimeAsync(2000); }) };
 }
 
+it("starts a suspended engine on the first Start Audio gesture without cycling it again", async () => {
+  const context = { state: "suspended", suspend: vi.fn() };
+  const synth = { audioBackend: "dsf", getAudioContext: () => context };
+  const initialise = Object.assign(vi.fn(async () => { context.state = "running"; }), { needed: () => true });
+  const initialiseRef = { current: initialise };
+  const synthRef = { current: synth };
+  const keysRef = { current: null };
+  let recovery;
+  function Harness() {
+    recovery = useAudioRecovery(synthRef, keysRef, { output_dsf: true }, initialiseRef);
+    return null;
+  }
+  render(<Harness />);
+  await act(async () => { expect(await recovery.restore({ cycleOnStart: true })).toBe(true); });
+  expect(initialise).toHaveBeenCalledOnce();
+  expect(context.suspend).not.toHaveBeenCalled();
+  expect(recovery.needsStart()).toBe(false);
+});
+
 it.each(["diagnostics", "Start Audio"])("cycles loaded audio from %s without rebuilding", async action => {
   vi.useFakeTimers();
   const context = { state: "running", get currentTime() { return Date.now() / 1000; },

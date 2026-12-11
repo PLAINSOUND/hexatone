@@ -4,9 +4,9 @@ export function audioBannerMessage({ choice, status, kind, starting, startPrompt
   if (choice) return choice;
   if (kind === "failed") return status;
   if (kind === "starting") return status;
-  if (starting && (startPrompt || needsStart || kind === "stopped")) return "Starting audio…";
-  if (startPrompt) return "Start audio to play the built-in sounds.";
+  if (startPrompt) return "Tap the canvas or press Start Audio to play the built-in sounds.";
+  if (starting && (needsStart || kind === "stopped")) return "Starting audio…";
   if (kind === "stopped") return status;
-  if (needsStart) return gesturePrompt ? "Start audio to play the built-in sounds." : RE"Start audio to play the built-in sounds.";
+  if (needsStart) return gesturePrompt ? "Start audio to play the built-in sounds." : "Audio is not ready. Tap Retry to prepare built-in sounds.";
   return null;
 }
