@@ -49,6 +49,9 @@ const HAKEN_MPE_PLUS_CENTER_21 = 1048576;
 const EXQUIS_MTS_BEND_SMOOTHING_TAU_MS = 15;
 
 function hasTransientUserActivation() {
+  // Opening a native picker grants transient activation to the page. A MIDI
+  // note during that gesture should play without starting audio recovery.
+  if (globalThis.document?.activeElement?.tagName === "SELECT") return false;
   const userActivation = globalThis.navigator?.userActivation;
   // Older browsers do not expose the API; keep the previous behavior there.
   return !userActivation || userActivation.isActive;

@@ -1275,6 +1275,7 @@ const App = () => {
     if (!ready || (!usesSharedAudio && (userHasInteracted || !restoreSoundOnReload() ||
         !readPerformanceBanks().some(bank => bank.preload)))) return;
     const wake = event => {
+      if (event.target?.closest?.("select, option")) return;
       if (event.isTrusted && (!userHasInteracted || (usesSharedAudio && peekSharedAudioContext()?.state !== "running")))
         void primeAudioFromUserInteraction();
     };

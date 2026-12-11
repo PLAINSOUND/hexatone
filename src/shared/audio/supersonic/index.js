@@ -60,10 +60,11 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
     contexts: [...pendingContexts].map((candidate) => ({ state: candidate.state, currentTime: candidate.currentTime })),
   });
   pendingStartups.add(startupDiagnostic);
-  const wake = () => {
+  const wake = event => {
+    if (event.target?.closest?.("select, option")) return;
     if (gestureAt == null) gestureAt = performance.now();
     for (const candidate of new Set([context, ...pendingContexts])) {
-      if (candidate && candidate.state !== "closed") void candidate.resume().catch(() => {});
+      if (candidate && candidate.state !== "closed" && candidate.state !== "running") void candidate.resume().catch(() => {});
     }
   };
   const dispose = () => {

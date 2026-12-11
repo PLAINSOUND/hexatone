@@ -84,6 +84,23 @@ function setup({ stallSecond = false, initialisation, blocked = false } = {}) {
 }
 
 describe("recoverable SuperSonic engine", () => {
+  it("leaves native menu gestures alone and wakes only a sleeping context", async () => {
+    const { create, contexts } = setup();
+    await create();
+    const context = contexts[0];
+    context.resume.mockClear();
+    const menu = document.body.appendChild(document.createElement("select"));
+    try {
+      document.dispatchEvent(new Event("pointerdown"));
+      expect(context.resume).not.toHaveBeenCalled();
+      context.state = "suspended";
+      for (const type of ["pointerdown", "keydown", "touchend"])
+        menu.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(context.resume).not.toHaveBeenCalled();
+      document.dispatchEvent(new Event("pointerdown"));
+      expect(context.resume).toHaveBeenCalledOnce();
+    } finally { menu.remove(); }
+  });
   it("can rebuild after a failed purge retires the current engine", async () => {
     const { create, engines } = setup();
     const synth = await create();

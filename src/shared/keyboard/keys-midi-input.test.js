@@ -177,6 +177,24 @@ describe("Keys MIDI input integration", () => {
     keys.deconstruct();
   });
 
+  it("plays MIDI while a native select is focused without borrowing its audio-start gesture", () => {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Lumatone",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "lumatone" });
+    const menu = document.body.appendChild(document.createElement("select"));
+    try {
+      menu.focus();
+      keys._onFirstInteraction = vi.fn();
+      keys.synth.ensureAwake = vi.fn();
+      keys.midinoteOn = vi.fn();
+      listeners.noteon(makeMidiEvent(60, 1));
+      expect(keys.midinoteOn).toHaveBeenCalledOnce();
+      expect(keys._onFirstInteraction).not.toHaveBeenCalled();
+      expect(keys.synth.ensureAwake).not.toHaveBeenCalled();
+    } finally { menu.remove(); keys.deconstruct(); }
+  });
+
   it.each([false, true])("respects pitch-bend bypass on Lumatone wheel movement and the next attack (bypass: %s)", bypassBend => {
     const listeners = {};
     vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Lumatone",
