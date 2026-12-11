@@ -35,55 +35,76 @@ export function audioSuspendedForWork() {
   return session !== null;
 }
 
+// A new engine can itself start rendering as soon as its context is created.
+export function pendingAudioSuspension() {
+  return session?.released;
+}
+
 function collectContexts(extra) {
   const contexts = new Set(extra);
   for (const provider of providers) {
     try { for (const context of provider() ?? []) contexts.add(context); }
     catch { /* A failed provider has nothing to suspend. */ }
   }
-  return [...contexts].filter(context => context?.state === "running" &&
+  return [...contexts].filter(context => context && context.state !== "closed" &&
     typeof context.suspend === "function" && typeof context.resume === "function");
 }
 
-function hold(context, released) {
+function hold(context) {
+  const running = context.state === "running";
   const own = Object.getOwnPropertyDescriptor(context, "resume");
   const original = context.resume;
-  // Other code resumes contexts on gestures and recovery. Until the work is
-  // done, those calls wait rather than restart rendering mid-load.
-  context.resume = () => released.then(() => original.call(context));
+  let wake;
+  let resumeRequested;
+  context.resume = () => {
+    if (!resumeRequested) resumeRequested = new Promise((resolve, reject) => {
+      wake = { resolve, reject };
+    });
+    return resumeRequested;
+  };
   held.add(context);
-  return () => {
-    if (own) Object.defineProperty(context, "resume", own);
-    else delete context.resume;
-    held.delete(context);
-    return original.call(context);
+  return {
+    suspended: running ? context.suspend().catch(() => {}) : Promise.resolve(),
+    restore() {
+      if (own) Object.defineProperty(context, "resume", own);
+      else delete context.resume;
+      held.delete(context);
+      if (context.state === "closed" || (!running && !wake)) {
+        wake?.resolve();
+        return;
+      }
+      const resumed = original.call(context);
+      if (wake) Promise.resolve(resumed).then(wake.resolve, wake.reject);
+      return resumed;
+    },
   };
 }
 
-// Calls overlapping in time share one suspension. extraContexts are included
-// with the registered ones when this call starts the suspension.
 export async function withAudioSuspended(work, extraContexts = []) {
   if (!session) {
     let release;
     const released = new Promise(resolve => { release = resolve; });
-    const contexts = collectContexts(extraContexts);
-    const restores = contexts.map(context => hold(context, released));
-    session = { depth: 0, contexts, restores, release,
-      ready: Promise.all(contexts.map(context => context.suspend().catch(() => {}))) };
+    session = { depth: 0, holds: new Map(), release, released };
   }
   const current = session;
   current.depth++;
   try {
-    await current.ready;
+    for (const context of collectContexts(extraContexts)) {
+      if (!current.holds.has(context)) current.holds.set(context, hold(context));
+    }
+    await Promise.all([...current.holds.values()].map(entry => entry.suspended));
     return await work();
   } finally {
     if (--current.depth === 0) {
       session = null;
-      // A resume that fails (no user activation) leaves the context suspended
-      // and visible to the recovery watchdog, which offers Retry.
-      await Promise.all(current.restores.map(restore => Promise.resolve(restore()).catch(() => {})));
-      for (const context of current.contexts) if (context.state === "running") allowAudioAttacks(context);
+      const resumes = [];
+      for (const [context, entry] of current.holds) {
+        resumes.push(Promise.resolve(entry.restore()).then(() => {
+          if (context.state === "running") allowAudioAttacks(context);
+        }).catch(() => {}));
+      }
       current.release();
+      await Promise.all(resumes);
     }
   }
 }

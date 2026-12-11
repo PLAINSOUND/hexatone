@@ -30,9 +30,9 @@ import { isAppleTouchDevice } from "./shared/ui/device.js";
 import { Suspense, lazy } from "preact/compat";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "preact/hooks";
 import { canLoadColdSoundfont, readPerformanceBanks } from "./shared/audio/fluidsynth/performance-banks.js";
-import { peekFluidSynthEngine } from "./shared/audio/fluidsynth/index.js";
+import { peekFluidSynthEngine, stopFluidSynthEngine } from "./shared/audio/fluidsynth/index.js";
 import { increaseSoundfontCacheBudget, nextSoundfontCacheBudget, formatSoundfontMemoryLimit } from "./shared/audio/fluidsynth/cache-budget.js";
-import { rememberSoundSession, restoreSoundOnReload } from "./shared/persistence/io-reload-policy.js";
+import { fluidSynthDeclined, setFluidSynthDeclined, rememberSoundSession, restoreSoundOnReload } from "./shared/persistence/io-reload-policy.js";
 
 import Keyboard from "./shared/keyboard/index.js";
 import { createExquisAppModeLifecycle, releaseExpiredExquisInput } from "./shared/controllers/exquis-app-mode-lifecycle.js";
@@ -1075,6 +1075,7 @@ const App = () => {
 
   const initialiseAudioRef = useRef(null);
   const engineLifecycleRef = useRef({ loading: true });
+  const [showSoundfontLoader, setShowSoundfontLoader] = useState(false);
   const [soundfontLookupComplete, setSoundfontLookupComplete] = useState(false);
   const [restoringLocalSoundfont, setRestoringLocalSoundfont] = useState(false);
   const [soundfontRestoreProgress, setSoundfontRestoreProgress] = useState(null);
@@ -1202,7 +1203,16 @@ const App = () => {
     localSoundfontRestoreControllerRef.current?.abort();
     activeSoundfontRestore.abort();
   }, [activeSoundfontRestore]);
+  const cancelStartupSoundfontRestore = () => {
+    localSoundfontAttemptedRef.current = true;
+    localSoundfontRestoreControllerRef.current?.abort();
+    activeSoundfontRestore.abort();
+    setRestoringLocalSoundfont(false);
+    setSoundfontRestoreProgress(null);
+    setSoundfontLookupComplete(true);
+  };
   const restoreRememberedSoundfont = ({ forceSelectedSound = false, forceExtract = false, retrySignal } = {}) => {
+    if (fluidSynthDeclined()) return null;
     if (localSoundfontAttemptedRef.current && !forceSelectedSound) return localSoundfontRestorePromiseRef.current;
     if (forceSelectedSound) {
       localSoundfontRestoreControllerRef.current?.abort();
@@ -5868,14 +5878,9 @@ const App = () => {
         onRecreateAudioContexts={() => audioRecovery.restore({ forceRecreate: true })}
         onCycleAudioContexts={audioRecovery.cycleContexts}
         onRestartFluidSynthWorklet={audioRecovery.restartFluidSynthWorklet}
-        cancelStartupRestore={() => {
-          localSoundfontAttemptedRef.current = true;
-          localSoundfontRestoreControllerRef.current?.abort();
-          activeSoundfontRestore.abort();
-          setRestoringLocalSoundfont(false);
-          setSoundfontRestoreProgress(null);
-          setSoundfontLookupComplete(true);
-        }}
+        cancelStartupRestore={cancelStartupSoundfontRestore}
+        showSoundfontLoader={showSoundfontLoader}
+        setShowSoundfontLoader={setShowSoundfontLoader}
         soundfontRestoreProgress={soundfontRestoreProgress}
         onChange={onChange}
         oscLayerSwitches={oscLayerSwitches}
@@ -5934,7 +5939,7 @@ const App = () => {
     choice: soundfontRecoveryChoice?.message,
     status: audioRecovery.status, kind: audioRecovery.kind,
     starting: audioStarting, startPrompt: safariStartPrompt, gesturePrompt,
-    needsStart: ready && !initialAudioPromptDismissed && audioRecovery.needsStart(),
+    needsStart: ready && !initialAudioPromptDismissed && audioRecovery.needsStartForBanner,
   });
   const recoveryAlert = bannerMessage && (
     <AudioRecoveryAlert
@@ -5976,6 +5981,18 @@ const App = () => {
       <BoundControlColors manager={keybindings} />
       <KeybindingDialog manager={keybindings} midi={midi} />
       {safariStartPrompt ? recoveryAlert : <MissingSoundfontAlert startingAudio={startingPatchAudio} enabled={settings.output_fluidsynth} lookupComplete={soundfontLookupComplete} recall={soundRecall}
+        onDisableFluidSynth={() => {
+          setFluidSynthDeclined(true);
+          cancelStartupSoundfontRestore();
+          soundRecall.cancel({ quiet: true });
+          onChange("output_fluidsynth", false);
+          void stopFluidSynthEngine().catch(error => audioRecovery.startupFailed("FluidSynth", error));
+        }}
+        onLoadSoundfonts={() => {
+          setShowSoundfontLoader(true);
+          setActive(false);
+          switchWorkspaceTab("sounds");
+        }}
         onReleaseSustain={latch ? () => {
           const keys = keysRef.current;
           if (keys?.state.latch) keys.latchToggle();

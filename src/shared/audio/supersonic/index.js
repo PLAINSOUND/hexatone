@@ -5,6 +5,7 @@
 import { create_osc_synth } from "../osc/index.js";
 import { createLocalOscTransport } from "./transport.js";
 import { warnLog } from "../../../debug/logging.js";
+import { pendingAudioSuspension, registerAudioContextProvider } from "../audio-suspension.js";
 import { createRecoveryGate } from "../recovery-gate.js";
 import { smoothOutputToggle } from "../output-toggle.js";
 import { recordAudioRuntime, traceAudioImport } from "../runtime-diagnostics.js";
@@ -51,6 +52,7 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
   let closeCurrent = () => {};
   const pendingCloses = new Set();
   const pendingContexts = new Set();
+  const unregisterContexts = registerAudioContextProvider(() => [context, ...pendingContexts]);
   let phase = "creating-context";
   let gestureAt = null;
   const startupSince = performance.now();
@@ -72,6 +74,7 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
     disposed = true;
     stopping = true;
     generation += 1;
+    unregisterContexts();
     liveOutputs.delete(dispose);
     pendingStartups.delete(startupDiagnostic);
     signal?.removeEventListener("abort", dispose);
@@ -90,6 +93,13 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
     const build = async () => {
       const ticket = ++generation;
       timing = { startedAt: performance.now() };
+      // During a cold restore, FluidSynth can be committing a bank before
+      // SuperSonic joins the graph. Create its context after that work exits.
+      let suspension;
+      while ((suspension = pendingAudioSuspension())) {
+        await suspension;
+        if (disposed || stopping || ticket !== generation) throw new Error("SuperSonic startup cancelled");
+      }
       const nextContext = new AudioContext({ latencyHint: "interactive" });
       pendingContexts.add(nextContext);
       void nextContext.resume().catch(() => {});

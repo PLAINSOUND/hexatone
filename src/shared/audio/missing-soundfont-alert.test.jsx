@@ -76,3 +76,14 @@ it("dismisses a missing bank notice when the required file becomes available wit
     importedSoundfonts.delete(name);
   }
 });
+
+it("opens the loader once when requested from the missing-bank alert", () => {
+  bank.engine = null;
+  const recall = { state: { phase: "missing", revision: 3 }, changes: new EventTarget(), dismissBankNotice: vi.fn() };
+  const open = vi.fn();
+  render(<MissingSoundfontAlert recall={recall} onLoadSoundfonts={open} />);
+  expect(open).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Load SoundFonts" }));
+  expect(open).toHaveBeenCalledOnce();
+  expect(recall.dismissBankNotice).toHaveBeenCalledWith(3);
+});

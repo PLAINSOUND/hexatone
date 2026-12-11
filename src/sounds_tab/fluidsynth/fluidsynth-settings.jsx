@@ -43,8 +43,16 @@ const readSavedPreset = (key) => {
   catch { return undefined; }
 };
 const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, soundRecall, onWorkingChange, keysRef,
-  restoreProgress, cancelStartupRestore, onRestartFluidSynthWorklet }) => {
+  showLoader, setShowLoader, restoreProgress, cancelStartupRestore, onRestartFluidSynthWorklet }) => {
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem("hexatone_fluidsynth_collapsed") !== "false");
+  const fieldsetRef = useRef(null);
+  useEffect(() => {
+    if (!showLoader) return;
+    setCollapsed(false);
+    sessionStorage.setItem("hexatone_fluidsynth_collapsed", "false");
+    fieldsetRef.current?.scrollIntoView?.({ block: "start" });
+    setShowLoader(false);
+  }, [showLoader, setShowLoader]);
   const [presets, setPresets] = useState(() => peekFluidSynthEngine()?.presets ?? []);
   const [cache, setCache] = useState(() => peekFluidSynthEngine()?.soundfontCache);
   const [banks, setBanks] = useState(readPerformanceBanks);
@@ -619,7 +627,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
 
   const currentMessage = feedbackOwner === "recall" ? (recalled?.phase === "over-budget" ? "" : recalled?.message) : feedbackOwner === "current" ? status : "";
   return (
-    <fieldset class="output-routing-fieldset">
+    <fieldset ref={fieldsetRef} class="output-routing-fieldset">
       <legend>
         <b>Built-in SoundFont Player</b>
         <button type="button" class="section-collapse-toggle"

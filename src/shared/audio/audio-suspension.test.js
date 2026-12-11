@@ -47,6 +47,27 @@ describe("withAudioSuspended", () => {
     expect(context.state).toBe("running");
   });
 
+  it("defers a first canvas wake of a suspended startup context until the native load completes", async () => {
+    const context = fakeContext("suspended");
+    let wake;
+    await withAudioSuspended(async () => {
+      wake = context.resume();
+      await Promise.resolve();
+      expect(context.state).toBe("suspended");
+    }, [context]);
+    await wake;
+    expect(context.log).toEqual(["resume"]);
+  });
+
+  it("includes a new context supplied by an overlapping restore", async () => {
+    const first = fakeContext(), second = fakeContext();
+    await withAudioSuspended(async () => {
+      await withAudioSuspended(() => expect(second.state).toBe("suspended"), [second]);
+      expect(second.state).toBe("suspended");
+    }, [first]);
+    expect(second.log).toEqual(["suspend", "resume"]);
+  });
+
   it("shares one suspension between overlapping calls", async () => {
     const context = fakeContext();
     let finishFirst;

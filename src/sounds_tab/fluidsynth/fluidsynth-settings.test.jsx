@@ -35,7 +35,7 @@ import { useSoundSession } from "../../shared/audio/use-sound-session.js";
 import { applyMixerParameter } from "../../shared/audio/sound-mixer.js";
 import { createSoundRecall } from "../../shared/audio/sound-recall.js";
 import FluidSynthSettingsView from "./fluidsynth-settings.jsx";
-import { ACTIVE_SOUND_KEY, SOUND_RESTORE_KEY } from "../../shared/persistence/io-reload-policy.js";
+import { fluidSynthDeclined, setFluidSynthDeclined, ACTIVE_SOUND_KEY, SOUND_RESTORE_KEY } from "../../shared/persistence/io-reload-policy.js";
 import { captureUserSound, BUILTIN_USER_SOUNDS, saveUserSounds } from "../../shared/persistence/user-sounds.js";
 import { readPerformanceBanks, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
 
@@ -90,6 +90,22 @@ describe("FluidSynth settings", () => {
     expect(fluidsynthMock.load).toHaveBeenLastCalledWith(expect.objectContaining({ name }),
       expect.objectContaining({ preferredPreset: "0:1" }));
     await vi.waitFor(() => expect(screen.getByLabelText("FluidSynth preset").value).toBe("0:1"));
+  });
+
+  it("re-enables a declined player without loading a remembered bank or opening the file picker", async () => {
+    setFluidSynthDeclined(true);
+    const onChange = vi.fn();
+    const picker = vi.spyOn(HTMLInputElement.prototype, "click");
+    try {
+      render(<FluidSynthSettings settings={{ output_fluidsynth: false }} onChange={onChange} />);
+      fireEvent.click(screen.getByLabelText("Use FluidSynth output"));
+      await vi.waitFor(() => expect(fluidsynthMock.engine).toBeTruthy());
+      expect(onChange).toHaveBeenCalledWith("output_fluidsynth", true);
+      expect(fluidSynthDeclined()).toBe(false);
+      expect(storageMock.read).not.toHaveBeenCalled();
+      expect(fluidsynthMock.load).not.toHaveBeenCalled();
+      expect(picker).not.toHaveBeenCalled();
+    } finally { picker.mockRestore(); }
   });
 
   it.each([

@@ -1,12 +1,16 @@
 import { getFluidSynthEngine, ensureFluidSynthEngineAwake, peekFluidSynthEngine } from "./index.js";
+import { fluidSynthDeclined, setFluidSynthDeclined } from "../../persistence/io-reload-policy.js";
 import { findSound, loadUserSounds, restoreSelection } from "../../persistence/user-sounds.js";
 import { matchSoundfontVariant, readManualSoundfont, readRememberedSoundfont } from "./soundfont-catalog.js";
 import { resolveSoundfontRecall } from "./soundfont-source.js";
 
 export async function enableFluidPlayer(canLoadColdBank, signal, load) {
   signal.throwIfAborted();
+  const manualBank = fluidSynthDeclined();
+  if (manualBank) setFluidSynthDeclined(false);
   const engine = await getFluidSynthEngine(canLoadColdBank, { signal });
   signal.throwIfAborted();
+  if (manualBank) return;
   const sounds = loadUserSounds();
   const selected = findSound(restoreSelection(sounds).selection, sounds);
   const reference = readManualSoundfont() ??

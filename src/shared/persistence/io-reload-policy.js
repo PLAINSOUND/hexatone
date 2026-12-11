@@ -13,6 +13,13 @@ export const SOUND_RESTORE_KEY = "hexatone_restore_sound_on_reload";
 export const MIDI_RESTORE_KEY = "hexatone_restore_midi_on_reload";
 export const PATCH_REARTICULATION_KEY = "hexatone_rearticulate_patch_changes";
 export const MANUAL_SOUNDFONT_KEY = "hexatone_manual_soundfont";
+const FLUID_DECLINED_KEY = "hexatone_fluidsynth_declined";
+export const fluidSynthDeclined = () => sessionStorage.getItem(FLUID_DECLINED_KEY) === "true";
+export function setFluidSynthDeclined(declined) {
+  if (declined) sessionStorage.setItem(FLUID_DECLINED_KEY, "true");
+  else sessionStorage.removeItem(FLUID_DECLINED_KEY);
+}
+
 export const ACTIVE_SOUND_KEY = "hexatone_active_sound";
 
 export const IO_SETTING_KEYS = new Set(
@@ -121,6 +128,7 @@ export function applyIOReloadPolicy({
   }
   if (resetSounds) {
     local.removeItem(SOUND_SESSION_KEY);
+    session.removeItem(FLUID_DECLINED_KEY);
     session.removeItem(ACTIVE_SOUND_KEY);
     session.removeItem(MANUAL_SOUNDFONT_KEY);
     // Clear active sound preferences while retaining sound library references.

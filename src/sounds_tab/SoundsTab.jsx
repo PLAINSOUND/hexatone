@@ -23,6 +23,8 @@ export default function SoundsTab({
   oscLayerSwitches,
   soundRecall,
   soundfontRestoreProgress,
+  showSoundfontLoader,
+  setShowSoundfontLoader,
   cancelStartupRestore,
   instruments,
   keysRef,
@@ -54,7 +56,8 @@ export default function SoundsTab({
         instruments={instruments}
         soundSession={soundSession}
       />
-      <FluidSynthSettings onBusyChange={onBusyChange} soundSession={soundSession} settings={settings} onChange={onChange} soundRecall={soundRecall}
+      <FluidSynthSettings showLoader={visible && showSoundfontLoader} setShowLoader={setShowSoundfontLoader}
+        onBusyChange={onBusyChange} soundSession={soundSession} settings={settings} onChange={onChange} soundRecall={soundRecall}
         onWorkingChange={refreshWorkingSound} keysRef={keysRef} cancelStartupRestore={cancelStartupRestore}
         onRestartFluidSynthWorklet={onRestartFluidSynthWorklet} restoreProgress={soundfontRestoreProgress} />
       <SuperColliderSettings key={`scsynth-${revision}`}

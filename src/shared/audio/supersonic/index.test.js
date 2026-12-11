@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { registeredAudioContexts, withAudioSuspended } from "../audio-suspension.js";
 import { createSuperSonicOutput, disposeSuperSonicOutputs, getPendingSuperSonicDiagnostics } from "./index.js";
 
 afterEach(() => {
@@ -84,6 +85,24 @@ function setup({ stallSecond = false, initialisation, blocked = false } = {}) {
 }
 
 describe("recoverable SuperSonic engine", () => {
+  it("waits for a cold bank commit before creating a context and exposes it during startup", async () => {
+    let finishInit;
+    const initialisation = new Promise(resolve => { finishInit = resolve; });
+    const { contexts, create } = setup({ initialisation });
+    let building;
+    await withAudioSuspended(async () => {
+      building = create();
+      await Promise.resolve();
+      expect(contexts).toHaveLength(0);
+    });
+    await vi.waitFor(() => expect(contexts).toHaveLength(1));
+    expect(registeredAudioContexts()).toContain(contexts[0]);
+    finishInit();
+    await building;
+    disposeSuperSonicOutputs();
+    expect(registeredAudioContexts()).not.toContain(contexts[0]);
+  });
+
   it("leaves native menu gestures alone and wakes only a sleeping context", async () => {
     const { create, contexts } = setup();
     await create();

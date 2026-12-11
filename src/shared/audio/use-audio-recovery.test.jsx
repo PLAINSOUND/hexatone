@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
 import useAudioRecovery, { needsInitialAudioStart } from "./use-audio-recovery.js";
+import { audioAttackAllowed } from "./attack-gate.js";
 import { setLatencyMeasurementEnabled } from "./runtime-diagnostics.js";
 
 it("checks enabled engine readiness rather than whether a gesture occurred", () => {
@@ -91,6 +92,25 @@ function harness() {
   return { lifecycle, audio: () => audio, replace: (next) => { audio = next; },
     tick: () => act(async () => { await vi.advanceTimersByTimeAsync(2000); }) };
 }
+
+it("updates banner readiness when a SoundFont switch finishes between renders", async () => {
+  vi.useFakeTimers();
+  const context = { state: "suspended", currentTime: 0 };
+  const synthRef = { current: { audioBackend: "fluidsynth", getAudioContext: () => context } };
+  const keysRef = { current: null };
+  function Harness() {
+    const recovery = useAudioRecovery(synthRef, keysRef, { output_fluidsynth: true });
+    return <span data-testid="ready">{recovery.needsStartForBanner ? "needs start" : "ready"}</span>;
+  }
+  render(<Harness />);
+  expect(screen.getByTestId("ready").textContent).toBe("needs start");
+  context.state = "running";
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByTestId("ready").textContent).toBe("ready");
+  context.state = "interrupted";
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByTestId("ready").textContent).toBe("needs start");
+});
 
 it("starts a suspended engine on the first Start Audio gesture without cycling it again", async () => {
   const context = { state: "suspended", suspend: vi.fn() };
@@ -227,6 +247,33 @@ it("clears a stale warning when every engine resumes outside Retry", async () =>
   test.audio().currentTime = 3;
   await test.tick();
   expect(screen.getByTestId("status").textContent).toBe("");
+});
+
+it("clears the watchdog alert and admits attacks after a gesture while an unused output remains parked", async () => {
+  vi.useFakeTimers();
+  const activeClock = { state: "interrupted", currentTime: 0 };
+  const parkedClock = { state: "suspended", currentTime: 0 };
+  const output = (backend, clock) => ({ audioBackend: backend, getAudioContext: () => clock,
+    getDiagnostics: () => ({ audioContext: { ...clock } }) });
+  const active = output("fluidsynth", activeClock);
+  const parked = output("supersonic", parkedClock);
+  const synthRef = { current: { childSynths: () => [active], getRecoveryOutputs: () => [active, parked] } };
+  const keysRef = { current: null };
+  function Harness() {
+    const recovery = useAudioRecovery(synthRef, keysRef, { output_fluidsynth: true });
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  render(<Harness />);
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  await tick();
+  expect(screen.getByTestId("status").textContent).toContain("needs attention");
+  activeClock.state = "running";
+  expect(audioAttackAllowed(activeClock)).toBe(false);
+  await tick();
+  activeClock.currentTime = 2;
+  await tick();
+  expect(screen.getByTestId("status").textContent).toBe("");
+  expect(audioAttackAllowed(activeClock)).toBe(true);
 });
 
 it("retains the warning until all renderers progress and startup finishes", async () => {

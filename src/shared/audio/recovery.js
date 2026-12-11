@@ -21,8 +21,14 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
     (synth?.getRecoveryOutputs?.() ?? synth?.childSynths?.() ?? [synth]).filter(
       (s) => s && (s.family === "sample" || s.audioBackend),
     );
-  const snapshot = (synth) =>
-    outputs(synth).map((s) => {
+  // Parked engines remain available for explicit recovery and diagnostics.
+  // Only current outputs and retiring voices can affect audible playback.
+  const playbackOutputs = synth => {
+    const current = synth?.childSynths?.() ?? [synth];
+    return outputs(synth).filter(child => current.includes(child) || child.hasVoices?.());
+  };
+  const snapshot = (synth, children = outputs(synth)) =>
+    children.map((s) => {
       try {
         const context = s.getAudioContext?.();
         if (context && !contextIds.has(context)) contextIds.set(context, ++nextContextId);
@@ -116,8 +122,9 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
   return {
     record,
     snapshot,
+    playbackOutputs,
     needsRestore(synth) {
-      return outputs(synth).some((child) => mutedOutputs.has(child));
+      return playbackOutputs(synth).some((child) => mutedOutputs.has(child));
     },
     hide(synth) {
       clearTimeout(hideTimer);

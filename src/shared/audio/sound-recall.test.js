@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { ACTIVE_SOUND_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
+import { setFluidSynthDeclined, ACTIVE_SOUND_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { BUILTIN_USER_SOUNDS } from "../persistence/user-sounds.js";
 import { selectActiveProgram } from "./sound-selector.js";
 import { createSoundRecall } from "./sound-recall.js";
@@ -27,6 +27,21 @@ beforeEach(() => {
   fluid.engine = null;
   localStorage.clear();
   sessionStorage.clear();
+});
+
+it("applies successive sounds and skips bank lookup after FluidSynth is declined", async () => {
+  setFluidSynthDeclined(true);
+  const beginPatch = vi.fn();
+  const recall = createSoundRecall(() => ({ beginPatch, discardEdits: vi.fn(), canLoadColdBank: () => false }));
+  for (const name of ["Reed Organ", "Hammond", "Harpsichord"]) {
+    const record = sound(name);
+    expect(await recall.recall(record)).toBe(true);
+    expect(beginPatch.mock.lastCall[0]).toMatchObject({ ...record.settings, output_fluidsynth: false });
+    expect(recall.selection.name).toBe(name);
+    expect(recall.state.phase).toBe("complete");
+  }
+  expect(readBank).not.toHaveBeenCalled();
+  expect(fluid.load).not.toHaveBeenCalled();
 });
 
 it("recalls a resident bank with no sidebar and publishes readiness and selection", async () => {

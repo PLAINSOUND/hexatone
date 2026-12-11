@@ -9,7 +9,7 @@ import { findSound, loadUserSounds, restoreSelection } from "../persistence/user
 import { readySoundfontRecall } from "./fluidsynth/soundfont-source.js";
 import AudioRecoveryAlert from "./recovery-alert.jsx";
 
-export default function MissingSoundfontAlert({ enabled = true, startingAudio, lookupComplete, recall, onReleaseSustain, children }) {
+export default function MissingSoundfontAlert({ enabled = true, startingAudio, lookupComplete, recall, onReleaseSustain, onLoadSoundfonts, onDisableFluidSynth, children }) {
   const state = useSoundRecallState(recall);
   const reference = useMemo(() => {
     if (state?.reference) return state.reference;
@@ -46,5 +46,12 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, l
   return <AudioRecoveryAlert
     onReleaseSustain={pending?.phase === "waiting" ? onReleaseSustain : undefined}
     message={progress ?? (overBudget ? state.message : "A Hexatone SoundFont is not yet loaded in this browser. To use Built-in FluidSynth player, please go to the SOUNDS tab to download or provide a local file.")}
-    onDismiss={() => manual ? recall.setManualLoadProgress(null) : recall.dismissBankNotice(revision)} />;
+    onDismiss={() => manual ? recall.setManualLoadProgress(null) : recall.dismissBankNotice(revision)}>
+    {missing && !progress && onLoadSoundfonts && <button type="button" onClick={() => {
+      recall.dismissBankNotice(revision);
+      onLoadSoundfonts();
+    }}>Load SoundFonts</button>}
+    {missing && !progress && onDisableFluidSynth &&
+      <button type="button" onClick={onDisableFluidSynth}>Don't use FluidSynth</button>}
+  </AudioRecoveryAlert>;
 }

@@ -3,7 +3,7 @@ import { soundfontAdmission } from "./fluidsynth/cache-budget.js";
 import { soundfontErrorDetail } from "./fluidsynth/load-error.js";
 import { ensureFluidSynthEngineAwake, isFluidSynthEngineRunning, loadFluidSynthSoundFont, peekFluidSynthEngine, waitForColdBankGap } from "./fluidsynth/index.js";
 import { readySoundfontRecall, resolveSoundfontRecall } from "./fluidsynth/soundfont-source.js";
-import { MANUAL_SOUNDFONT_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
+import { fluidSynthDeclined, MANUAL_SOUNDFONT_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { BUILTIN_USER_SOUNDS, normalizeUserSound, storeSoundSelection } from "../persistence/user-sounds.js";
 import { REVERB_KEY } from "./fluidsynth/reverb.js";
 import { SMOOTHING_KEY } from "./fluidsynth/smoothing.js";
@@ -74,6 +74,7 @@ export function createSoundRecall(getBindings) {
       const sound = normalizeUserSound(record);
       const bindings = getBindings();
       const outputs = { ...sound.settings, fluidsynth_preset: sound.soundfont.preset };
+      if (fluidSynthDeclined()) outputs.output_fluidsynth = false;
       if (outputs.output_osc && bindings.localServerOff) outputs.osc_server_off = false;
       const reference = sound.soundfont;
       // Keep the initial mix separate from editable controls. The graph installs
