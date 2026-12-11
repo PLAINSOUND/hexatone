@@ -639,22 +639,23 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
         </button>
       </legend>
 
-      <label>
-        Use FluidSynth Sounds
-        <input
-          type="checkbox"
-          aria-label="Use FluidSynth output" data-binding-target="output_fluidsynth" data-binding-label="FluidSynth"
-          checked={!!settings.output_fluidsynth}
-          onChange={(event) => event.currentTarget.checked ? void enablePlayer() : onChange("output_fluidsynth", false)}
-        />
-      </label>
+      <div class="settings-form__engine-row">
+        <span>Use FluidSynth Sounds</span>
+        <span class="settings-form__engine-switch">
+          <button type="button" class="preset-utility-btn" disabled={!canShutdown}
+            onClick={shutdownPlayer}>Shut Down FluidSynth</button>
+          <input
+            type="checkbox"
+            aria-label="Use FluidSynth output" data-binding-target="output_fluidsynth" data-binding-label="FluidSynth"
+            checked={!!settings.output_fluidsynth}
+            onChange={(event) => event.currentTarget.checked ? void enablePlayer() : onChange("output_fluidsynth", false)}
+          />
+        </span>
+      </div>
+      {/* Shut down, the player shows only its on/off row. */}
+      {canShutdown && <>
       {settings.output_fluidsynth && <TimingOffsetFader session={soundSession}
         parameter="timing_offset_fluidsynth" engineLabel="FluidSynth" />}
-
-      <div class="preset-actions preset-actions--end">
-        <button type="button" class="preset-utility-btn" disabled={!canShutdown}
-          onClick={shutdownPlayer}>Shut Down FluidSynth</button>
-      </div>
 
       {!settings.output_fluidsynth && currentMessage && <p role="status" class="settings-form__feedback">{currentMessage}</p>}
 
@@ -810,6 +811,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       ) : null}
         </>
       )}
+      </>}
     </fieldset>
   );
 };

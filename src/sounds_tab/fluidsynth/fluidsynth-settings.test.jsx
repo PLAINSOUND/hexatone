@@ -197,11 +197,12 @@ describe("FluidSynth settings", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("reports worklet memory alongside the preparation controls even with FluidSynth output off", () => {
+  it("shows only the on/off row when shut down, and worklet memory once an engine runs with output off", () => {
     const onChange = vi.fn();
     render(<FluidSynthSettings settings={{ output_fluidsynth: false }} onChange={onChange} />);
-    expect(screen.getByText("Loaded: None")).toBeTruthy();
-    expect(screen.getByText("Memory: 0 MB")).toBeTruthy();
+    expect(screen.getByLabelText("Use FluidSynth output")).toBeTruthy();
+    expect(screen.queryByText("Loaded: None")).toBeNull();
+    expect(screen.queryByLabelText("Load SoundFonts")).toBeNull();
     const mib = 1024 * 1024;
     act(() => {
       fluidsynthMock.engine = { soundfontCache: { estimatedBytes: 200 * mib, preparedBytes: 100 * mib, budgetBytes: 384 * mib,

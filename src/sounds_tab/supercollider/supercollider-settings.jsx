@@ -95,28 +95,27 @@ const SuperColliderSettings = ({
           <span aria-hidden="true" class={`disclosure-toggle-glyph disclosure-toggle-glyph--${collapsed ? "collapsed" : "expanded"}`} />
         </button>
       </legend>
-      <label>
-        Use SuperCollider Sounds
-        <input
-          name="output_osc" data-binding-target="output_osc" data-binding-label="SuperCollider"
-          type="checkbox"
-          checked={!!settings.output_osc}
-          onChange={(event) => {
-            if (event.target.checked && settings.osc_server_off) save("osc_server_off", false, onChange);
-            save(event.target.name, event.target.checked, onChange);
-          }}
-        />
-      </label>
+      <div class="settings-form__engine-row">
+        <span>Use SuperCollider Sounds</span>
+        <span class="settings-form__engine-switch">
+          {settings.osc_local && <button type="button" class="preset-utility-btn" disabled={settings.osc_server_off}
+            onClick={() => {
+              save("output_osc", false, onChange);
+              save("osc_server_off", true, onChange);
+            }}>Shut Down SuperSonic</button>}
+          <input
+            name="output_osc" data-binding-target="output_osc" data-binding-label="SuperCollider"
+            type="checkbox" aria-label="Use SuperCollider Sounds"
+            checked={!!settings.output_osc}
+            onChange={(event) => {
+              if (event.target.checked && settings.osc_server_off) save("osc_server_off", false, onChange);
+              save(event.target.name, event.target.checked, onChange);
+            }}
+          />
+        </span>
+      </div>
       {settings.output_osc && <TimingOffsetFader session={soundSession}
         parameter="timing_offset_supercollider" engineLabel="SuperCollider" />}
-
-      {settings.osc_local && <div class="preset-actions preset-actions--end">
-        <button type="button" class="preset-utility-btn" disabled={settings.osc_server_off}
-          onClick={() => {
-            save("output_osc", false, onChange);
-            save("osc_server_off", true, onChange);
-          }}>Shut Down SuperSonic</button>
-      </div>}
 
       <label>
         Server

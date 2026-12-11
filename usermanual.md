@@ -469,7 +469,7 @@ Before a performance, load your banks and check `Memory`. The estimated bank bud
 
 Selecting a sound chooses its bank automatically when available. With `Change patches immediately and rearticulate` off (the default), new notes use the new patch and held notes finish with their old timbre. Turn it on to retrigger held notes once the new sound is ready. If a bank still has to load, release the notes or use `Release Sustain` in the alert.
 
-Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth` frees its memory. On restart, the player reloads the previously resident banks from browser copies. Enable `Keep downloaded SoundFonts` to retain browser copies across reloads. When it is off, keep a file on your device if you need it later.
+Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth`, left of the checkbox, frees its memory and hides the rest of the player until FluidSynth is turned on again. On restart, the player reloads the previously resident banks from browser copies. Enable `Keep downloaded SoundFonts` to retain browser copies across reloads. When it is off, keep a file on your device if you need it later.
 
 `Volume` and `Reverb` set the mix. Expand the fieldset for `Pressure Smoothing`, `Expression Y Smoothing`, and `Minimum Smoothing`. Each SoundFont determines how its instruments respond to expression.
 

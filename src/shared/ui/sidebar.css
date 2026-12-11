@@ -180,6 +180,25 @@
   pointer-events: auto;
 }
 
+/* An engine's on/off row: label left; Shut Down button, then checkbox, right.
+   Not a <label>: a button inside one would become the label's control. */
+.settings-form__engine-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  margin-top: 0.25em;
+  line-height: 1.5em;
+}
+
+.settings-form__engine-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
 #sidebar table {
   width: 100%;
   border-collapse: collapse;
@@ -620,28 +639,85 @@ td.scale-color-col .color-input {
   justify-content: flex-end;
 }
 
+/* Button rows in the player keep the 0.25em gap that menu rows have above them. */
 .fluidsynth-settings__load-row {
   display: flex;
   align-items: baseline;
   width: 100%;
   gap: 0;
   margin-top: 0.25em;
-  margin-bottom: 0.25em;
+}
+
+.fluidsynth-settings__load-row > .preset-actions {
+  margin-top: 0;
+}
+
+.fluidsynth-settings__import-row {
+  margin-top: 0.25em;
 }
 
 .fluidsynth-settings__bank-summary {
   display: grid;
-  gap: 0.125em;
-  padding-block: 0.25em;
+  gap: 0.25em;
+  padding-top: 0.25em;
 }
 
-.fluidsynth-settings__bank-summary > p {
+/* The summary's own padding and gap space its lines; outrank the status-line margin. */
+.fluidsynth-settings__bank-summary p,
+.output-routing-fieldset .fluidsynth-settings__bank-summary p.settings-form__feedback {
   margin: 0;
+  line-height: 1.25em;
+  padding-block: 0.125em;
+}
+
+/* Memory, then the All buttons at the right; they wrap below when needed. */
+.fluidsynth-settings__summary-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25em 0.4rem;
+}
+
+.fluidsynth-settings__summary-line > p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fluidsynth-settings__summary-line > .preset-actions {
+  margin: 0 0 0 auto;
+}
+
+.fluidsynth-settings__summary-line .preset-action-btn {
+  white-space: nowrap;
 }
 
 .fluidsynth-settings__prepare-actions {
   width: 100%;
   gap: 0.25rem;
+}
+
+/* Left of the download buttons; they keep to the right edge. */
+.fluidsynth-settings__download-size {
+  margin: 0 auto 0 0;
+  white-space: nowrap;
+  line-height: 1.25em;
+  padding-block: 0.125em;
+}
+
+.fluidsynth-settings__status-row {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25em 0.4rem;
+  width: 100%;
+}
+
+/* The button group sizes to its buttons and keeps to the right edge. */
+.fluidsynth-settings__status-row > .fluidsynth-settings__menu-buttons {
+  width: auto;
+  margin: 0 0 0 auto;
 }
 
 .fluidsynth-settings__prepare-actions > .preset-action-btn {
@@ -838,8 +914,9 @@ td.scale-color-col .color-input {
   margin-top: 0.4em;
 }
 
-.audio-diagnostics__actions,
-.restore-on-reload__actions {
+/* Same gap as a button below preference checkboxes elsewhere. */
+.restore-on-reload__actions,
+.audio-diagnostics__actions {
   margin-top: 0.4em;
 }
 
@@ -1199,6 +1276,16 @@ td.scale-color-col .color-input {
 
 /* Reserve the same readout width for every output fader, including values
    with units. This keeps track endpoints stable as their values change. */
+/* Status lines in the sound fieldsets keep the 0.25em row gap, not a
+   paragraph's default 1em margins. One line fills a 1.5em row like the
+   control rows; wrapped lines sit 1.25em apart. */
+.output-routing-fieldset p.settings-form__feedback,
+.output-routing-fieldset .settings-form__feedback > p {
+  margin: 0.25em 0 0;
+  line-height: 1.25em;
+  padding-block: 0.125em;
+}
+
 .output-routing-fieldset .settings-form__range-value {
   flex: 0 0 4.2em;
   min-width: 4.2em;
