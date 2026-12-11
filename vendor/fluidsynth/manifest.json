@@ -17,7 +17,7 @@
     "workingTreeSnapshot": "sources/fluidsynth-smoothing.tar.gz"
   },
   "files": {
-    "README.md": "3400e31732cf1ef6ee3fa495a23674d5762c7b963e2798b0b70ce284279cfd1c",
+    "README.md": "fc503c46ebbf8dc09a55887e01b67ef8323a111ed3bf115e9297c6f992a9eed6",
     "fluidsynth.js": "26355df4d5ee20b6f12dd1a8fdee40f9ad64daa7204106312e97ce1d104e9476",
     "fluidsynth.wasm": "d7defd2d366e2ab443e1cbdf2e095a6df7ccdbb49c2ce0319f4d7980046def50",
     "licenses/FLUIDSYNTH-LGPL-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
