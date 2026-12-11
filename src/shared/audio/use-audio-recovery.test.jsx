@@ -279,6 +279,33 @@ it("clears a stale warning when every engine resumes outside Retry", async () =>
   expect(screen.getByTestId("status").textContent).toBe("");
 });
 
+it("does not re-render a healthy app on each watchdog sample", async () => {
+  // A render every two seconds can close an open native menu in Brave.
+  vi.useFakeTimers();
+  const audio = { state: "running", currentTime: 0 };
+  const synth = { audioBackend: "supersonic", getAudioContext: () => audio,
+    getDiagnostics: () => ({ audioContext: { ...audio } }) };
+  const initialiseRef = { current: Object.assign(() => {}, { needed: () => false }) };
+  const lifecycle = { current: { loading: false } };
+  let renders = 0;
+  function Harness() {
+    renders++;
+    useAudioRecovery({ current: synth }, { current: null }, {}, initialiseRef, lifecycle);
+    return null;
+  }
+  render(<Harness />);
+  for (let i = 1; i <= 3; i++) {
+    audio.currentTime = i;
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  }
+  const settled = renders;
+  for (let i = 4; i <= 8; i++) {
+    audio.currentTime = i;
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  }
+  expect(renders).toBe(settled);
+});
+
 it("clears the watchdog alert and admits attacks after a gesture while an unused output remains parked", async () => {
   vi.useFakeTimers();
   const activeClock = { state: "interrupted", currentTime: 0 };
