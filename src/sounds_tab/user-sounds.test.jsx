@@ -119,7 +119,7 @@ it("saves, names, copies, recalls and deletes sound snapshots", () => {
   render(<UserSounds settings={{ dsf_attack: 37 }} oscBrightness={0.4} onApply={onApply} />);
   expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(true);
   for (const name of ["Save", "Save as copy", "Export .json"])
-    expect(screen.getByRole("button", { name }).closest("fieldset").querySelector("legend").textContent).toBe("User Sounds");
+    expect(screen.getByRole("button", { name }).closest("fieldset").querySelector("legend").textContent).toBe("Built-in & User Sounds");
   expect(screen.getByLabelText("Sound description").closest("fieldset").querySelector("legend").textContent).toBe("Name and Description");
   fireEvent.input(screen.getByLabelText("Sound name"), { target: { value: "Warm" } });
   fireEvent.click(screen.getByRole("button", { name: "Save as copy" }));

@@ -112,14 +112,14 @@ it("round-trips all four sounds, live levels and SoundFont controls without unre
   const json = JSON.stringify(sound);
   for (const excluded of ["private", "secret", "fundamental", "scale", "arrayBuffer"]) expect(json).not.toContain(excluded);
   expect(parseUserSounds(json)).toEqual([sound]);
-  expect(toUserSoundFile(sound).settings.dsf_pressureToVolumeCurvePercent).toBe(73);
-  expect(toUserSoundFile(sound).settings).toMatchObject({ dsf_timbreTiltFrequency: 432, dsf_timbreTiltAmount: -0.25 });
+  expect(toUserSoundFile(sound).settings.dsf_pressureToVolumeCurveExponent).toBeCloseTo(2 ** (1 - 2 * .73));
+  expect(toUserSoundFile(sound).settings).toMatchObject({ dsf_timbreTiltFrequencyHz: 432, dsf_timbreTiltAmount: -0.25 });
   saveUserSounds([sound]);
   expect(loadUserSounds()).toEqual([sound]);
 });
 
 it("validates versions and sanitizes imported sound parameters", () => {
-  for (const data of [{}, { format: "hexatone-user-sound", version: 3, name: "x", settings: {} }])
+  for (const data of [{}, { format: "hexatone-user-sound", version: 4, name: "x", settings: {} }])
     expect(() => normalizeUserSound(data)).toThrow();
   const record = captureUserSound("test", {});
   delete record.description;
@@ -147,7 +147,7 @@ it("recovers from corrupt local storage and records a staged bank's intended pre
 it("round-trips every factory sound through the editable file format", () => {
   for (const sound of BUILTIN_USER_SOUNDS) {
     const file = toUserSoundFile(sound);
-    expect(file.version).toBe(2);
+    expect(file.version).toBe(3);
     expect(parseUserSounds(JSON.stringify(file))).toEqual([sound]);
   }
   const hammond = toUserSoundFile(BUILTIN_USER_SOUNDS.find(sound => sound.name === "Hammond"));
@@ -165,4 +165,43 @@ it("uses the Srutibox profile unless a User Sound supplies smoothing, including 
   expect(sound(undefined).soundfont.smoothing).toEqual({ pressureMs: 80, minimumMs: 20, expressionMs: 0 });
   expect(sound({ pressureMs: 0, minimumMs: 0 }).soundfont.smoothing)
     .toEqual({ pressureMs: 0, minimumMs: 0, expressionMs: 0 });
+});
+
+it("exports an extracted preset by its original bank and program, even when staged", () => {
+  const name = "Organ – Principal (0-3).sf2";
+  localStorage.setItem("hexatone_performance_soundfonts", JSON.stringify([
+    { name, url: "", extractedFrom: { name: "Organ.sf2", preset: "0:3" } },
+  ]));
+  const engine = { pendingSoundfont: { source: { name }, preferredPreset: "0:0" } };
+  const sound = captureUserSound("Principal", { output_fluidsynth: true }, { engine });
+  expect(parseUserSounds(JSON.stringify(toUserSoundFile(sound)))[0].soundfont)
+    .toMatchObject({ name: "Organ.sf2", preset: "0:3" });
+});
+
+it("keeps the selected disabled bank's mix and explicit edits over another warm engine", () => {
+  const referenceSoundfont = { name: "Reed.sf2", preset: "0:1", volume: 95, reverb: 12,
+    smoothing: { pressureMs: 80, minimumMs: 20, expressionMs: 0 } };
+  const engine = { soundfontSource: { name: "Organ.sf2" }, volume: 20, reverb: 80,
+    smoothing: { pressureMs: 0, minimumMs: 0, expressionMs: 0 } };
+  const capture = extra => captureUserSound("Reed", { output_fluidsynth: false }, { engine, referenceSoundfont, ...extra }).soundfont;
+  expect(capture({})).toEqual(referenceSoundfont);
+  const smoothing = { pressureMs: 30, minimumMs: 5, expressionMs: 0 };
+  expect(capture({ bankMix: { ...referenceSoundfont, smoothing }, mixer: { fluidsynth_internal_reverb: 0 } }))
+    .toEqual({ ...referenceSoundfont, smoothing, reverb: 0 });
+});
+
+it("converts v2 expression profiles and uses the same v3 units at both levels", () => {
+  const [sound] = parseUserSounds(JSON.stringify({ format: "hexatone-user-sound", version: 2, name: "Legacy",
+    settings: { dsf_expressionMode: "pressure", dsf_pressureToVolumePercent: 150,
+      dsf_pressureToVolumeCurvePercent: 50, dsf_pressureToTimbrePercent: 25,
+      dsf_velocityToVolumePercent: 50, dsf_velocityToTimbrePercent: 40,
+      dsf_expressionProfiles: { pressure: { pressureToVolume: 1.5 } } } }));
+  const file = toUserSoundFile(sound);
+  const profile = file.settings.dsf_expressionProfiles.pressure;
+  for (const [key, value] of Object.entries({ pressureToVolumePeakDb: 9, pressureToVolumeCurveExponent: 1,
+    pressureToTimbreOffset: -.25, velocityToVolumeDb: 6, velocityToTimbreDepth: .1 })) {
+    expect(profile[key]).toBeCloseTo(value);
+    expect(file.settings["dsf_" + key]).toBe(profile[key]);
+  }
+  expect(parseUserSounds(JSON.stringify(file))).toEqual([sound]);
 });

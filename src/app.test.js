@@ -1272,7 +1272,7 @@ describe("App workspace tabs", () => {
       expect(screen.getByRole("tab", { name: tabName }).getAttribute("aria-selected")).toBe("true"),
     );
     if (storedTab === "bind") {
-      for (const name of ["User Keybindings", "Name and Description", "Keybindings"])
+      for (const name of ["Built-in & User Keybindings", "Name and Description", "Keybindings"])
         expect(await screen.findByRole("group", { name })).toBeTruthy();
     }
     if (storedTab === "sounds") {

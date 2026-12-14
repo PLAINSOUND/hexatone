@@ -1,3 +1,5 @@
+import { pressureTimbreDepth, pressureVolumeBoostDb, pressureVolumeCurveExponent,
+  velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, DSF_RESPONSE_PROFILE } from "../audio/dsf/modulation.js";
 import { instruments } from "../audio/sample/instruments.js";
 
 const samples = instruments.flatMap(group => group.instruments);
@@ -28,36 +30,85 @@ const fields = [
   ["timingOffsetInternalMs", "timing_offset_samples"], ["timingOffsetDsfMs", "timing_offset_dsf"],
   ["timingOffsetFluidSynthMs", "timing_offset_fluidsynth"], ["timingOffsetSuperColliderMs", "timing_offset_supercollider"],
 ];
-const fileFields = new Map(fields.map(([name, key, scale]) => [name, { key, scale }]));
+const legacyFields = new Map(fields.map(([name, key, scale]) => [name, { key, scale }]));
+const rounded = value => Number(value.toPrecision(15));
 
-export function readSoundFileSettings(settings) {
+// v3 uses the same units for the visible controls and each mode's profile.
+// Nonlinear readouts retain more precision in a file than on the display.
+const uiFields = {
+  dsf_partials: ["harmonicPartials"],
+  dsf_volumeEnvelope: ["volumeAdsr"],
+  dsf_timbreEnvelope: ["timbreAdsr"],
+  dsf_timbreTiltFrequency: ["timbreTiltFrequencyHz"],
+  dsf_velocityToVolume: ["velocityToVolumeDb", 20 * Math.log10(DSF_RESPONSE_PROFILE.velocityToVolume.high)],
+  dsf_velocityToTimbre: ["velocityToTimbreDepth", velocityTimbreDepth(1)],
+  dsf_velocityToAttack: ["velocityToAttackFactor", velocityAttackFactor, value => Math.log(value) / Math.log(velocityAttackFactor(1))],
+  dsf_releaseVelocityToRelease: ["releaseVelocityToReleaseFactor", velocityReleaseFactor, value => Math.log(value) / Math.log(velocityReleaseFactor(1))],
+  dsf_pressureToVolume: ["pressureToVolumePeakDb", pressureVolumeBoostDb(1)],
+  dsf_pressureToVolumeCurve: ["pressureToVolumeCurveExponent", pressureVolumeCurveExponent, value => (1 - Math.log2(value)) / 2],
+  dsf_pressureToTimbre: ["pressureToTimbreOffset", pressureTimbreDepth, value => (value / pressureTimbreDepth(1) + 1) / 2],
+};
+
+const currentFields = new Map();
+for (const [legacyName, key, legacyScale] of fields) {
+  const ui = uiFields[key];
+  const name = ui ? "dsf_" + ui[0] : legacyName;
+  currentFields.set(name, { key, scale: ui ? ui[1] : legacyScale, inverse: ui?.[2] });
+}
+
+function encodeValue(value, field) {
+  if (typeof field.scale === "function") return field.scale(value);
+  if (field.scale) return rounded(value * field.scale);
+  return value;
+}
+
+function decodeValue(value, field, name) {
+  if (!field.scale) return value;
+  if (!Number.isFinite(value)) throw new Error(`Expected a number for ${name}`);
+  const result = field.inverse ? field.inverse(value) : value / field.scale;
+  if (!Number.isFinite(result)) throw new Error(`Invalid value for ${name}`);
+  return field.inverse ? rounded(result) : result;
+}
+
+function convertProfiles(profiles, writing) {
+  return Object.fromEntries(Object.entries(profiles).map(([mode, profile]) => {
+    if (!profile || typeof profile !== "object" || Array.isArray(profile))
+      throw new Error(`Expected an object for DSF profile ${mode}`);
+    const converted = {};
+    for (const [name, field] of currentFields) {
+      if (!name.startsWith("dsf_") || field.scale === "json") continue;
+      const runtimeKey = field.key.slice(4), fileKey = name.slice(4);
+      const key = writing ? runtimeKey : fileKey;
+      if (Object.hasOwn(profile, key)) converted[writing ? fileKey : runtimeKey] = writing
+        ? encodeValue(profile[key], field) : decodeValue(profile[key], field, name);
+    }
+    return [mode, converted];
+  }));
+}
+
+export function readSoundFileSettings(settings, version = 3) {
   const values = {};
+  const schema = version === 2 ? legacyFields : currentFields;
   for (const [name, value] of Object.entries(settings)) {
-    const field = fileFields.get(name);
+    const field = schema.get(name);
     if (!field) throw new Error(`Unknown User Sound setting: ${name}`);
     if (field.scale === "json") {
       if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Expected an object for ${name}`);
-      values[field.key] = JSON.stringify(value);
-      continue;
-    }
-    if (field.scale && !Number.isFinite(value)) throw new Error(`Expected a number for ${name}`);
-    if (field.key === "instrument") values.instrument = sampleIds.get(value) ?? value;
-    else values[field.key] = field.scale ? value / field.scale : value;
+      values[field.key] = JSON.stringify(version === 2 ? value : convertProfiles(value, false));
+    } else if (field.key === "instrument") values.instrument = sampleIds.get(value) ?? value;
+    else values[field.key] = decodeValue(value, field, name);
   }
   return values;
 }
 
 export function toUserSoundFile(record) {
   const settings = {};
-  for (const [name, key, scale] of fields) {
-    const value = record.settings[key];
-    if (["sample_attack_ms", "sample_release_ms"].includes(key) && value == null) continue;
-    // Remove binary arithmetic noise from displayed percentages and times.
-    if (scale === "json") {
-      try { settings[name] = JSON.parse(value || "{}"); } catch { settings[name] = {}; }
-    }
-    else if (key === "instrument") settings[name] = sampleNames.get(value) ?? value;
-    else settings[name] = scale ? Number((value * scale).toPrecision(15)) : value;
+  for (const [name, field] of currentFields) {
+    const value = record.settings[field.key];
+    if (value == null) continue;
+    if (field.scale === "json") settings[name] = convertProfiles(JSON.parse(value), true);
+    else if (field.key === "instrument") settings[name] = sampleNames.get(value) ?? value;
+    else settings[name] = encodeValue(value, field);
   }
-  return { ...record, version: 2, settings };
+  return { ...record, version: 3, settings };
 }

@@ -12,6 +12,23 @@ export function readPerformanceBanks() {
   } catch { return []; }
 }
 
+// A loaded file retains its origin for its lifetime, even after eviction from
+// the library. Repeated dirty checks should not parse the inventory per fader move.
+const sourceOrigins = new WeakMap();
+export function rememberExtractedSoundfontOrigin(source, origin) {
+  sourceOrigins.set(source, origin);
+}
+
+export function extractedSoundfontOrigin(source) {
+  if (!source?.name) return null;
+  if (!sourceOrigins.has(source)) {
+    const key = soundfontStorageKey(source);
+    sourceOrigins.set(source, readPerformanceBanks().find(bank =>
+      bank.extractedFrom && soundfontStorageKey(bank) === key)?.extractedFrom ?? null);
+  }
+  return sourceOrigins.get(source);
+}
+
 export function rememberPerformanceBanks(previous, sources, preload) {
   const banks = new Map(previous.map(bank => [soundfontStorageKey(bank), bank]));
   let changed = false;

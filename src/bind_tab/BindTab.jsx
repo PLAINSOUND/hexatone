@@ -45,7 +45,7 @@ function UserKeybindings({ manager }) {
     } catch (err) { setError(err.message); }
   };
   const save = copy => attempt(() => manager.savePreset(name, copy));
-  return <><fieldset><legend><b>User Keybindings</b></legend>
+  return <><fieldset><legend><b>Built-in & User Keybindings</b></legend>
     <input type="file" hidden multiple accept=".json,application/json" ref={files} onChange={open} />
     <div class="preset-actions preset-actions--library preset-actions--library-import">
       <button type="button" class="preset-action-btn" onClick={() => files.current.click()}>Open File(s)...</button>
@@ -83,7 +83,7 @@ function UserKeybindings({ manager }) {
     {error && <p class="preset-error" role="alert">{error}</p>}
   </fieldset>
   <fieldset><legend><b>Name and Description</b></legend>
-    <label><input type="text" aria-label="Keybinding preset name" placeholder="User Keybindings"
+    <label><input type="text" aria-label="Keybinding preset name" placeholder="Built-in & User Keybindings"
       value={manager.dirty && !editing ? name + " *" : name} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
       onInput={e => attempt(() => manager.editMetadata({ name: e.currentTarget.value }))} /></label>
     <label><textarea rows={Math.min(10, Math.max(2, description.split("\n").length))} aria-label="Keybinding preset description" value={description}

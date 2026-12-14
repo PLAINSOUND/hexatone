@@ -1,3 +1,4 @@
+import { extractedSoundfontOrigin } from "../audio/fluidsynth/performance-banks.js";
 import { readSoundFileSettings } from "./user-sound-format.js";
 import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
@@ -32,10 +33,10 @@ const matchesSoundfontReference = (current, reference) =>
   !!reference && current.name === reference.name && current.preset === reference.preset;
 
 export function normalizeUserSound(record) {
-  if (record?.format !== "hexatone-user-sound" || ![1, 2].includes(record.version) ||
+  if (record?.format !== "hexatone-user-sound" || ![1, 2, 3].includes(record.version) ||
       typeof record.name !== "string" || !record.name.trim() || !record.settings ||
       typeof record.settings !== "object") throw new Error("Not a supported Hexatone User Sound.");
-  const input = record.version === 2 ? readSoundFileSettings(record.settings) : record.settings;
+  const input = record.version >= 2 ? readSoundFileSettings(record.settings, record.version) : record.settings;
   const settings = {};
   for (const entry of entries) {
     if (["sample_attack_ms", "sample_release_ms"].includes(entry.key) && input[entry.key] == null) {
@@ -73,7 +74,7 @@ export function normalizeUserSound(record) {
   };
 }
 
-export function captureUserSound(name, settings, { id, engine, description = "", referenceSoundfont, mixer = {} } = {}) {
+export function captureUserSound(name, settings, { id, engine, description = "", referenceSoundfont, bankMix, mixer = {} } = {}) {
   const values = { ...settings };
   for (const entry of entries) {
     if (Object.hasOwn(mixer, entry.key)) {
@@ -85,20 +86,18 @@ export function captureUserSound(name, settings, { id, engine, description = "",
       values[entry.key] = storedNumber(entry.key, values[entry.key] ?? entry.default);
   }
   const source = engine?.pendingSoundfont?.source ?? engine?.soundfontSource ?? readRememberedSoundfont();
+  const useReference = referenceSoundfont && (settings.output_fluidsynth === false || !source);
+  const identity = useReference ? referenceSoundfont : extractedSoundfontOrigin(source);
+  const mix = useReference ? referenceSoundfont : engine;
+  const editedMix = useReference && matchesSoundfontReference(bankMix ?? {}, referenceSoundfont) ? bankMix : null;
   const soundfont = {
-      name: source?.name ?? "",
-      preset: engine?.pendingSoundfont?.preferredPreset ?? (engine?.selectedPreset
-        ? `${engine.selectedPreset.bank}:${engine.selectedPreset.program}` : settings.fluidsynth_preset),
-      volume: mixer.fluidsynth_internal_volume ?? engine?.volume ?? storedNumber("fluidsynth_internal_volume", 100),
-      reverb: mixer.fluidsynth_internal_reverb ?? engine?.reverb ?? readFluidSynthReverb(),
-      smoothing: engine?.smoothing ?? readFluidSynthSmoothing(),
+    name: identity?.name ?? source?.name ?? "",
+    preset: identity?.preset ?? engine?.pendingSoundfont?.preferredPreset ?? (engine?.selectedPreset
+      ? `${engine.selectedPreset.bank}:${engine.selectedPreset.program}` : settings.fluidsynth_preset),
+    volume: mixer.fluidsynth_internal_volume ?? editedMix?.volume ?? mix?.volume ?? storedNumber("fluidsynth_internal_volume", 100),
+    reverb: mixer.fluidsynth_internal_reverb ?? editedMix?.reverb ?? mix?.reverb ?? readFluidSynthReverb(),
+    smoothing: editedMix?.smoothing ?? mix?.smoothing ?? readFluidSynthSmoothing(),
   };
-  // A disabled engine keeps its previous bank warm. Capture the selected
-  // sound's intended bank instead, for dirty checks, saving and export alike.
-  if (referenceSoundfont && (settings.output_fluidsynth === false || !source)) {
-    soundfont.name = referenceSoundfont.name;
-    soundfont.preset = referenceSoundfont.preset;
-  }
   if (referenceSoundfont?.fallback &&
       (matchesSoundfontReference(soundfont, referenceSoundfont) ||
         matchesSoundfontReference(soundfont, referenceSoundfont.fallback))) {
@@ -159,7 +158,7 @@ export const BUILTIN_USER_SOUNDS = builtinSoundDefinitions().map(record => {
   if (!id || id !== record.id || builtinIds.has(id))
     throw new Error(`Built-in sound requires a unique stable id: ${record.name}`);
   builtinIds.add(id);
-  return normalizeUserSound({ format: "hexatone-user-sound", version: 2, ...record });
+  return normalizeUserSound({ format: "hexatone-user-sound", version: 3, ...record });
 });
 
 export const defaultSound = BUILTIN_USER_SOUNDS.find(sound => sound.id === DEFAULT_BUILTIN_SOUND_ID);

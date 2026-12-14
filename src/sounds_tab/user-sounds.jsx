@@ -129,8 +129,8 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
   const soundSettings = soundSettingsRef.current;
   const capture = useCallback(() => captureUserSound(name, soundSession?.settings(soundSettings) ?? soundSettings, {
     id: selectedSound?.id, engine: peekFluidSynthEngine(), description, mixer: soundSession?.mixerValues?.(),
-    referenceSoundfont: selectedSound?.soundfont,
-  }), [name, description, soundSettings, selectedSound, soundSession]);
+    referenceSoundfont: selectedSound?.soundfont, bankMix: soundRecall?.bankMix,
+  }), [name, description, soundSettings, selectedSound, soundSession, soundRecall]);
   const recall = value => {
     const record = findSound(value, sounds);
     return record && attempt(() => {
@@ -199,7 +199,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
   }, [sounds, editedLabel]);
 
   return <><fieldset>
-    <legend><b>User Sounds</b></legend>
+    <legend><b>Built-in &amp; User Sounds</b></legend>
     <input ref={fileInput} type="file" accept=".json" multiple class="settings-form__hidden-file-input"
       onChange={async event => {
         const input = event.currentTarget;

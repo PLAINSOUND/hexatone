@@ -29,7 +29,7 @@ import {
 } from "../../shared/audio/fluidsynth/index.js";
 
 import { isLargeHostedSoundfont, matchSoundfontVariant, soundfontVariantsFor, BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, legacyLocalSoundfontKey, readRememberedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
-import { canLoadColdSoundfont, forgetPerformanceBank, performanceBankRemovals, readPerformanceBanks, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
+import { canLoadColdSoundfont, forgetPerformanceBank, performanceBankRemovals, readPerformanceBanks, rememberExtractedSoundfontOrigin, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
 import MixerFader from "../mixer-fader.jsx";
 import { FLUID_VOLUME_KEY } from "../../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../../shared/audio/fluidsynth/reverb.js";
@@ -324,6 +324,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
         const name = source.name.replace(/\.sf2$/i, "") + " – " + programName + " (" + requestedPreset.replace(":", "-") + ").sf2";
         const extractedFrom = { name: source.name, preset: requestedPreset };
         source = new File([blob], name);
+        rememberExtractedSoundfontOrigin(source, extractedFrom);
         rememberBanks([{ name, extractedFrom }]);
       }
       const result = await loadFluidSynthSoundFont(source, {

@@ -96,7 +96,7 @@ For key labels and colours, see [Key Labels](#manual-key-labels) and [Key Colour
   - Copy & Insert
   - Edit & Play / Sequence Event List
 - SOUNDS
-  - User Sounds
+  - Built-in & User Sounds
   - Built-in DSF Synthesis
   - Built-in Samples
   - Built-in SoundFont Player (based on FluidSynth)
@@ -106,7 +106,7 @@ For key labels and colours, see [Key Labels](#manual-key-labels) and [Key Colour
   - MIDI Input
   - MIDI Output (Monophonic Single-Channel / MTS / MPE)
 - BIND
-  - User Keybindings
+  - Built-in & User Keybindings
   - Name and Description
   - Keybindings, grouped by destination tab
 - CALC
@@ -141,7 +141,7 @@ Buttons along the bottom of the app, also mapped to key commands:
 
 Hexatone supports various controllers and uses a 2D hexagonal layout to represent tunings. It also acts as a bridge for devices connected in MIDI, sending coordinated tuning and expression data from multichannel and MPE devices to several instruments and programs.
 
-`Keep screen awake while playing`, also in Built-in Sequences, User Sounds and MIDI Setup, prevents automatic screen locking during playback or held notes, where the browser permits. It is saved separately from tuning restoration. Locking the screen manually or system power saving can still interrupt audio.
+`Keep screen awake while playing`, also in Built-in Sequences, Built-in & User Sounds and MIDI Setup, prevents automatic screen locking during playback or held notes, where the browser permits. It is saved separately from tuning restoration. Locking the screen manually or system power saving can still interrupt audio.
 
 ### Mouse, Touch, Computer Keyboard
 
@@ -403,9 +403,9 @@ Cue playback follows repeats: crossing an end repeat jumps back to its start as 
 
 ## SOUNDS and MIDI tabs
 
-SOUNDS holds User Sounds and four built-in engines, which can be used alone or layered. MIDI holds MIDI Setup, MIDI Input, and MIDI Output. Live and sequenced playback continue when switching tabs, and a loaded sequence has the same transport controls here as in SEQUENCER. The computer keyboard stays active while you use faders (see [Mouse, Touch, Computer Keyboard](#manual-mouse-touch-computer-keyboard)).
+SOUNDS holds the Built-in & User Sounds fieldset and four built-in engines, which can be used alone or layered. MIDI holds MIDI Setup, MIDI Input, and MIDI Output. Live and sequenced playback continue when switching tabs, and a loaded sequence has the same transport controls here as in SEQUENCER. The computer keyboard stays active while you use faders (see [Mouse, Touch, Computer Keyboard](#manual-mouse-touch-computer-keyboard)).
 
-### User Sounds
+### Built-in & User Sounds
 
 Choose Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, or Test Tone from the menu’s Built-in group; your saved and imported sounds appear under User. A sound stores each engine’s enabled state, instrument, levels, envelopes, and expression settings. Turning an engine off and on keeps its working settings.
 
@@ -414,7 +414,7 @@ Choose Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, or Test Tone fr
 - When a sound uses a SoundFont it is not playing, a line below the buttons names it: FluidSynth is off, or the bank is not in this browser.
 - `Open File(s)` imports sound JSON; `Export .json` saves the current named sound.
 
-Sound JSON uses the same units as the controls. In version 2, `dsf_timbreTiltFrequency` is in Hz and `dsf_timbreTiltAmount` ranges from −0.5 to +0.5 Timbre units. `dsf_timbrePeakOffsetPercent` and `dsf_timbreSustainOffsetPercent` range from −100 to 100; a peak offset of 50 moves halfway from the base Timbre to its maximum during the attack. `dsf_expressionYPercent` sets the Expression (Y/Mod/Foot) depth from 0 to 100. DSF volume-envelope sustain ranges from 0 to 200 percent. Fields ending in `Ms` are in milliseconds, including the SuperCollider release time (10–4000). Version 1 files still import.
+Sound JSON version 3 uses the slider readouts for DSF settings and their expression profiles. For example, `dsf_pressureToVolumePeakDb` accepts 0 to 12 dB, `dsf_pressureToVolumeCurveExponent` uses 1 for Linear, and `dsf_pressureToTimbreOffset` accepts −0.5 to +0.5 with 0 for Off. Velocity to volume uses the positive magnitude of the ±dB range, velocity to timbre uses the offset magnitude, and velocity to attack and release use the ×/÷ factor (1 for Off). Timbre tilt frequency is in Hz, phase in degrees, and envelope times in ms. Percentage fields use displayed percentages, including volume sustain up to 200% and timbre peak/sustain offsets from −100% to 100%. Nested mode profiles use the same names without the `dsf_` prefix. Shared controls follow the active expression mode on import. Versions 1 and 2 still import. An extracted SoundFont preset is saved by its original bank and program so the sound can be opened on another device with that bank.
 
 Each enabled engine has a `Timing` fader below its switch (in the SoundFont Player, below `Preset`; in SuperCollider, below `Server` and above `Pluck`; −50 to +50 ms, in 0.1 ms steps; it reads Off while all four engines are at 0) for lining up attacks when engines are layered, for example a sharp sample attack against a SuperCollider pluck. Positive values make that engine sound later, negative values earlier. The engine with the lowest setting sounds at once and the others wait for the difference, so live playing gains latency equal to the spread between the highest and lowest settings. Releases move with their attacks, so note lengths are unchanged; pitch bend, pressure and timbre are not shifted. With a single engine, Timing has no effect. Timing is saved with the sound (`timingOffset…Ms` in sound JSON).
 
@@ -468,7 +468,7 @@ Enable the sample engine, choose an `Instrument`, and set its `Volume`. The libr
 
 Before a performance, load your banks and check `Memory` (used of the budget). `Unload All` and `Remove All` beside it act on every loaded bank and every browser copy; each appears only when there is something to act on. The estimated bank budget is 3 GiB on desktop and 1 GiB on iPhone and iPad. Android uses 512 MiB below 4 GB of reported memory, 1 GiB from 4 GB, and 2 GiB from 8 GB. When Android does not report memory, the budget is 1 GiB. When a new bank needs more space, the player can unload older eligible banks.
 
-If a sound needs a SoundFont that this browser doesn't have, a notice offers `Load SoundFonts`, `Don't use FluidSynth`, or `Dismiss`. After `Don't use FluidSynth`, sounds still load with their other layers, and `User Sounds` names the SoundFont each would use. Turning `Use FluidSynth Sounds` on again ends this.
+If a sound needs a SoundFont that this browser doesn't have, a notice offers `Load SoundFonts`, `Don't use FluidSynth`, or `Dismiss`. After `Don't use FluidSynth`, sounds still load with their other layers, and `Built-in & User Sounds` names the SoundFont each would use. Turning `Use FluidSynth Sounds` on again ends this.
 
 Selecting a sound chooses its bank automatically when available. With `Change patches immediately and rearticulate` off (the default), new notes use the new patch and held notes finish with their old timbre. Turn it on to retrigger held notes once the new sound is ready. If a bank still has to load, release the notes or use `Release Sustain` in the alert.
 
@@ -610,7 +610,7 @@ Collapsed, the fieldset shows the four output switches and the main fields of en
 
 In MPE, CC74 carries per-note timbre and channel pressure per-note pressure. `MPE+ PB` adds CC87 low-bit messages for higher-resolution pitch bend on compatible instruments; it produces a dense MIDI stream and suits only fast interfaces.
 
-Built-in sounds and OSC can be layered with any of these outputs. With an output enabled, `Timing` shifts the attacks sent to external MIDI, for lining up an external synth or DAW with the built-in sounds; it works like the engines’ Timing faders (see [User Sounds](#manual-user-sounds)) and is kept with the MIDI settings.
+Built-in sounds and OSC can be layered with any of these outputs. With an output enabled, `Timing` shifts the attacks sent to external MIDI, for lining up an external synth or DAW with the built-in sounds; it works like the engines’ Timing faders (see [Built-in & User Sounds](#manual-built-in-user-sounds)) and is kept with the MIDI settings.
 
 ### Monophonic Single-Channel MIDI
 
@@ -638,7 +638,7 @@ The pedal/wheel option is independent of `Sequencer Timbre Control`: it sets the
 
 ### Assign a Control While Playing
 
-1. Right-click or Option-click a fader or checkbox. To bind a specific sound, select it in `User Sounds`, right-click or Option-click the menu itself, and choose `Recall User Sound`.
+1. Right-click or Option-click a fader or checkbox. To bind a specific sound, select it in `Built-in & User Sounds`, right-click or Option-click the menu itself, and choose `Recall User Sound`.
 2. Choose `Listen for keybinding…`, or choose an action when binding a menu. Then move the MIDI control or press a computer key. For MIDI, enable WebMIDI and connect the controller first.
 3. Check the captured source. For a fader, choose `Linear`, `Reverse`, or `Toggle endpoints` and set `From` and `To`. `Confirm` activates the assignment; `Cancel` keeps the previous setup.
 
@@ -650,7 +650,7 @@ In both Novation Launch Control XL 3 setups, button 14 is bound to `Pause playba
 
 ### Save, Recall, and Reassign
 
-`User Keybindings` selects a setup. `No bindings` starts empty. `Engine switches` assigns F1–F4 to the DSF, sample, SoundFont, and SuperCollider engines, in that order. Name your setup in `Name and Description`, then choose `Save` or `Save as copy`; use Save as copy to keep a variation of a built-in setup. A star marks unsaved edits, and ⟳ recalls the saved version. The working setup persists on reload. `Export .json` and `Open File(s)…` move setups between browsers.
+`Built-in & User Keybindings` selects a setup. `No bindings` starts empty. `Engine switches` assigns F1–F4 to the DSF, sample, SoundFont, and SuperCollider engines, in that order. Name your setup in `Name and Description`, then choose `Save` or `Save as copy`; use Save as copy to keep a variation of a built-in setup. A star marks unsaved edits, and ⟳ recalls the saved version. The working setup persists on reload. `Export .json` and `Open File(s)…` move setups between browsers.
 
 The `Keybindings` list groups assignments by destination tab, in fieldset order. Each row shows the destination, source, range or action, and editing buttons. If a MIDI device is disconnected or replaced, choose `Edit → Listen again`, move the replacement control, and confirm. `Remove` in the list or `Delete` in the binding editor clears an assignment.
 

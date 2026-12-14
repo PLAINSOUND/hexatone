@@ -67,6 +67,7 @@ export function createSoundRecall(getBindings) {
       manualProgress = phase ? { phase, name } : null;
       changes.dispatchEvent(new Event("change"));
     },
+    get bankMix() { return bankMix; },
     get selection() { return selection; },
     get state() { return state; },
     cancel,
