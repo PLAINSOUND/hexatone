@@ -93,17 +93,24 @@ export function useQuery(spec, defaults, skipKeys = [], localStorageSkipKeys = s
   const valuesRef = useRef(values);
   valuesRef.current = values;
 
+  // Back/Forward applies only the URL values that differ from the current
+  // ones. Settings the URL does not mention are kept: a history entry may come
+  // from a hash link, and most settings are never in the URL.
   function handle(_e) {
     const query = new URLSearchParams(document.location.search.substring(1));
-    const output = {};
-    for (let [key, extract] of Object.entries(spec)) {
-      if (query.has(key)) {
-        output[key] = extract.extract(query, key);
-      }
+    const current = valuesRef.current;
+    let next = null;
+    for (const [key, extract] of Object.entries(spec)) {
+      if (skipKeys.includes(key) || !query.has(key)) continue;
+      const encoded = shouldPersistQueryValue(current[key]) ? extract.to(current[key]) : null;
+      if (encoded === query.get(key)) continue;
+      next ??= { ...current };
+      next[key] = extract.extract(query, key);
+      persistedValuesRef.current.delete(key);
     }
-    valuesRef.current = output;
-    persistedValuesRef.current.clear();
-    setValues(output);
+    if (!next) return;
+    valuesRef.current = next;
+    setValues(next);
   }
 
   function setState(next_f, options = {}) {

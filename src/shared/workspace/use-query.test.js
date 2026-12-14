@@ -6,7 +6,7 @@
  * window.location / localStorage / history — tested via jsdom.
  */
 
-import { render } from "@testing-library/preact";
+import { act, render } from "@testing-library/preact";
 import { h } from "preact";
 import { useEffect } from "preact/hooks";
 import {
@@ -313,6 +313,49 @@ describe("useQuery", () => {
     expect(localStorage.getItem("zeroValue")).toBe("0");
 
     unmount();
+  });
+});
+
+describe("useQuery history navigation", () => {
+  const Harness = ({ capture }) => {
+    const [values, setValues] = useQuery(
+      { zeroValue: ExtractInt, emptyLabel: ExtractString },
+      { zeroValue: 7, emptyLabel: "filled", localOnly: "kept" },
+    );
+    useEffect(() => { capture({ values, setValues }); }, [values, setValues, capture]);
+    return null;
+  };
+
+  let latest, view;
+  beforeEach(() => {
+    localStorage.clear();
+    history.replaceState({}, "", "http://localhost/");
+    view = render(h(Harness, { capture: value => { latest = value; } }));
+  });
+  afterEach(() => view.unmount());
+
+  it("keeps every setting when Back crosses a hash link", () => {
+    act(() => latest.setValues(prev => ({ ...prev, zeroValue: 3, localOnly: "edited" })));
+    history.pushState({}, "", "#manual-sounds");
+    history.replaceState({}, "", location.pathname + location.search);
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(latest.values).toEqual({ zeroValue: 3, emptyLabel: "filled", localOnly: "edited" });
+  });
+
+  it("keeps settings that the URL does not mention", () => {
+    act(() => latest.setValues(prev => ({ ...prev, zeroValue: 3 })));
+    history.replaceState({}, "", "http://localhost/");
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(latest.values).toEqual({ zeroValue: 3, emptyLabel: "filled", localOnly: "kept" });
+  });
+
+  it("applies a URL value that differs from the current one", () => {
+    act(() => latest.setValues(prev => ({ ...prev, zeroValue: 3 })));
+    history.replaceState({}, "", "?zeroValue=9");
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(latest.values).toEqual({ zeroValue: 9, emptyLabel: "filled", localOnly: "kept" });
+    act(() => latest.setValues(prev => ({ ...prev, emptyLabel: "x" })));
+    expect(localStorage.getItem("zeroValue")).toBe("9");
   });
 });
 
