@@ -1,4 +1,4 @@
-import { normalizeDegrees, parseDegreeFilter as parseLumatoneDegreeFilter, formatDegreeFilter as formatLumatoneDegreeFilter } from "./degree-filter.js";
+import { playableDegreeSet, parseDegreeFilter as parseLumatoneDegreeFilter, formatDegreeFilter as formatLumatoneDegreeFilter } from "./degree-filter.js";
 export { parseLumatoneDegreeFilter, formatLumatoneDegreeFilter };
 /**
  * Parsing, normalisation and localStorage library for Lumatone LED degree filters.
@@ -50,24 +50,9 @@ export function writeLumatoneColorFilterLibrary(library, storage = localStorage)
   );
 }
 
-export function exportableLumatoneColorFilterLibrary(library) {
-  return {
-    version: 1,
-    filters: normalizeLumatoneColorFilterLibrary(library).map((entry) => ({
-      name: entry.name,
-      degrees: parseLumatoneDegreeFilter(entry.filter) ?? [],
-    })),
-  };
-}
-
-export function importLumatoneColorFilterLibrary(payload) {
-  if (Array.isArray(payload)) return normalizeLumatoneColorFilterLibrary(payload);
-  return normalizeLumatoneColorFilterLibrary(payload?.filters);
-}
-
 export function degreeFilterSetFromSettings(settings, period) {
   if (settings?.lumatone_degree_filter_mode !== "filter") return null;
   const parsed = parseLumatoneDegreeFilter(settings?.lumatone_degree_filter ?? "");
   if (!parsed) return new Set();
-  return new Set(normalizeDegrees(parsed, period));
+  return playableDegreeSet(parsed, period);
 }

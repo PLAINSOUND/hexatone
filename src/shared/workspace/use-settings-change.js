@@ -44,7 +44,7 @@ function persistRegisteredSessionSetting(key, value, storage = globalThis.sessio
   if (REGISTRY_BY_KEY[key]?.tier !== "session") return;
   try {
     if (value == null) storage?.removeItem?.(key);
-    else storage?.setItem?.(key, String(value));
+    else storage?.setItem?.(key, typeof value === "object" ? JSON.stringify(value) : String(value));
   } catch {
     // Storage can be unavailable in private or embedded browsing contexts.
   }
@@ -333,6 +333,8 @@ const useSettingsChange = (
         drSteps,
         key_colors_mode: "spectrum",
         auto_colors: false,
+        // A divided equave is a new tuning; the old degree numbers mean nothing here.
+        degree_filters: [],
         spectrum_colors: true,
         fundamental_color: "#ffdbe8",
       }));
@@ -378,7 +380,10 @@ const useSettingsChange = (
       }
     }
 
-    setSettings(() => next);
+    // Merge onto the latest state: another setter may have run since the last
+    // render (saving a filter into the tuning, then selecting it), and
+    // settingsRef would otherwise write back its older copy.
+    setSettings((prev) => ({ ...prev, [key]: value, ...controllerAnchorUpdate }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Stable by design: reads live values via settingsRef/midiRef; keysRef/setters are stable
 
@@ -423,7 +428,7 @@ const useSettingsChange = (
       }
     }
 
-    setSettings(() => next);
+    setSettings((prev) => ({ ...prev, ...updates, ...controllerAnchorUpdate }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setSettings is a stable React state setter
   }, []);
 

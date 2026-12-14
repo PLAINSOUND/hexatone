@@ -19,7 +19,8 @@ import {
 } from "../../hexatone_tab/preset-tunings/index.js";
 import { normalizeTuningRecord, settingsToTuningRecord } from "../../hexatone_tab/tuning-record.js";
 import { settingsToAbletonScala } from "../tuning/parse-scale.js";
-import { loadUserTunings } from "../../hexatone_tab/user-tunings.js";
+import { loadUserTunings, upsertUserTuning } from "../../hexatone_tab/user-tunings.js";
+import { normalizeTuningFilters } from "../controllers/tuning-filters.js";
 import { PRESET_SKIP_KEYS, buildRegistryDefaults } from "../persistence/settings-registry.js";
 import { normalizeModulationHistory } from "../tuning/modulation-runtime.js";
 import { getControllerById, getControllerMpeInputPolicy } from "../controllers/registry.js";
@@ -53,6 +54,7 @@ export const SCALE_KEYS_TO_CLEAR = [
   "name",
   "description",
   "short_description",
+  "degree_filters",
 ];
 
 export const clearScaleSettings = () => {
@@ -251,6 +253,8 @@ export const mergePresetIntoSettings = (settings, preset, controllerId = setting
     spectrum_colors: undefined,
     short_description: "",
     modulation_library: null,
+    // A tuning's filters never carry over into the next tuning.
+    degree_filters: [],
     ...clearedPresetAnchorFields,
     ...Object.fromEntries(EXQUIS_PRESET_LAYOUT_FIELDS.map(key => [key, undefined])),
     ...presetWithoutControllerAnchors,
@@ -279,10 +283,18 @@ export function mergeRestoredPresetIntoSettings(settings, preset, controllerId =
 // A snapshot is compared with the controller it was taken with. Otherwise a
 // controller detected after a reload restore (MIDI connects later) adds its
 // anchor fields to the comparison and marks the untouched tuning as edited.
+// Key order differs between records built from settings and records patched
+// in place, so snapshots compare records with sorted keys.
+const stableJson = (value) => JSON.stringify(value, (_key, item) => (
+  item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]]))
+    : item
+));
+
 export const snapshotOf = (s, modulationLibrary = [], controllerId) => {
   return {
     controllerId,
-    tuningRecord: JSON.stringify(
+    tuningRecord: stableJson(
       settingsToTuningRecord(s, {
         modulation_library: modulationLibrary,
       }, { controllerId }),
@@ -297,7 +309,7 @@ export const isDirty = (snap, s, modulationLibrary = [], currentControllerId) =>
   if (!snap) return false;
   const controllerId = Object.hasOwn(snap, "controllerId") ? snap.controllerId : currentControllerId;
   if (
-    JSON.stringify(
+    stableJson(
       settingsToTuningRecord(s, {
         modulation_library: modulationLibrary,
       }, { controllerId }),
@@ -527,7 +539,12 @@ const usePresets = (
       writeRestorablePresetPayload(savedSource, merged, savedLibrary);
     setPresetModulationLibrary(savedLibrary);
     onPresetModulationLibraryLoaded?.(savedLibrary);
-    setSavedPresetSnapshot(libraryPreset ? snapshotOf(merged, savedLibrary, persistenceControllerId) : null);
+    // The restored copy may hold filters the library tuning lacks (a built-in
+    // tuning's unsaved filters); compare with the library's own list.
+    const librarySnapshot = libraryPreset && snapshotOf(
+      { ...merged, degree_filters: normalizeTuningFilters(libraryPreset.degree_filters) },
+      savedLibrary, persistenceControllerId);
+    setSavedPresetSnapshot(librarySnapshot || null);
     bumpImportCount?.();
     setSettings(() => merged, { updateUrl: false });
     schedulePresetRuntimeReset(bumpPresetRuntimeReset);
@@ -719,6 +736,41 @@ const usePresets = (
     setSavedPresetSnapshot(null);
   };
 
+  // The working tuning's filters survive a reload of this tab, like its other
+  // session settings. Preset loads replace them, so persist every change here.
+  const degreeFiltersJson = JSON.stringify(normalizeTuningFilters(settings.degree_filters));
+  useEffect(() => {
+    try { sessionStorage.setItem("degree_filters", degreeFiltersJson); }
+    catch { /* The filters still apply in this tab. */ }
+  }, [degreeFiltersJson]);
+
+  // Saving a filter writes it into the working tuning. In a saved user tuning
+  // it also goes straight into that tuning's library entry, as a committed
+  // modulation route does, so the filter is kept without saving other edits.
+  // In a built-in tuning the tuning shows as changed until it is saved.
+  const onSaveTuningFilters = (filters) => {
+    const degree_filters = normalizeTuningFilters(filters);
+    setSettings((current) => ({ ...current, degree_filters }), { updateUrl: false });
+    if (!activeSource || !activePresetName) return;
+    // A reload restores the tuning as last loaded, so it must carry the filters too.
+    for (const storage of [sessionStorage, localStorage]) {
+      const payload = readRestorablePresetPayload(storage);
+      if (payload?.source !== activeSource || payload.name !== activePresetName || !payload.preset) continue;
+      payload.preset = { ...payload.preset, degree_filters };
+      storage.setItem(RESTORED_PRESET_PAYLOAD_KEY, JSON.stringify(payload));
+    }
+    if (activeSource !== "user") return;
+    const library = loadUserTunings();
+    const saved = library.find((entry) => entry.name === activePresetName);
+    if (!saved) return;
+    upsertUserTuning({ ...saved, degree_filters }, library);
+    setSavedPresetSnapshot((snapshot) => {
+      if (!snapshot) return snapshot;
+      const record = normalizeTuningRecord({ ...JSON.parse(snapshot.tuningRecord), degree_filters });
+      return record ? { ...snapshot, tuningRecord: stableJson(record) } : snapshot;
+    });
+  };
+
   const isPresetDirty = useMemo(
     () => isDirty(savedPresetSnapshot, settings, currentModulationLibrary, persistenceControllerId),
     [savedPresetSnapshot, settings, currentModulationLibrary, persistenceControllerId],
@@ -739,6 +791,7 @@ const usePresets = (
     onRevertBuiltin,
     onRevertUser,
     onUserScaleEdit,
+    onSaveTuningFilters,
   };
 };
 

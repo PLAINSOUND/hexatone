@@ -77,6 +77,9 @@ export const SETTINGS_REGISTRY = [
   { key: "description", tier: "url", type: "string", default: "", presetSkip: true },
   { key: "short_description", tier: "url", type: "string", default: "", presetSkip: true },
   { key: "modulation_library", tier: "url", type: "modulation", default: null, presetSkip: true },
+  // Degree filters belong to the tuning (Lumatone Colour and Continuum Raster
+  // Filters). Session only: the list can be long, and tuning files carry it.
+  { key: "degree_filters", tier: "session", type: "json", default: [] },
   ...[...EXQUIS_PRESET_LAYOUT_FIELDS, ...CONTROLLER_PRESET_ANCHOR_FIELDS].map(key => ({
     key, tier: "url", type: "int", default: null, presetSkip: true, tuningGeometry: true,
   })),

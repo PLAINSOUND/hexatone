@@ -31,7 +31,7 @@ describe("SETTINGS_REGISTRY structure", () => {
     expect(REGISTRY_BY_KEY.wheel_portamento_time.default).toBe(60);
   });
   const VALID_TIERS = new Set(["url", "session", "local", "runtime"]);
-  const VALID_TYPES = new Set(["int", "float", "bool", "string", "joined", "modulation"]);
+  const VALID_TYPES = new Set(["int", "float", "bool", "string", "joined", "modulation", "json"]);
 
   it("has no duplicate keys", () => {
     const keys = SETTINGS_REGISTRY.map((e) => e.key);

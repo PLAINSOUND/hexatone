@@ -496,7 +496,6 @@ const MIDIio = (props) => {
                 <GenericKeyboardSettings
                   centerDegree={center_degree}
                   centralNote={centralNote}
-                  centralDegreeSetting={props.settings.midiin_anchor_note}
                   anchorChannel={props.settings.midiin_anchor_channel ?? 1}
                   midiLearnActive={props.midiLearnActive}
                   showAnchorChannel={!mpeInputEnabled}
@@ -748,6 +747,7 @@ const MIDIio = (props) => {
                       hasSysexMidi={hasSysexMidi}
                       onChange={props.onChange}
                       onEnableLumatoneAutoSync={props.onEnableLumatoneAutoSync}
+                      onSaveTuningFilters={props.onSaveTuningFilters}
                       onProbeLumatoneConnection={props.onProbeLumatoneConnection}
                       driverReady={props.lumatoneDriverReady}
                       saveControllerPref={saveControllerPref}
@@ -1147,6 +1147,7 @@ const MIDIio = (props) => {
               midiOutputs={props.midi?.outputs}
               onChange={props.onChange}
               saveControllerPref={saveControllerPref}
+              onSaveTuningFilters={props.onSaveTuningFilters}
               hakenPedalLearnActive={props.hakenPedalLearnActive}
             />
           )}
@@ -1225,6 +1226,7 @@ MIDIio.propTypes = {
   ensureMidiAccess: PropTypes.func,
   onChange: PropTypes.func.isRequired,
   onEnableLumatoneAutoSync: PropTypes.func,
+  onSaveTuningFilters: PropTypes.func,
   onProbeLumatoneConnection: PropTypes.func,
   lumatoneDriverReady: PropTypes.bool,
   lumatoneFirmwareVersion: PropTypes.string,

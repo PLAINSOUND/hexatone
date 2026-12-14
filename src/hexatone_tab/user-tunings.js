@@ -25,11 +25,20 @@ export function loadUserTunings() {
   }
 }
 
+// Panels that keep a copy of the library reload it when another panel saves,
+// for example when the MIDI tab saves a filter into a user tuning.
+const libraryChanges = new EventTarget();
+export function subscribeUserTunings(callback) {
+  libraryChanges.addEventListener("change", callback);
+  return () => libraryChanges.removeEventListener("change", callback);
+}
+
 export function saveUserTunings(records) {
   const normalized = Array.isArray(records)
     ? records.map((record) => normalizeTuningRecord(record)).filter(Boolean)
     : [];
   localStorage.setItem(USER_TUNINGS_STORAGE_KEY, JSON.stringify(normalized));
+  libraryChanges.dispatchEvent(new Event("change"));
   return normalized;
 }
 
@@ -50,6 +59,7 @@ export function deleteUserTuning(name, existing = loadUserTunings()) {
 
 export function clearUserTunings() {
   localStorage.setItem(USER_TUNINGS_STORAGE_KEY, JSON.stringify([]));
+  libraryChanges.dispatchEvent(new Event("change"));
   return [];
 }
 

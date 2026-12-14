@@ -8,11 +8,12 @@ import { menuTargets } from "../input/workspace-bindings.js";
 beforeEach(() => localStorage.clear());
 
 it.each([
-  ["lumatone", "lumatone_degree_filter", writeLumatoneColorFilterLibrary],
-  ["hakenaudio", "hakenaudio_raster_filter", writeContinuumRasterFilterLibrary],
-])("recalls and steps through %s filters without a mounted menu", (group, prefix, write) => {
-  write([{ name: "Third: fifth", filter: "2,4" }]);
-  const settings = { [prefix + "_snapshots"]: true, fundamental: 440 };
+  ["lumatone", "lumatone_degree_filter"],
+  ["hakenaudio", "hakenaudio_raster_filter"],
+])("recalls and steps through %s filters without a mounted menu", (group, prefix) => {
+  // Filters belong to the tuning: the same list serves both controllers.
+  const settings = { [prefix + "_snapshots"]: true, fundamental: 440,
+    degree_filters: [{ name: "Third: fifth", degrees: [2, 4] }] };
   const snapshots = [{ notes: [{ frequency: 440 }] }];
   const tuning = { scale: [0, 700], equivInterval: 1200 };
   const run = (action, value) => {
@@ -26,10 +27,12 @@ it.each([
   expect(menuTargets(group, "Third: fifth").map(t => t.id)).toEqual([
     `recall:filter:${group}:select:Third: fifth`, `recall:filter:${group}:next`, `recall:filter:${group}:previous`,
   ]);
+  // Menu order: All Degrees, (All Keys Dark), the tuning's filters, then snapshot filters.
   expect(run("select", "Third: fifth").updates[prefix]).toBe("2,4");
+  expect(run("next").name).toBe("Snapshot 1");
   expect(run("next").name).toBe("all");
-  expect(run("previous").name).toBe("Third: fifth");
   expect(run("previous").name).toBe("Snapshot 1");
+  expect(run("previous").name).toBe("Third: fifth");
   expect(run("previous").name).toBe(group === "lumatone" ? "dark" : "all");
   expect(run("custom", "4,2").updates[prefix]).toBe("2,4");
   expect(run("select", "Missing")).toBeUndefined();
@@ -60,4 +63,19 @@ it("resolves one snapshot's filter for Send with Snapshot", () => {
   expect(resolveSnapshotFilter("lumatone", 1, settings, snapshots, tuning)).toBeUndefined();
   expect(resolveSnapshotFilter("lumatone", 5, settings, snapshots, tuning)).toBeUndefined();
   expect(resolveSnapshotFilter("exquis", 0, settings, snapshots, tuning)).toBeUndefined();
+});
+
+it.each([
+  ["lumatone", "lumatone_degree_filter", writeLumatoneColorFilterLibrary],
+  ["hakenaudio", "hakenaudio_raster_filter", writeContinuumRasterFilterLibrary],
+])("steps from the tuning's %s filters to the older global ones", (group, prefix, write) => {
+  write([{ name: "Third: fifth", filter: "1" }]);
+  const settings = { degree_filters: [{ name: "Third: fifth", degrees: [2, 4] }] };
+  const tuning = { scale: [0, 700], equivInterval: 1200 };
+  const select = resolveFilterBinding(group, "select", "Third: fifth", settings, [], tuning);
+  expect(select.updates[prefix]).toBe("2,4");
+  rememberFilterSelection(select.selectionKey, select.name);
+  Object.assign(settings, select.updates);
+  const next = resolveFilterBinding(group, "next", undefined, settings, [], tuning);
+  expect(next).toMatchObject({ name: "legacy:Third: fifth", updates: { [prefix]: "1" } });
 });

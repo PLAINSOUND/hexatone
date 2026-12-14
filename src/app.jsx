@@ -1136,6 +1136,7 @@ const App = () => {
   const { onImport, importCount, bumpImportCount } = useImport(settings, setSettings, {
     onReady: () => setReady(true),
     onUserInteraction: primeAudioFromUserInteraction,
+    getActiveControllerId,
   });
 
   const {
@@ -1150,6 +1151,7 @@ const App = () => {
     onRevertBuiltin,
     onRevertUser,
     onUserScaleEdit,
+    onSaveTuningFilters,
   } = usePresets(settings, setSettings, {
     synthRef,
     getActiveControllerId,
@@ -5927,6 +5929,7 @@ const App = () => {
         snapshots={snapshots}
         tuningRuntime={tuningRuntime}
         onEnableLumatoneAutoSync={enableLumatoneAutoSyncNow}
+        onSaveTuningFilters={onSaveTuningFilters}
         onProbeLumatoneConnection={probeLumatoneConnection}
         lumatoneDriverReady={lumatoneDriverReady}
         lumatoneFirmwareVersion={lumatoneFirmwareVersion}

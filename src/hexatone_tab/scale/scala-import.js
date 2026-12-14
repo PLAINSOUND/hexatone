@@ -2,8 +2,10 @@
 // It exposes raw text editing, validation warnings, and file export/import
 // actions without owning the canonical parsed scale representation itself.
 
+import AnchorKeyRow from "../../shared/ui/anchor-key-row.js";
+import { subscribeMidiInput } from "../../shared/midi/midi-input-dispatcher.js";
 import { createRef } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { exportFilename } from "../../shared/persistence/export-filename.js";
 import {
@@ -27,9 +29,27 @@ const downloadFile = (content, filename, mimeType = "text/plain") => {
 const safeName = (settings) => exportFilename(settings.name, "custom");
 
 const ScalaImport = (props) => {
+  const { onExportAnchor } = props;
+  const [listening, setListening] = useState(false);
+  const input = props.keysRef?.current?.midiin_data;
+  useEffect(() => {
+    if (!listening) return;
+    const unsubscribe = subscribeMidiInput(input, { handlers: {
+      noteon: ({ note }) => {
+        unsubscribe();
+        onExportAnchor(note.number);
+        setListening(false);
+      },
+    } });
+    if (!unsubscribe) setListening(false);
+    return unsubscribe ?? undefined;
+  }, [input, listening, onExportAnchor]);
+
   const fileInputRef = createRef();
   const hasNegativeExportValues = hasNegativeScalaExportValues(props.settings);
   const [scaleImportDraft, setScaleImportDraft] = useState(props.settings.scale_import || "");
+  // Building from an opened file makes a new tuning, even if the text was edited after opening.
+  const openedFileRef = useRef(false);
 
   useEffect(() => {
     setScaleImportDraft(props.settings.scale_import || "");
@@ -47,6 +67,7 @@ const ScalaImport = (props) => {
     reader.onload = (ev) => {
       const nextValue = String(ev.target.result ?? "");
       setScaleImportDraft(nextValue);
+      openedFileRef.current = true;
       props.onChange("scale_import", nextValue);
     };
     reader.readAsText(file);
@@ -107,7 +128,8 @@ const ScalaImport = (props) => {
           type="button"
           onClick={() => {
             commitScaleImportDraft(scaleImportDraft);
-            props.onImport(scaleImportDraft);
+            props.onImport(scaleImportDraft, { newTuning: openedFileRef.current });
+            openedFileRef.current = false;
           }}
         >
           Build Layout
@@ -119,6 +141,17 @@ const ScalaImport = (props) => {
         <legend>
           <b>Export</b>
         </legend>
+        <AnchorKeyRow
+          name="scala_export_anchor_note"
+          centerDegree={props.settings.center_degree ?? 0}
+          centralNote={props.exportAnchor}
+          midiLearnActive={listening}
+          onLearn={() => setListening(!listening)}
+          onNote={note => {
+            setListening(false);
+            onExportAnchor(note);
+          }}
+        />
         {hasNegativeExportValues ? (
           <p class="settings-form__warning-copy">
             Negative scale values are not supported in Scala export. Plain Scala and Ableton Scala
@@ -138,7 +171,7 @@ const ScalaImport = (props) => {
         &nbsp;&nbsp;
         <button
           type="button"
-          onClick={() => downloadFile(settingsToKbm(props.settings), `${name}.kbm`)}
+          onClick={() => downloadFile(settingsToKbm(props.settings, props.exportAnchor), `${name}.kbm`)}
         >
           Save .kbm
         </button>
@@ -148,7 +181,7 @@ const ScalaImport = (props) => {
         <button
           type="button"
           disabled={hasNegativeExportValues}
-          onClick={() => downloadFile(settingsToAbletonScala(props.settings), `${name}.ascl`)}
+          onClick={() => downloadFile(settingsToAbletonScala(props.settings, props.exportAnchor), `${name}.ascl`)}
         >
           Save .ascl
         </button>
@@ -174,6 +207,9 @@ const ScalaImport = (props) => {
 ScalaImport.propTypes = {
   onChange: PropTypes.func.isRequired,
   onImport: PropTypes.func.isRequired,
+  exportAnchor: PropTypes.number.isRequired,
+  onExportAnchor: PropTypes.func.isRequired,
+  keysRef: PropTypes.object,
   onCancel: PropTypes.func.isRequired,
   settings: PropTypes.object.isRequired,
   exportTuning: PropTypes.func,

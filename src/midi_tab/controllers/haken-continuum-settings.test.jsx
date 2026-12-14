@@ -1,5 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/preact";
+import { useState } from "preact/hooks";
 import HakenContinuumSettings from "./haken-continuum-settings.js";
+
+// Filters belong to the tuning: keep its list in state as the app does.
+function WithTuningFilters({ initial = [], onSave, settings, ...props }) {
+  const [filters, setFilters] = useState(initial);
+  const save = (next) => { onSave?.(next); setFilters(next); };
+  return <HakenContinuumSettings {...props} settings={{ ...settings, degree_filters: filters }} onSaveTuningFilters={save} />;
+}
 import {
   CONTINUUM_RASTER_FILTER_LIBRARY_KEY,
   CONTINUUM_RASTER_FILTER_SELECTED_KEY,
@@ -78,20 +86,38 @@ describe("HakenContinuumSettings", () => {
     expect(sessionStorage.getItem("hakenaudio_out_port")).toBe("other-out");
   });
 
-  it("applies and reorders saved Continuum raster filters without an All Keys Dark option", () => {
-    localStorage.setItem(
-      CONTINUUM_RASTER_FILTER_LIBRARY_KEY,
-      JSON.stringify([
-        { name: "First", degrees: [0] },
-        { name: "Second", degrees: [7, 4] },
-      ]),
+  it("shows the tuning's filters under the new labels, without Open or Write", () => {
+    localStorage.setItem(CONTINUUM_RASTER_FILTER_LIBRARY_KEY, JSON.stringify([{ name: "Old", degrees: [2] }]));
+    render(
+      <WithTuningFilters
+        initial={[{ name: "Triad", degrees: [0, 4, 7] }]}
+        ctrl={{ id: "hakenaudio" }}
+        settings={{ hakenaudio_x_glide_mode: "pitch_bending" }}
+        rawPorts={{ output: { id: "umone-out", name: "UM-ONE" } }}
+        midiOutputs={new Map()} onChange={vi.fn()} saveControllerPref={vi.fn()} hakenPedalLearnActive={false}
+      />,
     );
+    expect(screen.getByText("Continuum Raster Filters")).toBeTruthy();
+    expect(screen.getByText("Filter Name")).toBeTruthy();
+    expect(screen.getByText("Filtered Scale Degrees")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save as new" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Write" })).toBeNull();
+    const select = screen.getByRole("combobox", { name: "Continuum Raster Filters" });
+    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
+      "All Degrees", "──────── User Filters ────────", "Triad", "──── Older filters (all tunings) ────", "Old",
+    ]);
+  });
+
+  it("applies and reorders saved Continuum raster filters without an All Keys Dark option", () => {
     localStorage.setItem(CONTINUUM_RASTER_FILTER_SELECTED_KEY, "Second");
     const onChange = vi.fn();
     const saveControllerPref = vi.fn();
 
     render(
-      <HakenContinuumSettings
+      <WithTuningFilters
+        initial={[{ name: "First", degrees: [0] }, { name: "Second", degrees: [7, 4] }]}
         ctrl={{ id: "hakenaudio" }}
         settings={{
           hakenaudio_out_port: null,
@@ -108,7 +134,7 @@ describe("HakenContinuumSettings", () => {
       />,
     );
 
-    const select = screen.getByRole("combobox", { name: "Continuum Raster Filter" });
+    const select = screen.getByRole("combobox", { name: "Continuum Raster Filters" });
     expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
       "All Degrees",
       "──────── User Filters ────────",
@@ -172,7 +198,7 @@ describe("HakenContinuumSettings", () => {
       />,
     );
 
-    const select = screen.getByRole("combobox", { name: "Continuum Raster Filter" });
+    const select = screen.getByRole("combobox", { name: "Continuum Raster Filters" });
     expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
       "All Degrees",
     ]);
@@ -275,7 +301,7 @@ describe("HakenContinuumSettings", () => {
       />,
     );
 
-    const select = screen.getByRole("combobox", { name: "Continuum Raster Filter" });
+    const select = screen.getByRole("combobox", { name: "Continuum Raster Filters" });
     expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
       "All Degrees",
       "──────── Snapshots ────────",
@@ -314,7 +340,7 @@ describe("HakenContinuumSettings", () => {
 
     const { rerender } = render(<HakenContinuumSettings {...props} snapshots={[]} />);
 
-    let select = screen.getByRole("combobox", { name: "Continuum Raster Filter" });
+    let select = screen.getByRole("combobox", { name: "Continuum Raster Filters" });
     expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
       "All Degrees",
     ]);
@@ -331,7 +357,7 @@ describe("HakenContinuumSettings", () => {
       />,
     );
 
-    select = screen.getByRole("combobox", { name: "Continuum Raster Filter" });
+    select = screen.getByRole("combobox", { name: "Continuum Raster Filters" });
     expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
       "All Degrees",
       "──────── Snapshots ────────",

@@ -1,8 +1,9 @@
 import { adjacentRecord } from "../input/workspace-bindings.js";
 import { deriveSnapshotFilterDegrees, deriveSnapshotFilterEntries } from "../../sequencer_tab/snapshot-filter-library.js";
 import { formatDegreeFilter, parseDegreeFilter } from "./degree-filter.js";
-import { CONTINUUM_RASTER_FILTER_SELECTED_KEY, readContinuumRasterFilterLibrary } from "./continuum-raster-filters.js";
-import { LUMATONE_COLOR_FILTER_SELECTED_KEY, readLumatoneColorFilterLibrary } from "./lumatone-color-filters.js";
+import { CONTINUUM_RASTER_FILTER_SELECTED_KEY } from "./continuum-raster-filters.js";
+import { LUMATONE_COLOR_FILTER_SELECTED_KEY } from "./lumatone-color-filters.js";
+import { tuningFilterEntries, legacyFilterEntries } from "./tuning-filters.js";
 
 const selectionChanges = new EventTarget();
 export function rememberFilterSelection(key, name) {
@@ -47,18 +48,22 @@ export function resolveFilterBinding(controller, action, value, settings, snapsh
   const selectionKey = lumatone ? LUMATONE_COLOR_FILTER_SELECTED_KEY : CONTINUUM_RASTER_FILTER_SELECTED_KEY;
   const options = [{ id: "all", mode: "all", filter: "" }];
   if (lumatone) options.push({ id: "dark", mode: "dark", filter: "" });
+  const snapshotOptions = [];
   if (settings[prefix + "_snapshots"]) {
     const runtime = snapshotFilterRuntime(settings, tuning);
     for (const entry of deriveSnapshotFilterEntries(snapshots, runtime, "Snapshot",
       { includeZero: !!settings[prefix + "_include_zero"] }))
-      options.push({ ...entry, mode: "filter", filter: formatDegreeFilter(entry.degrees) });
+      snapshotOptions.push({ ...entry, mode: "filter", filter: formatDegreeFilter(entry.degrees) });
   }
-  const library = lumatone ? readLumatoneColorFilterLibrary() : readContinuumRasterFilterLibrary();
+  // As in the panel menu: the tuning's filters, snapshot filters, then older global ones.
+  const tuningFilters = tuningFilterEntries(settings?.degree_filters);
+  const legacyFilters = legacyFilterEntries(controller);
   const customFilter = settings[prefix + "_mode"] === "filter" &&
-    !options.some(entry => entry.mode === "filter" && entry.filter === settings[prefix]) &&
-    !library.some(entry => entry.filter === settings[prefix]);
+    ![...tuningFilters, ...snapshotOptions, ...legacyFilters].some(entry => entry.filter === settings[prefix]);
   if (customFilter) options.push({ id: "__custom__", mode: "filter", filter: settings[prefix] });
-  for (const entry of library) options.push({ ...entry, id: entry.name, mode: "filter" });
+  for (const entry of tuningFilters) options.push({ ...entry, name: entry.id, mode: "filter" });
+  options.push(...snapshotOptions);
+  for (const entry of legacyFilters) options.push({ ...entry, name: entry.id, mode: "filter" });
   let entry;
   if (action === "custom") {
     const degrees = parseDegreeFilter(value);

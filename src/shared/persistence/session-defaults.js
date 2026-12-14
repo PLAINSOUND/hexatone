@@ -30,6 +30,7 @@ import {
   sessionFloat,
   sessionBool,
   sessionString,
+  sessionJson,
   localInt,
   localFloat,
   localBool,
@@ -72,6 +73,8 @@ function restoreSession(entry) {
         entry.key,
         legacyKey ? sessionString(legacyKey, entry.default) : entry.default,
       );
+    case "json":
+      return sessionJson(entry.key, entry.default);
     // 'joined' arrays are not session-stored (they live in URL/localStorage via useQuery)
     default:
       return entry.default;

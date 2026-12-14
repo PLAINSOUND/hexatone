@@ -54,6 +54,13 @@ export function sessionString(key, fallback) {
   return raw !== null ? raw : fallback;
 }
 
+/** Read a JSON value from sessionStorage; unreadable values give the fallback. */
+export function sessionJson(key, fallback) {
+  const raw = sessionStorage.getItem(key);
+  if (raw === null) return fallback;
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+
 // ── localStorage helpers ──────────────────────────────────────────────────────
 
 /**

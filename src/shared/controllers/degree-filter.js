@@ -29,6 +29,25 @@ export function normalizeDegrees(degrees, period) {
   );
 }
 
+/**
+ * The degrees of a stored filter that exist in a scale of `period` degrees,
+ * as a Set for playing. Degrees beyond the scale are skipped, not wrapped:
+ * they come back if the scale grows again. Null (no filter) when a non-empty
+ * filter has no degree left in this scale.
+ */
+export function playableDegreeSet(degrees, period) {
+  const size = Number.isInteger(period) && period > 0 ? period : null;
+  const kept = normalizeDegrees(degrees).filter((degree) => size == null || degree < size);
+  if (kept.length === 0 && degrees.length > 0) return null;
+  return new Set(kept);
+}
+
+/** Degrees a scale of `period` degrees lacks, in order. */
+export function degreesBeyondScale(degrees, period) {
+  if (!Number.isInteger(period) || period <= 0) return [];
+  return normalizeDegrees(degrees).filter((degree) => degree >= period);
+}
+
 export function formatDegreeFilter(degrees, period) {
   return normalizeDegrees(degrees, period).join(",");
 }

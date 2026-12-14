@@ -13,6 +13,7 @@ import {
   normaliseDegree,
   parseScalaInterval,
   settingsToAbletonScala,
+  settingsToKbm,
   hasNegativeScalaExportValues,
   deriveImportedLayoutSteps,
   fileToPreset,
@@ -468,16 +469,25 @@ describe("settingsToAbletonScala → parseScale", () => {
   const ascl = settingsToAbletonScala(settings);
   const parsed = parseScale(ascl);
 
-  it("writes Ableton reference pitch metadata", () => {
-    expect(ascl).toContain("! ABLETON_REFERENCE_PITCH 60 440");
-    expect(ascl).toContain("! ABLETON_ROOT_NOTE 0");
+  it("writes Ableton directives after the pitch list", () => {
+    const lines = ascl.trim().split("\n");
+    const lastPitch = lines.indexOf(" 2/1");
+    expect(lines.slice(lastPitch + 1)).toEqual([
+      "!",
+      "! @ABL REFERENCE_PITCH 3 0 440",
+      "! @ABL NOTE_RANGE_BY_INDEX -12 0",
+      "! @ABL SOURCE Hexatone",
+    ]);
+    expect(ascl).not.toContain("ABLETON_");
+    expect(ascl).not.toContain("KBM_");
   });
 
-  it("embeds .kbm reference data in comments", () => {
-    expect(ascl).toContain("! KBM_MAP_SIZE 4");
-    expect(ascl).toContain("! KBM_MIDDLE_NOTE 60");
-    expect(ascl).toContain("! KBM_REFERENCE_NOTE 60");
-    expect(ascl).toContain("! KBM_REFERENCE_FREQUENCY 440");
+  it("reads its reference pitch and key mapping back, without note names", () => {
+    expect(parsed.hexatone_reference_degree).toBe(0);
+    expect(parsed.hexatone_fundamental).toBe(440);
+    expect(parsed.ascl_degree0_note).toBe(60);
+    expect(parsed.hexatone_note_names).toBeUndefined();
+    expect(ascl).not.toContain("NOTE_NAMES");
   });
 
   it("produces a valid scala file with correct degree count", () => {
@@ -745,4 +755,119 @@ describe("scalaToCentsCached", () => {
       expect(scalaToCentsCached(value)).toBe(scalaToCents(value));
     }
   });
+});
+
+describe("settingsToKbm", () => {
+  const cents = (text) => (text.includes("/")
+    ? 1200 * Math.log2(text.split("/").map(Number).reduce((a, b) => a / b))
+    : parseFloat(text));
+
+  // What Hexatone plays for a MIDI note from a generic keyboard in sequential mode.
+  const hexatoneHz = (settings, note) => {
+    const scale = [0, ...settings.scale.map(cents)];
+    const n = settings.scale.length;
+    const equave = scale.pop();
+    const degree0Hz = settings.fundamental / 2 ** (scale[settings.reference_degree] / 1200);
+    const steps = note - settings.midiin_anchor_note + settings.center_degree;
+    const degree = ((steps % n) + n) % n;
+    return degree0Hz * 2 ** ((scale[degree] + Math.floor(steps / n) * equave) / 1200);
+  };
+
+  // What a Scala-compatible synth plays for a note under the .kbm and the scale.
+  const kbmHz = (kbm, scaleLines, note) => {
+    const values = kbm.split("\n").filter((line) => line && !line.startsWith("!"));
+    const [size, , , middle, reference, frequency, octaveDegree, ...mapping] = values.map(Number);
+    const scale = [0, ...scaleLines.map(cents)];
+    const octave = scale[octaveDegree];
+    const pitch = (key) => {
+      const offset = key - middle;
+      const index = ((offset % size) + size) % size;
+      return scale[mapping[index]] + Math.floor(offset / size) * octave;
+    };
+    return frequency * 2 ** ((pitch(note) - pitch(reference)) / 1200);
+  };
+
+  const twelve = Array.from({ length: 12 }, (_, i) => `${(i + 1) * 100}.0`);
+  it.each([
+    ["A4 = 440 as degree 9, C on note 60", { scale: twelve, reference_degree: 9, fundamental: 440, midiin_anchor_note: 60, center_degree: 0 }],
+    ["an anchor of 0 stays 0", { scale: twelve, reference_degree: 0, fundamental: 261.6255653, midiin_anchor_note: 0, center_degree: 0 }],
+    ["a centre degree moves degree 0 below the anchor", { scale: twelve, reference_degree: 4, fundamental: 330, midiin_anchor_note: 62, center_degree: 5 }],
+    ["a high anchor moves the reference by whole equaves", { scale: twelve, reference_degree: 11, fundamental: 500, midiin_anchor_note: 125, center_degree: 0 }],
+    ["a tritave scale", { scale: ["9/7", "7/5", "5/3", "9/5", "15/7", "7/3", "25/9", "3/1"], reference_degree: 3, fundamental: 300, midiin_anchor_note: 48, center_degree: 2 }],
+  ])("reproduces Hexatone's pitch on every MIDI note: %s", (_label, tuning) => {
+    const settings = { name: "Test", ...tuning };
+    const kbm = settingsToKbm(settings, tuning.midiin_anchor_note);
+    for (let note = 0; note <= 127; note += 1) {
+      expect(kbmHz(kbm, settings.scale, note)).toBeCloseTo(hexatoneHz(settings, note), 6);
+    }
+    const values = kbm.split("\n").filter((line) => line && !line.startsWith("!")).map(Number);
+    expect(values[3]).toBeGreaterThanOrEqual(0);
+    expect(values[4]).toBeLessThanOrEqual(127);
+    expect(values[6]).toBe(settings.scale.length);
+  });
+
+  it("ignores the active controller anchor when exporting for the default generic keyboard", () => {
+    const settings = { scale: twelve, midiin_anchor_note: 26, center_degree: 6, reference_degree: 11, fundamental: 441 };
+    const values = settingsToKbm(settings).split("\n").filter(line => line && !line.startsWith("!"));
+    expect(values.slice(3, 6)).toEqual(["54", "65", "441"]);
+    expect(settingsToAbletonScala(settings)).toBe(settingsToAbletonScala(settings, 60));
+  });
+
+  it("writes an anchor of 0 as note 0", () => {
+    const kbm = settingsToKbm({ name: "Low", scale: twelve, reference_degree: 0, fundamental: 8.18 }, 0);
+    expect(kbm.split("\n").filter((line) => line && !line.startsWith("!"))[3]).toBe("0");
+  });
+});
+
+describe("settingsToAbletonScala in Live", () => {
+  const cents = (text) => (text.includes("/")
+    ? 1200 * Math.log2(text.split("/").map(Number).reduce((a, b) => a / b))
+    : parseFloat(text));
+  const hexatoneHz = (settings, note) => {
+    const scale = [0, ...settings.scale.map(cents)];
+    const n = settings.scale.length;
+    const equave = scale.pop();
+    const degree0Hz = settings.fundamental / 2 ** (scale[settings.reference_degree] / 1200);
+    const steps = note - settings.midiin_anchor_note + settings.center_degree;
+    const degree = ((steps % n) + n) % n;
+    return degree0Hz * 2 ** ((scale[degree] + Math.floor(steps / n) * equave) / 1200);
+  };
+  // The ASCL specification: the range's first note is MIDI 0, each further key
+  // the next pitch; frequencies follow from REFERENCE_PITCH.
+  const liveHz = (ascl, note) => {
+    const parsed = parseScale(ascl);
+    const n = parsed.scale.length;
+    const scale = [0, ...parsed.scale.map(cents)];
+    const equave = scale.pop();
+    const [refOctave, refIndex, frequency] = parsed.abl.REFERENCE_PITCH.map(Number);
+    const [minOctave, minIndex] = parsed.abl.NOTE_RANGE_BY_INDEX.map(Number);
+    const step = minOctave * n + minIndex + note;
+    const octave = Math.floor(step / n);
+    const index = step - octave * n;
+    return frequency * 2 ** ((scale[index] - scale[refIndex] + (octave - refOctave) * equave) / 1200);
+  };
+  const twelve = Array.from({ length: 12 }, (_, i) => `${(i + 1) * 100}.0`);
+
+  it.each([
+    ["A4 = 440 as degree 9, C on note 60", { scale: twelve, reference_degree: 9, fundamental: 440, midiin_anchor_note: 60, center_degree: 0 }],
+    ["an anchor of 0", { scale: twelve, reference_degree: 0, fundamental: 261.6255653, midiin_anchor_note: 0, center_degree: 0 }],
+    ["a centre degree", { scale: twelve, reference_degree: 4, fundamental: 330, midiin_anchor_note: 62, center_degree: 5 }],
+    ["a high anchor", { scale: twelve, reference_degree: 11, fundamental: 500, midiin_anchor_note: 125, center_degree: 0 }],
+    ["a tritave scale", { scale: ["9/7", "7/5", "5/3", "9/5", "15/7", "7/3", "25/9", "3/1"], reference_degree: 3, fundamental: 300, midiin_anchor_note: 48, center_degree: 2 }],
+  ])("plays Hexatone's pitch on every MIDI note: %s", (_label, tuning) => {
+    const ascl = settingsToAbletonScala({ name: "Test", ...tuning }, tuning.midiin_anchor_note);
+    const [octave] = parseScale(ascl).abl.REFERENCE_PITCH.map(Number);
+    expect(octave).toBeGreaterThanOrEqual(-2);
+    expect(octave).toBeLessThanOrEqual(8);
+    for (let note = 0; note <= 127; note += 1) {
+      expect(liveHz(ascl, note)).toBeCloseTo(hexatoneHz(tuning, note), 6);
+    }
+  });
+
+  it("keeps multiline metadata inside its ASCL fields", () => {
+    const file = settingsToAbletonScala({ name: "One\nTwo", description: "First\r\nSecond",
+      scale: ["600.0", "1200.0"], note_names: ["C", "F\nsharp"] });
+    expect(file.split("\n").slice(0, 5)).toEqual(["! One Two.ascl", "!", "First Second", "2", "!"]);
+  });
+
 });

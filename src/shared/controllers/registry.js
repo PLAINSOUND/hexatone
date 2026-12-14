@@ -1051,6 +1051,7 @@ export const CONTROLLER_REGISTRY = [
     mpeInputPolicy: "never",
     anchorDefault: 60,
     anchorChannelDefault: 1,
+    sequentialTransposeDefault: 0, // No transposition across MIDI channels.
     supportsSequentialChannelOffset: true,
     defaultMode: "default",
     modes: {

@@ -6,6 +6,10 @@ import { useEffect } from "preact/hooks";
 import useSettingsChange, { resizeScaleWithEquavePadding } from "./use-settings-change.js";
 import { settingsToTuningRecord } from "../../hexatone_tab/tuning-record.js";
 
+// The hook passes updaters; apply the first `upTo` of them in order.
+const applyUpdates = (setSettings, initial, upTo = setSettings.mock.calls.length) =>
+  setSettings.mock.calls.slice(0, upTo).reduce((state, [update]) => update(state), initial);
+
 const HookHarness = ({
   settings,
   setSettings,
@@ -92,7 +96,7 @@ describe("resizeScaleWithEquavePadding", () => {
 it.each(["manual", "auto"])("switches %s colours to Spectrum when generating equal divisions", (mode) => {
   let handlers;
   const settings = { scale: ["2/1"], key_colors_mode: mode,
-    auto_colors: mode === "auto", spectrum_colors: false };
+    auto_colors: mode === "auto", spectrum_colors: false, degree_filters: [{ name: "Old", degrees: [0, 1] }] };
   const setSettings = vi.fn();
   render(<HookHarness settings={settings} setSettings={setSettings}
     capture={(next) => { handlers = next; }} />);
@@ -101,7 +105,7 @@ it.each(["manual", "auto"])("switches %s colours to Spectrum when generating equ
 
   const next = setSettings.mock.calls.at(-1)[0](settings);
   expect(next).toMatchObject({ scale: ["600.0", "1200.0"],
-    key_colors_mode: "spectrum", auto_colors: false, spectrum_colors: true });
+    key_colors_mode: "spectrum", auto_colors: false, spectrum_colors: true, degree_filters: [] });
 });
 
 it("keeps Exquis tracking attached across mode settings and applies a pending change only after release", () => {
@@ -126,7 +130,7 @@ it("keeps Exquis tracking attached across mode settings and applies a pending ch
     expect(setSettings).not.toHaveBeenCalled();
     act(() => vi.runAllTimers());
     expect(setSettings).toHaveBeenCalledOnce();
-    expect(setSettings.mock.calls[0][0]()).toMatchObject({ midi_passthrough: true });
+    expect(setSettings.mock.calls[0][0]({})).toMatchObject({ midi_passthrough: true });
     view.unmount();
     expect(input.removeEventListener).toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
@@ -152,7 +156,7 @@ describe("useSettingsChange", () => {
       act(() => receive({ data: [0x80, 60, 0] }));
       act(() => vi.advanceTimersByTime(120));
       expect(setSettings).toHaveBeenCalledOnce();
-      expect(setSettings.mock.calls[0][0]()).toMatchObject(update);
+      expect(setSettings.mock.calls[0][0]({})).toMatchObject(update);
     } finally { view.unmount(); vi.useRealTimers(); }
   });
   it("changes instrument without panicking the canvas or clearing sustain", () => {
@@ -177,6 +181,26 @@ describe("useSettingsChange", () => {
     expect(setLatch).not.toHaveBeenCalled();
     expect(setSettings).toHaveBeenCalledOnce();
     expect(setSettings.mock.calls[0][0](settings).instrument).toBe("new");
+  });
+
+  it("keeps a change made by another setter since the last render", () => {
+    const settings = { lumatone_degree_filter: "" };
+    const setSettings = vi.fn();
+    let handlers;
+    render(
+      <HookHarness settings={settings} setSettings={setSettings} capture={(value) => { handlers = value; }} />,
+    );
+    // Saving a filter into the tuning, then selecting it, happen in one event.
+    const latest = { ...settings, degree_filters: [{ name: "User Filter 1", degrees: [0, 4] }] };
+    handlers.onChange("lumatone_degree_filter", "0,4");
+    handlers.onAtomicChange({ lumatone_degree_filter_mode: "filter" });
+    const afterChange = setSettings.mock.calls[0][0](latest);
+    const afterAtomic = setSettings.mock.calls[1][0](afterChange);
+    expect(afterAtomic).toMatchObject({
+      degree_filters: latest.degree_filters,
+      lumatone_degree_filter: "0,4",
+      lumatone_degree_filter_mode: "filter",
+    });
   });
 
   beforeEach(() => {
@@ -336,15 +360,16 @@ describe("useSettingsChange", () => {
       sessionStorage.setItem(snapshotKey, JSON.stringify({ preset: { name: "Anchor edit", scale: ["2/1"] } }));
       const setSettings = vi.fn();
       let handlers;
-      render(<HookHarness settings={{ name: "Anchor edit", scale: ["2/1"],
+      const initial = { name: "Anchor edit", scale: ["2/1"],
         midiin_device: "input-1", midiin_controller_override: "auto", midi_passthrough: false,
-        midiin_anchor_note: 60, midiin_anchor_channel: 3 }}
+        midiin_anchor_note: 60, midiin_anchor_channel: 3 };
+      render(<HookHarness settings={initial}
         midi={{ inputs: new Map([["input-1", { id: "input-1", name }]]) }}
         setSettings={setSettings} capture={value => { handlers = value; }} />);
       try {
         handlers.onChange("midiin_anchor_note", note);
         handlers.onChange("midiin_anchor_channel", channel);
-        const next = setSettings.mock.calls.at(-1)[0]();
+        const next = applyUpdates(setSettings, initial);
         const saved = settingsToTuningRecord(next);
         const restored = JSON.parse(sessionStorage.getItem(snapshotKey)).preset;
         for (const record of [saved, restored]) {
@@ -385,14 +410,14 @@ describe("useSettingsChange", () => {
     handlers.onChange("midiin_anchor_note", 41);
     handlers.onChange("midiin_anchor_channel", 2);
 
-    expect(setSettings.mock.calls[0][0]()).toEqual(
+    expect(applyUpdates(setSettings, {}, 1)).toEqual(
       expect.objectContaining({
         midiin_anchor_note: 41,
         lumatone_anchor_note: 41,
         lumatone_anchor_channel: 3,
       }),
     );
-    expect(setSettings.mock.calls[1][0]()).toEqual(
+    expect(applyUpdates(setSettings, {}, 2)).toEqual(
       expect.objectContaining({
         midiin_anchor_note: 41,
         midiin_anchor_channel: 2,
@@ -427,7 +452,7 @@ describe("useSettingsChange", () => {
 
     handlers.onAtomicChange({ midiin_anchor_note: 67 });
 
-    expect(setSettings.mock.calls[0][0]()).toEqual(
+    expect(setSettings.mock.calls[0][0]({})).toEqual(
       expect.objectContaining({
         midiin_anchor_note: 67,
         haken_anchor_note: 67,

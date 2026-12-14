@@ -120,3 +120,8 @@
   font-size: 1em;
   color: var(--color-text);
 }
+
+/* Saving is the row's main action; it sits apart from the file and delete buttons. */
+.lumatone-filter-save-btn {
+  margin-left: auto;
+}

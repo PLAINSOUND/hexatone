@@ -163,7 +163,8 @@ export const SETTINGS_IMPACT_FIELDS = {
 // this list explicit makes new persistence keys fail registry coverage tests
 // until their rendering/runtime impact is classified.
 export const SETTINGS_IMPACT_IGNORED_FIELDS = {
-  presetMetadata: ["name", "description", "short_description", "modulation_library"],
+  // The tuning's filter list; the active filter has its own controller setting.
+  presetMetadata: ["name", "description", "short_description", "modulation_library", "degree_filters"],
   scaleEditorOnly: ["retuning_mode"],
   paletteUiOnly: [
     "heji_palette_visible",

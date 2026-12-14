@@ -295,6 +295,19 @@ export function loadSavedAnchor(controller, settings = null, { preferStored = tr
   return getModeDefault(controller, modeKey, "anchorNote") ?? controller.anchorDefault;
 }
 
+// Looked up on use, not at import, so modules that mock the registry still load.
+const genericKeyboard = () => CONTROLLER_REGISTRY.find(controller => controller.id === "generic");
+
+export function saveGenericKeyboardAnchor(note) {
+  saveAnchor(genericKeyboard(), note);
+}
+
+export function loadGenericKeyboardAnchor() {
+  const controller = genericKeyboard();
+  const note = loadSavedAnchor(controller);
+  return Number.isInteger(note) && note >= 0 && note <= 127 ? note : controller.anchorDefault;
+}
+
 /**
  * Load the saved anchor channel for a channel-aware controller (e.g. Lumatone).
  * Returns null for single-channel controllers (no anchorChannelDefault).

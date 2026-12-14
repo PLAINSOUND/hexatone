@@ -51,3 +51,15 @@ describe("degreeFilterSetFromSettings", () => {
     ]).toEqual([0, 4, 7]);
   });
 });
+
+describe("filters after the scale shrinks", () => {
+  const settings = (filter) => ({ lumatone_degree_filter_mode: "filter", lumatone_degree_filter: filter });
+
+  it("skips degrees beyond the scale instead of wrapping them", () => {
+    expect([...degreeFilterSetFromSettings(settings("0,4,13"), 12)]).toEqual([0, 4]);
+  });
+
+  it("plays every degree when none of a filter's degrees exist", () => {
+    expect(degreeFilterSetFromSettings(settings("12,13"), 12)).toBeNull();
+  });
+});

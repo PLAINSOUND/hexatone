@@ -87,6 +87,9 @@ export const parseScale = (scala) => {
       out.hexatone_fundamental = parseFloat(match[2]);
     } else if ((match = line.match(/^\s*!\s*HEXATONE_midiin_anchor_note\s+(\d+)$/))) {
       out.hexatone_midiin_anchor_note = parseInt(match[1]);
+    } else if ((match = line.match(/^\s*!\s*@ABL\s+([A-Z_]+)\s*(.*)$/))) {
+      // Ableton directives; arguments are space-separated, quoted when they hold a space.
+      (out.abl ??= {})[match[1]] = [...match[2].matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
     } else if ((match = line.match(/^\s*!\s*ABLETON_REFERENCE_PITCH\s+(\d+)\s+([\d.]+)$/))) {
       out.ableton_reference_note = parseInt(match[1]);
       out.ableton_reference_freq = parseFloat(match[2]);
@@ -161,7 +164,36 @@ export const parseScale = (scala) => {
   if (!out.equivSteps && out.scale.length > 0) {
     out.equivSteps = out.scale.length;
   }
+  if (out.abl) applyAblDirectives(out);
   return out;
+};
+
+/**
+ * Read an .ascl's reference pitch, key range and note names into the
+ * Hexatone fields. Explicit `! HEXATONE_*` comments take precedence.
+ * `ascl_degree0_note` is the MIDI key of degree 0 in the reference's octave.
+ */
+const applyAblDirectives = (out) => {
+  const size = out.scale.length;
+  if (!size) return;
+  const reference = out.abl.REFERENCE_PITCH?.map(Number);
+  if (reference?.length === 3 && reference.every(Number.isFinite) && reference[1] >= 0 && reference[1] < size && reference[2] > 0) {
+    const [octave, index, frequency] = reference;
+    let fundamental = frequency;
+    const range = out.abl.NOTE_RANGE_BY_INDEX?.map(Number);
+    if (range?.length >= 2 && Number.isFinite(range[0]) && Number.isFinite(range[1])) {
+      // Live puts the range's first note on MIDI 0.
+      let degree0Note = (octave - range[0]) * size - range[1];
+      const equave = parseScalaInterval(String(out.scale[size - 1]), "degree").cents;
+      while (degree0Note < 0) { degree0Note += size; fundamental *= 2 ** (equave / 1200); }
+      while (degree0Note > 127) { degree0Note -= size; fundamental /= 2 ** (equave / 1200); }
+      out.ascl_degree0_note = degree0Note;
+    }
+    out.hexatone_reference_degree ??= index;
+    out.hexatone_fundamental ??= fundamental;
+  }
+  const names = out.abl.NOTE_NAMES;
+  if (!out.hexatone_note_names && names?.length === size) out.hexatone_note_names = names;
 };
 
 // Convert a scale degree string to cents.
@@ -317,62 +349,100 @@ export const settingsToPlainScala = (settings) => {
   return lines.join("\n") + "\n";
 };
 
-// Build an Ableton .ascl file string with embedded .kbm reference data in comments.
-export const settingsToAbletonScala = (settings) => {
-  const name = settings.name || "custom";
-  const description = settings.description || name;
+// One line of Scala text: whitespace, including line breaks, collapses to single spaces.
+const scalaTextLine = value => String(value ?? "").replace(/\s+/gu, " ").trim();
+
+/**
+ * Build an Ableton .ascl file (Live 12.1 ASCL specification): a Scala file with
+ * `! @ABL` directives after the pitch list. REFERENCE_PITCH sets the reference
+ * degree's frequency and NOTE_RANGE_BY_INDEX puts degree 0 of the .kbm mapping
+ * on the same MIDI key, so Live maps a keyboard as the .kbm export does. Both
+ * use the same octave numbers, so only their difference matters; degree 0 at
+ * MIDI 60 falls in octave 3, Live's middle-C octave.
+ */
+export const settingsToAbletonScala = (settings, anchorNote = 60) => {
+  const name = scalaTextLine(settings.name) || "custom";
+  const text = scalaTextLine(settings.description) || name;
+  const description = text.startsWith("!") ? `Tuning: ${text}` : text;
   const rawScale = getRawScale(settings);
-  const equivSteps = settings.equivSteps || rawScale.length || 12;
-  const anchorNote = settings.midiin_anchor_note || 60;
-  const refNote = anchorNote + (settings.reference_degree || 0);
-  const rootNote = anchorNote % 12;
+  const { mapSize, middleNote, referenceNote, referenceFrequency } = scalaKeyboardMapping(settings, anchorNote);
+  const octaveOf = (note) => Math.floor((note - middleNote) / mapSize);
+  const indexOf = (note) => ((((note - middleNote) % mapSize) + mapSize) % mapSize);
+  // Octave numbers: Live's convention for the octave holding degree 0, kept
+  // inside REFERENCE_PITCH's allowed range of -2 to 8.
+  let base = Math.floor(middleNote / 12) - 2;
+  base = Math.min(8, Math.max(-2, base + octaveOf(referenceNote))) - octaveOf(referenceNote);
   const lines = [
     `! ${name}.ascl`,
-    `!`,
-    `! ABLETON_REFERENCE_PITCH ${refNote} ${settings.fundamental || 440}`,
-    `! ABLETON_ROOT_NOTE ${rootNote}`,
-    `! KBM_MAP_SIZE ${equivSteps}`,
-    `! KBM_FIRST_MIDI_NOTE 0`,
-    `! KBM_LAST_MIDI_NOTE 127`,
-    `! KBM_MIDDLE_NOTE ${anchorNote}`,
-    `! KBM_REFERENCE_NOTE ${refNote}`,
-    `! KBM_REFERENCE_FREQUENCY ${settings.fundamental || 440}`,
-    `! KBM_REFERENCE_SCALE_DEGREE 0`,
     `!`,
     description,
     rawScale.length.toString(),
     `!`,
     ...rawScale.map((d) => ` ${normaliseDegree(d)}`),
+    `!`,
+    `! @ABL REFERENCE_PITCH ${base + octaveOf(referenceNote)} ${indexOf(referenceNote)} ${formatFrequency(referenceFrequency)}`,
+    ...(Math.abs(base + octaveOf(0)) <= 99
+      ? [`! @ABL NOTE_RANGE_BY_INDEX ${base + octaveOf(0)} ${indexOf(0)}`] : []),
+    `! @ABL SOURCE Hexatone`,
   ];
   return lines.join("\n") + "\n";
 };
 
+/**
+ * Keyboard mapping for a generic (non-MPE, single-channel) MIDI keyboard,
+ * matching Hexatone's sequential input: the anchor note plays the centre
+ * degree and each key is the next scale step. So degree 0 sits at
+ * `anchor - center_degree`, and the reference degree, which sounds at the
+ * fundamental, sits `reference_degree` keys above that. Notes outside 0–127
+ * move by whole equaves; the reference frequency moves with its note.
+ */
+export const scalaKeyboardMapping = (settings, anchorNote = 60) => {
+  const rawScale = getRawScale(settings);
+  const mapSize = rawScale.length || settings.equivSteps || 12;
+  const equaveCents = rawScale.length
+    ? parseScalaInterval(String(rawScale[rawScale.length - 1]), "degree").cents
+    : (settings.equivInterval || 1200);
+  const centerDegree = Number.isFinite(settings.center_degree) ? settings.center_degree : 0;
+  const referenceDegree = Number.isFinite(settings.reference_degree) ? settings.reference_degree : 0;
+  const fundamental = Number.isFinite(settings.fundamental) && settings.fundamental > 0 ? settings.fundamental : 440;
+  // Whole equaves needed to bring a note into 0–127.
+  const equavesInto = (note) => (note < 0 ? Math.ceil(-note / mapSize) : note > 127 ? -Math.ceil((note - 127) / mapSize) : 0);
+
+  let middleNote = anchorNote - centerDegree;
+  middleNote += equavesInto(middleNote) * mapSize;
+  let referenceNote = middleNote + referenceDegree;
+  const shift = equavesInto(referenceNote);
+  referenceNote += shift * mapSize;
+  const referenceFrequency = fundamental * 2 ** ((shift * equaveCents) / 1200);
+  return { mapSize, middleNote, referenceNote, referenceFrequency, octaveDegree: mapSize };
+};
+
+const formatFrequency = (hz) => String(Number(hz.toPrecision(12)));
+
 // Build a .kbm keyboard mapping file string from current settings.
-export const settingsToKbm = (settings) => {
-  const equivSteps = settings.equivSteps || 12;
-  const midiin_anchor_note = settings.midiin_anchor_note || 60;
-  const reference_degree = settings.reference_degree || 0;
-  const refNote = midiin_anchor_note + reference_degree;
-  const fundamental = settings.fundamental || 440;
-  const mapping = [...Array(equivSteps).keys()].map((i) => i.toString());
+export const settingsToKbm = (settings, anchorNote = 60) => {
+  const { mapSize, middleNote, referenceNote, referenceFrequency, octaveDegree } = scalaKeyboardMapping(settings, anchorNote);
   const lines = [
-    `! Keyboard mapping file`,
-    `! Map size:`,
-    equivSteps.toString(),
-    `! First MIDI note:`,
+    `! ${settings.name || "custom"}.kbm`,
+    `!`,
+    `! Hexatone sequential mapping for a generic MIDI keyboard: one key per scale step.`,
+    `!`,
+    `! Size of map:`,
+    String(mapSize),
+    `! First MIDI note number to retune:`,
     `0`,
-    `! Last MIDI note:`,
+    `! Last MIDI note number to retune:`,
     `127`,
-    `! Middle note (MIDI note number for degree 0):`,
-    midiin_anchor_note.toString(),
-    `! Reference note (MIDI note for reference frequency):`,
-    refNote.toString(),
-    `! Reference frequency (Hz):`,
-    fundamental.toString(),
-    `! Scale degree for reference note:`,
-    `0`,
-    `! Pitch mapping (scale degree per MIDI note):`,
-    ...mapping,
+    `! Middle note where the first entry of the mapping is mapped to:`,
+    String(middleNote),
+    `! Reference note for which frequency is given:`,
+    String(referenceNote),
+    `! Frequency to tune the above note to:`,
+    formatFrequency(referenceFrequency),
+    `! Scale degree to consider as formal octave:`,
+    String(octaveDegree),
+    `! Mapping.`,
+    ...Array.from({ length: mapSize }, (_, i) => String(i)),
   ];
   return lines.join("\n") + "\n";
 };
@@ -452,7 +522,9 @@ export const fileToPreset = (filename, text) => {
       fundamental_color: "#ffdbe8",
       fundamental: parsed.hexatone_fundamental || 440,
       reference_degree: parsed.hexatone_reference_degree || 0,
-      midiin_anchor_note: parsed.hexatone_midiin_anchor_note || 60,
+      // An .ascl's key mapping is for a piano-style keyboard and is not a
+      // tuning setting, so a library import does not turn it into an anchor.
+      midiin_anchor_note: parsed.hexatone_midiin_anchor_note ?? 60,
     };
   }
 

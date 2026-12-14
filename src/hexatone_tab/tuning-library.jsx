@@ -23,6 +23,7 @@ import {
   loadUserTunings,
   parseTuningJson,
   saveUserTunings,
+  subscribeUserTunings,
   uniqueTuningName,
   upsertUserTuning,
 } from "./user-tunings.js";
@@ -59,6 +60,7 @@ const TuningLibrary = ({
   onPrimarySaveVisibilityChange,
 }) => {
   const [userTunings, setUserTunings] = useState(loadUserTunings);
+  useEffect(() => subscribeUserTunings(() => setUserTunings(loadUserTunings())), []);
   const [error, setError] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
   const [includeSubfolders, setIncludeSubfolders] = useState(false);

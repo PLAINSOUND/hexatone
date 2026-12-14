@@ -16,6 +16,7 @@ import { CONTROLLER_PRESET_ANCHOR_FIELDS, withCurrentControllerPresetAnchor } fr
 import { cloneJsonValue } from "../shared/persistence/clone-json-value.js";
 import { exportFilename } from "../shared/persistence/export-filename.js";
 import { fileTypeTag, TUNING_FILE } from "../shared/persistence/file-types.js";
+import { normalizeTuningFilters } from "../shared/controllers/tuning-filters.js";
 
 const CONTROLLER_ANCHOR_FIELDS = [
   ...CONTROLLER_PRESET_ANCHOR_FIELDS,
@@ -108,6 +109,7 @@ const SETTINGS_RECORD_FIELDS = [
   "modulation_display_active",
   "modulation_history_position",
   "modulation_history_collapsed",
+  "degree_filters",
 ];
 
 function clone(value) {
@@ -176,6 +178,10 @@ export function normalizeTuningRecord(record, options = {}) {
     });
     if (normalizedLibrary.length > 0) normalized.modulation_library = normalizedLibrary;
   }
+
+  // Lumatone Colour and Continuum Raster Filters made for this tuning.
+  const degreeFilters = normalizeTuningFilters(record.degree_filters);
+  if (degreeFilters.length > 0) normalized.degree_filters = degreeFilters;
 
   if (
     record.modulation_history_position &&

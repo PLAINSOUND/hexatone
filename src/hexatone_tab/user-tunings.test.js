@@ -18,6 +18,7 @@ import {
   uniqueTuningName,
   upsertUserTuning,
 } from "./user-tunings.js";
+import { tuningExportFile } from "./tuning-record.js";
 
 describe("user tunings store", () => {
   beforeEach(() => {
@@ -128,5 +129,15 @@ describe("user tunings store", () => {
     saveUserTunings([{ name: "Alpha", scale: ["100."] }]);
     expect(clearUserTunings()).toEqual([]);
     expect(loadUserTunings()).toEqual([]);
+  });
+});
+
+describe("tuning filters in tuning files", () => {
+  it("exports a tuning's filters and reads them back on import", () => {
+    const degree_filters = [{ name: "Triad", degrees: [0, 4, 7] }, { name: "Fifth", degrees: [0, 7] }];
+    const { json } = tuningExportFile({ name: "Twelve", scale: ["100.", "200.", "2/1"], degree_filters }, []);
+    expect(JSON.parse(json).degree_filters).toEqual(degree_filters);
+    const [imported] = parseTuningJson(json);
+    expect(imported.degree_filters).toEqual(degree_filters);
   });
 });

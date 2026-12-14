@@ -3,6 +3,7 @@
 // the current tuning settings, but delegates pure parsing and preview logic out
 // to the tuning and scale runtime modules.
 
+import { loadGenericKeyboardAnchor, saveGenericKeyboardAnchor } from "../../shared/input/controller-anchor.js";
 import { useState, useEffect, useMemo, useCallback } from "preact/hooks";
 import PropTypes from "prop-types";
 import Colors from "./colors.js";
@@ -28,6 +29,15 @@ import {
 import { createScaleWorkspace } from "../../shared/tuning/workspace.js";
 
 const Scale = (props) => {
+  const { onChange } = props;
+  const [savedExportAnchor, setSavedExportAnchor] = useState(loadGenericKeyboardAnchor);
+  const genericActive = props.settings.midiin_controller_override === "generic";
+  const exportAnchor = genericActive ? (props.settings.midiin_anchor_note ?? 60) : savedExportAnchor;
+  const setExportAnchor = useCallback(note => {
+    if (genericActive) onChange("midiin_anchor_note", note);
+    else saveGenericKeyboardAnchor(note);
+    setSavedExportAnchor(note);
+  }, [genericActive, onChange]);
   const [importing, setImporting] = useState(false);
   const [collapsed, setCollapsed] = useState(
     () => sessionStorage.getItem("hexatone_scale_collapsed") !== "false",
@@ -38,7 +48,6 @@ const Scale = (props) => {
     reference_degree: referenceDegree,
     fundamental,
   } = props.settings;
-  const { onChange } = props;
   const hasMusicalSurface =
     props.hasMusicalSurface ?? (Array.isArray(settingsScale) && settingsScale.length > 0);
 
@@ -71,17 +80,19 @@ const Scale = (props) => {
     return keys.subscribeLiveScaleTable(setLiveScaleTableSnapshot);
   }, [collapsed, props.keysRef, props.keysReadyRevision]);
 
-  const doImport = (scaleImportText = null) => {
+  const doImport = (scaleImportText = null, options) => {
     if (typeof scaleImportText === "string" && scaleImportText !== props.settings.scale_import) {
       props.onChange("scale_import", scaleImportText);
     }
-    props.onImport(scaleImportText);
+    props.onImport(scaleImportText, options);
     setImporting(false);
   };
   const cancelImport = () => setImporting(false);
   const startImporting = () => {
     // Generate Scala content from current scale table settings
-    const scalaContent = settingsToAbletonScala(props.settings);
+    const anchor = genericActive ? exportAnchor : loadGenericKeyboardAnchor();
+    setSavedExportAnchor(anchor);
+    const scalaContent = settingsToAbletonScala(props.settings, anchor);
     props.onChange("scale_import", scalaContent);
     setImporting(true);
   };
@@ -328,7 +339,7 @@ const Scale = (props) => {
       )}
       {!collapsed && (importing ? (
         <div>
-          <ScalaImport {...props} onImport={doImport} onCancel={cancelImport} />
+          <ScalaImport {...props} exportAnchor={exportAnchor} onExportAnchor={setExportAnchor} onImport={doImport} onCancel={cancelImport} />
         </div>
       ) : (
         <>

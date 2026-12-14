@@ -4,12 +4,12 @@
 // bypasses 2D controller geometry. It does not render generic unknown-
 // controller fallback UI, MPE controls, or global pitch/channel settings.
 
+import AnchorKeyRow from "../../shared/ui/anchor-key-row.js";
 import PropTypes from "prop-types";
 import { buildAutoSelectInputProps } from "../../shared/ui/input-selection.js";
 const GenericKeyboardSettings = ({
   centerDegree,
   centralNote,
-  centralDegreeSetting,
   anchorChannel = 1,
   midiLearnActive,
   showAnchorChannel = true,
@@ -17,16 +17,17 @@ const GenericKeyboardSettings = ({
   onChange,
 }) => (
   <>
-    <label class="center-degree-row center-degree-label">
-      Anchor Key → Central Degree ({centerDegree})
-      <span class="sidebar-input settings-form__inline-fields settings-form__inline-fields--anchor">
-        <button
-          type="button"
-          class="preset-action-btn settings-form__inline-button--nowrap"
-          onClick={() => onChange("midiLearnAnchor", !midiLearnActive)}
-        >
-          {midiLearnActive ? "● Listening…" : "Learn"}
-        </button>
+    <AnchorKeyRow
+      centerDegree={centerDegree}
+      centralNote={centralNote}
+      name="midiin_anchor_note"
+      midiLearnActive={midiLearnActive}
+      onLearn={() => onChange("midiLearnAnchor", !midiLearnActive)}
+      onNote={note => {
+        onChange("midiin_anchor_note", note);
+        sessionStorage.setItem("midiin_anchor_note", String(note));
+      }}
+    >
         {showAnchorChannel && (
           <input
             name="midiin_anchor_channel"
@@ -51,29 +52,7 @@ const GenericKeyboardSettings = ({
             }}
           />
         )}
-        <input
-          name="midiin_anchor_note"
-          type="text"
-          inputMode="numeric"
-          class="settings-form__compact-input settings-form__compact-input--grow"
-          key={`generic-central-degree-${centralDegreeSetting}`}
-          defaultValue={centralNote}
-          {...buildAutoSelectInputProps()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.target.blur();
-          }}
-          onBlur={(e) => {
-            const val = parseInt(e.target.value, 10);
-            if (!Number.isNaN(val) && val >= 0 && val <= 127) {
-              onChange("midiin_anchor_note", val);
-              sessionStorage.setItem("midiin_anchor_note", val);
-            } else {
-              e.target.value = centralNote;
-            }
-          }}
-        />
-      </span>
-    </label>
+    </AnchorKeyRow>
 
     {showGeometryInfo && <label>
       2D Geometry
@@ -87,7 +66,6 @@ const GenericKeyboardSettings = ({
 GenericKeyboardSettings.propTypes = {
   centerDegree: PropTypes.number.isRequired,
   centralNote: PropTypes.number.isRequired,
-  centralDegreeSetting: PropTypes.number,
   anchorChannel: PropTypes.number,
   midiLearnActive: PropTypes.bool.isRequired,
   showAnchorChannel: PropTypes.bool,

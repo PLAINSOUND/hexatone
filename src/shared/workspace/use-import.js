@@ -8,6 +8,7 @@
  * settings object while keeping the app ready/render state in sync.
  */
 import { useState } from "preact/hooks";
+import { saveGenericKeyboardAnchor } from "../input/controller-anchor.js";
 import {
   deriveImportedLayoutSteps,
   parseScale,
@@ -28,13 +29,15 @@ import {
  *
  * @returns {{ onImport, importCount, bumpImportCount }}
  */
-const useImport = (settings, setSettings, { onReady, onUserInteraction }) => {
+const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiveControllerId }) => {
   const [importCount, setImportCount] = useState(0);
 
   // Increment importCount from outside the hook (e.g. onChange equivSteps / scale_divide).
   const bumpImportCount = () => setImportCount((c) => c + 1);
 
-  const onImport = (overrideScaleImport = null) => {
+  // `newTuning`: the text came from a newly opened file, not an edit of this
+  // tuning, so the tuning's filters do not apply to it.
+  const onImport = (overrideScaleImport = null, { newTuning = false } = {}) => {
     setImportCount((c) => c + 1);
     // On fresh load, scale exists but scale_import may not — ensure the app
     // is marked ready so the keyboard renders with the loaded scale.
@@ -86,7 +89,18 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction }) => {
         parsed.hexatone_reference_degree !== undefined
           ? parsed.hexatone_reference_degree
           : s.reference_degree;
-      const midiin_anchor_note = parsed.hexatone_midiin_anchor_note || s.midiin_anchor_note;
+      // A Scala file's MIDI mapping describes a piano-style keyboard: it
+      // becomes the Generic Keyboard anchor. The anchor key plays the centre
+      // degree, so it sits that many keys above the 1/1. Other controllers
+      // keep their own anchor: theirs already plays the centre degree at the
+      // same pitch. An anchor outside 0–127 is not applied.
+      const keyboardAnchor = parsed.hexatone_midiin_anchor_note
+        ?? (Number.isFinite(parsed.ascl_degree0_note) ? parsed.ascl_degree0_note + (s.center_degree || 0) : null);
+      const anchorApplies = Number.isInteger(keyboardAnchor) && keyboardAnchor >= 0 && keyboardAnchor <= 127;
+      if (anchorApplies) saveGenericKeyboardAnchor(keyboardAnchor);
+      const controllerId = getActiveControllerId?.();
+      const onGenericKeyboard = !controllerId || controllerId === "generic";
+      const midiin_anchor_note = anchorApplies && onGenericKeyboard ? keyboardAnchor : s.midiin_anchor_note;
 
       return {
         ...s,
@@ -107,6 +121,7 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction }) => {
         auto_colors: hasMetadata ? false : true,
         spectrum_colors: false,
         fundamental_color: hasMetadata ? s.fundamental_color : "#ffdbe8",
+        ...(newTuning ? { degree_filters: [] } : {}),
       };
     });
   };

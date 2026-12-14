@@ -40,10 +40,20 @@ vi.mock("../../hexatone_tab/preset-tunings/index.js", () => ({
   isPresetTuningName: vi.fn((name) => name === "Preset A"),
   loadPresetTuning: vi.fn(async () => null),
 }));
+const userTuningStore = vi.hoisted(() => ({ records: [] }));
 vi.mock("../../hexatone_tab/user-tunings.js", () => ({
-  loadUserTunings: vi.fn(() => []),
+  loadUserTunings: vi.fn(() => userTuningStore.records),
+  saveUserTunings: vi.fn((records) => { userTuningStore.records = records; }),
+  upsertUserTuning: vi.fn((record, existing = userTuningStore.records) => {
+    const index = existing.findIndex((entry) => entry.name === record.name);
+    userTuningStore.records = index >= 0
+      ? existing.map((entry, i) => (i === index ? record : entry))
+      : [...existing, record];
+    return userTuningStore.records;
+  }),
 }));
 
+import { loadUserTunings, saveUserTunings } from "../../hexatone_tab/user-tunings.js";
 import {
   SCALE_KEYS_TO_CLEAR,
   clearScaleSettings,
@@ -1233,5 +1243,74 @@ describe("tuning dirty state and controller identity", () => {
     const snapshot = snapshotOf(loaded, [], "lumatone");
     expect(isDirty(snapshot, loaded, [], "lumatone")).toBe(false);
     expect(isDirty(snapshot, { ...loaded, midiin_anchor_note: 45 }, [], "lumatone")).toBe(true);
+  });
+});
+
+describe("tuning filters", () => {
+  beforeEach(() => {
+    saveUserTunings([]);
+    vi.mocked(loadUserTunings).mockImplementation(() => userTuningStore.records);
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+  const triad = [{ name: "Triad", degrees: [0, 4, 7] }];
+
+  const renderHook = (initial) => {
+    const state = {};
+    const Harness = () => {
+      const [settings, setSettings] = useState(initial);
+      state.settings = settings;
+      state.setSettings = setSettings;
+      state.hook = usePresets(settings, setSettings, { synthRef: { current: null },
+        onUserInteraction: vi.fn(), currentModulationLibrary: [], setPresetModulationLibrary: vi.fn() });
+      return null;
+    };
+    render(<Harness />);
+    return state;
+  };
+
+  it("saves a filter straight into the active user tuning, keeping other edits unsaved", async () => {
+    saveUserTunings([{ name: "Mine", scale: ["2/1"], fundamental: 440 }]);
+    const state = renderHook({ name: "Mine", scale: ["2/1"], fundamental: 440 });
+    await act(async () => state.hook.onSaveCustomPreset({ name: "Mine", scale: ["2/1"] }));
+    await act(async () => state.hook.onSaveTuningFilters(triad));
+    expect(state.settings.degree_filters).toEqual(triad);
+    expect(loadUserTunings()[0].degree_filters).toEqual(triad);
+    expect(state.hook.isPresetDirty).toBe(false);
+    expect(JSON.parse(sessionStorage.getItem("hexatone_restored_preset_payload")).preset.degree_filters)
+      .toEqual(triad);
+    expect(JSON.parse(sessionStorage.getItem("degree_filters"))).toEqual(triad);
+
+    await act(async () => state.setSettings(s => ({ ...s, fundamental: 432 })));
+    await act(async () => state.hook.onSaveTuningFilters([]));
+    expect(loadUserTunings()[0]).toMatchObject({ fundamental: 440 });
+    expect(loadUserTunings()[0].degree_filters ?? []).toEqual([]);
+    expect(state.hook.isPresetDirty).toBe(true);
+  });
+
+  it("marks a built-in tuning as changed until it is saved", async () => {
+    const state = renderHook({ name: "", scale: null });
+    await act(async () => state.hook.onLoadBuiltinPreset({ name: "Preset A" }));
+    expect(state.hook.isPresetDirty).toBe(false);
+    await act(async () => state.hook.onSaveTuningFilters(triad));
+    expect(state.hook.isPresetDirty).toBe(true);
+    expect(loadUserTunings()).toEqual([]);
+  });
+
+  it("keeps a built-in tuning's filters through a reload, still marked as changed", async () => {
+    const first = renderHook({ name: "", scale: null });
+    await act(async () => first.hook.onLoadBuiltinPreset({ name: "Preset A" }));
+    await act(async () => first.hook.onSaveTuningFilters(triad));
+    // A reload starts from session settings, then restores the stored tuning.
+    const reloaded = renderHook({ name: "Preset A", scale: ["100.", "1200."] });
+    await waitFor(() => expect(reloaded.settings.degree_filters).toEqual(triad));
+    expect(reloaded.hook.activeSource).toBe("builtin");
+    expect(reloaded.hook.isPresetDirty).toBe(true);
+  });
+
+  it("does not carry filters into the next tuning", async () => {
+    const state = renderHook({ name: "Old", scale: ["2/1"], degree_filters: triad });
+    await act(async () => state.hook.onLoadBuiltinPreset({ name: "Preset A" }));
+    expect(state.settings.degree_filters).toEqual([]);
   });
 });
