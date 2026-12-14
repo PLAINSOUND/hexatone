@@ -17,6 +17,7 @@ import {
   ExtractFloat,
   ExtractInt,
   ExtractBool,
+  ExtractTuningFilters,
   useQuery,
 } from "./use-query.js";
 
@@ -386,4 +387,61 @@ it("restores once and skips identical settings writes", () => {
     write.mockRestore();
     url.mockRestore();
   }
+});
+
+describe("useQuery keys kept out of the URL", () => {
+  const Harness = ({ capture }) => {
+    const [values, setValues] = useQuery(
+      { fundamental: ExtractFloat, midiin_anchor_note: ExtractInt },
+      { fundamental: 440, midiin_anchor_note: 60 },
+      [], [], ["midiin_anchor_note"],
+    );
+    useEffect(() => { capture({ values, setValues }); }, [values, setValues, capture]);
+    return null;
+  };
+  let latest, view;
+  afterEach(() => {
+    view?.unmount();
+    localStorage.clear();
+    history.replaceState({}, "", "http://localhost/");
+  });
+
+  it("keeps the player's MIDI setup when opening a link, and removes it from old links", () => {
+    localStorage.setItem("midiin_anchor_note", "48");
+    history.replaceState({}, "", "http://localhost/?fundamental=432&midiin_anchor_note=72");
+    view = render(h(Harness, { capture: value => { latest = value; } }));
+    expect(latest.values).toMatchObject({ fundamental: 432, midiin_anchor_note: 48 });
+
+    act(() => latest.setValues(current => ({ ...current, midiin_anchor_note: 50 })));
+    const query = new URLSearchParams(location.search);
+    expect(query.get("fundamental")).toBe("432");
+    expect(query.has("midiin_anchor_note")).toBe(false);
+    expect(localStorage.getItem("midiin_anchor_note")).toBe("50");
+  });
+
+  it("does not treat a link with only MIDI setup as a shared tuning", () => {
+    localStorage.setItem("fundamental", "415");
+    history.replaceState({}, "", "http://localhost/?midiin_anchor_note=72");
+    view = render(h(Harness, { capture: value => { latest = value; } }));
+    expect(latest.values).toMatchObject({ fundamental: 415, midiin_anchor_note: 60 });
+  });
+});
+
+describe("ExtractTuningFilters", () => {
+  const filters = [{ name: "Triad", degrees: [0, 4, 7] }, { name: "Fifth & more", degrees: [0, 7] }];
+
+  it("round-trips a tuning's filters in a compact form", () => {
+    const query = new URLSearchParams();
+    ExtractTuningFilters.insert(query, "degree_filters", filters);
+    expect(query.get("degree_filters")).toBe('[["Triad",0,4,7],["Fifth & more",0,7]]');
+    const received = new URLSearchParams(query.toString());
+    expect(ExtractTuningFilters.extract(received, "degree_filters")).toEqual(filters);
+  });
+
+  it("leaves the URL without filters when the tuning has none, and ignores bad text", () => {
+    const query = new URLSearchParams();
+    ExtractTuningFilters.insert(query, "degree_filters", []);
+    expect(query.has("degree_filters")).toBe(false);
+    expect(ExtractTuningFilters.extract(new URLSearchParams("degree_filters=%5Bbroken"), "degree_filters")).toEqual([]);
+  });
 });

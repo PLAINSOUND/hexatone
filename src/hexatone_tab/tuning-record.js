@@ -60,15 +60,13 @@ const PASSTHROUGH_NUMBER_FIELDS = [
   "rotation",
 ];
 
+// Older files may still carry temper_only, always_include_cents_on_keys,
+// cautionary_natural, heji_decimal_places and the modulation display state;
+// nothing reads them, so the record drops them.
 const PASSTHROUGH_BOOLEAN_FIELDS = [
-  "modulation_display_active",
-  "modulation_history_collapsed",
   "heji_tempered_only",
   "heji_show_cents",
-  "temper_only",
   "show_equaves",
-  "always_include_cents_on_keys",
-  "cautionary_natural",
   "heji_palette_visible",
 ];
 
@@ -100,15 +98,8 @@ const SETTINGS_RECORD_FIELDS = [
   "rotation",
   "heji_tempered_only",
   "heji_show_cents",
-  "temper_only",
   "show_equaves",
-  "always_include_cents_on_keys",
-  "cautionary_natural",
-  "heji_decimal_places",
   "heji_palette_visible",
-  "modulation_display_active",
-  "modulation_history_position",
-  "modulation_history_collapsed",
   "degree_filters",
 ];
 
@@ -182,13 +173,6 @@ export function normalizeTuningRecord(record, options = {}) {
   // Lumatone Colour and Continuum Raster Filters made for this tuning.
   const degreeFilters = normalizeTuningFilters(record.degree_filters);
   if (degreeFilters.length > 0) normalized.degree_filters = degreeFilters;
-
-  if (
-    record.modulation_history_position &&
-    typeof record.modulation_history_position === "object"
-  ) {
-    normalized.modulation_history_position = clone(record.modulation_history_position);
-  }
 
   if (Array.isArray(record.source_comments) && record.source_comments.length > 0) {
     normalized.source_comments = clone(record.source_comments);

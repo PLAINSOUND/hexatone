@@ -14,6 +14,10 @@ import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
  *                Survives browser restart and can be shared as a link.
  *                These are the keys passed to useQuery's spec object.
  *
+ *   'stored'   — kept in localStorage by useQuery, like 'url', but never read
+ *                from or written to the URL. The MIDI input setup: a shared link
+ *                must not change the player's instrument.
+ *
  *   'session'  — stored in sessionStorage only.
  *                Survives tab refresh but not a new tab/window.
  *                These are the keys restored by settings/session-defaults.js.
@@ -33,6 +37,7 @@ import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
  *   'bool'   — boolean, parsed as === "true"
  *   'string' — string, no parsing
  *   'joined' — comma-joined array (ExtractJoinedString)
+ *   'filters' — a tuning's degree filters, compact JSON (ExtractTuningFilters)
  *
  * ## Preset skip
  *
@@ -79,7 +84,8 @@ export const SETTINGS_REGISTRY = [
   { key: "modulation_library", tier: "url", type: "modulation", default: null, presetSkip: true },
   // Degree filters belong to the tuning (Lumatone Colour and Continuum Raster
   // Filters). Session only: the list can be long, and tuning files carry it.
-  { key: "degree_filters", tier: "session", type: "json", default: [] },
+  // The tuning's saved filters travel in links, as part of the tuning.
+  { key: "degree_filters", tier: "url", type: "filters", default: [], presetSkip: true },
   ...[...EXQUIS_PRESET_LAYOUT_FIELDS, ...CONTROLLER_PRESET_ANCHOR_FIELDS].map(key => ({
     key, tier: "url", type: "int", default: null, presetSkip: true, tuningGeometry: true,
   })),
@@ -230,7 +236,7 @@ export const SETTINGS_REGISTRY = [
   },
   {
     key: "midiin_mapping_target",
-    tier: "url",
+    tier: "stored",
     type: "string",
     default: "hex_layout",
     description: "Input mode: MIDI to Hex Layout or MIDI to Nearest Scale Degree",
@@ -363,7 +369,7 @@ export const SETTINGS_REGISTRY = [
   },
   {
     key: "midi_passthrough",
-    tier: "url",
+    tier: "stored",
     type: "bool",
     default: false,
     description: "Sequential (passthrough) mode for the active controller",
@@ -379,13 +385,13 @@ export const SETTINGS_REGISTRY = [
 
   // ── MIDI input ───────────────────────────────────────────────────────────────
   { key: "midiin_device", tier: "session", type: "string", default: "OFF" },
-  { key: "midiin_controller_override", tier: "url", type: "string", default: "auto" },
-  { key: "midiin_steps_per_channel", tier: "url", type: "int", default: 0 },
-  { key: "midiin_channel_group_size", tier: "url", type: "int", default: 1 },
-  { key: "midiin_anchor_channel", tier: "url", type: "int", default: 1 },
-  { key: "midiin_anchor_note", tier: "url", type: "int", default: 60 },
+  { key: "midiin_controller_override", tier: "stored", type: "string", default: "auto" },
+  { key: "midiin_steps_per_channel", tier: "stored", type: "int", default: 0 },
+  { key: "midiin_channel_group_size", tier: "stored", type: "int", default: 1 },
+  { key: "midiin_anchor_channel", tier: "stored", type: "int", default: 1 },
+  { key: "midiin_anchor_note", tier: "stored", type: "int", default: 60 },
   { key: "controller_anchor_note", tier: "session", type: "int", default: null },
-  { key: "midiin_channel_legacy", tier: "url", type: "bool", default: false },
+  { key: "midiin_channel_legacy", tier: "stored", type: "bool", default: false },
   // midi_passthrough is URL-scoped so walkthrough links can switch between
   // geometry and bypass states directly.
   // Input runtime mode keys
@@ -776,6 +782,13 @@ export const REGISTRY_BY_KEY = Object.fromEntries(
 /** Keys that are synced via useQuery (URL + localStorage). */
 export const URL_KEYS = SETTINGS_REGISTRY.filter((e) => e.tier === "url").map((e) => e.key);
 
+/**
+ * Keys the settings store keeps in localStorage but never puts in the URL:
+ * the MIDI input setup belongs to the player's own instrument, so a shared
+ * link must not change it.
+ */
+export const STORED_KEYS = SETTINGS_REGISTRY.filter((e) => e.tier === "stored").map((e) => e.key);
+
 /** Keys that are session-scoped (sessionStorage). */
 export const SESSION_KEYS = SETTINGS_REGISTRY.filter((e) => e.tier === "session").map((e) => e.key);
 
@@ -827,7 +840,7 @@ export const PRESET_SKIP_KEYS = SETTINGS_REGISTRY.filter((e) => e.presetSkip).ma
 export function buildRegistryDefaults() {
   const defaults = {};
   for (const entry of SETTINGS_REGISTRY) {
-    if (entry.tier === "url" || entry.tier === "runtime" || entry.tier === "local") {
+    if (["url", "stored", "runtime", "local"].includes(entry.tier)) {
       if (entry.default !== undefined) defaults[entry.key] = entry.default;
     }
   }
@@ -837,7 +850,7 @@ export function buildRegistryDefaults() {
 export function buildQuerySpec(extractors) {
   const spec = {};
   for (const entry of SETTINGS_REGISTRY) {
-    if (entry.tier !== "url") continue;
+    if (entry.tier !== "url" && entry.tier !== "stored") continue;
     switch (entry.type) {
       case "int":
         spec[entry.key] = extractors.int;
@@ -856,6 +869,9 @@ export function buildQuerySpec(extractors) {
         break;
       case "joined":
         spec[entry.key] = extractors.joined;
+        break;
+      case "filters":
+        spec[entry.key] = extractors.filters;
         break;
     }
   }

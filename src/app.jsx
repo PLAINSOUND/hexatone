@@ -80,12 +80,14 @@ import {
   ExtractBool,
   ExtractJoinedString,
   ExtractModulationLibrary,
+  ExtractTuningFilters,
 } from "./shared/workspace/use-query.js";
 import usePresets, { SCALE_KEYS_TO_CLEAR } from "./shared/workspace/use-presets.js";
 import {
   buildQuerySpec,
   buildRegistryDefaults,
   PRESET_SKIP_KEYS,
+  STORED_KEYS,
 } from "./shared/persistence/settings-registry.js";
 import { settingsImpactKey, settingsImpactSnapshot } from "./shared/persistence/settings-impact-registry.js";
 import useImport from "./shared/workspace/use-import.js";
@@ -217,6 +219,7 @@ const APP_QUERY_SPEC = buildQuerySpec({
   string: ExtractString,
   joined: ExtractJoinedString,
   modulation: ExtractModulationLibrary,
+  filters: ExtractTuningFilters,
 });
 const APP_SETTINGS_DEFAULTS = {
   ...buildRegistryDefaults(),
@@ -1042,7 +1045,7 @@ const App = () => {
     };
   }, [noteRotationEvent]);
 
-  const [settings, setSettings] = useQuery(APP_QUERY_SPEC, APP_SETTINGS_DEFAULTS, [], PRESET_SKIP_KEYS);
+  const [settings, setSettings] = useQuery(APP_QUERY_SPEC, APP_SETTINGS_DEFAULTS, [], PRESET_SKIP_KEYS, STORED_KEYS);
   const usesSharedAudio = !!(settings.output_dsf || settings.output_sample || settings.output_fluidsynth);
   const usesLocalSuperSonic = !!(settings.output_osc && settings.osc_local && !settings.osc_server_off);
   const primeAudioFromUserInteraction = useCallback(async () => {

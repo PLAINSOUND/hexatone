@@ -165,6 +165,7 @@ vi.mock("./shared/workspace/use-query.js", () => ({
   ExtractBool: {},
   ExtractJoinedString: {},
   ExtractModulationLibrary: { to: JSON.stringify },
+  ExtractTuningFilters: {},
 }));
 vi.mock("./shared/workspace/use-presets.js", () => ({
   default: (_settings, _setSettings, options) => {
@@ -210,6 +211,7 @@ vi.mock("./shared/persistence/settings-registry.js", () => ({
   buildQuerySpec: () => ({ scale: {}, fundamental: {} }),
   buildRegistryDefaults: () => ({}),
   PRESET_SKIP_KEYS: [],
+  STORED_KEYS: [],
 }));
 vi.mock("./shared/persistence/session-defaults.js", () => ({ default: {} }));
 vi.mock("./shared/controllers/exquis-leds.js", () => ({ ExquisLEDs: class {

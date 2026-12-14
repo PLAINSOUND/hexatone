@@ -7,6 +7,7 @@ import {
   SETTINGS_REGISTRY,
   REGISTRY_BY_KEY,
   URL_KEYS,
+  STORED_KEYS,
   SESSION_KEYS,
   RUNTIME_KEYS,
   PRESET_SKIP_KEYS,
@@ -30,8 +31,8 @@ describe("SETTINGS_REGISTRY structure", () => {
     expect(REGISTRY_BY_KEY.wheel_portamento.default).toBe(true);
     expect(REGISTRY_BY_KEY.wheel_portamento_time.default).toBe(60);
   });
-  const VALID_TIERS = new Set(["url", "session", "local", "runtime"]);
-  const VALID_TYPES = new Set(["int", "float", "bool", "string", "joined", "modulation", "json"]);
+  const VALID_TIERS = new Set(["url", "stored", "session", "local", "runtime"]);
+  const VALID_TYPES = new Set(["int", "float", "bool", "string", "joined", "modulation", "json", "filters"]);
 
   it("has no duplicate keys", () => {
     const keys = SETTINGS_REGISTRY.map((e) => e.key);
@@ -130,9 +131,10 @@ describe("URL_KEYS", () => {
     }
   });
 
-  it("includes the newer shareable demo-state settings", () => {
-    const expected = [
-      "modulation_style",
+  it("shares the tuning, its layout and its filters, not the MIDI input setup", () => {
+    expect(URL_KEYS).toContain("modulation_style");
+    expect(URL_KEYS).toContain("degree_filters");
+    const midiInput = [
       "midiin_mapping_target",
       "midi_passthrough",
       "midiin_controller_override",
@@ -142,9 +144,9 @@ describe("URL_KEYS", () => {
       "midiin_anchor_note",
       "midiin_channel_legacy",
     ];
-
-    for (const key of expected) {
-      expect(URL_KEYS).toContain(key);
+    for (const key of midiInput) {
+      expect(URL_KEYS).not.toContain(key);
+      expect(STORED_KEYS).toContain(key);
     }
   });
 });

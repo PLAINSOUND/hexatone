@@ -736,14 +736,6 @@ const usePresets = (
     setSavedPresetSnapshot(null);
   };
 
-  // The working tuning's filters survive a reload of this tab, like its other
-  // session settings. Preset loads replace them, so persist every change here.
-  const degreeFiltersJson = JSON.stringify(normalizeTuningFilters(settings.degree_filters));
-  useEffect(() => {
-    try { sessionStorage.setItem("degree_filters", degreeFiltersJson); }
-    catch { /* The filters still apply in this tab. */ }
-  }, [degreeFiltersJson]);
-
   // Saving a filter writes it into the working tuning. In a saved user tuning
   // it also goes straight into that tuning's library entry, as a committed
   // modulation route does, so the filter is kept without saving other edits.

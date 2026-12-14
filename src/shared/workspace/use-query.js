@@ -10,6 +10,7 @@
 import { useState, useEffect, useRef } from "preact/hooks";
 
 import { normalizeModulationHistory } from "../tuning/modulation-runtime.js";
+import { normalizeTuningFilters } from "../controllers/tuning-filters.js";
 
 export class Extract {
   constructor(from, to) {
@@ -47,6 +48,24 @@ export const ExtractModulationLibrary = new Extract(
   history => JSON.stringify(normalizeModulationHistory(history, { zeroCounts: true })),
 );
 
+// A tuning's filters as `[["Triad",0,4,7],…]`; left out of the URL when empty.
+class ExtractFilterList extends Extract {
+  insert(query, key, value) {
+    if (normalizeTuningFilters(value).length) query.set(key, this.to(value));
+  }
+}
+export const ExtractTuningFilters = new ExtractFilterList(
+  (text) => {
+    try {
+      const list = JSON.parse(text);
+      return normalizeTuningFilters(Array.isArray(list)
+        ? list.map((entry) => (Array.isArray(entry) ? { name: entry[0], degrees: entry.slice(1) } : entry))
+        : []);
+    } catch { return []; }
+  },
+  (filters) => JSON.stringify(normalizeTuningFilters(filters).map(({ name, degrees }) => [name, ...degrees])),
+);
+
 export const ExtractString = new Extract(
   (x) => x,
   (x) => x,
@@ -72,14 +91,18 @@ function shouldPersistQueryValue(value) {
   return value !== null && value !== undefined;
 }
 
-export function useQuery(spec, defaults, skipKeys = [], localStorageSkipKeys = skipKeys) {
+// `urlExcludedKeys` are kept in localStorage like the others but never read
+// from or written to the URL; an old link that still carries one loses it on
+// the next settings change.
+export function useQuery(spec, defaults, skipKeys = [], localStorageSkipKeys = skipKeys, urlExcludedKeys = []) {
+  const inUrl = (key) => !skipKeys.includes(key) && !urlExcludedKeys.includes(key);
   const [values, setValues] = useState(() => {
     localStorageSkipKeys.forEach((key) => localStorage.removeItem(key));
     const initial = { ...defaults };
     const query = new URLSearchParams(document.location.search.substring(1));
-    const fromUrl = Object.keys(spec).some(key => !skipKeys.includes(key) && query.has(key));
+    const fromUrl = Object.keys(spec).some(key => inUrl(key) && query.has(key));
     for (const [key, extract] of Object.entries(spec)) {
-      if (fromUrl) {
+      if (fromUrl && !urlExcludedKeys.includes(key)) {
         if (!skipKeys.includes(key) && query.has(key)) initial[key] = extract.extract(query, key);
       } else if (!localStorageSkipKeys.includes(key) && localStorage.getItem(key) !== null) {
         initial[key] = extract.restore(key);
@@ -101,7 +124,7 @@ export function useQuery(spec, defaults, skipKeys = [], localStorageSkipKeys = s
     const current = valuesRef.current;
     let next = null;
     for (const [key, extract] of Object.entries(spec)) {
-      if (skipKeys.includes(key) || !query.has(key)) continue;
+      if (!inUrl(key) || !query.has(key)) continue;
       const encoded = shouldPersistQueryValue(current[key]) ? extract.to(current[key]) : null;
       if (encoded === query.get(key)) continue;
       next ??= { ...current };
@@ -125,7 +148,7 @@ export function useQuery(spec, defaults, skipKeys = [], localStorageSkipKeys = s
       query?.delete(key);
       if (skipKeys.includes(key)) continue;
       if (key in next && shouldPersistQueryValue(next[key])) {
-        if (query) extract.insert(query, key, next[key]);
+        if (query && !urlExcludedKeys.includes(key)) extract.insert(query, key, next[key]);
         if (!localStorageSkipKeys.includes(key)) {
           const encoded = extract instanceof Extract ? extract.to(next[key]) : null;
           if (

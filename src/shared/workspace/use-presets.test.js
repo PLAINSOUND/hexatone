@@ -1279,7 +1279,6 @@ describe("tuning filters", () => {
     expect(state.hook.isPresetDirty).toBe(false);
     expect(JSON.parse(sessionStorage.getItem("hexatone_restored_preset_payload")).preset.degree_filters)
       .toEqual(triad);
-    expect(JSON.parse(sessionStorage.getItem("degree_filters"))).toEqual(triad);
 
     await act(async () => state.setSettings(s => ({ ...s, fundamental: 432 })));
     await act(async () => state.hook.onSaveTuningFilters([]));

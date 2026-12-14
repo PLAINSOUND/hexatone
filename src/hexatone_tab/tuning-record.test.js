@@ -26,7 +26,17 @@ describe("normalizeTuningRecord", () => {
       heji_anchor_label: "A",
       heji_anchor_ratio: "27/16",
       cautionary_natural: false,
+      temper_only: true,
+      always_include_cents_on_keys: true,
+      heji_decimal_places: 2,
+      modulation_display_active: true,
+      modulation_history_collapsed: true,
     });
+
+    // Fields nothing reads are dropped from older files.
+    for (const key of ["modulation_history_position", "cautionary_natural", "temper_only",
+      "always_include_cents_on_keys", "heji_decimal_places", "modulation_display_active",
+      "modulation_history_collapsed"]) expect(normalized).not.toHaveProperty(key);
 
     expect(normalized).toEqual(
       expect.objectContaining({
@@ -49,10 +59,8 @@ describe("normalizeTuningRecord", () => {
             strategy: "retune_surface_to_source",
           },
         ],
-        modulation_history_position: { x: 100, y: 200 },
         heji_anchor_label: "A",
         heji_anchor_ratio: "27/16",
-        cautionary_natural: false,
         equivSteps: 3,
       }),
     );
