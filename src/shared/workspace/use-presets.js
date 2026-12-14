@@ -245,6 +245,7 @@ export const mergePresetIntoSettings = (settings, preset, controllerId = setting
     heji_anchor_ratio: "",
     heji_anchor_label: "",
     heji_anchor_root_label: "",
+    heji_anchor_frequency: "",
     key_colors_mode: undefined,
     auto_colors: undefined,
     spectrum_colors: undefined,

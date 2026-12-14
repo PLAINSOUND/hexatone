@@ -91,7 +91,6 @@ const SETTINGS_RECORD_FIELDS = [
   "heji_anchor_ratio",
   "heji_anchor_label",
   "heji_anchor_root_label",
-  "heji_anchor_frequency",
   "rSteps",
   "drSteps",
   "hexSize",
@@ -240,7 +239,10 @@ export function settingsToTuningRecord(settings = {}, extra = {}, options = {}) 
 
 export function serializeTuningRecord(record, options = {}) {
   const normalized = normalizeTuningRecord(record, options);
-  return normalized ? JSON.stringify(normalized, null, 2) : null;
+  if (!normalized) return null;
+  // Older files may specify the derived frequency. New files store the reference.
+  delete normalized.heji_anchor_frequency;
+  return JSON.stringify(normalized, null, 2);
 }
 
 export { CONTROLLER_ANCHOR_FIELDS };
