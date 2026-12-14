@@ -9,6 +9,8 @@
  */
 import { useState, useEffect, useRef } from "preact/hooks";
 
+import { normalizeModulationHistory } from "../tuning/modulation-runtime.js";
+
 export class Extract {
   constructor(from, to) {
     this.to = to;
@@ -35,6 +37,15 @@ export class Extract {
     localStorage.setItem(key, this.to(value));
   }
 }
+
+export const ExtractModulationLibrary = new Extract(
+  text => {
+    try {
+      return normalizeModulationHistory(JSON.parse(text), { zeroCounts: true });
+    } catch { return []; }
+  },
+  history => JSON.stringify(normalizeModulationHistory(history, { zeroCounts: true })),
+);
 
 export const ExtractString = new Extract(
   (x) => x,
@@ -66,7 +77,7 @@ export function useQuery(spec, defaults, skipKeys = [], localStorageSkipKeys = s
     localStorageSkipKeys.forEach((key) => localStorage.removeItem(key));
     const initial = { ...defaults };
     const query = new URLSearchParams(document.location.search.substring(1));
-    const fromUrl = document.location.search.length > 0;
+    const fromUrl = Object.keys(spec).some(key => !skipKeys.includes(key) && query.has(key));
     for (const [key, extract] of Object.entries(spec)) {
       if (fromUrl) {
         if (!skipKeys.includes(key) && query.has(key)) initial[key] = extract.extract(query, key);
@@ -97,16 +108,17 @@ export function useQuery(spec, defaults, skipKeys = [], localStorageSkipKeys = s
 
   function setState(next_f, options = {}) {
     const { updateUrl = true } = options;
-    const query = new URLSearchParams();
+    const query = updateUrl ? new URLSearchParams(location.search) : null;
     const next = next_f(valuesRef.current);
     // Update the ref immediately so that multiple synchronous setState calls
     // within the same event handler each compose on top of the previous result,
     // rather than all computing from the same pre-render snapshot.
     valuesRef.current = next;
     for (let [key, extract] of Object.entries(spec)) {
+      query?.delete(key);
       if (skipKeys.includes(key)) continue;
       if (key in next && shouldPersistQueryValue(next[key])) {
-        extract.insert(query, key, next[key]);
+        if (query) extract.insert(query, key, next[key]);
         if (!localStorageSkipKeys.includes(key)) {
           const encoded = extract instanceof Extract ? extract.to(next[key]) : null;
           if (

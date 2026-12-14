@@ -79,6 +79,7 @@ import {
   ExtractFloat,
   ExtractBool,
   ExtractJoinedString,
+  ExtractModulationLibrary,
 } from "./shared/workspace/use-query.js";
 import usePresets, { SCALE_KEYS_TO_CLEAR } from "./shared/workspace/use-presets.js";
 import {
@@ -215,6 +216,7 @@ const APP_QUERY_SPEC = buildQuerySpec({
   bool: ExtractBool,
   string: ExtractString,
   joined: ExtractJoinedString,
+  modulation: ExtractModulationLibrary,
 });
 const APP_SETTINGS_DEFAULTS = {
   ...buildRegistryDefaults(),
@@ -285,8 +287,8 @@ export function applyReloadPersistencePolicy({
 
   if (window.location.search.length > 0) {
     const url = new URL(window.location.toString());
-    url.search = "";
-    history.replaceState({}, "Hexatone WebApp", url);
+    for (const key of Object.keys(APP_QUERY_SPEC)) url.searchParams.delete(key);
+    if (url.href !== location.href) history.replaceState({}, "Hexatone WebApp", url);
   }
 }
 
@@ -1126,8 +1128,9 @@ const App = () => {
   const [initialAudioPromptDismissed, setInitialAudioPromptDismissed] = useState(false);
   const [modulationArmed, setModulationArmed] = useState(false);
   const [modulationMode, setModulationMode] = useState("idle");
-  const [modulationState, setModulationState] = useState(null);
-  const [presetModulationLibrary, setPresetModulationLibrary] = useState([]);
+  const [modulationState, setModulationState] = useState(() =>
+    settings.modulation_library?.length ? presetModulationSnapshot(settings.modulation_library) : null);
+  const [presetModulationLibrary, setPresetModulationLibrary] = useState(() => settings.modulation_library ?? []);
   const [presetRuntimeResetRevision, setPresetRuntimeResetRevision] = useState(0);
 
   const { onImport, importCount, bumpImportCount } = useImport(settings, setSettings, {
@@ -4814,6 +4817,13 @@ const App = () => {
     () => modulationState?.history ?? presetModulationLibrary,
     [modulationState, presetModulationLibrary],
   );
+  const sharedLibraryKey = useMemo(() => ExtractModulationLibrary.to(activeModulationLibrary), [activeModulationLibrary]);
+  const previousLibraryKey = useRef(sharedLibraryKey);
+  useEffect(() => {
+    if (previousLibraryKey.current === sharedLibraryKey) return;
+    previousLibraryKey.current = sharedLibraryKey;
+    setSettings(previous => ({ ...previous, modulation_library: sharedLibraryKey === "[]" ? null : JSON.parse(sharedLibraryKey) }));
+  }, [sharedLibraryKey, setSettings]);
   const hasCommittableModulation = useMemo(
     () => hasActiveModulationHistory(activeModulationLibrary),
     [activeModulationLibrary],

@@ -1,7 +1,6 @@
 // Sequence runtime diagnostics profile the expensive derivation steps that turn
 // snapshots, bars, tempi, and repeats into the playback-ready sequencer model.
-// Enable with `localStorage.hexatone_debug_sequence_runtime = "true"` or
-// `?debugSequenceRuntime=1`.
+// Enable with `localStorage.hexatone_debug_sequence_runtime = "true"` in the dev server console.
 
 function roundMetric(value, digits = 3) {
   if (value == null) return null;
@@ -18,13 +17,9 @@ function nullableNumber(value) {
 }
 
 function readSequenceRuntimeDiagnosticsFlag() {
-  if (typeof globalThis === "undefined") return false;
+  if (!import.meta.env.DEV) return false;
   try {
-    if (globalThis.localStorage?.getItem?.("hexatone_debug_sequence_runtime") === "true") {
-      return true;
-    }
-    const search = String(globalThis.location?.search ?? "");
-    return new URLSearchParams(search).get("debugSequenceRuntime") === "1";
+    return globalThis.localStorage?.getItem?.("hexatone_debug_sequence_runtime") === "true";
   } catch {
     return false;
   }

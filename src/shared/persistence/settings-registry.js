@@ -57,7 +57,8 @@ import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
  *                     retuning held notes immediately.
  */
 
-import { EXQUIS_LAYOUT_DEFAULTS } from "../controllers/exquis-layout.js";
+import { CONTROLLER_PRESET_ANCHOR_FIELDS } from "../controllers/preset-anchors.js";
+import { EXQUIS_LAYOUT_DEFAULTS, EXQUIS_PRESET_LAYOUT_FIELDS } from "../controllers/exquis-layout.js";
 import { DSF_DEFAULTS } from "../audio/dsf/controls.js";
 import { SAMPLE_ENVELOPE_LIMITS } from "../audio/sample/envelope.js";
 
@@ -74,7 +75,11 @@ export const SETTINGS_REGISTRY = [
   // ── Preset metadata ─────────────────────────────────────────────────────────
   { key: "name", tier: "url", type: "string", default: "", presetSkip: true },
   { key: "description", tier: "url", type: "string", default: "", presetSkip: true },
-  { key: "short_description", tier: "session", type: "string", default: "" },
+  { key: "short_description", tier: "url", type: "string", default: "", presetSkip: true },
+  { key: "modulation_library", tier: "url", type: "modulation", default: null, presetSkip: true },
+  ...[...EXQUIS_PRESET_LAYOUT_FIELDS, ...CONTROLLER_PRESET_ANCHOR_FIELDS].map(key => ({
+    key, tier: "url", type: "int", default: null, presetSkip: true, tuningGeometry: true,
+  })),
 
   // ── Scale / tuning ───────────────────────────────────────────────────────────
   { key: "scale", tier: "url", type: "joined", default: null, presetSkip: true },
@@ -842,6 +847,9 @@ export function buildQuerySpec(extractors) {
         break;
       case "string":
         spec[entry.key] = extractors.string;
+        break;
+      case "modulation":
+        spec[entry.key] = extractors.modulation;
         break;
       case "joined":
         spec[entry.key] = extractors.joined;

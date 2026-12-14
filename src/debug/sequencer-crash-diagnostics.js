@@ -1,7 +1,6 @@
 // Sequencer crash diagnostics capture the last few bar-relative event commits
 // plus any uncaught browser error/rejection that follows. Enable with
-// `localStorage.hexatone_debug_sequencer_crash = "true"` or
-// `?debugSequencerCrash=1`.
+// `localStorage.hexatone_debug_sequencer_crash = "true"` in the dev server console.
 
 function roundMetric(value, digits = 6) {
   if (value == null) return null;
@@ -12,13 +11,9 @@ function roundMetric(value, digits = 6) {
 }
 
 function readSequencerCrashDiagnosticsFlag() {
-  if (typeof globalThis === "undefined") return false;
+  if (!import.meta.env.DEV) return false;
   try {
-    if (globalThis.localStorage?.getItem?.("hexatone_debug_sequencer_crash") === "true") {
-      return true;
-    }
-    const search = String(globalThis.location?.search ?? "");
-    return new URLSearchParams(search).get("debugSequencerCrash") === "1";
+    return globalThis.localStorage?.getItem?.("hexatone_debug_sequencer_crash") === "true";
   } catch {
     return false;
   }

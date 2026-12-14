@@ -1,5 +1,33 @@
 # debug README
 
+## Enable or disable a diagnostic trace
+
+Open Hexatone on the Vite dev server and use the browser console. These four
+traces are off by default. Production builds ignore their flags, and URL query
+parameters cannot enable them.
+
+| Trace | Console storage key |
+|---|---|
+| MIDI restore | `hexatone_debug_midi_restore` |
+| Sequence runtime | `hexatone_debug_sequence_runtime` |
+| Sequencer crashes | `hexatone_debug_sequencer_crash` |
+| Timed transport | `hexatone_debug_timed_transport` |
+
+To trace MIDI restore from startup, run the following in the console.
+
+```js
+localStorage.setItem("hexatone_debug_midi_restore", "true");
+location.reload();
+```
+
+The flag persists for that origin across reloads. When finished, remove the
+same key and reload. Substitute any key from the table to control its trace independently.
+
+```js
+localStorage.removeItem("hexatone_debug_midi_restore");
+location.reload();
+```
+
 ## Audio recovery report and touch latency
 
 The audio popup's Report action exports bounded session diagnostics, including
@@ -36,10 +64,10 @@ onset and include microphone input buffering and the speaker-to-microphone dista
 Use a sustained sound with a fast attack and play single notes about a second apart.
 No pitches, raw controller payloads or audio assets are recorded.
 
-Hexatone currently exposes three kinds of debug controls:
+Hexatone currently exposes the following debug controls.
 
 1. Log-category flags via `localStorage` / `sessionStorage`
-2. Diagnostics toggles via `localStorage` or URL query params
+2. Dev-server diagnostic traces enabled through the browser console
 3. Console globals for reading persisted diagnostics
 4. Crash-oriented sequencer commit tracing
 
@@ -98,17 +126,12 @@ sessionStorage.removeItem("hexatone_debug");
 
 ## 2. Timed Transport Diagnostics
 
-Enable with either:
+Enable from the dev server browser console.
 
 ```js
 localStorage.setItem("hexatone_debug_timed_transport", "true");
 ```
 
-or URL:
-
-```txt
-?debugTimedTransport=1
-```
 
 These diagnostics persist structured timing samples into `sessionStorage` under:
 
@@ -172,17 +195,12 @@ Notes:
 
 ## 3. MIDI Restore Diagnostics
 
-Enable with either:
+Enable from the dev server browser console.
 
 ```js
 localStorage.setItem("hexatone_debug_midi_restore", "true");
 ```
 
-or URL:
-
-```txt
-?debugMidiRestore=1
-```
 
 These diagnostics persist structured MIDI restore / rebind events into `sessionStorage` under:
 
@@ -211,17 +229,12 @@ Notes:
 
 ## 4. Sequence Runtime Diagnostics
 
-Enable with either:
+Enable from the dev server browser console.
 
 ```js
 localStorage.setItem("hexatone_debug_sequence_runtime", "true");
 ```
 
-or URL:
-
-```txt
-?debugSequenceRuntime=1
-```
 
 These diagnostics persist structured sequencer runtime build timings into `sessionStorage` under:
 
@@ -291,17 +304,12 @@ globalThis.__hexatoneSequenceRuntimeDiagnostics?.getPersisted();
 
 ## 5. Sequencer Crash Diagnostics
 
-Enable with either:
+Enable from the dev server browser console.
 
 ```js
 localStorage.setItem("hexatone_debug_sequencer_crash", "true");
 ```
 
-or URL:
-
-```txt
-?debugSequencerCrash=1
-```
 
 These diagnostics persist the last few sequencer bar-relative event commits plus
 any uncaught browser `error` / `unhandledrejection` that follows into

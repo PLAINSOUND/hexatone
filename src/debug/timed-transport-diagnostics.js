@@ -1,7 +1,6 @@
 // Timed transport diagnostics live under debug/ so the runtime can keep the
 // tooling available without paying for it during normal playback. Enable with
-// `localStorage.hexatone_debug_timed_transport = "true"` or
-// `?debugTimedTransport=1`.
+// `localStorage.hexatone_debug_timed_transport = "true"` in the dev server console.
 
 function roundMetric(value, digits = 3) {
   if (value == null) return null;
@@ -33,13 +32,9 @@ function rms(values = []) {
 }
 
 function readTimedTransportDiagnosticsFlag() {
-  if (typeof globalThis === "undefined") return false;
+  if (!import.meta.env.DEV) return false;
   try {
-    if (globalThis.localStorage?.getItem?.("hexatone_debug_timed_transport") === "true") {
-      return true;
-    }
-    const search = String(globalThis.location?.search ?? "");
-    return new URLSearchParams(search).get("debugTimedTransport") === "1";
+    return globalThis.localStorage?.getItem?.("hexatone_debug_timed_transport") === "true";
   } catch {
     return false;
   }

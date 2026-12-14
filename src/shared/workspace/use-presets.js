@@ -248,6 +248,8 @@ export const mergePresetIntoSettings = (settings, preset, controllerId = setting
     key_colors_mode: undefined,
     auto_colors: undefined,
     spectrum_colors: undefined,
+    short_description: "",
+    modulation_library: null,
     ...clearedPresetAnchorFields,
     ...Object.fromEntries(EXQUIS_PRESET_LAYOUT_FIELDS.map(key => [key, undefined])),
     ...presetWithoutControllerAnchors,
@@ -471,6 +473,9 @@ const usePresets = (
   // selection and workspace from the opt-in persistent copy.
   useEffect(() => {
     if (!persistOnReload) return;
+    // An explicitly opened tuning link takes precedence over an older local selection.
+    if (new URLSearchParams(location.search).has("scale") &&
+      performance.getEntriesByType?.("navigation")[0]?.type !== "reload") return;
 
     const sessionSource = sessionStorage.getItem("hexatone_preset_source");
     const savedPayload = readRestorablePresetPayload(sessionSource ? sessionStorage : localStorage);

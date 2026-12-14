@@ -163,6 +163,7 @@ vi.mock("./shared/workspace/use-query.js", () => ({
   ExtractFloat: {},
   ExtractBool: {},
   ExtractJoinedString: {},
+  ExtractModulationLibrary: { to: JSON.stringify },
 }));
 vi.mock("./shared/workspace/use-presets.js", () => ({
   default: (_settings, _setSettings, options) => {
@@ -205,7 +206,7 @@ vi.mock("./shared/midi/use-midi-guardian.js", () => ({
 }));
 vi.mock("./shared/persistence/settings-registry.js", () => ({
   SETTINGS_REGISTRY: [],
-  buildQuerySpec: () => ({}),
+  buildQuerySpec: () => ({ scale: {}, instrument: {} }),
   buildRegistryDefaults: () => ({}),
   PRESET_SKIP_KEYS: [],
 }));

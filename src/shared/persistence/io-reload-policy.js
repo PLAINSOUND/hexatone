@@ -23,7 +23,7 @@ export function setFluidSynthDeclined(declined) {
 export const ACTIVE_SOUND_KEY = "hexatone_active_sound";
 
 export const IO_SETTING_KEYS = new Set(
-  SETTINGS_REGISTRY.filter(
+  SETTINGS_REGISTRY.filter(entry => !entry.tuningGeometry).filter(
     ({ key }) =>
       /^(wheel_|midi|mono_|mpe_|mts_bulk_|output_|dsf_|osc_|webmidi_|fluidsynth_|sysex_|exquis_|linnstrument_|hakenaudio_|lumatone_)/.test(
         key,

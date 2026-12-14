@@ -1,15 +1,10 @@
 // MIDI restore diagnostics are strictly opt-in. Enable with
-// `localStorage.hexatone_debug_midi_restore = "true"` or
-// `?debugMidiRestore=1`.
+// `localStorage.hexatone_debug_midi_restore = "true"` in the dev server console.
 
 function readMidiRestoreDiagnosticsFlag() {
-  if (typeof globalThis === "undefined") return false;
+  if (!import.meta.env.DEV) return false;
   try {
-    if (globalThis.localStorage?.getItem?.("hexatone_debug_midi_restore") === "true") {
-      return true;
-    }
-    const search = String(globalThis.location?.search ?? "");
-    return new URLSearchParams(search).get("debugMidiRestore") === "1";
+    return globalThis.localStorage?.getItem?.("hexatone_debug_midi_restore") === "true";
   } catch {
     return false;
   }

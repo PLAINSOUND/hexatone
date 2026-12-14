@@ -12,12 +12,35 @@ import { useEffect } from "preact/hooks";
 import {
   Extract,
   ExtractString,
+  ExtractModulationLibrary,
   ExtractJoinedString,
   ExtractFloat,
   ExtractInt,
   ExtractBool,
   useQuery,
 } from "./use-query.js";
+
+import { buildQuerySpec } from "../persistence/settings-registry.js";
+import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../tuning/workspace.js";
+
+it("round-trips tuning metadata and reconstructs a tritave from its shared scale", () => {
+  const spec = buildQuerySpec({ int: ExtractInt, float: ExtractFloat, bool: ExtractBool,
+    string: ExtractString, joined: ExtractJoinedString, modulation: ExtractModulationLibrary });
+  const fields = { scale: ["5/3", "3/1"], short_description: "Étude & étude",
+    exquis_rsteps: -2, exquis_drsteps: 3, exquis_anchor_note: 0, haken_anchor_note: 64,
+    lumatone_anchor_note: 60, lumatone_anchor_channel: 7, linnstrument_anchor_note: 53,
+    linnstrument_anchor_channel: 4 };
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(fields)) spec[key].insert(query, key, value);
+  spec.modulation_library.insert(query, "modulation_library", [{ sourceDegree: 0, targetDegree: 1, count: 2 }]);
+  const received = new URLSearchParams(query.toString());
+  for (const [key, value] of Object.entries(fields)) expect(spec[key].extract(received, key)).toEqual(value);
+  expect(spec.modulation_library.extract(received, "modulation_library")[0]).toMatchObject({
+    sourceDegree: 0, targetDegree: 1, count: 0 });
+  expect(received.has("equivInterval")).toBe(false);
+  const workspace = createScaleWorkspace({ scale: spec.scale.extract(received, "scale") });
+  expect(normalizeWorkspaceForKeys(workspace).equivInterval).toBeCloseTo(1200 * Math.log2(3), 8);
+});
 
 // ── Extract class ─────────────────────────────────────────────────────────────
 
@@ -186,6 +209,17 @@ describe("useQuery", () => {
     localStorage.clear();
     history.replaceState({}, "", "http://localhost/");
   });
+
+  it.each([["?debugMidiRestore=1", 42], ["?debugMidiRestore=1&zeroValue=9", 9]])(
+    "preserves diagnostics and chooses the correct settings source for %s", (search, expected) => {
+      history.replaceState({}, "", search);
+      localStorage.setItem("zeroValue", "42");
+      let latest;
+      render(h(UseQueryHarness, { capture: value => { latest = value; } }));
+      expect(latest.values.zeroValue).toBe(expected);
+      latest.setValues(prev => ({ ...prev, zeroValue: 3 }));
+      expect(new URLSearchParams(location.search).get("debugMidiRestore")).toBe("1");
+    });
 
   it("keeps false, 0, and empty string in the URL and localStorage", () => {
     let latest = null;
