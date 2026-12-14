@@ -335,7 +335,7 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
     dsf_timbreDecay: 105,
     dsf_timbreSustainOffset: -0.66,
     dsf_timbreRelease: 4,
-    dsf_velocityToVolume: 0.09166666666667,
+    dsf_velocityToVolume: expect.closeTo(11 / 120, 12), // 1.1 dB of 12 dB
     dsf_velocityToTimbre: 0.6,
     dsf_velocityToAttack: 0,
     dsf_releaseVelocityToRelease: 0.5,

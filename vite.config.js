@@ -164,7 +164,7 @@ export default defineConfig({
   build: {
     outDir: 'build',
     sourcemap: true,
-    chunkSizeWarningLimit: 750,
+    chunkSizeWarningLimit: 800,
     rolldownOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),
@@ -184,8 +184,28 @@ export default defineConfig({
               test: /node_modules[\\/]webmidi[\\/]/,
               priority: 2,
             },
+            // App modules used by more than one chunk are grouped by the set
+            // of chunks that use them, instead of dozens of sub-2 kB files
+            // fetched separately. Groups under 20 kB merge into a neighbour;
+            // a larger threshold puts the main app's code into retune.html
+            // and usermanual.html. Tabs, engines and presets stay lazy.
+            {
+              name: 'shared',
+              test: /[\\/]src[\\/]/,
+              minShareCount: 2,
+              entriesAware: true,
+              entriesAwareMergeThreshold: 20000,
+              priority: 1,
+            },
           ],
         },
+        // entriesAware names a chunk after every chunk that uses it.
+        chunkFileNames: chunk => chunk.name.startsWith('shared~')
+          ? 'assets/shared-[hash].js'
+          : 'assets/[name]-[hash].js',
+        assetFileNames: asset => asset.names?.[0]?.startsWith('shared~')
+          ? 'assets/shared-[hash][extname]'
+          : 'assets/[name]-[hash][extname]',
       },
     },
   },

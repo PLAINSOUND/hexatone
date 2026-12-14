@@ -23,7 +23,9 @@ import {
   staffStepIndex,
 } from "./pitch-model.js";
 
-const SAMPLE_MIDI = "/bach-tuning/MIDI/bwv1001/vs1-1ada.mid";
+// Imported as an asset so the build copies it and applies the base path.
+import SAMPLE_MIDI from "../../bach-tuning/MIDI/bwv1001/vs1-1ada.mid?url";
+
 const RETUNE_WORKSPACE_STORAGE_KEY = "hexatone_retune_workspace_v1";
 
 function makeAnnotation(note) {
