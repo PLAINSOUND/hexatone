@@ -10,7 +10,6 @@ import {
   settingsToPlainScala,
   settingsToAbletonScala,
   settingsToKbm,
-  settingsToPresetJson,
   hasNegativeScalaExportValues,
 } from "../../shared/tuning/parse-scale.js";
 
@@ -158,18 +157,12 @@ const ScalaImport = (props) => {
         </p>
         <button
           type="button"
-          onClick={() =>
-            downloadFile(
-              settingsToPresetJson(
-                props.settings,
-                props.settings.key_labels === "heji" && props.heji_names?.length
-                  ? { note_names: props.heji_names }
-                  : {},
-              ),
-              `${name}.json`,
-              "application/json",
-            )
-          }
+          disabled={!props.exportTuning}
+          onClick={() => {
+            // Same export as User Tunings, so both buttons write the same file.
+            const file = props.exportTuning?.();
+            if (file) downloadFile(file.json, file.filename, "application/json");
+          }}
         >
           Save .json
         </button>
@@ -183,6 +176,7 @@ ScalaImport.propTypes = {
   onImport: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
   settings: PropTypes.object.isRequired,
+  exportTuning: PropTypes.func,
   heji_names: PropTypes.arrayOf(PropTypes.string),
 };
 

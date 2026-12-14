@@ -10,6 +10,7 @@ import Layout from "./layout.js";
 import { normalizeColors } from "../shared/persistence/normalize-settings.js";
 import { presetTuningGroups } from "./preset-tunings/index.js";
 import TuningLibrary from "./tuning-library.jsx";
+import { tuningExportFile } from "./tuning-record.js";
 import { withCurrentExquisPresetLayout } from "../shared/controllers/exquis-layout.js";
 import { withCurrentControllerPresetAnchor } from "../shared/controllers/preset-anchors.js";
 
@@ -119,6 +120,7 @@ const Settings = ({
         tuningSaveActionState={tuningSaveActionState}
         primaryTuningSaveVisible={primaryTuningSaveVisible}
         hasMusicalSurface={hasMusicalSurface}
+        exportTuning={() => tuningExportFile(effectiveTuningLibrarySettings, currentModulationLibrary)}
       />
       <Layout
         controllerId={layoutControllerId}

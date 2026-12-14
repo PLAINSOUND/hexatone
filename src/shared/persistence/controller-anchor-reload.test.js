@@ -2,8 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { rememberControllerAnchorForReload } from "./controller-anchor-reload.js";
 import { mergeRestoredPresetIntoSettings } from "../workspace/use-presets.js";
 import { applyControllerPresetAnchor } from "../controllers/preset-anchors.js";
-import { settingsToTuningRecord, serializeTuningRecord } from "../../hexatone_tab/tuning-record.js";
-import { settingsToPresetJson } from "../tuning/parse-scale.js";
+import { settingsToTuningRecord, serializeTuningRecord, tuningExportFile } from "../../hexatone_tab/tuning-record.js";
 import { saveUserTunings, loadUserTunings } from "../../hexatone_tab/user-tunings.js";
 import { loadAnchorSettingsUpdate } from "../input/controller-anchor.js";
 import { getControllerById } from "../controllers/registry.js";
@@ -22,7 +21,7 @@ it.each([
     saveUserTunings([settingsToTuningRecord(settings)]);
     const library = loadUserTunings()[0];
     for (const preset of [library, JSON.parse(serializeTuningRecord(library)),
-      JSON.parse(settingsToPresetJson(settings))]) {
+      JSON.parse(tuningExportFile(settings).json)]) {
       expect(preset[`${id}_anchor_note`]).toBe(note);
       expect(preset[`${id}_anchor_channel`]).toBe(id === "exquis" ? undefined : channel);
       const stale = { ...settings, midiin_controller_override: id,

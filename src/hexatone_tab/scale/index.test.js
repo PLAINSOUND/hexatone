@@ -509,6 +509,10 @@ describe("Scale panel — clicking import", () => {
   });
 
   it("warns and disables Scala exports when the scale contains negative values", () => {
+    const exportTuning = vi.fn(() => ({ json: "{}", filename: "Negative.json" }));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:tuning");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     render(
       <Scale
         settings={{
@@ -518,6 +522,7 @@ describe("Scale panel — clicking import", () => {
         }}
         onChange={() => {}}
         onImport={() => {}}
+        exportTuning={exportTuning}
       />,
     );
 
@@ -530,6 +535,10 @@ describe("Scale panel — clicking import", () => {
     expect(screen.getAllByRole("button", { name: "Save .ascl" })[0].disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Save .kbm" }).disabled).toBe(false);
     expect(screen.getByRole("button", { name: "Save .json" }).disabled).toBe(false);
+    // Save .json uses the User Tunings export, not a Scala-panel copy.
+    fireEvent.click(screen.getByRole("button", { name: "Save .json" }));
+    expect(exportTuning).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
   });
 });
 

@@ -7,7 +7,6 @@
   for backward compatibility when importing older files.
 */
 
-import { resolveKeyColorsMode } from "./key-colors-mode.js";
 import { deriveControllerPresetAnchorFields } from "../controllers/preset-anchors.js";
 
 const gcd = (a, b) => {
@@ -403,50 +402,6 @@ export const hasNegativeScalaExportValues = (settings) => {
 
 export const derivePresetControllerAnchorFields = (settings = {}) => {
   return deriveControllerPresetAnchorFields(settings);
-};
-
-// Serialise current settings as a compact JSON object for user-preset export.
-export const settingsToPresetJson = (settings, extra = {}) => {
-  const PRESET_FIELDS = [
-    "name",
-    "description",
-    "short_description",
-    "scale",
-    "equivSteps",
-    "note_names",
-    "note_colors",
-    "key_labels",
-    "key_colors_mode",
-    "fundamental_color",
-    "prime_family_colors",
-    "fundamental",
-    "reference_degree",
-    "rSteps",
-    "drSteps",
-    "hexSize",
-    "rotation",
-    "center_degree",
-  ];
-
-  const preset = {};
-  for (const key of PRESET_FIELDS) {
-    if (key === "key_colors_mode") {
-      preset[key] = resolveKeyColorsMode(settings);
-    } else if (settings[key] !== undefined) {
-      preset[key] = settings[key];
-    }
-  }
-
-  Object.assign(preset, derivePresetControllerAnchorFields(settings));
-
-  for (const [key, value] of Object.entries(extra)) {
-    if (value !== undefined && value !== null && (!Array.isArray(value) || value.length > 0)) {
-      preset[key] = value;
-    }
-  }
-
-  // Pretty-print with 2-space indent, matching the built-in JSON tuning files.
-  return JSON.stringify(preset, null, 2);
 };
 
 // ─── Folder import helper ─────────────────────────────────────────────────────

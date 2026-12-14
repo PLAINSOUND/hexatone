@@ -13,9 +13,8 @@ import { checkTextImportFiles } from "../shared/persistence/import-limits.js";
 import { createRef } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
-import { exportFilename } from "../shared/persistence/export-filename.js";
 import { orderPresetsByName } from "../shared/persistence/preset-name-order.js";
-import { settingsToTuningRecord, serializeTuningRecord } from "./tuning-record.js";
+import { settingsToTuningRecord, tuningExportFile } from "./tuning-record.js";
 import { fileToPreset } from "../shared/tuning/parse-scale.js";
 import KeepScreenAwake from "../shared/ui/keep-screen-awake.jsx";
 import {
@@ -36,10 +35,6 @@ function downloadFile(content, filename, mimeType = "application/json") {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-function safeName(name) {
-  return exportFilename(name, "preset");
 }
 
 const TuningLibrary = ({
@@ -277,17 +272,13 @@ const TuningLibrary = ({
   };
 
   const handleExport = () => {
-    const json = serializeTuningRecord(
-      settingsToTuningRecord(settings, {
-        modulation_library: currentModulationLibrary,
-      }),
-    );
-    if (!json) {
+    const file = tuningExportFile(settings, currentModulationLibrary);
+    if (!file) {
       setError("There is no valid tuning to export.");
       return;
     }
     setError("");
-    downloadFile(json, `${safeName(tuningName || "preset")}.json`);
+    downloadFile(file.json, file.filename);
   };
 
   const handleClearConfirmed = () => {

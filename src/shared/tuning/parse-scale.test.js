@@ -16,8 +16,12 @@ import {
   hasNegativeScalaExportValues,
   deriveImportedLayoutSteps,
   fileToPreset,
-  settingsToPresetJson,
 } from "./parse-scale.js";
+import { tuningExportFile } from "../../hexatone_tab/tuning-record.js";
+
+// The export used by both User Tunings and the Scala panel.
+const exportTuningJson = (settings, extra = {}) =>
+  tuningExportFile({ ...settings, ...extra }, extra.modulation_library).json;
 
 // ── scalaToCents ──────────────────────────────────────────────────────────────
 
@@ -483,9 +487,9 @@ describe("settingsToAbletonScala → parseScale", () => {
   });
 });
 
-describe("settingsToPresetJson", () => {
+describe("Tuning JSON export", () => {
   it("omits controller- and runtime-specific fields from exported preset JSON", () => {
-    const json = settingsToPresetJson({
+    const json = exportTuningJson({
       name: "Export Test",
       scale: ["100.", "1200."],
       equivSteps: 2,
@@ -505,7 +509,7 @@ describe("settingsToPresetJson", () => {
   });
 
   it("derives key_colors_mode from legacy color booleans when exporting", () => {
-    const json = settingsToPresetJson({
+    const json = exportTuningJson({
       name: "Spectrum Export",
       scale: ["100.", "1200."],
       equivSteps: 2,
@@ -519,7 +523,7 @@ describe("settingsToPresetJson", () => {
   });
 
   it("allows generated HEJI names to replace stale persisted names on export", () => {
-    const json = settingsToPresetJson(
+    const json = exportTuningJson(
       {
         name: "HEJI Export",
         scale: ["9/8", "2/1"],
@@ -534,7 +538,7 @@ describe("settingsToPresetJson", () => {
   });
 
   it("can include saved modulation-library metadata alongside settings", () => {
-    const json = settingsToPresetJson(
+    const json = exportTuningJson(
       {
         name: "Export Test",
         scale: ["100.", "1200."],
@@ -564,7 +568,7 @@ describe("settingsToPresetJson", () => {
   });
 
   it("exports the current Lumatone 2D anchor as preset metadata", () => {
-    const json = settingsToPresetJson({
+    const json = exportTuningJson({
       name: "Lumatone Export",
       scale: ["100.", "1200."],
       equivSteps: 2,
@@ -582,7 +586,7 @@ describe("settingsToPresetJson", () => {
   });
 
   it("does not export Lumatone anchor metadata in bypass mode", () => {
-    const json = settingsToPresetJson({
+    const json = exportTuningJson({
       name: "Lumatone Bypass Export",
       scale: ["100.", "1200."],
       equivSteps: 2,
@@ -598,7 +602,7 @@ describe("settingsToPresetJson", () => {
   });
 
   it("exports the current Exquis 2D anchor as preset metadata", () => {
-    const json = settingsToPresetJson({
+    const json = exportTuningJson({
       name: "Exquis Export",
       scale: ["100.", "1200."],
       equivSteps: 2,
@@ -614,7 +618,7 @@ describe("settingsToPresetJson", () => {
 
   it("exports changed LinnStrument and Haken anchors using controller-specific fields", () => {
     const linnstrument = JSON.parse(
-      settingsToPresetJson({
+      exportTuningJson({
         name: "LinnStrument Export",
         scale: ["100.", "1200."],
         equivSteps: 2,
@@ -628,7 +632,7 @@ describe("settingsToPresetJson", () => {
     expect(linnstrument.linnstrument_anchor_channel).toBe(6);
 
     const haken = JSON.parse(
-      settingsToPresetJson({
+      exportTuningJson({
         name: "Haken Export",
         scale: ["100.", "1200."],
         equivSteps: 2,
@@ -644,7 +648,7 @@ describe("settingsToPresetJson", () => {
 
   it("keeps existing device anchors when a different active controller changes", () => {
     const parsed = JSON.parse(
-      settingsToPresetJson({
+      exportTuningJson({
         name: "Multi-controller Export",
         scale: ["100.", "1200."],
         equivSteps: 2,

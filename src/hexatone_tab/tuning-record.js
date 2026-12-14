@@ -14,6 +14,7 @@ import { resolveKeyColorsMode } from "../shared/tuning/key-colors-mode.js";
 import { derivePresetControllerAnchorFields } from "../shared/tuning/parse-scale.js";
 import { CONTROLLER_PRESET_ANCHOR_FIELDS, withCurrentControllerPresetAnchor } from "../shared/controllers/preset-anchors.js";
 import { cloneJsonValue } from "../shared/persistence/clone-json-value.js";
+import { exportFilename } from "../shared/persistence/export-filename.js";
 
 const CONTROLLER_ANCHOR_FIELDS = [
   ...CONTROLLER_PRESET_ANCHOR_FIELDS,
@@ -243,6 +244,16 @@ export function serializeTuningRecord(record, options = {}) {
   // Older files may specify the derived frequency. New files store the reference.
   delete normalized.heji_anchor_frequency;
   return JSON.stringify(normalized, null, 2);
+}
+
+// The one Tuning JSON export, used by User Tunings and the Scala panel.
+export function tuningExportFile(settings, modulationLibrary) {
+  const json = serializeTuningRecord(
+    settingsToTuningRecord(settings, { modulation_library: modulationLibrary }),
+  );
+  if (!json) return null;
+  const name = String(settings?.name ?? "").trim() || "preset";
+  return { json, filename: `${exportFilename(name, "preset")}.json` };
 }
 
 export { CONTROLLER_ANCHOR_FIELDS };

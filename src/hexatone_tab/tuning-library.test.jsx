@@ -8,9 +8,9 @@ vi.mock("./preset-tunings/index.js", () => ({
   isPresetTuningName: vi.fn((name) => name === "Built A" || name === "Built B"),
 }));
 import TuningLibrary from "./tuning-library.jsx";
+import { tuningExportFile } from "./tuning-record.js";
 import { loadUserTunings, USER_TUNINGS_STORAGE_KEY } from "./user-tunings.js";
 import { withCurrentControllerPresetAnchor } from "../shared/controllers/preset-anchors.js";
-import { settingsToPresetJson } from "../shared/tuning/parse-scale.js";
 
 const presetGroups = [
   {
@@ -94,7 +94,7 @@ describe("TuningLibrary", () => {
       expect(onLoad).not.toHaveBeenCalled();
       expect(onSave).toHaveBeenCalledOnce();
       for (const record of [loadUserTunings()[0], onSave.mock.calls[0][0],
-        JSON.parse(settingsToPresetJson(settings))]) {
+        JSON.parse(tuningExportFile(settings).json)]) {
         expect(record[`${id}_anchor_note`]).toBe(note);
         expect(record[`${id}_anchor_channel`]).toBe(id === "exquis" ? undefined : channel);
         expect(record.exquis_anchor_channel).toBeUndefined();
