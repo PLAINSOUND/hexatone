@@ -54,7 +54,7 @@ export const restoreMidiOnReload = (storage = localStorage) => restorePreference
 
 const SOUND_SESSION_KEY = "hexatone_sound_session";
 const soundSessionKeys = [
-  ACTIVE_SOUND_KEY, "fluidsynth_last_soundfont_source", "instrument", "output_sample",
+  ACTIVE_SOUND_KEY, "fluidsynth_last_soundfont_source",
   ...SETTINGS_REGISTRY.filter(entry => entry.tier === "session" && SOUND_SETTING_KEYS.has(entry.key) &&
     entry.key !== "fluidsynth_runtime_revision").map(entry => entry.key),
 ];
@@ -162,4 +162,21 @@ export function applyIOReloadPolicy({
   const url = new URL(location.href);
   for (const key of keys) url.searchParams.delete(key);
   if (url.href !== location.href) history.replaceState({}, "Hexatone WebApp", url);
+}
+// Sound settings that older links and localStorage carried. The working sound
+// now comes only from User Sounds and the sound session, so a link cannot turn
+// the sample engine on or off against the selected sound.
+export const RETIRED_URL_SOUND_KEYS = ["output_sample", "instrument"];
+export function dropRetiredUrlSoundSettings({
+  local = localStorage,
+  location = window.location,
+  history = window.history,
+} = {}) {
+  try {
+    for (const key of RETIRED_URL_SOUND_KEYS) local.removeItem(key);
+  } catch { /* Storage can be unavailable in private browsing. */ }
+  const url = new URL(location.href);
+  if (!RETIRED_URL_SOUND_KEYS.some(key => url.searchParams.has(key))) return;
+  for (const key of RETIRED_URL_SOUND_KEYS) url.searchParams.delete(key);
+  history.replaceState(history.state, "", url);
 }

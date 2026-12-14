@@ -1,0 +1,42 @@
+/**
+ * Type tags and versions for Hexatone's exchange files.
+ *
+ * Every exported file names what it is and which version of the format wrote
+ * it, so an importer can reject a file meant for another area, or one written
+ * by a newer Hexatone, with a clear message. Files written before the tag was
+ * added have no type; readers treat them as version 0.
+ */
+
+export const TUNING_FILE = Object.freeze({ type: "hexatone-tuning", version: 1, label: "tuning" });
+export const BINDINGS_FILE = Object.freeze({ type: "hexatone-bindings", version: 1, label: "keybindings" });
+
+// Sound files predate this module and name their type in `format`.
+const KNOWN_FILE_LABELS = {
+  [TUNING_FILE.type]: "tuning",
+  [BINDINGS_FILE.type]: "keybindings",
+  "hexatone-sequence": "sequence",
+  "hexatone-user-sound": "sound",
+};
+
+export const fileTypeTag = (kind) => ({ type: kind.type, version: kind.version });
+
+/**
+ * Throws if `record` declares a different type, or a newer version than this
+ * build reads. Untyped records pass, so files from older releases still open.
+ */
+export function checkFileType(record, kind) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) return;
+  const type = record.type ?? record.format;
+  if (type === undefined) return;
+  if (type !== kind.type) {
+    const other = KNOWN_FILE_LABELS[type];
+    throw new Error(other
+      ? `This is a Hexatone ${other} file, not a ${kind.label} file.`
+      : `This is not a Hexatone ${kind.label} file (type "${type}").`);
+  }
+  const version = record.version ?? 0;
+  if (!Number.isInteger(version) || version < 0)
+    throw new Error(`This ${kind.label} file has an invalid version.`);
+  if (version > kind.version)
+    throw new Error(`This ${kind.label} file was saved by a newer Hexatone (version ${version}). Update Hexatone to open it.`);
+}

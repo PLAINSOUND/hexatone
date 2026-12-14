@@ -421,8 +421,8 @@ export const SETTINGS_REGISTRY = [
   { key: "dsf_expressionProfiles", tier: "local", type: "string", default: "{}", perController: false, soundEngine: "dsf" },
 
   // ── Sample synth ─────────────────────────────────────────────────────────────
-  { key: "output_sample", tier: "url", type: "bool", default: false, soundEngine: "sample" },
-  { key: "instrument", tier: "url", type: "string", default: "WMRIByzantineST", soundEngine: "sample" },
+  { key: "output_sample", tier: "session", type: "bool", default: false, soundEngine: "sample" },
+  { key: "instrument", tier: "session", type: "string", default: "WMRIByzantineST", soundEngine: "sample" },
   ...Object.entries(SAMPLE_ENVELOPE_LIMITS).map(([key, range]) => ({
     key,
     tier: "session",

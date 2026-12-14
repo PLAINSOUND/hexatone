@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { rememberSoundSession, restoreSoundSession, applyIOReloadPolicy, IO_RESTORE_KEY, SOUND_RESTORE_KEY, MIDI_RESTORE_KEY, restoreIOOnReload, restoreSoundOnReload, restoreMidiOnReload } from "./io-reload-policy.js";
+import { rememberSoundSession, restoreSoundSession, applyIOReloadPolicy, dropRetiredUrlSoundSettings, IO_RESTORE_KEY, SOUND_RESTORE_KEY, MIDI_RESTORE_KEY, restoreIOOnReload, restoreSoundOnReload, restoreMidiOnReload } from "./io-reload-policy.js";
 import { SETTINGS_REGISTRY } from "./settings-registry.js";
 
 describe("independent I/O reload policy", () => {
@@ -129,4 +129,27 @@ it.each([false, true])("opens a fresh window with a working bank only for an exp
   }));
   restoreSoundSession();
   expect(sessionStorage.getItem("fluidsynth_last_soundfont_source")).toBe(manual ? bank : null);
+});
+
+it("drops sound settings from old links and localStorage without touching the session", () => {
+  localStorage.setItem("instrument", "reed");
+  localStorage.setItem("output_sample", "true");
+  sessionStorage.setItem("instrument", "WMRIByzantineST");
+  const replaceState = vi.fn();
+  dropRetiredUrlSoundSettings({
+    location: { href: "http://localhost/hexatone/?scale=3/2&output_sample=true&instrument=reed&debug=1#manual-sounds" },
+    history: { state: { kept: true }, replaceState },
+  });
+  expect(localStorage.getItem("instrument")).toBeNull();
+  expect(localStorage.getItem("output_sample")).toBeNull();
+  expect(sessionStorage.getItem("instrument")).toBe("WMRIByzantineST");
+  expect(replaceState).toHaveBeenCalledWith({ kept: true }, "",
+    new URL("http://localhost/hexatone/?scale=3%2F2&debug=1#manual-sounds"));
+  sessionStorage.removeItem("instrument");
+});
+
+it("leaves a link without sound settings alone", () => {
+  const replaceState = vi.fn();
+  dropRetiredUrlSoundSettings({ location: { href: "http://localhost/?scale=3/2" }, history: { replaceState } });
+  expect(replaceState).not.toHaveBeenCalled();
 });

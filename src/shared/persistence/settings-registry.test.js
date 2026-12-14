@@ -141,8 +141,6 @@ describe("URL_KEYS", () => {
       "midiin_anchor_channel",
       "midiin_anchor_note",
       "midiin_channel_legacy",
-      "output_sample",
-      "instrument",
     ];
 
     for (const key of expected) {
@@ -152,6 +150,14 @@ describe("URL_KEYS", () => {
 });
 
 describe("SESSION_KEYS", () => {
+  it("keeps sound settings out of the URL; User Sounds owns the working sound", () => {
+    for (const key of ["output_sample", "instrument"]) {
+      expect(SESSION_KEYS).toContain(key);
+      expect(URL_KEYS).not.toContain(key);
+    }
+    expect(URL_KEYS.filter(key => REGISTRY_BY_KEY[key].soundEngine)).toEqual([]);
+  });
+
   it("contains only entries with tier session", () => {
     for (const key of SESSION_KEYS) {
       expect(REGISTRY_BY_KEY[key].tier).toBe("session");
@@ -186,8 +192,6 @@ describe("SESSION_KEYS", () => {
       "midiin_anchor_channel",
       "midiin_anchor_note",
       "midiin_channel_legacy",
-      "output_sample",
-      "instrument",
     ];
 
     for (const key of expected) {

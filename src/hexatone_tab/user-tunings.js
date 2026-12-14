@@ -9,6 +9,7 @@
  */
 import { isPresetTuningName } from "./preset-tunings/index.js";
 import { normalizeTuningRecord } from "./tuning-record.js";
+import { checkFileType, TUNING_FILE } from "../shared/persistence/file-types.js";
 
 export const USER_TUNINGS_STORAGE_KEY = "hexatone_custom_presets";
 
@@ -67,15 +68,12 @@ export function uniqueTuningName(baseName, existing = loadUserTunings()) {
   return `${stem} ${suffix}`;
 }
 
+// Unreadable JSON yields no tunings. A file of another type, or from a newer
+// Hexatone, throws so the importer can say why it was skipped.
 export function parseTuningJson(text) {
-  try {
-    const parsed = JSON.parse(text);
-    if (Array.isArray(parsed)) {
-      return parsed.map((record) => normalizeTuningRecord(record)).filter(Boolean);
-    }
-    const normalized = normalizeTuningRecord(parsed);
-    return normalized ? [normalized] : [];
-  } catch {
-    return [];
-  }
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { return []; }
+  const records = Array.isArray(parsed) ? parsed : [parsed];
+  for (const record of records) checkFileType(record, TUNING_FILE);
+  return records.map((record) => normalizeTuningRecord(record)).filter(Boolean);
 }

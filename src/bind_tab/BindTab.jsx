@@ -9,6 +9,7 @@ import { FLUID_VOLUME_KEY, OSC_LAYER_KEYS } from "../shared/audio/sound-mixer.js
 import { REVERB_KEY } from "../shared/audio/fluidsynth/reverb.js";
 import { useRef, useState } from "preact/hooks";
 import { exportFilename } from "../shared/persistence/export-filename.js";
+import { BINDINGS_FILE, fileTypeTag } from "../shared/persistence/file-types.js";
 import { builtinKeybindings, isSwitchBinding, describeSource } from "../shared/input/keybindings.js";
 import { useBindingChanges } from "../shared/input/use-binding-changes.js";
 
@@ -73,7 +74,7 @@ function UserKeybindings({ manager }) {
       </span>
       <button type="button" class="preset-utility-btn settings-form__utility-btn--export" disabled={!name.trim()}
         onClick={() => attempt(() => {
-          const record = { name, description, bindings: manager.bindings };
+          const record = { ...fileTypeTag(BINDINGS_FILE), name, description, bindings: manager.bindings };
           const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }));
           const link = document.createElement("a"); link.href = url;
           link.download = exportFilename(name, "keybindings") + ".json"; link.click();

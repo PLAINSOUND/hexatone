@@ -15,6 +15,7 @@ import { derivePresetControllerAnchorFields } from "../shared/tuning/parse-scale
 import { CONTROLLER_PRESET_ANCHOR_FIELDS, withCurrentControllerPresetAnchor } from "../shared/controllers/preset-anchors.js";
 import { cloneJsonValue } from "../shared/persistence/clone-json-value.js";
 import { exportFilename } from "../shared/persistence/export-filename.js";
+import { fileTypeTag, TUNING_FILE } from "../shared/persistence/file-types.js";
 
 const CONTROLLER_ANCHOR_FIELDS = [
   ...CONTROLLER_PRESET_ANCHOR_FIELDS,
@@ -243,7 +244,7 @@ export function serializeTuningRecord(record, options = {}) {
   if (!normalized) return null;
   // Older files may specify the derived frequency. New files store the reference.
   delete normalized.heji_anchor_frequency;
-  return JSON.stringify(normalized, null, 2);
+  return JSON.stringify({ ...fileTypeTag(TUNING_FILE), ...normalized }, null, 2);
 }
 
 // The one Tuning JSON export, used by User Tunings and the Scala panel.

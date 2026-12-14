@@ -321,8 +321,11 @@ const TuningLibrary = ({
     try { checkTextImportFiles(files); }
     catch (error) { setError(error.message); return; }
     const imported = [];
+    const skipped = [];
     for (const file of files) {
-      const parsed = await parseImportedFile(file);
+      let parsed;
+      try { parsed = await parseImportedFile(file); }
+      catch (error) { skipped.push(`${file.name}: ${error.message}`); continue; }
       for (const record of parsed) {
         const baseName = String(record?.name ?? "").trim() || file.name.replace(/\.json$/i, "");
         const taken = [...userTunings, ...imported];
@@ -334,14 +337,14 @@ const TuningLibrary = ({
 
     if (e.currentTarget) e.currentTarget.value = "";
     if (!imported.length) {
-      setError("No valid tunings found in the selected files.");
+      setError(skipped.join(" ") || "No valid tunings found in the selected files.");
       return;
     }
 
     let nextLibrary = userTunings;
     for (const record of imported) nextLibrary = upsertUserTuning(record, nextLibrary);
     setUserTunings(nextLibrary);
-    setError("");
+    setError(skipped.join(" "));
     onLoadUserTuning?.(imported[imported.length - 1]);
   };
 
@@ -368,8 +371,11 @@ const TuningLibrary = ({
     try { checkTextImportFiles(files); }
     catch (error) { setError(error.message); return; }
     const imported = [];
+    const skipped = [];
     for (const file of files) {
-      const parsed = await parseImportedFile(file);
+      let parsed;
+      try { parsed = await parseImportedFile(file); }
+      catch (error) { skipped.push(`${file.name}: ${error.message}`); continue; }
       for (const record of parsed) {
         const baseName =
           String(record?.name ?? "").trim() || file.name.replace(/\.(json|scl|ascl)$/i, "");
@@ -382,14 +388,14 @@ const TuningLibrary = ({
 
     if (e.currentTarget) e.currentTarget.value = "";
     if (!imported.length) {
-      setError("No valid tunings found in the selected folder.");
+      setError(skipped.join(" ") || "No valid tunings found in the selected folder.");
       return;
     }
 
     let nextLibrary = userTunings;
     for (const record of imported) nextLibrary = upsertUserTuning(record, nextLibrary);
     setUserTunings(nextLibrary);
-    setError("");
+    setError(skipped.join(" "));
   };
 
   const handleCommitModulation = () => {

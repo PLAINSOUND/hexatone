@@ -207,7 +207,7 @@ vi.mock("./shared/midi/use-midi-guardian.js", () => ({
 }));
 vi.mock("./shared/persistence/settings-registry.js", () => ({
   SETTINGS_REGISTRY: [],
-  buildQuerySpec: () => ({ scale: {}, instrument: {} }),
+  buildQuerySpec: () => ({ scale: {}, fundamental: {} }),
   buildRegistryDefaults: () => ({}),
   PRESET_SKIP_KEYS: [],
 }));
@@ -354,7 +354,7 @@ describe("applyReloadPersistencePolicy", () => {
     }
   });
   it("clears the query string on reload when restore-on-reload is disabled", () => {
-    history.replaceState({}, "", "http://localhost/?scale=3/2,2/1&instrument=WMRIByzantineST");
+    history.replaceState({}, "", "http://localhost/?scale=3/2,2/1&fundamental=432");
     sessionStorage.setItem(
       SEQUENCE_WORKSPACE_STORAGE_KEY,
       JSON.stringify({ snapshots: [{ id: 1 }] }),
@@ -400,11 +400,11 @@ describe("applyReloadPersistencePolicy", () => {
   });
 
   it("keeps the query string on reload when restore-on-reload is enabled", () => {
-    history.replaceState({}, "", "http://localhost/?scale=3/2,2/1&instrument=WMRIByzantineST");
+    history.replaceState({}, "", "http://localhost/?scale=3/2,2/1&fundamental=432");
 
     applyReloadPersistencePolicy({ navigationType: "reload", shouldPersist: true });
 
-    expect(window.location.search).toBe("?scale=3/2,2/1&instrument=WMRIByzantineST");
+    expect(window.location.search).toBe("?scale=3/2,2/1&fundamental=432");
   });
 });
 
