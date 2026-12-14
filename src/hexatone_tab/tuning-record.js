@@ -35,6 +35,7 @@ const PASSTHROUGH_STRING_FIELDS = [
   "description",
   "short_description",
   "built_in_group",
+  "modulation_style",
   "key_labels",
   "fundamental_color",
   "heji_anchor_ratio",
@@ -50,7 +51,6 @@ const PASSTHROUGH_NUMBER_FIELDS = [
   "fundamental",
   "reference_degree",
   "center_degree",
-  "heji_anchor_frequency",
   "rSteps",
   "drSteps",
   "hexSize",
@@ -60,6 +60,8 @@ const PASSTHROUGH_NUMBER_FIELDS = [
 const PASSTHROUGH_BOOLEAN_FIELDS = [
   "modulation_display_active",
   "modulation_history_collapsed",
+  "heji_tempered_only",
+  "heji_show_cents",
   "temper_only",
   "show_equaves",
   "always_include_cents_on_keys",
@@ -79,6 +81,7 @@ const SETTINGS_RECORD_FIELDS = [
   "note_names",
   "heji_names",
   "note_colors",
+  "modulation_style",
   "key_labels",
   "fundamental_color",
   "prime_family_colors",
@@ -93,6 +96,8 @@ const SETTINGS_RECORD_FIELDS = [
   "drSteps",
   "hexSize",
   "rotation",
+  "heji_tempered_only",
+  "heji_show_cents",
   "temper_only",
   "show_equaves",
   "always_include_cents_on_keys",
@@ -151,6 +156,9 @@ export function normalizeTuningRecord(record, options = {}) {
   for (const key of PASSTHROUGH_ARRAY_FIELDS) copyIfArray(normalized, record, key);
   for (const key of PASSTHROUGH_NUMBER_FIELDS) copyIfFinite(normalized, record, key);
   for (const key of PASSTHROUGH_BOOLEAN_FIELDS) copyIfBoolean(normalized, record, key);
+  const frequency = typeof record.heji_anchor_frequency === "string"
+    ? Number(record.heji_anchor_frequency) : record.heji_anchor_frequency;
+  if (Number.isFinite(frequency) && frequency > 0) normalized.heji_anchor_frequency = frequency;
   for (const key of CONTROLLER_ANCHOR_FIELDS) copyIfFinite(normalized, record, key);
   for (const key of EXQUIS_PRESET_LAYOUT_FIELDS) {
     const value = exquisLayoutStep(record[key], null);

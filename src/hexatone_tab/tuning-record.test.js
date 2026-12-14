@@ -119,6 +119,17 @@ describe("normalizeTuningRecord", () => {
     expect(imported.show_equaves).toBe(showEquaves);
   });
 
+  it.each(["fixed_do", "moveable_do"])("round-trips %s with HEJI settings and controller layout", style => {
+    const settings = { name: "Layout", scale: ["2/1"], modulation_style: style,
+      heji_tempered_only: style === "fixed_do", heji_show_cents: style === "moveable_do",
+      heji_anchor_frequency: "442.125", exquis_rsteps: 3, exquis_drsteps: 5 };
+    const library = [{ sourceDegree: 1, targetDegree: 2, count: 1 }];
+    const captured = settingsToTuningRecord(settings, { modulation_library: library });
+    const imported = normalizeTuningRecord(JSON.parse(serializeTuningRecord(captured)));
+    expect(imported).toMatchObject({ ...settings, heji_anchor_frequency: 442.125,
+      modulation_library: [{ sourceDegree: 1, targetDegree: 2, count: 0 }] });
+  });
+
   it("builds a canonical tuning record from live settings", () => {
     const record = settingsToTuningRecord(
       {
