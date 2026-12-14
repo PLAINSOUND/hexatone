@@ -1,3 +1,4 @@
+import { decodeSequenceFile } from "./library/sequence-file.js";
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { rebuildSnapshotRationalIdentity } from "./snapshot-rational-identity.js";
@@ -13,7 +14,7 @@ describe("snapshot rational identity", () => {
   it.each(BUILT_IN_SEQUENCE_PATHS)(
     "resolves every v6 HEJI name in %s through its declared pitch frame",
     (path) => {
-      const sequence = JSON.parse(fs.readFileSync(path, "utf8"));
+      const sequence = decodeSequenceFile(JSON.parse(fs.readFileSync(path, "utf8")));
       const frames = new Map(sequence.pitchFrames.map((frame) => [frame.id, frame]));
       expect(sequence.version).toBe(6);
       expect(sequence.pitchFrames).toHaveLength(1);
@@ -59,7 +60,7 @@ describe("snapshot rational identity", () => {
   it.each(BUILT_IN_SEQUENCE_PATHS)(
     "keeps every HEJI note in %s reconstructible within 0.01 cents",
     (path) => {
-      const sequence = JSON.parse(fs.readFileSync(path, "utf8"));
+      const sequence = decodeSequenceFile(JSON.parse(fs.readFileSync(path, "utf8")));
       for (const [snapshotIndex, snapshot] of sequence.snapshots.entries()) {
         for (const [noteIndex, note] of (snapshot.notes ?? []).entries()) {
           const rebuilt = rebuildSnapshotRationalIdentity(note, note.rationalContext);
@@ -77,7 +78,7 @@ describe("snapshot rational identity", () => {
   );
 
   it("stores the two corrected FALL pitches at the exact 441 Hz Tree reference", () => {
-    const sequence = JSON.parse(fs.readFileSync(BUILT_IN_SEQUENCE_PATHS[1], "utf8"));
+    const sequence = decodeSequenceFile(JSON.parse(fs.readFileSync(BUILT_IN_SEQUENCE_PATHS[1], "utf8")));
     const cases = [
       { snapshotId: 112, noteIndex: 1, frequency: 228 + 2 / 3, ratioText: "7/8" },
       { snapshotId: 119, noteIndex: 0, frequency: 555 + 1 / 3, ratioText: "17/8" },
@@ -93,7 +94,7 @@ describe("snapshot rational identity", () => {
   });
 
   it("preserves the Seeds of Skies score structure and exact 440/27 reference", () => {
-    const sequence = JSON.parse(fs.readFileSync(BUILT_IN_SEQUENCE_PATHS[2], "utf8"));
+    const sequence = decodeSequenceFile(JSON.parse(fs.readFileSync(BUILT_IN_SEQUENCE_PATHS[2], "utf8")));
     expect(sequence.name).toBe("Seeds of skies, alibis");
     expect(sequence.snapshots).toHaveLength(147);
     expect(sequence.snapshots.filter((snapshot) => snapshot.notes.length === 0)).toHaveLength(0);

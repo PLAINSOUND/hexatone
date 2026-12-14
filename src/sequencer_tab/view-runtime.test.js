@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import flightSequence from "./library/preset-sequences/marc-sabat/flight.json";
+import flightSequenceFile from "./library/preset-sequences/marc-sabat/flight.json";
+import { decodeSequenceFile } from "./library/sequence-file.js";
 import { deriveSequenceEvents } from "./trigger-groups.js";
 import {
   buildCueExpandedSnapshotIdsAt,
@@ -15,6 +16,8 @@ import {
   resolveCueAnchorSnapshotId,
   sequenceSoundingAttackEventIdsAtCueIndex,
 } from "./view-runtime.js";
+
+const flightSequence = decodeSequenceFile(flightSequenceFile);
 
 describe("sequencer view runtime", () => {
   it("finds the first snapshot id present in a set", () => {

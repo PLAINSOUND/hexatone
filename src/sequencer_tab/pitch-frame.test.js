@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import fallSequence from "./library/preset-sequences/marc-sabat/fall.json";
+import fallSequenceFile from "./library/preset-sequences/marc-sabat/fall.json";
+import { decodeSequenceFile } from "./library/sequence-file.js";
 import {
   buildSequencePitchFrameRegistry,
   formatEditableSequenceScalaInterval,
@@ -14,6 +15,8 @@ import {
   sequenceHejiNameAtMidicents,
   splitOctaveHejiName,
 } from "./pitch-frame.js";
+
+const fallSequence = decodeSequenceFile(fallSequenceFile);
 
 const frame = {
   id: "frame-1",

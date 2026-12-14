@@ -10,7 +10,8 @@ import {
 } from "../debug/sequencer-crash-diagnostics.js";
 import Sequencer from "./SequencerTab.jsx";
 import { buildSnapshotDescription } from "./labels.js";
-import flightSequence from "./library/preset-sequences/marc-sabat/flight.json";
+import flightSequenceFile from "./library/preset-sequences/marc-sabat/flight.json";
+import { decodeSequenceFile } from "./library/sequence-file.js";
 import { loadUserSequences } from "./library/sequence-library.jsx";
 import { normalizeBarMarkers, normalizeTempoMarkers } from "./transport/transport.js";
 import { deriveSequenceCueGroups, deriveSequenceEvents } from "./trigger-groups.js";
@@ -19,6 +20,8 @@ import {
   deleteSnapshotRangeFromWorkspace,
   resetSnapshotRangeNoteOffsetsInWorkspace,
 } from "./snapshot-workspace-runtime.js";
+
+const flightSequence = decodeSequenceFile(flightSequenceFile);
 
 describe("Sequencer", () => {
   it("keeps range endpoints independent through typing and clamps the end on blur", () => {

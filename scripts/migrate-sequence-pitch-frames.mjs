@@ -54,6 +54,7 @@ const migrations = [
 for (const { file, frame } of migrations) {
   const filename = path.join(presetDirectory, file);
   const sequence = JSON.parse(fs.readFileSync(filename, "utf8"));
+  if (sequence.version >= 6) continue; // Already migrated; newer files may use compact note references.
   let maximumErrorCents = 0;
   for (const snapshot of sequence.snapshots ?? []) {
     snapshot.pitchFrameId = frame.id;

@@ -1,3 +1,4 @@
+import { decodeSequenceFile } from "./sequencer_tab/library/sequence-file.js";
 /**
  * Tests for src/app.jsx
  *
@@ -1457,7 +1458,7 @@ describe("App workspace tabs", () => {
 
   it("plays the same FALL chords from bound XL buttons as from the transport arrows", async () => {
     window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-    const { default: fall } = await import("./sequencer_tab/library/preset-sequences/marc-sabat/fall.json");
+    const fall = decodeSequenceFile((await import("./sequencer_tab/library/preset-sequences/marc-sabat/fall.json")).default);
     const { launchControlPreset } = await import("./shared/controllers/launch-control-xl.js");
     const preset = launchControlPreset(false);
     const port = Object.assign(new EventTarget(), { id: "xl", name: "LCXL3 MIDI" });
@@ -2030,7 +2031,7 @@ describe("App workspace tabs", () => {
     window.matchMedia = vi.fn().mockReturnValue({
       matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     });
-    const { default: seeds } = await import("./sequencer_tab/library/preset-sequences/marc-sabat/seeds-of-skies-alibis.json");
+    const seeds = decodeSequenceFile((await import("./sequencer_tab/library/preset-sequences/marc-sabat/seeds-of-skies-alibis.json")).default);
     localStorage.setItem("hexatone_persist_on_reload", "true");
     sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({
       // Keep the real first six snapshots and their initial bar positions;

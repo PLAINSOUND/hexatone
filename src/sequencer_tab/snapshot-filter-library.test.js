@@ -1,3 +1,4 @@
+import { decodeSequenceFile } from "./library/sequence-file.js";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
@@ -117,9 +118,9 @@ describe("snapshot-filter-library", () => {
         "utf8",
       ),
     );
-    const sequence = JSON.parse(
+    const sequence = decodeSequenceFile(JSON.parse(
       readFileSync("src/sequencer_tab/library/preset-sequences/marc-sabat/fall.json", "utf8"),
-    );
+    ));
     const workspace = createScaleWorkspace({
       scale: tuning.scale,
       reference_degree: tuning.reference_degree ?? 0,
@@ -141,9 +142,9 @@ describe("snapshot-filter-library", () => {
         "utf8",
       ),
     );
-    const sequence = JSON.parse(
+    const sequence = decodeSequenceFile(JSON.parse(
       readFileSync("src/sequencer_tab/library/preset-sequences/marc-sabat/fall.json", "utf8"),
-    );
+    ));
     const workspace = createScaleWorkspace({
       scale: tuning.scale,
       reference_degree: tuning.reference_degree ?? 0,

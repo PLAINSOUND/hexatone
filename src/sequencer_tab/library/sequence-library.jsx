@@ -1,3 +1,4 @@
+import { decodeSequenceFile, encodeSequenceFile } from "./sequence-file.js";
 import PresetInfo from "../../shared/ui/preset-info.jsx";
 import KeepScreenAwake from "../../shared/ui/keep-screen-awake.jsx";
 import { checkTextImportFiles } from "../../shared/persistence/import-limits.js";
@@ -43,6 +44,7 @@ function cloneBars(bars) {
 
 export function normalizeSequenceRecord(record) {
   if (!record || typeof record !== "object") return null;
+  try { record = decodeSequenceFile(record); } catch { return null; }
   const name = String(record.name ?? "").trim();
   if (!name) return null;
   const rawSnapshots = cloneSnapshots(record.snapshots).map(normalizeSnapshotExpression).map(normalizeSnapshotManualTrigger);
@@ -86,7 +88,7 @@ export function loadUserSequences() {
 }
 
 function saveUserSequences(sequences) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(sequences));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sequences.map(encodeSequenceFile)));
 }
 
 function parseSequenceJson(name, text) {
@@ -96,19 +98,8 @@ function parseSequenceJson(name, text) {
       return parsed.map(normalizeSequenceRecord).filter(Boolean);
     }
     const normalized = normalizeSequenceRecord({
+      ...parsed,
       name: parsed?.name ?? name.replace(/\.json$/i, ""),
-      description: parsed?.description ?? "",
-      snapshotLabelMode: parsed?.snapshotLabelMode,
-      autoCreateBars: parsed?.autoCreateBars,
-      manualArpeggiation: parsed?.manualArpeggiation,
-      legatoMode: parsed?.legatoMode ?? parsed?.sequenceLegato,
-      transport: parsed?.transport,
-      tempi: parsed?.tempi,
-      snapshots: parsed?.snapshots,
-      pitchFrames: parsed?.pitchFrames,
-      bars: parsed?.bars,
-      repeats: parsed?.repeats,
-      meters: parsed?.meters,
     });
     return normalized ? [normalized] : [];
   } catch {
@@ -141,14 +132,19 @@ function uniqueSequenceName(baseName, takenNames) {
   return `${stem} ${suffix}`;
 }
 
-function sequenceRecordKey(record) {
-  return JSON.stringify(record ?? null);
+// v7 expands pitches and events into one object. Field order can change across
+// that boundary, while array order (snapshots, notes and cues) remains musical.
+function sameJsonValue(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.hasOwn(b, key) && sameJsonValue(a[key], b[key]));
 }
 
-function sequenceRecordContentKey(record) {
-  if (!record || typeof record !== "object") return JSON.stringify(null);
-  const { name: _name, ...content } = record;
-  return JSON.stringify(content);
+function sameSequenceContent(a, b) {
+  return !!a && !!b && sameJsonValue({ ...a, name: b.name }, b);
 }
 
 const DRAFT_SEQUENCE_VALUE = "__draft__";
@@ -255,15 +251,11 @@ const SequenceLibrary = ({
     if (!workspaceRecord || !workspaceHasContent) return false;
     if (activeSource === "builtin") {
       return activeBuiltInSequence
-        ? sequenceRecordContentKey(workspaceRecord) !==
-            sequenceRecordContentKey(normalizeSequenceRecord(activeBuiltInSequence))
+        ? !sameSequenceContent(workspaceRecord, normalizeSequenceRecord(activeBuiltInSequence))
         : false;
     }
     if (!activeSavedSequence) return true;
-    return (
-      sequenceRecordKey({ ...workspaceRecord, name: activeSavedSequence.name }) !==
-      sequenceRecordKey(activeSavedSequence)
-    );
+    return !sameSequenceContent(workspaceRecord, activeSavedSequence);
   }, [
     activeBuiltInSequence,
     activeSavedSequence,
@@ -377,7 +369,7 @@ const SequenceLibrary = ({
     }
     if (
       workspaceRecord &&
-      sequenceRecordContentKey(workspaceRecord) === sequenceRecordContentKey(targetSequence)
+      sameSequenceContent(workspaceRecord, targetSequence)
     ) {
       setError("");
       onLoadSequence(targetSequence, { source: "user" });
@@ -466,7 +458,7 @@ const SequenceLibrary = ({
       setError("There is no valid sequence to export.");
       return;
     }
-    downloadFile(JSON.stringify(record, null, 2), `${safeName(sequenceName)}.json`);
+    downloadFile(JSON.stringify(encodeSequenceFile(record)), `${safeName(sequenceName)}.json`);
   };
 
   useEffect(() => {

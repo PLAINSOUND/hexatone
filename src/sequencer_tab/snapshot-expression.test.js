@@ -1,3 +1,4 @@
+import { decodeSequenceFile } from "./library/sequence-file.js";
 import { expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { clampExpression, expressionToMidi, normalizeNoteExpression,
@@ -87,8 +88,8 @@ it("all built-in sequence notes contain only valid normalized expression", () =>
   };
   for (const name of readdirSync(directory).filter(name => name.endsWith(".json"))) {
     const sequence = JSON.parse(readFileSync(`${directory}/${name}`, "utf8"));
-    expect(sequence.version).toBe(6);
-    audit(sequence);
+    expect(sequence.version).toBe(7);
+    audit(decodeSequenceFile(sequence));
   }
   expect(count).toBeGreaterThan(1000);
 });

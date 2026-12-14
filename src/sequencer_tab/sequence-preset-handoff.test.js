@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import seeds from "./library/preset-sequences/marc-sabat/seeds-of-skies-alibis.json";
+import seedsFile from "./library/preset-sequences/marc-sabat/seeds-of-skies-alibis.json";
+import { decodeSequenceFile } from "./library/sequence-file.js";
 import tree from "../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json";
 import { scalaToCents } from "../shared/tuning/parse-scale.js";
 import { create_composite_synth } from "../shared/audio/composite/index.js";
@@ -7,6 +8,8 @@ import { playSnapshot, retuneActiveSnapshotHexes, retuneSnapshotHexes,
   beginSnapshotGesture, attackSnapshotGestureNote, remapActiveSnapshotHexes,
   stopSnapshotGesture } from "./snapshots.js";
 import { remapSequenceNoteToRuntime, resolveLiveSequencePitch, resolveSequenceSnapRuntime } from "./runtime-pitch-map.js";
+
+const seeds = decodeSequenceFile(seedsFile);
 
 const frequency = (note) => 440 * 2 ** ((note.midicents - 69) / 12);
 

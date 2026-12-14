@@ -1,3 +1,4 @@
+import { decodeSequenceFile } from "../sequence-file.js";
 /**
  * src/sequencer/preset-sequences/index.js
  *
@@ -42,7 +43,7 @@ function normalizeSequenceModule(pathname, moduleValue, metadata = null) {
       },
     };
   }
-  const sequence = moduleValue?.default ?? moduleValue;
+  const sequence = decodeSequenceFile(moduleValue?.default ?? moduleValue);
   if (!sequence || typeof sequence !== "object") return null;
   const name = String(sequence.name ?? "").trim();
   if (!name) return null;
@@ -170,7 +171,7 @@ export async function loadPresetSequenceByName(name) {
     return descriptor;
   }
   const moduleValue = await descriptor.load();
-  const sequence = moduleValue?.default ?? moduleValue;
+  const sequence = decodeSequenceFile(moduleValue?.default ?? moduleValue);
   if (!sequence || typeof sequence !== "object") return null;
   loadedPresetSequences.set(target, sequence);
   return sequence;
