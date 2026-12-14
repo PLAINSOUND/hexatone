@@ -433,4 +433,19 @@ describe("TuningLibrary", () => {
       expect.objectContaining({ source: "user" }),
     );
   });
+
+  it("imports the good files and names each file it skipped", async () => {
+    render(<TuningLibraryHarness initialSettings={{ name: "", scale: null }} onLoadSpy={vi.fn()} />);
+    const file = (name, record) => ({ name, text: vi.fn(async () => JSON.stringify(record)) });
+    const files = [
+      file("Keys.json", { type: "hexatone-bindings", version: 1, name: "Keys", bindings: [] }),
+      file("Good.json", { type: "hexatone-tuning", version: 1, name: "Good", scale: ["2/1"] }),
+    ];
+    fireEvent.change(document.querySelector('input[type="file"]'), {
+      currentTarget: { files }, target: { files },
+    });
+    expect(await screen.findByText("Keys.json: This is a Hexatone keybindings file, not a tuning file."))
+      .toBeTruthy();
+    expect(loadUserTunings().map(record => record.name)).toEqual(["Good"]);
+  });
 });

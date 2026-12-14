@@ -11,6 +11,7 @@ import { createRef } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { exportFilename } from "../../shared/persistence/export-filename.js";
+import { checkFileType, SEQUENCE_FILE } from "../../shared/persistence/file-types.js";
 import { cloneJsonValue } from "../../shared/persistence/clone-json-value.js";
 import { orderPresetsByName } from "../../shared/persistence/preset-name-order.js";
 import {
@@ -91,20 +92,22 @@ function saveUserSequences(sequences) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(sequences.map(encodeSequenceFile)));
 }
 
-function parseSequenceJson(name, text) {
-  try {
-    const parsed = JSON.parse(text);
-    if (Array.isArray(parsed)) {
-      return parsed.map(normalizeSequenceRecord).filter(Boolean);
-    }
-    const normalized = normalizeSequenceRecord({
-      ...parsed,
-      name: parsed?.name ?? name.replace(/\.json$/i, ""),
-    });
-    return normalized ? [normalized] : [];
-  } catch {
-    return [];
-  }
+// Unreadable JSON yields no sequences. A file of another type, or from a newer
+// Hexatone, throws so the importer can say why it was skipped. Every sequence
+// file has a snapshot list; without one, an untyped tuning file would load as
+// an empty sequence.
+export function parseSequenceJson(name, text) {
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { return []; }
+  const records = Array.isArray(parsed) ? parsed : [parsed];
+  for (const record of records) checkFileType(record, SEQUENCE_FILE);
+  const fallbackName = name.replace(/\.json$/i, "");
+  return records
+    .filter((record) => Array.isArray(record?.snapshots))
+    .map((record) => normalizeSequenceRecord(
+      Array.isArray(parsed) ? record : { ...record, name: record.name ?? fallbackName },
+    ))
+    .filter(Boolean);
 }
 
 function downloadFile(content, filename, mimeType = "application/json") {
@@ -549,12 +552,16 @@ const SequenceLibrary = ({
 
     try { checkTextImportFiles(files); }
     catch (error) { setError(error.message); if (input) input.value = ""; return; }
+    const skipped = [];
     const parsedLists = await Promise.all(
       files.map(
         (file) =>
           new Promise((resolve) => {
             const reader = new FileReader();
-            reader.onload = (ev) => resolve(parseSequenceJson(file.name, ev.target?.result ?? ""));
+            reader.onload = (ev) => {
+              try { resolve(parseSequenceJson(file.name, ev.target?.result ?? "")); }
+              catch (error) { skipped.push(`${file.name}: ${error.message}`); resolve([]); }
+            };
             reader.onerror = () => resolve([]);
             reader.readAsText(file);
           }),
@@ -563,7 +570,7 @@ const SequenceLibrary = ({
 
     const imported = parsedLists.flat();
     if (!imported.length) {
-      setError("No valid sequences found in the selected files.");
+      setError(skipped.join(" ") || "No valid sequences found in the selected files.");
       if (input) input.value = "";
       return;
     }
@@ -580,7 +587,7 @@ const SequenceLibrary = ({
       next.push(sequence);
     }
     commitSequences(next);
-    setError("");
+    setError(skipped.join(" "));
     const firstImported = importedWithUniqueNames[0] ?? null;
     if (firstImported) {
       onLoadSequence(firstImported, { source: "user" });

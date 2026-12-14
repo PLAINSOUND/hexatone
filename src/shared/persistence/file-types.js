@@ -9,14 +9,13 @@
 
 export const TUNING_FILE = Object.freeze({ type: "hexatone-tuning", version: 1, label: "tuning" });
 export const BINDINGS_FILE = Object.freeze({ type: "hexatone-bindings", version: 1, label: "keybindings" });
-
+export const SEQUENCE_FILE = Object.freeze({ type: "hexatone-sequence", version: 7, label: "sequence" });
 // Sound files predate this module and name their type in `format`.
-const KNOWN_FILE_LABELS = {
-  [TUNING_FILE.type]: "tuning",
-  [BINDINGS_FILE.type]: "keybindings",
-  "hexatone-sequence": "sequence",
-  "hexatone-user-sound": "sound",
-};
+export const SOUND_FILE = Object.freeze({ type: "hexatone-user-sound", version: 3, label: "sound" });
+
+const KNOWN_FILE_LABELS = Object.fromEntries(
+  [TUNING_FILE, BINDINGS_FILE, SEQUENCE_FILE, SOUND_FILE].map(kind => [kind.type, kind.label]),
+);
 
 export const fileTypeTag = (kind) => ({ type: kind.type, version: kind.version });
 

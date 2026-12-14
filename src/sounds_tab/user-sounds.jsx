@@ -204,7 +204,10 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
       onChange={async event => {
         const input = event.currentTarget;
         try {
-          const imported = (await Promise.all([...input.files].map(async file => parseUserSounds(await file.text())))).flat();
+          const imported = (await Promise.all([...input.files].map(async file => {
+            try { return parseUserSounds(await file.text()); }
+            catch (error) { throw new Error(`${file.name}: ${error.message}`); }
+          }))).flat();
           const next = loadUserSounds();
           for (const record of imported) {
             next.push({ ...record, name: availableUserSoundName(record.name, next) });

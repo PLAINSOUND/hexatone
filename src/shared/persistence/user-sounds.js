@@ -1,5 +1,6 @@
 import { extractedSoundfontOrigin } from "../audio/fluidsynth/performance-banks.js";
 import { readSoundFileSettings } from "./user-sound-format.js";
+import { checkFileType, SOUND_FILE } from "./file-types.js";
 import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
@@ -128,6 +129,7 @@ export function parseUserSounds(text) {
   const value = JSON.parse(text);
   const records = Array.isArray(value) ? value : [value];
   if (!records.length) throw new Error("No User Sounds found.");
+  for (const record of records) checkFileType(record, SOUND_FILE);
   return records.map(normalizeUserSound);
 }
 

@@ -7,6 +7,7 @@ import { transportButtons } from "./workspace-bindings.js";
 import { exquisPanelButtons } from "./exquis-control-bindings.js";
 import { createBindingRouter, sourceId } from "./keybinding-router.js";
 import { isSoundParameter } from "../audio/sound-session.js";
+import { BINDINGS_FILE, checkFileType } from "../persistence/file-types.js";
 
 const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13: "Pressure", 14: "Pitch bend" };
 const storageKey = "hexatone_keybindings_v1";
@@ -225,6 +226,7 @@ export function createKeybindings(storage, apply, read) {
     importPresets(records) {
       const next = [...presets];
       for (const record of records) {
+        checkFileType(record, BINDINGS_FILE);
         if (typeof record?.name !== "string" || !record.name.trim() || !Array.isArray(record.bindings) ||
             !record.bindings.every(valid))
           throw new Error("Invalid keybinding preset.");
