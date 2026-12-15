@@ -202,15 +202,21 @@ export const mergePresetIntoSettings = (settings, preset, controllerId = setting
     preset,
     controllerId,
   );
+  // A tuning without its own anchor for the active controller uses that
+  // controller's saved anchor, as the controller-prefs effect in
+  // use-synth-wiring.js does right after. Taking a session value here instead
+  // (often the previous tuning's anchor) marked the untouched tuning as edited.
+  const activeController = controllerId && controllerId !== "auto" ? getControllerById(controllerId) : null;
+  const controllerAnchor = !activePresetAnchorConfig && activeController ? persistentAnchorFallback : null;
   const presetAnchorNote =
     activePresetAnchorConfig && Number.isFinite(preset[activePresetAnchorConfig.noteKey])
       ? preset[activePresetAnchorConfig.noteKey]
-      : restoredAnchor.midiin_anchor_note;
+      : controllerAnchor?.midiin_anchor_note ?? restoredAnchor.midiin_anchor_note;
   const presetAnchorChannel =
     activePresetAnchorConfig?.channelKey &&
     Number.isFinite(preset[activePresetAnchorConfig.channelKey])
       ? preset[activePresetAnchorConfig.channelKey]
-      : restoredAnchor.midiin_anchor_channel;
+      : controllerAnchor?.midiin_anchor_channel ?? restoredAnchor.midiin_anchor_channel;
 
   const clearedPresetAnchorFields = Object.fromEntries(
     PRESET_ANCHOR_CONFIGS.flatMap(({ noteKey, channelKey }) => [
@@ -252,6 +258,9 @@ export const mergePresetIntoSettings = (settings, preset, controllerId = setting
     auto_colors: undefined,
     spectrum_colors: undefined,
     short_description: "",
+    // A tuning that does not name its Modulation Style gets the default, not
+    // the previous tuning's.
+    modulation_style: "fixed_do",
     modulation_library: null,
     // A tuning's filters never carry over into the next tuning.
     degree_filters: [],

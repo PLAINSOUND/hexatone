@@ -772,7 +772,17 @@ const App = () => {
   // After Retry, engines may still be coming up (e.g. a SoundFont loading)
   // once the restore itself has returned. Keep saying so for a while.
   const [audioSettling, setAudioSettling] = useState(false);
+  // True from a tap or Retry until its restore returns.
+  const [audioAttemptRunning, setAudioAttemptRunning] = useState(false);
   const audioSettlingTimerRef = useRef(null);
+  // A gesture that starts audio (a tap on the banner, Retry, or the first
+  // interaction's wake) opens one attempt: the banner shows "Starting audio…"
+  // until audio runs, or for 15 s, and never asks for the tap meanwhile.
+  const holdAudioAttempt = useCallback(() => {
+    setAudioSettling(true);
+    clearTimeout(audioSettlingTimerRef.current);
+    audioSettlingTimerRef.current = setTimeout(() => setAudioSettling(false), 15000);
+  }, []);
   // While the audio banner says "Tap anywhere", any tap or key press outside
   // the banner starts or restarts audio. Set each render from the banner state.
   const audioBannerTapRef = useRef(null);
@@ -1065,6 +1075,8 @@ const App = () => {
       setUserHasInteracted(true);
     }
     setAudioWaking(true);
+    // Engines can still be coming up when the wake returns.
+    holdAudioAttempt();
     const wakePromise = (async () => {
       if (isIOS) {
         await primeSharedSampleAudio();
@@ -1081,7 +1093,7 @@ const App = () => {
     });
     audioWakePromiseRef.current = wakePromise;
     await wakePromise;
-  }, [userHasInteracted, usesSharedAudio]);
+  }, [holdAudioAttempt, userHasInteracted, usesSharedAudio]);
 
   const soundSettingsAtClose = useRef(settings);
   soundSettingsAtClose.current = settings;
@@ -1117,9 +1129,11 @@ const App = () => {
   const stopInterruptedManualPlaybackRef = useRef(null);
   const restoreAudioEngines = audioRecovery.restore;
   // Clear the post-Retry "Starting audio…" as soon as audio actually runs.
+  // An attempt never ends while its restore is still running: on Safari the
+  // start prompt does not depend on needsStart, which can already be false.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (audioSettling && !audioRecovery.needsStart()) setAudioSettling(false);
+    if (audioSettling && !audioAttemptRunning && !audioRecovery.needsStart()) setAudioSettling(false);
   });
   const restoreBuiltInAudio = useCallback((options) => {
     stopInterruptedManualPlaybackRef.current?.();
@@ -5962,25 +5976,35 @@ const App = () => {
     status: audioRecovery.status, kind: audioRecovery.kind,
     starting: audioStarting, startPrompt: safariStartPrompt, beforeGesture: !userHasInteracted,
     needsStart: ready && !initialAudioPromptDismissed && audioRecovery.needsStartForBanner,
+    tapAccepted: audioSettling,
   });
+  // A tap or Retry starts one attempt. audioSettling marks it from the moment
+  // of the gesture, before any await, and holds through the SoundFont wait,
+  // engine startup and readiness check. It ends when audio runs (effect above),
+  // or after 15 s, when the banner offers Retry.
+  const settleAudioAttempt = holdAudioAttempt;
   const activateAudio = async () => {
-    if (safariStartPrompt) {
-      await restoreBuiltInAudio({ cycleOnStart: true });
-      setUserHasInteracted(true);
-    } else await restoreBuiltInAudio();
-    if (audioRecovery.needsStart()) {
-      setAudioSettling(true);
-      clearTimeout(audioSettlingTimerRef.current);
-      audioSettlingTimerRef.current = setTimeout(() => setAudioSettling(false), 15000);
+    settleAudioAttempt();
+    setAudioAttemptRunning(true);
+    try {
+      if (safariStartPrompt) {
+        await restoreBuiltInAudio({ cycleOnStart: true });
+        setUserHasInteracted(true);
+      } else await restoreBuiltInAudio();
+    } finally {
+      setAudioAttemptRunning(false);
     }
+    // Engines may still be coming up after the restore returns: keep the
+    // attempt open for another 15 s from here.
+    if (audioRecovery.needsStart()) settleAudioAttempt();
   };
-  // A new stop or start prompt gets its tap again.
-  if (!audioBanner?.tap && audioTapTried) setAudioTapTried(false);
+  // A new stop or start prompt gets its tap again, once the attempt is over.
+  if (!audioBanner?.tap && audioTapTried && !audioSettling) setAudioTapTried(false);
   // One tap is enough when it works. If audio still has not started after a
   // tap, ask for a deliberate Retry instead of restarting on every tap.
   const tapAudio = async () => {
-    await activateAudio();
     setAudioTapTried(true);
+    await activateAudio();
   };
   audioBannerTapRef.current = audioBanner?.tap && !audioTapTried && !audioRecovery.restoring ? tapAudio : null;
   if (audioBanner?.tap && audioTapTried) Object.assign(audioBanner, {

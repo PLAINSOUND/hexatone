@@ -468,6 +468,30 @@ describe("mergePresetIntoSettings", () => {
     expect(merged.lumatone_anchor_channel).toBeUndefined();
   });
 
+  it("resets Modulation Style to the default unless the tuning names one", () => {
+    const previous = { modulation_style: "moveable_do", midiin_controller_override: "generic" };
+    expect(mergePresetIntoSettings(previous, { name: "Plain", scale: ["2/1"] }).modulation_style).toBe("fixed_do");
+    expect(mergePresetIntoSettings({ modulation_style: "fixed_do" },
+      { name: "Moveable", scale: ["2/1"], modulation_style: "moveable_do" }).modulation_style).toBe("moveable_do");
+  });
+
+  it("gives a tuning without its own anchor the controller's saved anchor, not a stale session anchor", () => {
+    localStorage.setItem("lumatone__layout2d__anchor", "26");
+    localStorage.setItem("lumatone__layout2d__anchor_channel", "3");
+    sessionStorage.setItem("midiin_anchor_note", "17");
+    sessionStorage.setItem("midiin_anchor_channel", "11");
+    const base = { midiin_controller_override: "lumatone", midi_passthrough: false };
+    // After a tuning with its own Lumatone anchor, and after one without.
+    for (const previous of [
+      { ...base, midiin_anchor_note: 17, midiin_anchor_channel: 11, lumatone_anchor_note: 17, lumatone_anchor_channel: 11 },
+      { ...base, midiin_anchor_note: 26, midiin_anchor_channel: 3 },
+    ]) {
+      const merged = mergePresetIntoSettings(previous, { name: "Imported Scala", scale: ["2/1"] }, "lumatone");
+      expect([merged.midiin_anchor_note, merged.midiin_anchor_channel]).toEqual([26, 3]);
+    }
+    sessionStorage.clear();
+  });
+
   it("overwrites one preset-specific Lumatone anchor with the next preset-specific Lumatone anchor", () => {
     const firstPreset = mergePresetIntoSettings(
       {

@@ -30,3 +30,22 @@ it("asks for a gesture before the first one, even while sounds load or a restore
   // After a gesture, starting is real.
   expect(audioBannerState({ needsStart: true, starting: true }).message).toBe("Starting audio…");
 });
+
+it("never asks for the tap again while an accepted tap's attempt runs", () => {
+  // Restore returned but audio is not running yet; before and after the first gesture; Safari prompt.
+  for (const state of [
+    { needsStart: true },
+    { needsStart: true, beforeGesture: true },
+    { startPrompt: true, needsStart: true },
+    { kind: "stopped", needsStart: true },
+  ]) {
+    expect(audioBannerState({ ...state, tapAccepted: true })).toEqual({ message: "Starting audio…" });
+  }
+  expect(audioBannerState({ needsStart: true, tapAccepted: true, status: "Restoring audio…", kind: "starting" }))
+    .toEqual({ message: "Restoring audio…" });
+  // A failure still offers Retry and Report.
+  expect(audioBannerState({ needsStart: true, tapAccepted: true, status: "Couldn't restore FluidSynth.", kind: "failed" }))
+    .toEqual({ message: "Couldn't restore FluidSynth.", retry: true, report: true });
+  // Once the attempt ends, a stopped context asks again.
+  expect(audioBannerState({ needsStart: true })).toEqual({ message: TAP_TO_RESTART, tap: true });
+});
