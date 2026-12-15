@@ -90,7 +90,7 @@ describe("TuningLibrary", () => {
         currentModulationLibrary={[]} activeSource="user" activePresetName="Anchored"
         isPresetDirty persistOnReload={false} setPersistOnReload={vi.fn()}
         onLoadUserTuning={onLoad} onSaveUserTuning={onSave} />);
-      fireEvent.click(screen.getByText("Save current settings"));
+      fireEvent.click(screen.getByText("Save"));
       expect(onLoad).not.toHaveBeenCalled();
       expect(onSave).toHaveBeenCalledOnce();
       for (const record of [loadUserTunings()[0], onSave.mock.calls[0][0],
@@ -186,7 +186,7 @@ describe("TuningLibrary", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText("Save current settings"));
+    fireEvent.click(screen.getByText("Save"));
 
     expect(loadUserTunings()).toEqual([
       expect.objectContaining({
@@ -217,7 +217,7 @@ describe("TuningLibrary", () => {
     );
 
     expect(screen.getByLabelText("Tuning name").value).toBe("Built A *");
-    expect(screen.getByText("Save current settings in user library")).toBeTruthy();
+    expect(screen.getByText("Save")).toBeTruthy();
   });
 
   it("keeps save attached to the loaded user tuning after renaming", () => {
@@ -242,7 +242,7 @@ describe("TuningLibrary", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText("Save current settings"));
+    fireEvent.click(screen.getByText("Save"));
 
     expect(loadUserTunings().map((entry) => entry.name)).toEqual(["Beta"]);
     expect(screen.getByRole("combobox", { name: "User tunings" }).value).toBe("Beta");
@@ -289,7 +289,7 @@ describe("TuningLibrary", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText("Save current settings"));
+    fireEvent.click(screen.getByText("Save"));
     fireEvent.click(screen.getByText("Save as copy"));
 
     expect(loadUserTunings().map((entry) => entry.name)).toEqual(["Workspace", "Workspace 2"]);

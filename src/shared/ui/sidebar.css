@@ -941,8 +941,32 @@ td.scale-color-col .color-input {
   margin-top: 0.25em;
 }
 
-.workspace-export__summary {
-  margin: 0.25em 0 0;
+/* Export and import reports put Saved, Renamed and the rest on lines of their own. */
+#sidebar .workspace-export p.preset-notice {
+  white-space: pre-line;
+}
+
+/* Import Workspace preview: one row per library, then options and actions.
+   Rows and checkboxes are spaced like the HEJI Anchor toggles. */
+.workspace-import {
+  margin-top: 0.25em;
+}
+
+#sidebar .workspace-import__row {
+  margin-top: 0.45em;
+}
+
+#sidebar .workspace-import label.workspace-import__option {
+  margin-top: 0.45em;
+  line-height: 1.5em;
+}
+
+#sidebar .workspace-import__row em {
+  color: var(--color-text-help);
+}
+
+.workspace-import__actions {
+  margin-top: 0.75em;
 }
 
 .restore-on-reload__heading,

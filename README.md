@@ -39,6 +39,8 @@ Features include:
 - a HEJI entry palette for building and copying exact spellings up to 47-limit
 - built-in tunings, Scala import/export, and user presets
 - built-in and user sequence libraries with save, load, and export support
+- user libraries of tunings, sequences, sounds and keybinding sets, with import, export and one-file workspace export and import
+- scale degree filters saved with each tuning, shown as Lumatone key colours or used as a Continuum raster
 - scale editing, including note names and colours
 - live retuning of scale degrees and reference frequency
 - rationalisation and modulation
@@ -99,8 +101,16 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 
 ## Version history
 
-### 3.3.5 _(14 December 2026, dev)_
+### 3.3.5 _(15 December 2026, dev)_
 
+- Workspace files: `Export Workspace` and `Import Workspace`, in `Export & Reload Options` (formerly Restore on Reload), save and open all four user libraries (tunings, sequences, sounds, keybinding sets) with the item open in each. Export can first save unsaved work in each tab. Import shows a preview and lets you add to, replace or skip each library, keeps keybindings pointing at renamed tunings and sounds, and can open the file's selected items. Each tab's `Open File(s)` also reads its own library from a workspace file.
+- The four libraries now import and export the same way. Import adds and never overwrites (a taken or built-in name becomes `Name 2`), skips unreadable files and names them in a report. `Export` asks `Save first?` when there are unsaved changes, and `Export All` writes a whole library. Sequence and sound files are now typed.
+- Each user library can be sorted A–Z or kept in a custom order (↑ ↓ beside the menu); Next/Previous keybindings and exports follow the menu order.
+- Scale Degree Filters, above the scale table, edit the tuning's filters and choose one active filter for all controllers. The Lumatone and Continuum panels choose from the same filters and decide whether to apply them; `All Keys Dark`, `Include Degree 0` and the raster options stay per controller. `Auto-Generate from Snapshots` and `Select with Snapshot` are global. Earlier settings carry over.
+- The HEJI Anchor appears in Scale Settings only while Key Labels are set to HEJI.
+- Scala imports take their name from the first comment line only when it names a .scl or .ascl file; otherwise from the file name.
+- Fixed a built-in sound showing as edited before a SoundFont was loaded.
+- Even row spacing in the library fieldsets and in Copy & Insert.
 - Shared tuning URLs now include the short description, modulation library, Exquis layout steps and controller-specific anchors.
 - Opening a URL with unrelated query parameters now restores saved settings normally. Editing a tuning preserves those parameters.
 

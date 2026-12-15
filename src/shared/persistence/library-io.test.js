@@ -87,6 +87,13 @@ describe("parseLibraryRecords", () => {
 });
 
 describe("uniqueLibraryName", () => {
+  it("keeps a number that belongs to the name and counts copies in brackets", () => {
+    expect(uniqueLibraryName("Pelog 12", ["Pelog 12"])).toBe("Pelog 12 (2)");
+    expect(uniqueLibraryName("Pelog 12", ["Pelog 12", "Pelog 12 (2)"])).toBe("Pelog 12 (3)");
+    expect(uniqueLibraryName("Pelog 12 (2)", ["Pelog 12", "Pelog 12 (2)"])).toBe("Pelog 12 (3)");
+    expect(uniqueLibraryName("Pelog 12", ["Pelog 12"], { maxLength: 10 })).toBe("Pelog (2)");
+  });
+
   it("keeps a free name and numbers a taken or built-in one", () => {
     expect(uniqueLibraryName("Pelog", [])).toBe("Pelog");
     expect(uniqueLibraryName("Pelog", ["Pelog"])).toBe("Pelog 2");
@@ -97,7 +104,8 @@ describe("uniqueLibraryName", () => {
   });
 
   it("continues a trailing number and uses the fallback for blank names", () => {
-    expect(uniqueLibraryName("Set 4", ["Set 4"])).toBe("Set 5");
+    expect(uniqueLibraryName("Set 4", ["Set", "Set 4"])).toBe("Set 5");
+    expect(uniqueLibraryName("Set 4", ["Set", "Set 4", "Set 5"])).toBe("Set 6");
     expect(uniqueLibraryName("  ", ["User Tuning"], { fallback: "User Tuning" })).toBe("User Tuning 2");
   });
 

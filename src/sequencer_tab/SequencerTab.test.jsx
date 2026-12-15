@@ -1293,7 +1293,7 @@ describe("Sequencer", () => {
     );
     globalThis.IntersectionObserver = originalIntersectionObserver;
 
-    expect(screen.getAllByRole("button", { name: "Save current sequence" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(2);
     const stickySaveRow = document.querySelector(".sequencer-fieldset__save-row");
     expect(stickySaveRow?.querySelector(".sequencer-fieldset__save-status")?.textContent).toBe(
       "Edited",
@@ -5246,7 +5246,7 @@ describe("Sequencer", () => {
     fireEvent.input(bar2Numerator, { currentTarget: { value: "3" }, target: { value: "3" } });
     fireEvent.input(bar2Denominator, { currentTarget: { value: "2" }, target: { value: "2" } });
 
-    fireEvent.click(screen.getAllByText("Save current sequence")[0]);
+    fireEvent.click(screen.getAllByText("Save")[0]);
 
     expect(loadUserSequences()[0].bars).toEqual([
       { id: 1, position: 1, numerator: 4, denominator: 4 },

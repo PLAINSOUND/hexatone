@@ -91,11 +91,11 @@ const TuningLibrary = ({
   const showWorkspaceActions = !!activeSource || (hasWorkspace && !!tuningName);
   const saveLabel =
     activeSource === "builtin"
-      ? "Save current settings in user library"
+      ? "Save"
       : existingUserTuning &&
           (!attachedUserTuning || existingUserTuning.name !== attachedUserTuning.name)
-        ? "Save current settings and overwrite user preset"
-        : "Save current settings";
+        ? "Save and overwrite"
+        : "Save";
   const dirtyBuffer = activeSource
     ? !!isPresetDirty || tuningName !== activePresetName
     : !!(hasWorkspace || tuningName || settings.description);

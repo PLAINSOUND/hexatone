@@ -146,7 +146,7 @@ describe("Scale panel — default state", () => {
         primaryTuningSaveVisible={false}
         tuningSaveActionState={{
           visible: true,
-          label: "Save current settings",
+          label: "Save",
           action: save,
         }}
       />,
@@ -155,7 +155,7 @@ describe("Scale panel — default state", () => {
     const scaleActions = screen
       .getByRole("button", { name: /edit scala file/i })
       .closest(".settings-form__action-group");
-    const stickySave = screen.getByRole("button", { name: "Save current settings" });
+    const stickySave = screen.getByRole("button", { name: "Save" });
 
     expect(
       scaleActions.compareDocumentPosition(stickySave) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -173,13 +173,13 @@ describe("Scale panel — default state", () => {
         primaryTuningSaveVisible
         tuningSaveActionState={{
           visible: true,
-          label: "Save current settings",
+          label: "Save",
           action: vi.fn(),
         }}
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Save current settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   it("does not show the scala import textarea initially", () => {

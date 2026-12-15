@@ -66,7 +66,6 @@ const errorText = (error, fallback) => {
  */
 export function parseLibraryRecords(text, fileName, { kind, normalize, accepts = () => true, itemLabel = kind.label }) {
   const records = [];
-  const skipped = [];
   let value;
   try {
     value = JSON.parse(text);
@@ -82,6 +81,16 @@ export function parseLibraryRecords(text, fileName, { kind, normalize, accepts =
       return { records, skipped: [{ source: fileName, reason: `no ${itemLabel}s in this workspace.` }] };
     value = section.records;
   }
+  return parseLibraryValue(value, fileName, { kind, normalize, accepts, itemLabel });
+}
+
+/**
+ * Checks and normalizes records already read from JSON: one record or an
+ * array. Used by parseLibraryRecords and by Import Workspace for each section.
+ */
+export function parseLibraryValue(value, fileName, { kind, normalize, accepts = () => true, itemLabel = kind.label }) {
+  const records = [];
+  const skipped = [];
   const isArray = Array.isArray(value);
   const items = isArray ? value : [value];
   if (!items.length) return { records, skipped: [{ source: fileName, reason: `no ${itemLabel}s found.` }] };
@@ -118,11 +127,21 @@ export function uniqueLibraryName(base, taken, { reserved = [], maxLength = Infi
     `${stem.slice(0, Math.max(0, maxLength - ending.length)).trimEnd()}${ending}`;
   const raw = fit(String(base ?? "").trim() || fallback);
   if (!used.has(raw)) return raw;
-  const match = raw.match(/^(.*?)\s+(\d+)$/);
-  const stem = match ? match[1] : raw;
-  let suffix = match ? Number(match[2]) + 1 : 2;
-  while (used.has(fit(stem, ` ${suffix}`))) suffix += 1;
-  return fit(stem, ` ${suffix}`);
+  // "Pelog (2)" continues its bracketed copy number.
+  const bracketed = raw.match(/^(.*?)\s+\((\d+)\)$/);
+  if (bracketed) return numbered(bracketed[1], Number(bracketed[2]) + 1, (n) => ` (${n})`);
+  // "Default 5" continues its number only when "Default" exists too, so the
+  // number is a copy number; "Pelog 12" keeps its own number: "Pelog 12 (2)".
+  const plain = raw.match(/^(.*?)\s+(\d+)$/);
+  if (plain && used.has(plain[1])) return numbered(plain[1], Number(plain[2]) + 1, (n) => ` ${n}`);
+  if (plain) return numbered(raw, 2, (n) => ` (${n})`);
+  return numbered(raw, 2, (n) => ` ${n}`);
+
+  function numbered(stem, first, ending) {
+    let suffix = first;
+    while (used.has(fit(stem, ending(suffix)))) suffix += 1;
+    return fit(stem, ending(suffix));
+  }
 }
 
 /**
@@ -168,6 +187,36 @@ export function libraryExportFile(kind, records, name, { indent = 2 } = {}) {
   return {
     json: JSON.stringify(value, null, indent || undefined),
     filename: `${exportFilename(name, kind.label)}.json`,
+  };
+}
+
+/**
+ * Asks where to save a JSON file. Returns { write(json), download }, or null
+ * when the user cancels. Where the browser has no save picker (Firefox,
+ * Safari, Brave) the file is downloaded (download: true), and a cancel in the
+ * browser's own download dialog cannot be seen.
+ */
+export async function pickJsonSaveTarget(filename) {
+  const picker = typeof window !== "undefined" ? window.showSaveFilePicker : undefined;
+  const download = { write: (json) => downloadJson({ json, filename }), download: true };
+  if (typeof picker !== "function") return download;
+  let handle;
+  try {
+    handle = await picker.call(window, {
+      suggestedName: filename,
+      types: [{ description: "JSON file", accept: { "application/json": [".json"] } }],
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") return null;
+    // Blocked (no user gesture, cross-origin frame): fall back to a download.
+    return download;
+  }
+  return {
+    write: async (json) => {
+      const writable = await handle.createWritable();
+      await writable.write(json);
+      await writable.close();
+    },
   };
 }
 

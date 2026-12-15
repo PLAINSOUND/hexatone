@@ -180,7 +180,7 @@ describe("SequenceLibrary", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText("Save current sequence"));
+    fireEvent.click(screen.getByText("Save"));
 
     const stored = loadUserSequences();
     expect(stored).toHaveLength(1);
@@ -218,7 +218,7 @@ describe("SequenceLibrary", () => {
       );
     });
 
-    fireEvent.click(screen.getByText("Save current sequence"));
+    fireEvent.click(screen.getByText("Save"));
 
     await waitFor(() => {
       expect(onSaveActionStateChange).toHaveBeenLastCalledWith(
@@ -245,7 +245,7 @@ describe("SequenceLibrary", () => {
     expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["Export gate"]);
     expect(downloads).toEqual(["export-gate.json"]);
 
-    await waitFor(() => expect(screen.getByText("Save current sequence")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Save")).toBeTruthy());
     fireEvent.click(screen.getByText("Export .json"));
     expect(screen.queryByText("Save first?")).toBeNull();
     expect(downloads).toEqual(["export-gate.json", "export-gate.json"]);
@@ -322,7 +322,7 @@ describe("SequenceLibrary", () => {
 
     expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe("__draft__");
     expect(screen.getByRole("option", { name: "Unsaved sequence" })).toBeTruthy();
-    expect(screen.getByText("Save current sequence and overwrite")).toBeTruthy();
+    expect(screen.getByText("Save and overwrite")).toBeTruthy();
   });
 
   it("saves a copy under a unique name", () => {
@@ -354,7 +354,7 @@ describe("SequenceLibrary", () => {
     expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe("FALL 2");
   });
 
-  it("increments an existing numeric suffix when saving a sequence copy", () => {
+  it("keeps a name's own number and counts the copy in brackets", () => {
     localStorage.setItem(
       "hexatone_user_sequences",
       JSON.stringify([
@@ -376,8 +376,8 @@ describe("SequenceLibrary", () => {
 
     fireEvent.click(screen.getByText("Save as copy"));
 
-    expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["FALL 2", "FALL 3"]);
-    expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe("FALL 3");
+    expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["FALL 2", "FALL 2 (2)"]);
+    expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe("FALL 2 (2)");
   });
 
   it("keeps save attached to the loaded user sequence after renaming", () => {
@@ -402,7 +402,7 @@ describe("SequenceLibrary", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText("Save current sequence"));
+    fireEvent.click(screen.getByText("Save"));
 
     expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["Beta"]);
     expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe("Beta");
@@ -480,7 +480,7 @@ describe("SequenceLibrary", () => {
     expect(screen.getByRole("combobox", { name: "Built-in sequences" })).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "User sequences" })).toBeNull();
     expect(screen.queryByRole("option", { name: "Unsaved sequence" })).toBeNull();
-    expect(screen.queryByText("Save current sequence")).toBeNull();
+    expect(screen.queryByText("Save")).toBeNull();
   });
 
   it("saves a named sequence with metadata and no snapshots", () => {
@@ -496,7 +496,7 @@ describe("SequenceLibrary", () => {
     );
 
     expect(screen.getByRole("option", { name: "Unsaved sequence" })).toBeTruthy();
-    fireEvent.click(screen.getByText("Save current sequence"));
+    fireEvent.click(screen.getByText("Save"));
 
     expect(loadUserSequences()).toEqual([
       expect.objectContaining({
@@ -653,8 +653,8 @@ describe("SequenceLibrary", () => {
     expect(loadUserSequences()).toEqual([]);
     expect(screen.getByRole("combobox", { name: "Built-in sequences" })).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "User sequences" })).toBeNull();
-    expect(screen.queryByText("Save current sequence")).toBeNull();
-    expect(screen.queryByText("Save current sequence and overwrite")).toBeNull();
+    expect(screen.queryByText("Save")).toBeNull();
+    expect(screen.queryByText("Save and overwrite")).toBeNull();
   });
 
   it("hides Delete when no user sequence is selected", () => {
@@ -705,7 +705,7 @@ describe("SequenceLibrary", () => {
       />,
     );
 
-    fireEvent.click(screen.getByText("Save current sequence in user library"));
+    fireEvent.click(screen.getByText("Save"));
 
     expect(screen.getByRole("combobox", { name: "Built-in sequences" }).value).toBe("");
     expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe(
@@ -733,11 +733,11 @@ describe("SequenceLibrary", () => {
       />,
     );
 
-    expect(screen.getByText("Save current sequence in user library")).toBeTruthy();
+    expect(screen.getByText("Save")).toBeTruthy();
     expect(onSaveActionStateChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
         visible: true,
-        label: "Save current sequence in user library",
+        label: "Save",
         status: "",
       }),
     );
@@ -777,8 +777,8 @@ describe("SequenceLibrary", () => {
       />,
     );
 
-    expect(screen.getByText("Save current sequence in user library")).toBeTruthy();
-    expect(screen.queryByText("Save current sequence and overwrite")).toBeNull();
+    expect(screen.getByText("Save")).toBeTruthy();
+    expect(screen.queryByText("Save and overwrite")).toBeNull();
   });
 
   it("does not warn when switching from a clean saved user sequence to a built-in sequence with the same name", () => {

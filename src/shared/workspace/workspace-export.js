@@ -9,7 +9,7 @@
  * library's Export All, so each tab's Open File(s) can read its own section.
  */
 import { fileTypeTag, WORKSPACE_FILE } from "../persistence/file-types.js";
-import { downloadJson, uniqueLibraryName } from "../persistence/library-io.js";
+import { pickJsonSaveTarget, uniqueLibraryName } from "../persistence/library-io.js";
 import { orderedLibrary, saveLibraryRecord } from "../persistence/library-order.js";
 import { loadUserTunings, saveUserTunings, TUNING_LIBRARY } from "../../hexatone_tab/user-tunings.js";
 import { normalizeTuningRecord, settingsToTuningRecord, tuningLibrarySettings } from "../../hexatone_tab/tuning-record.js";
@@ -253,12 +253,22 @@ export function workspaceFile(source, { writtenBy = "Hexatone", savedSelections 
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+const workspaceFileName = () => `hexatone-workspace-${today()}.json`;
 
 /**
- * Saves the chosen areas, writes the file and returns the report text.
+ * Asks where to save, then saves the chosen areas, writes the file and
+ * returns the report text. Returns null when the user cancels the save
+ * dialog; nothing is saved then. target: a save target already chosen,
+ * so the dialog can open straight from the click.
  * save: the area ids to save first; other unsaved areas are left out.
+ * download: a test hook that replaces the save dialog.
  */
-export async function exportWorkspace(source, { save = [], unsaved = [], writtenBy, download = downloadJson } = {}) {
+export async function exportWorkspace(source, { save = [], unsaved = [], writtenBy, download, target: chosen } = {}) {
+  const filename = workspaceFileName();
+  const target = download
+    ? { write: (json) => download({ json, filename }) }
+    : chosen ?? await pickJsonSaveTarget(filename);
+  if (!target) return null;
   const saved = [];
   const renamed = [];
   const failed = [];
@@ -275,17 +285,18 @@ export async function exportWorkspace(source, { save = [], unsaved = [], written
     }
   }
   const file = workspaceFile(source, { writtenBy, savedSelections });
-  download({ json: JSON.stringify(file), filename: `hexatone-workspace-${today()}.json` });
+  await target.write(JSON.stringify(file));
   const leftOut = unsaved.filter((item) => !savedSelections[item.id]).map((item) => `${item.label} “${item.name}”`);
-  return workspaceReport(file, { saved, renamed, leftOut, failed });
+  return workspaceReport(file, { saved, renamed, leftOut, failed, download: !!target.download });
 }
 
-export function workspaceReport(file, { saved = [], renamed = [], leftOut = [], failed = [] } = {}) {
+/** download: the file went to the browser's downloads, which cannot report a cancel. */
+export function workspaceReport(file, { saved = [], renamed = [], leftOut = [], failed = [], download = false } = {}) {
   const counts = WORKSPACE_AREAS.map((area) => ({ count: file.sections[area.id].records.length, plural: area.plural }));
-  const parts = [`Exported workspace: ${countsText(counts)}.`];
+  const parts = [`${download ? "Workspace download started" : "Exported workspace"}: ${countsText(counts)}.`];
   if (saved.length) parts.push(`Saved: ${saved.join(", ")}.`);
   if (renamed.length) parts.push(`Renamed: ${renamed.join(", ")}.`);
   if (leftOut.length) parts.push(`Not included (unsaved): ${leftOut.join(", ")}.`);
   if (failed.length) parts.push(`Not saved: ${failed.join("; ")}.`);
-  return parts.join(" ");
+  return parts.join("\n");
 }

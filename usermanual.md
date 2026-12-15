@@ -1,6 +1,6 @@
 # User Manual
 
-Updated: 2026-12-11
+Updated: 2026-12-15
 
 ## About
 
@@ -229,6 +229,8 @@ HEJI labels follow the spelling settings below, with either JI accidentals or te
 
 ### HEJI Spelling
 
+The `HEJI Anchor (Spelling with 0¢ Deviation)` fields appear in Scale Settings while `Key Labels` are set to `HEJI`.
+
 Set a spelling reference with 0¢ deviation. It need not belong to the scale, but it is defined relative to scale degree 0 (1/1). If that relationship is not a ratio, notation uses tempered accidentals with cents. If it is a ratio, rational scale degrees get HEJI accidentals unless `Tempered Accidentals Only` is selected.
 
 Four linked fields define the reference; editing one updates the others where possible:
@@ -426,7 +428,20 @@ Each enabled engine has a `Timing` fader below its switch (in the SoundFont Play
 
 SoundFont files are stored separately: recall uses a browser copy if there is one, or asks you for the bank. Default and Baroque Organ use the full Organ bank on desktop, for its larger set of presets, and the smaller Gedackt and Principal banks on phones and tablets; each uses the other bank when its preferred one is not in the browser. Recalling a sound doesn’t change the tuning or MIDI connections.
 
-`Restore on Reload`, at the top of the HEXATONE, SEQUENCER, SOUNDS, MIDI and BIND tabs, chooses what a reload brings back: `Tunings`, `Sequences`, `Built-in Sounds`, `Keep downloaded SoundFonts`, `MIDI settings` and `Keybindings`. All are on by default, and each tab shows the same choices. `Select All` and `Select None` change them together. Reloading with `MIDI settings` unchecked resets MIDI routing and controller preferences for all controllers, including disconnected devices. Bypass Bend starts off, so pitch bend is active. With MIDI restoration enabled, each controller recalls its saved preference.
+`Export & Reload Options`, at the top of the HEXATONE, SEQUENCER, SOUNDS, MIDI and BIND tabs, holds `Export Workspace` and `Import Workspace` (see [Libraries and Workspace Files](#manual-libraries-and-workspace-files)) and, below a divider, `Restore on Reload`. It chooses what a reload brings back: `Tunings`, `Sequences`, `Built-in Sounds`, `Keep downloaded SoundFonts`, `MIDI settings` and `Keybindings`. All are on by default, and each tab shows the same choices. `Select All` and `Select None` change them together. Reloading with `MIDI settings` unchecked resets MIDI routing and controller preferences for all controllers, including disconnected devices. Bypass Bend starts off, so pitch bend is active. With MIDI restoration enabled, each controller recalls its saved preference.
+
+### Libraries and Workspace Files
+
+User Tunings, User Sequences, User Sounds and keybinding sets are kept in four libraries in browser storage, and all four import and export the same way.
+
+- Order: beside each user menu, `A–Z` sorts by name (the default) and `Custom` keeps your order; in Custom, ↑ and ↓ move the selected item. Next/Previous keybindings, `Export All` and workspace files follow the menu order.
+- `Open File(s)` adds items and never overwrites: a name already in use, or a built-in name, gets a number (`Pelog 2`); a name that already ends in its own number gets one in brackets (`Pelog 12 (2)`). Unreadable files or entries are skipped and named in the report; the rest still import. User Tunings also read Scala `.scl` and `.ascl` files and folders. Each tab's `Open File(s)` also reads a workspace file and takes only its own library from it.
+- `Export` saves the open item as a file. With unsaved changes it asks `Save first?`: `Save and export` saves to the library (a built-in sound or keybinding set as a copy) and exports what was saved; `Cancel` changes nothing.
+- `Export All` writes the whole user library in menu order as one file.
+
+`Export Workspace` writes one file, `hexatone-workspace-YYYY-MM-DD.json`, with all four libraries and the item open in each. Where the browser offers a save dialog (Chrome, Edge), cancelling it saves and exports nothing, and the report appears once the file is written. Elsewhere (Firefox, Safari, Brave) the file downloads and the report reads `Workspace download started`: the page cannot tell whether a download dialog was cancelled, and unsaved work has already been saved by then. Export is unavailable while an import preview is open. The `Current Workspace:` line below the buttons shows what it would hold. A workspace holds saved items only: with `Automatically save current tabs` on, unsaved work in each tab (named in brackets) is saved to its library first; off, it is left out and the report names it. Saving from here never overwrites a saved item; a taken name gets a number.
+
+`Import Workspace` reads such a file and shows a preview before anything changes. For each library choose `Add` (the default), `Replace` or `Skip`. Added items with taken names get a number, and the file's keybinding sets follow renamed tunings and sounds; keybindings that recall a tuning or sound missing after import are listed. `Replace` asks for confirmation before removing saved items. `Load Tabs` opens the file's selected tuning, sequence and sound after import, and `Load Keybinding` switches to its keybinding set; a note warns when this replaces unsaved work. All libraries are saved together: if browser storage is full, nothing changes. Built-ins are never changed. MIDI setup, preferences and SoundFont files are not part of a workspace yet; load the banks a sound needs separately.
 
 ### Built-in DSF Synthesis
 

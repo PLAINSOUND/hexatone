@@ -305,10 +305,10 @@ const SequenceLibrary = ({
   const builtInMenuValue = activeSource === "builtin" ? activeBuiltInName : "";
   const saveLabel =
     activeSource === "builtin"
-      ? "Save current sequence in user library"
+      ? "Save"
       : nameCollision
-        ? "Save current sequence and overwrite"
-        : "Save current sequence";
+        ? "Save and overwrite"
+        : "Save";
 
   const commitSequences = useCallback((next) => {
     saveUserSequences(next);

@@ -126,8 +126,8 @@ describe("unsaved work", () => {
     const file = JSON.parse(download.mock.calls[0][0].json);
     expect(download.mock.calls[0][0].filename).toMatch(/^hexatone-workspace-\d{4}-\d{2}-\d{2}\.json$/);
     expect(file.sections.tunings.selected).toEqual({ source: "user", name: "Alpha 2" });
-    expect(report).toBe("Exported workspace: 2 tunings, 0 sequences, 0 sounds, 0 keybinding sets. " +
-      "Saved: Tuning “Alpha 2”. Renamed: Alpha → Alpha 2. Not included (unsaved): Sequence “Draft”.");
+    expect(report).toBe("Exported workspace: 2 tunings, 0 sequences, 0 sounds, 0 keybinding sets.\n" +
+      "Saved: Tuning “Alpha 2”.\nRenamed: Alpha → Alpha 2.\nNot included (unsaved): Sequence “Draft”.");
   });
 
   it("saves a new sequence and an edited built-in keybinding set as a copy", async () => {

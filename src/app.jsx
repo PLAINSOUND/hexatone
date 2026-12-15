@@ -5657,6 +5657,8 @@ const App = () => {
       activePresetName,
       isPresetDirty,
       onSaved: onSaveCustomPreset,
+      onLoadBuiltin: onLoadBuiltinPreset,
+      onLoadUser: onLoadCustomPreset,
     },
     sequence: {
       name: activeSequenceName,
@@ -5673,12 +5675,14 @@ const App = () => {
       bars: sequenceBars,
       repeats: sequenceRepeats,
       onSaved: onSequenceSaved,
+      onLoad: onLoadSequence,
     },
     sound: {
       settings: soundSession.settings?.(settings) ?? settings,
       mixer: soundSession.mixerValues?.(),
       bankMix: soundRecall.bankMix,
       markSaved: soundRecall.markSaved,
+      recall: soundRecall.recall,
     },
     bindings: keybindings,
   });

@@ -1,5 +1,5 @@
 /**
- * Export Workspace, in Export & Reload Options. Shows what the file would
+ * Export Workspace and Import Workspace, in Export & Reload Options. Shows what the file would
  * hold: the saved items per library, and the names of any unsaved work, which
  * "Automatically save current tabs" saves to its library first (otherwise it
  * is left out). The preview is
@@ -8,7 +8,9 @@
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { readWorkspaceSource } from "../workspace/workspace-source.js";
+import { pickJsonSaveTarget } from "../persistence/library-io.js";
 import { LibraryMessage, useLibraryMessage } from "./library-actions.jsx";
+import { useWorkspaceImport } from "./workspace-import.jsx";
 
 const loadExport = () => import("../workspace/workspace-export.js");
 const writtenBy = `Hexatone ${import.meta.env.VITE_APP_VERSION ?? ""}`.trim();
@@ -24,6 +26,9 @@ export default function WorkspaceExportPanel() {
   const [preview, setPreview] = useState(null);
   // Save unsaved work in every area before export; remembered, on by default.
   const [autosave, setAutosave] = useState(readAutosave);
+  const workspaceImport = useWorkspaceImport({
+    setMessage: (next) => { setMessage(next); void refresh(true); }, setError, busy, setBusy,
+  });
   const lastRefresh = useRef(0);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
@@ -46,14 +51,18 @@ export default function WorkspaceExportPanel() {
     setBusy(true);
     setError("");
     try {
+      // The save dialog opens first, straight from the click: browsers refuse
+      // it once other work has run. A cancel there saves and reports nothing.
+      const target = await pickJsonSaveTarget(`hexatone-workspace-${new Date().toISOString().slice(0, 10)}.json`);
+      if (!target) return;
       const { exportWorkspace, findUnsavedWork } = await loadExport();
       const source = readWorkspaceSource();
       if (!source) throw new Error("The workspace is still loading. Try again in a moment.");
       // Check again: the work may have changed since the preview.
       const unsaved = await findUnsavedWork(source);
       const save = autosave ? unsaved.map((item) => item.id) : [];
-      const text = await exportWorkspace(source, { unsaved, save, writtenBy });
-      setMessage({ text, isError: false });
+      const text = await exportWorkspace(source, { unsaved, save, writtenBy, target });
+      if (text) setMessage({ text, isError: false });
     } catch (error) {
       setError(error.message);
     } finally {
@@ -70,12 +79,15 @@ export default function WorkspaceExportPanel() {
   return (
     <div class="workspace-export" onPointerEnter={() => void refresh()} onFocusCapture={() => void refresh()}>
       <div class="preset-actions workspace-export__actions">
-        <button type="button" class="preset-action-btn" disabled={busy} onClick={() => void exportNow()}>
+        <button type="button" class="preset-action-btn" disabled={busy || !!workspaceImport.panel}
+          onClick={() => void exportNow()}>
           Export Workspace
         </button>
+        {workspaceImport.button}
       </div>
-      {preview && <p class="settings-form__feedback workspace-export__summary">{preview.summary}</p>}
-      <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
+      {workspaceImport.panel}
+      {!workspaceImport.panel && preview && <p class="settings-form__feedback workspace-export__summary">Current Workspace: {preview.summary}</p>}
+      {!workspaceImport.panel && <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
         <label class="settings-form__checkbox-row settings-form__reload-checkbox"
           title="Saves unsaved work in each tab to its library before export. Off, unsaved work is left out.">
           <input type="checkbox" checked={autosave} onChange={(event) => changeAutosave(event.currentTarget.checked)} />
@@ -84,7 +96,7 @@ export default function WorkspaceExportPanel() {
             {preview?.unsaved.length > 0 && ` (${preview.unsaved.map((item) => item.name).join(", ")})`}
           </em>
         </label>
-      </div>
+      </div>}
       <LibraryMessage message={message} />
     </div>
   );
