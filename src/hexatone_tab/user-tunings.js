@@ -8,7 +8,7 @@
  * parsing imported tuning JSON into normalized tuning records.
  */
 import { isPresetTuningName } from "./preset-tunings/index.js";
-import { normalizeTuningRecord } from "./tuning-record.js";
+import { normalizeTuningRecord, tuningFileRecord } from "./tuning-record.js";
 import { TUNING_FILE } from "../shared/persistence/file-types.js";
 import { parseLibraryRecords, uniqueLibraryName } from "../shared/persistence/library-io.js";
 import { fileToPreset } from "../shared/tuning/parse-scale.js";
@@ -95,4 +95,5 @@ export const TUNING_LIBRARY = Object.freeze({
   parseFile: parseTuningFile,
   reserved: isPresetTuningName,
   fallback: "User Tuning",
+  toFile: (record) => tuningFileRecord(record),
 });

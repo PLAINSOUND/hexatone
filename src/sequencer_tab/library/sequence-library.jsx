@@ -1,7 +1,8 @@
 import { decodeSequenceFile, encodeSequenceFile } from "./sequence-file.js";
 import PresetInfo from "../../shared/ui/preset-info.jsx";
 import KeepScreenAwake from "../../shared/ui/keep-screen-awake.jsx";
-import { importLibraryFiles, parseLibraryRecords, uniqueLibraryName } from "../../shared/persistence/library-io.js";
+import { downloadJson, importLibraryFiles, libraryExportFile, parseLibraryRecords, uniqueLibraryName } from "../../shared/persistence/library-io.js";
+import { ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../../shared/ui/library-actions.jsx";
 // SequenceLibrary owns the built-in and user sequence pickers.
 // It mirrors the Hexatone tuning-library workflow inside the Sequencer tab:
 // recall, save, save-as-copy, import, delete, and dirty-state confirmation for
@@ -10,8 +11,7 @@ import { importLibraryFiles, parseLibraryRecords, uniqueLibraryName } from "../.
 import { createRef } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
-import { exportFilename } from "../../shared/persistence/export-filename.js";
-import { SEQUENCE_FILE } from "../../shared/persistence/file-types.js";
+import { fileTypeTag, SEQUENCE_FILE } from "../../shared/persistence/file-types.js";
 import { cloneJsonValue } from "../../shared/persistence/clone-json-value.js";
 import { orderLibrary, replaceInLibrary } from "../../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../../shared/ui/library-order-controls.jsx";
@@ -112,21 +112,10 @@ export const SEQUENCE_LIBRARY = Object.freeze({
   accepts: (record) => Array.isArray(record.snapshots),
   reserved: [...presetSequenceNames],
   fallback: "User Sequence",
+  // Compact v7 scores; a whole library can be large.
+  toFile: (record) => ({ ...fileTypeTag(SEQUENCE_FILE), ...encodeSequenceFile(record) }),
+  exportIndent: 0,
 });
-
-function downloadFile(content, filename, mimeType = "application/json") {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function safeName(name) {
-  return exportFilename(name, "sequence");
-}
 
 function uniqueSequenceName(baseName, takenNames) {
   return uniqueLibraryName(baseName, takenNames, SEQUENCE_LIBRARY);
@@ -177,8 +166,7 @@ const SequenceLibrary = ({
   const [orderMode] = useLibraryOrder("sequences");
   const orderedSavedSequences = useMemo(() => orderLibrary(savedSequences, orderMode), [savedSequences, orderMode]);
   // One message line: errors, and the report after an import.
-  const [message, setMessage] = useState(null);
-  const setError = useCallback((text) => setMessage(text ? { text, isError: true } : null), []);
+  const [message, setMessage, setError] = useLibraryMessage();
   const [confirmClear, setConfirmClear] = useState(false);
   const [loadedBuiltInSequence, setLoadedBuiltInSequence] = useState(null);
   const [loadingBuiltInName, setLoadingBuiltInName] = useState("");
@@ -429,6 +417,7 @@ const SequenceLibrary = ({
     commitSequences(next);
     setError("");
     onSequenceSaved?.(record.name);
+    return record;
   }, [
     activeSavedSequence,
     buildWorkspaceRecord,
@@ -455,21 +444,24 @@ const SequenceLibrary = ({
     onSequenceSaved?.(record.name);
   }, [buildWorkspaceRecord, commitSequences, onSequenceSaved, savedSequences, sequenceName, setError]);
 
-  const handleExport = () => {
-    if (!exportReady) {
-      setError("Save the sequence before exporting.");
-      return;
-    }
-    if (!sequenceName) {
-      setError("Please enter a Sequence Name first.");
-      return;
-    }
-    const record = buildWorkspaceRecord(sequenceName);
+  // Export writes a saved sequence: the user library entry, or an unchanged
+  // built-in. Unsaved changes are saved first (handleSaveAndExport).
+  const exportSequence = (record) => {
     if (!record) {
       setError("There is no valid sequence to export.");
       return;
     }
-    downloadFile(JSON.stringify(encodeSequenceFile(record)), `${safeName(sequenceName)}.json`);
+    setError("");
+    downloadJson(libraryExportFile(SEQUENCE_LIBRARY.kind, SEQUENCE_LIBRARY.toFile(record), record.name,
+      { indent: SEQUENCE_LIBRARY.exportIndent }));
+  };
+  const handleExport = () => {
+    if (!exportReady) return;
+    exportSequence(activeSource === "builtin" ? buildWorkspaceRecord(sequenceName) : activeSavedSequence);
+  };
+  const handleSaveAndExport = () => {
+    const record = handleSave();
+    if (record) exportSequence(record);
   };
 
   useEffect(() => {
@@ -668,6 +660,8 @@ const SequenceLibrary = ({
           >
             Open File(s)…
           </button>
+          <ExportAllButton library={SEQUENCE_LIBRARY} records={orderedSavedSequences}
+            name="user-sequences" onReport={setMessage} />
         </div>
 
         {(savedSequences.length > 0 || showDraftOption) && (
@@ -750,20 +744,12 @@ const SequenceLibrary = ({
               </button>
             </span>
             <span class="settings-form__action-group settings-form__action-group--sequence-export">
-              <button
-                type="button"
-                class="preset-utility-btn settings-form__utility-btn--export"
-                onClick={handleExport}
-                disabled={!exportReady}
-                title={exportReady ? undefined : "Save the sequence before exporting"}
-              >
-                Export .json
-              </button>
+              <ExportButton dirty={!exportReady} onExport={handleExport} onSaveAndExport={handleSaveAndExport} />
             </span>
           </div>
         )}
 
-        {message && <p class={message.isError ? "preset-error" : "preset-notice settings-form__feedback"}>{message.text}</p>}
+        <LibraryMessage message={message} />
       </fieldset>
       <PresetInfo label="Sequence name" placeholder="User Sequence" name={activeSequenceName}
         description={activeSequenceDescription} onNameChange={onNameChange} onDescriptionChange={onDescriptionChange}

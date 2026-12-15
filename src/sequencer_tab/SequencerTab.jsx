@@ -3335,7 +3335,7 @@ const Sequencer = ({
         <fieldset class="sequencer-copy-block__range-operations" hidden={copyInsertCollapsed}>
           <legend>Edit Selected Range</legend>
           {resolvedDeleteRange.valid && (
-            <p class="sequencer-copy-block__summary" role="status">
+            <p class="sequencer-copy-block__summary settings-form__feedback" role="status">
               Delete: snapshots {resolvedDeleteRange.startPosition}–{resolvedDeleteRange.endPosition}
               {` (${resolvedDeleteRange.length}); ${snapshots.length - resolvedDeleteRange.length} remaining.`}
               {copyIncludeBars && " Include Bars deletes bar markers within this exact range; it does not extend deletion to whole bars."}

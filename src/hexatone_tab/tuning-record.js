@@ -229,22 +229,31 @@ export function settingsToTuningRecord(settings = {}, extra = {}, options = {}) 
   return normalizeTuningRecord(raw, { allowEmptyScale: false });
 }
 
-export function serializeTuningRecord(record, options = {}) {
+// A tuning record as it is written to a file: typed and normalized.
+export function tuningFileRecord(record, options = {}) {
   const normalized = normalizeTuningRecord(record, options);
   if (!normalized) return null;
   // Older files may specify the derived frequency. New files store the reference.
   delete normalized.heji_anchor_frequency;
-  return JSON.stringify({ ...fileTypeTag(TUNING_FILE), ...normalized }, null, 2);
+  return { ...fileTypeTag(TUNING_FILE), ...normalized };
 }
 
-// The one Tuning JSON export, used by User Tunings and the Scala panel.
-export function tuningExportFile(settings, modulationLibrary) {
-  const json = serializeTuningRecord(
-    settingsToTuningRecord(settings, { modulation_library: modulationLibrary }),
-  );
+export function serializeTuningRecord(record, options = {}) {
+  const file = tuningFileRecord(record, options);
+  return file ? JSON.stringify(file, null, 2) : null;
+}
+
+// One tuning record as a download.
+export function tuningRecordFile(record) {
+  const json = serializeTuningRecord(record);
   if (!json) return null;
-  const name = String(settings?.name ?? "").trim() || "preset";
+  const name = String(record?.name ?? "").trim() || "preset";
   return { json, filename: `${exportFilename(name, "preset")}.json` };
+}
+
+// The one Tuning JSON export of the current settings, used by the Scala panel.
+export function tuningExportFile(settings, modulationLibrary) {
+  return tuningRecordFile(settingsToTuningRecord(settings, { modulation_library: modulationLibrary }));
 }
 
 export { CONTROLLER_ANCHOR_FIELDS };

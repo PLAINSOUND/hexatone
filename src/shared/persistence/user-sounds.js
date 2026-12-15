@@ -1,6 +1,6 @@
 import { extractedSoundfontOrigin } from "../audio/fluidsynth/performance-banks.js";
-import { readSoundFileSettings } from "./user-sound-format.js";
-import { checkFileType, SOUND_FILE } from "./file-types.js";
+import { readSoundFileSettings, toUserSoundFile } from "./user-sound-format.js";
+import { checkFileType, fileTypeTag, SOUND_FILE } from "./file-types.js";
 import { uniqueLibraryName } from "./library-io.js";
 import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
@@ -143,6 +143,7 @@ export const SOUND_LIBRARY = Object.freeze({
   reserved: isBuiltinSoundName,
   maxLength: MAX_SOUND_NAME_LENGTH,
   fallback: "User Sound",
+  toFile: (record) => ({ ...fileTypeTag(SOUND_FILE), ...toUserSoundFile(record) }),
 });
 
 export function availableUserSoundName(base, records) {

@@ -764,12 +764,25 @@ td.scale-color-col .color-input {
   margin-bottom: 0;
 }
 
-.preset-actions--library {
-  min-height: calc(1.5em + 0.2em + 2px);
+/* Library rows are as tall as their buttons, so every gap between rows is
+   the margin alone. A taller row would add space around centred buttons. */
+.preset-actions--library,
+.preset-actions--library .preset-actions__clear-slot,
+.preset-actions--library .preset-actions__confirm,
+.preset-actions--library .preset-actions__confirm-text {
+  min-height: 0;
 }
 
 .preset-actions--library-import {
   flex-wrap: nowrap;
+}
+
+/* Library panels (tunings, sequences, sounds, keybindings): every row under
+   the menu keeps the same gap as the menu row itself. */
+.preset-selector-row + .preset-actions--library,
+.preset-selector-row + .settings-form__action-row,
+.preset-actions--library + .settings-form__action-row {
+  margin-top: 0.25em;
 }
 
 .preset-actions__clear-slot {
@@ -803,7 +816,9 @@ td.scale-color-col .color-input {
   margin-left: 0;
 }
 
-.preset-actions__inline-checkbox {
+/* #sidebar to outrank the general label margin, which would make the
+   import row taller than its buttons. */
+#sidebar .preset-actions__inline-checkbox {
   margin-top: 0;
   margin-bottom: 0;
   margin-left: 0.25rem;

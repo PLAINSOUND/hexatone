@@ -8,13 +8,12 @@ import { DSF_AMOUNT_ROUTES } from "../shared/audio/dsf/modulation.js";
 import { FLUID_VOLUME_KEY, OSC_LAYER_KEYS } from "../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../shared/audio/fluidsynth/reverb.js";
 import { useRef, useState } from "preact/hooks";
-import { exportFilename } from "../shared/persistence/export-filename.js";
-import { BINDINGS_FILE, fileTypeTag } from "../shared/persistence/file-types.js";
 import { BINDINGS_LIBRARY, builtinKeybindings, isSwitchBinding, describeSource } from "../shared/input/keybindings.js";
-import { importLibraryFiles } from "../shared/persistence/library-io.js";
+import { downloadJson, importLibraryFiles, libraryExportFile } from "../shared/persistence/library-io.js";
 import { useBindingChanges } from "../shared/input/use-binding-changes.js";
 import { orderLibrary } from "../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
+import { ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
 
 // Destination order follows the fieldsets and their visible controls.
 const destinations = {
@@ -32,8 +31,7 @@ const destinations = {
 function UserKeybindings({ manager }) {
   const files = useRef(null);
   // One message line: errors, and the report after an import.
-  const [message, setMessage] = useState(null);
-  const setError = text => setMessage(text ? { text, isError: true } : null);
+  const [message, setMessage, setError] = useLibraryMessage();
   const [editing, setEditing] = useState(false);
   const [orderMode] = useLibraryOrder("bindings");
   const { name, description } = manager.metadata;
@@ -53,10 +51,21 @@ function UserKeybindings({ manager }) {
     } catch (err) { setError(err.message); }
   };
   const save = copy => attempt(() => manager.savePreset(name, copy));
+  // Export writes a saved set. Unsaved changes are saved first; a built-in
+  // set is saved as a copy, since built-ins cannot be overwritten.
+  const exportPreset = preset => downloadJson(libraryExportFile(BINDINGS_LIBRARY.kind,
+    BINDINGS_LIBRARY.toFile(preset), preset.name));
+  const exportSaved = () => attempt(() => exportPreset({ name, description, bindings: manager.bindings }));
+  const saveAndExport = () => attempt(() => {
+    const saved = manager.savePreset(name, manager.builtin);
+    if (saved) exportPreset(saved);
+  });
   return <><fieldset><legend><b>Built-in & User Keybindings</b></legend>
     <input type="file" hidden multiple accept=".json,application/json" ref={files} onChange={open} />
     <div class="preset-actions preset-actions--library preset-actions--library-import">
       <button type="button" class="preset-action-btn" onClick={() => files.current.click()}>Open File(s)...</button>
+      <ExportAllButton library={BINDINGS_LIBRARY} records={orderLibrary(manager.presets, orderMode)}
+        name="user-keybindings" onReport={setMessage} />
       {manager.builtin && manager.selected === "HEXATONE" && <a class="preset-action-btn"
         href={import.meta.env.BASE_URL + "controllers/launch-control-xl-3/HEXATONE.syx"}
         download="HEXATONE.syx">Download XL3 layout (.syx)</a>}
@@ -81,16 +90,9 @@ function UserKeybindings({ manager }) {
         <button type="button" class="preset-action-btn" disabled={!name.trim() || manager.builtin} onClick={() => save(false)}>Save</button>
         <button type="button" class="preset-action-btn" disabled={!name.trim()} onClick={() => save(true)}>Save as copy</button>
       </span>
-      <button type="button" class="preset-utility-btn settings-form__utility-btn--export" disabled={!name.trim()}
-        onClick={() => attempt(() => {
-          const record = { ...fileTypeTag(BINDINGS_FILE), name, description, bindings: manager.bindings };
-          const url = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }));
-          const link = document.createElement("a"); link.href = url;
-          link.download = exportFilename(name, "keybindings") + ".json"; link.click();
-          setTimeout(() => URL.revokeObjectURL(url), 0);
-        })}>Export .json</button>
+      <ExportButton dirty={manager.dirty} disabled={!name.trim()} onExport={exportSaved} onSaveAndExport={saveAndExport} />
     </div>
-    {message && <p class={message.isError ? "preset-error" : "preset-notice settings-form__feedback"} role={message.isError ? "alert" : "status"}>{message.text}</p>}
+    <LibraryMessage message={message} />
   </fieldset>
   <fieldset><legend><b>Name and Description</b></legend>
     <label><input type="text" aria-label="Keybinding preset name" placeholder="Built-in & User Keybindings"

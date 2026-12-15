@@ -1,5 +1,6 @@
 import PresetInfo from "../shared/ui/preset-info.jsx";
-import { importLibraryFiles } from "../shared/persistence/library-io.js";
+import { downloadJson, importLibraryFiles } from "../shared/persistence/library-io.js";
+import { ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
 /**
  * src/hexatone/tuning-library.jsx
  *
@@ -15,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 import PropTypes from "prop-types";
 import { orderLibrary, replaceInLibrary } from "../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
-import { settingsToTuningRecord, tuningExportFile } from "./tuning-record.js";
+import { settingsToTuningRecord, tuningRecordFile } from "./tuning-record.js";
 import KeepScreenAwake from "../shared/ui/keep-screen-awake.jsx";
 import {
   clearUserTunings,
@@ -28,15 +29,6 @@ import {
   upsertUserTuning,
 } from "./user-tunings.js";
 
-function downloadFile(content, filename, mimeType = "application/json") {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 const TuningLibrary = ({
   presetGroups,
@@ -62,8 +54,7 @@ const TuningLibrary = ({
   const [userTunings, setUserTunings] = useState(loadUserTunings);
   useEffect(() => subscribeUserTunings(() => setUserTunings(loadUserTunings())), []);
   // One message line: errors, and the report after an import.
-  const [message, setMessage] = useState(null);
-  const setError = useCallback((text) => setMessage(text ? { text, isError: true } : null), []);
+  const [message, setMessage, setError] = useLibraryMessage();
   const [confirmClear, setConfirmClear] = useState(false);
   const [includeSubfolders, setIncludeSubfolders] = useState(false);
   const fileInputRef = createRef();
@@ -184,6 +175,7 @@ const TuningLibrary = ({
     setUserTunings(nextLibrary);
     setError("");
     (onSaveUserTuning ?? onLoadUserTuning)?.(record);
+    return record;
   }, [
     attachedUserTuning,
     currentModulationLibrary,
@@ -274,14 +266,21 @@ const TuningLibrary = ({
     onClearWorkspace?.();
   };
 
-  const handleExport = () => {
-    const file = tuningExportFile(settings, currentModulationLibrary);
+  // Export writes a saved tuning: the user library entry, or an unchanged
+  // built-in. Unsaved changes are saved first (handleSaveAndExport).
+  const exportTuning = (record) => {
+    const file = tuningRecordFile(record);
     if (!file) {
       setError("There is no valid tuning to export.");
       return;
     }
     setError("");
-    downloadFile(file.json, file.filename);
+    downloadJson(file);
+  };
+  const handleExport = () => exportTuning(attachedUserTuning ?? workspaceRecord);
+  const handleSaveAndExport = () => {
+    const record = handleSave();
+    if (record) exportTuning(record);
   };
 
   const handleClearConfirmed = () => {
@@ -470,6 +469,8 @@ const TuningLibrary = ({
           </label>
         )}
         <div class="preset-actions preset-actions--library">
+          <ExportAllButton library={TUNING_LIBRARY} records={orderedUserTunings}
+            name="user-tunings" onReport={setMessage} />
           {userTunings.length > 0 && (
             <span class="preset-actions__clear-slot">
               {confirmClear ? (
@@ -522,18 +523,12 @@ const TuningLibrary = ({
               )}
             </span>
             <span class="settings-form__action-group settings-form__action-group--tuning-export">
-              <button
-                type="button"
-                class="preset-utility-btn settings-form__utility-btn--export"
-                onClick={handleExport}
-              >
-                Export .json
-              </button>
+              <ExportButton dirty={dirtyBuffer} onExport={handleExport} onSaveAndExport={handleSaveAndExport} />
             </span>
           </div>
         )}
 
-        {message && <p class={message.isError ? "preset-error" : "preset-notice settings-form__feedback"}>{message.text}</p>}
+        <LibraryMessage message={message} />
       </fieldset>
       <PresetInfo label="Tuning name" name={settings.name} description={settings.description}
         dirty={dirtyBuffer}

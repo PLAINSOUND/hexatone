@@ -7,7 +7,7 @@ import { transportButtons } from "./workspace-bindings.js";
 import { exquisPanelButtons } from "./exquis-control-bindings.js";
 import { createBindingRouter, sourceId } from "./keybinding-router.js";
 import { isSoundParameter } from "../audio/sound-session.js";
-import { BINDINGS_FILE } from "../persistence/file-types.js";
+import { BINDINGS_FILE, fileTypeTag } from "../persistence/file-types.js";
 import { uniqueLibraryName } from "../persistence/library-io.js";
 import { replaceInLibrary } from "../persistence/library-order.js";
 
@@ -119,6 +119,7 @@ export const BINDINGS_LIBRARY = Object.freeze({
   normalize: normalizeBindingPreset,
   reserved: builtinKeybindings.map(preset => preset.name),
   fallback: "User Keybindings",
+  toFile: preset => ({ ...fileTypeTag(BINDINGS_FILE), name: preset.name, description: preset.description ?? "", bindings: preset.bindings }),
 });
 
 const uniqueName = (name, records) => uniqueLibraryName(name, records.map(p => p.name), BINDINGS_LIBRARY);
@@ -238,6 +239,7 @@ export function createKeybindings(storage, apply, read) {
       // Saving or renaming keeps the set's place in a custom order; a copy goes at the end.
       const library = copy || builtin ? [...presets, record] : replaceInLibrary(presets, selected, record);
       commit(bindings, library, name, false, { name, description: record.description });
+      return record;
     },
     selectPreset(name, isBuiltin = false) {
       const saved = (isBuiltin ? builtinKeybindings : presets).find(p => p.name === name);

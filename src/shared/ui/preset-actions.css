@@ -25,6 +25,27 @@
   margin: 0.25em 0 0;
 }
 
+/* Export with "Save first?": the question opens under the button as a small
+   popover, so the button row keeps its size. */
+.library-export {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.library-export-confirm {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  padding: 0.3em 0.5em;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border-ui);
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(51, 0, 0, 0.15);
+  white-space: nowrap;
+}
+
 /* Preset selector row — select stays natural width, buttons cluster left */
 #sidebar .preset-selector-row {
   display: flex;

@@ -227,23 +227,33 @@ describe("SequenceLibrary", () => {
     });
   });
 
-  it("enables Export only for a saved, unchanged sequence", async () => {
+  it("exports a saved sequence at once and asks Save first? for unsaved work", async () => {
+    const downloads = [];
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function click() {
+      downloads.push(this.download);
+    });
     render(
       <SequenceLibraryHarness initialSnapshots={[{ id: 10, notes: [] }]} initialName="Export gate" />,
     );
 
-    const exportButton = screen.getByText("Export .json");
-    expect(exportButton.disabled).toBe(true);
-    expect(exportButton.title).toBe("Save the sequence before exporting");
+    fireEvent.click(screen.getByText("Export .json"));
+    expect(screen.getByText("Save first?")).toBeTruthy();
+    expect(downloads).toEqual([]);
+    fireEvent.click(screen.getByText("Save and export"));
+    expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["Export gate"]);
+    expect(downloads).toEqual(["export-gate.json"]);
 
-    fireEvent.click(screen.getByText("Save current sequence"));
-
-    await waitFor(() => {
-      expect(screen.getByText("Export .json").disabled).toBe(false);
-    });
+    await waitFor(() => expect(screen.getByText("Save current sequence")).toBeTruthy());
+    fireEvent.click(screen.getByText("Export .json"));
+    expect(screen.queryByText("Save first?")).toBeNull();
+    expect(downloads).toEqual(["export-gate.json", "export-gate.json"]);
   });
 
-  it("disables Export for a saved sequence with an unsaved rename", () => {
+  it("asks Save first? for an unsaved rename; Cancel keeps the library", () => {
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     localStorage.setItem(
       "hexatone_user_sequences",
       JSON.stringify([
@@ -258,7 +268,10 @@ describe("SequenceLibrary", () => {
         initialSavedName="Alpha"
       />,
     );
-    expect(screen.getByText("Export .json").disabled).toBe(true);
+    fireEvent.click(screen.getByText("Export .json"));
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(click).not.toHaveBeenCalled();
+    expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["Alpha"]);
   });
 
   it("reloads the selected built-in sequence from the packaged library", async () => {

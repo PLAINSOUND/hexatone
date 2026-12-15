@@ -146,3 +146,35 @@ it("imports keybinding sets from an array file, renames a built-in name and repo
     localStorage.removeItem("hexatone_keybindings_v1");
   }
 });
+
+it("saves an edited built-in set as a copy before export, and exports the user library", () => {
+  localStorage.clear();
+  const downloads = [];
+  URL.createObjectURL = vi.fn(() => "blob:test");
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () {
+    downloads.push(this.download);
+  });
+  const midi = { inputs: new Map() };
+  function Harness() {
+    const manager = useKeybindings({}, {}, midi, 0);
+    return <BindTab manager={manager} midi={midi} />;
+  }
+  const view = render(<Harness />);
+  try {
+    fireEvent.change(screen.getByLabelText("User keybindings"), { target: { value: "builtin:HEXATONE" } });
+    fireEvent.input(screen.getByLabelText("Keybinding preset name"), { target: { value: "My Set" } });
+    fireEvent.click(screen.getByText("Export .json"));
+    expect(downloads).toEqual([]);
+    fireEvent.click(screen.getByText("Save and export"));
+    expect(downloads).toEqual(["my-set.json"]);
+    expect(screen.getByLabelText("User keybindings").value).toBe("user:My Set");
+    fireEvent.click(screen.getByText("Export All"));
+    expect(downloads).toEqual(["my-set.json", "user-keybindings.json"]);
+    expect(screen.getByRole("status").textContent).toBe("Exported 1 keybinding set.");
+  } finally {
+    click.mockRestore();
+    view.unmount();
+    localStorage.removeItem("hexatone_keybindings_v1");
+  }
+});
