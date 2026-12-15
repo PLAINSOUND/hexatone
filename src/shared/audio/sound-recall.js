@@ -69,6 +69,13 @@ export function createSoundRecall(getBindings) {
     },
     get bankMix() { return bankMix; },
     get selection() { return selection; },
+    // Export Workspace saved the working sound: it becomes the selected sound
+    // without being loaded again. "saved", not "change": nothing is recalled.
+    markSaved(next) {
+      selection = next;
+      storeSoundSelection(next);
+      selectionChanges.dispatchEvent(new Event("saved"));
+    },
     get state() { return state; },
     cancel,
     recall(record) {

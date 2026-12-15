@@ -24,11 +24,16 @@ import "./shared/keyboard/keyboard.css";
 installMenuCloseWatch();
 
 if (import.meta.env.DEV) {
-  // installs global prop type checking for app preact components
+  // Installs global prop type checking for app preact components. Chain the
+  // existing hook: preact/compat marks elements there, which PropTypes.node
+  // needs, and production keeps that hook too.
+  const previousVnodeHook = options.vnode;
   options.vnode = (vnode) => {
-    let Component = vnode.type;
+    previousVnodeHook?.(vnode);
+    const Component = vnode.type;
     if (Component && Component.propTypes) {
-      PropTypes.checkPropTypes(Component.propTypes, vnode.props);
+      PropTypes.checkPropTypes(Component.propTypes, vnode.props, "prop",
+        Component.displayName || Component.name || "Component");
     }
   };
 }

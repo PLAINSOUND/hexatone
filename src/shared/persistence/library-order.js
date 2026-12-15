@@ -8,6 +8,7 @@
  */
 
 import { orderPresetsByName } from "./preset-name-order.js";
+import { uniqueLibraryName } from "./library-io.js";
 
 export const LIBRARY_ORDER_KEY = "hexatone_library_order";
 export const LIBRARY_ORDER_IDS = Object.freeze(["tunings", "sequences", "sounds", "bindings"]);
@@ -75,4 +76,22 @@ export function replaceInLibrary(records, previousName, record) {
     if (i === index) return [record];
     return entry.name === record.name || (previousName && entry.name === previousName) ? [] : [entry];
   });
+}
+
+/**
+ * Saves the current item to a library and returns { library, record, renamed }.
+ * attachedName is the user entry the item was loaded from ("" for a built-in
+ * or a new item); the save replaces it in place, so a rename keeps its spot.
+ * Another entry with the new name is replaced ("overwrite", the tabs' Save
+ * after their confirmation) or kept, with the item saved as "Name 2"
+ * ("rename", used by Export Workspace, which never overwrites).
+ */
+export function saveLibraryRecord(records, record, { attachedName = "", conflict = "overwrite", nameOptions = {} } = {}) {
+  const taken = records.some((entry) => entry.name === record.name && entry.name !== attachedName);
+  if (!taken || conflict === "overwrite")
+    return { library: replaceInLibrary(records, attachedName, record), record, renamed: null };
+  const name = uniqueLibraryName(record.name,
+    records.map((entry) => entry.name).filter((entry) => entry !== attachedName), nameOptions);
+  const saved = { ...record, name };
+  return { library: replaceInLibrary(records, attachedName, saved), record: saved, renamed: { from: record.name, to: name } };
 }

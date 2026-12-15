@@ -14,7 +14,7 @@ import { ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from
 import { createRef } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
-import { orderLibrary, replaceInLibrary } from "../shared/persistence/library-order.js";
+import { orderLibrary, saveLibraryRecord } from "../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
 import { settingsToTuningRecord, tuningRecordFile } from "./tuning-record.js";
 import KeepScreenAwake from "../shared/ui/keep-screen-awake.jsx";
@@ -161,17 +161,8 @@ const TuningLibrary = ({
       return;
     }
 
-    let nextLibrary = userTunings;
-    if (attachedName) {
-      // A rename keeps the tuning's place in a custom order.
-      nextLibrary = saveUserTunings(replaceInLibrary(userTunings, attachedName, record));
-    } else if (conflictingTuning) {
-      nextLibrary = saveUserTunings(
-        userTunings.map((entry) => (entry.name === record.name ? record : entry)),
-      );
-    } else {
-      nextLibrary = upsertUserTuning(record, userTunings);
-    }
+    // A rename keeps the tuning's place in a custom order.
+    const nextLibrary = saveUserTunings(saveLibraryRecord(userTunings, record, { attachedName }).library);
     setUserTunings(nextLibrary);
     setError("");
     (onSaveUserTuning ?? onLoadUserTuning)?.(record);

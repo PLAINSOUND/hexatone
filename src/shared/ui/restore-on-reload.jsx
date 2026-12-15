@@ -3,6 +3,7 @@ import {
   RESTORE_AREAS, rememberRestoreFieldsetCollapsed, restoreFieldsetInitiallyCollapsed,
   restoresOnReload, setRestoreOnReload, subscribeRestorePreferences,
 } from "../persistence/restore-preferences.js";
+import WorkspaceExportPanel from "./workspace-export-panel.jsx";
 
 // Shared collapse state, so every tab shows the fieldset the same way.
 let sessionCollapsed = null;
@@ -28,15 +29,18 @@ export default function RestoreOnReload() {
   return (
     <fieldset class="restore-on-reload">
       <legend>
-        <b>Restore on Reload</b>
+        <b>Export &amp; Reload Options</b>
         <button type="button" class="section-collapse-toggle"
-          aria-label={collapsed ? "Show Restore on Reload" : "Hide Restore on Reload"}
+          aria-label={collapsed ? "Show Export & Reload Options" : "Hide Export & Reload Options"}
           aria-expanded={!collapsed}
-          title={collapsed ? "Toggle to show Restore on Reload" : "Toggle to hide Restore on Reload"}
+          title={collapsed ? "Toggle to show Export & Reload Options" : "Toggle to hide Export & Reload Options"}
           onClick={toggle}>
           <span aria-hidden="true" class={`disclosure-toggle-glyph disclosure-toggle-glyph--${collapsed ? "collapsed" : "expanded"}`} />
         </button>
       </legend>
+      {!collapsed && <WorkspaceExportPanel />}
+      {!collapsed && <hr class="dsf-envelope-divider" />}
+      {!collapsed && <p class="settings-form__helper-text restore-on-reload__heading"><em>Restore on Reload</em></p>}
       {!collapsed && RESTORE_AREAS.map(area => (
         <div key={area.id} class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
           <label class="settings-form__checkbox-row settings-form__reload-checkbox">

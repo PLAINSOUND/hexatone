@@ -13,6 +13,13 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); fluidMock.engin
 const shownSound = picker => picker.selectedOptions[0]?.textContent.replace(/ \*$/, "");
 const builtinValue = name => `builtin:${BUILTIN_USER_SOUNDS.findIndex(sound => sound.name === name)}`;
 
+it("does not count a bank remembered from an earlier session as an edit of the selected sound", () => {
+  const defaults = BUILTIN_USER_SOUNDS.find(sound => sound.name === "Default");
+  localStorage.setItem("fluidsynth_last_soundfont_source", JSON.stringify({ name: "Other.sf2", url: "" }));
+  render(<UserSounds settings={{ ...defaults.settings }} onApply={vi.fn()} />);
+  expect(screen.queryByLabelText("Unsaved sound changes")).toBeNull();
+});
+
 it("keeps maximum-length copies and imported sounds distinct and selectable", async () => {
   const { container } = render(<UserSounds settings={{}} onApply={vi.fn()} />);
   fireEvent.input(screen.getByLabelText("Sound name"), { target: { value: "x".repeat(200) } });
@@ -442,7 +449,11 @@ it("shows Default until another sound is selected and restores edited state with
 it("restores a saved user sound and its local bank before the engine starts", () => {
   const onApply = vi.fn();
   const settings = { output_fluidsynth: true, fluidsynth_preset: "0:2" };
-  localStorage.setItem("fluidsynth_last_soundfont_source", JSON.stringify({ name: "Local.sf2", url: "" }));
+  // A local bank chosen deliberately in Current SoundFont, not yet loaded.
+  const local = JSON.stringify({ name: "Local.sf2", url: "" });
+  localStorage.setItem("fluidsynth_last_soundfont_source", local);
+  sessionStorage.setItem("fluidsynth_last_soundfont_source", local);
+  sessionStorage.setItem("hexatone_manual_soundfont", local);
   const view = render(<UserSounds settings={settings} onApply={onApply} />);
   fireEvent.input(screen.getByLabelText("Sound name"), { target: { value: "Local organ" } });
   fireEvent.click(screen.getByRole("button", { name: "Save as copy" }));

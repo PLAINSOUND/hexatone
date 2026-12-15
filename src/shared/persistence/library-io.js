@@ -10,7 +10,7 @@
  */
 
 import { exportFilename } from "./export-filename.js";
-import { checkFileType } from "./file-types.js";
+import { checkFileType, WORKSPACE_FILE, WORKSPACE_SECTION_FOR } from "./file-types.js";
 import { MAX_TEXT_BATCH_BYTES, MAX_TEXT_IMPORT_BYTES } from "./import-limits.js";
 
 export const MAX_IMPORT_FILES = 10000;
@@ -72,6 +72,15 @@ export function parseLibraryRecords(text, fileName, { kind, normalize, accepts =
     value = JSON.parse(text);
   } catch {
     return { records, skipped: [{ source: fileName, reason: "not valid JSON." }] };
+  }
+  // A workspace file: take this library's section and ignore the rest.
+  if (value && typeof value === "object" && value.type === WORKSPACE_FILE.type) {
+    try { checkFileType(value, WORKSPACE_FILE); }
+    catch (error) { return { records, skipped: [{ source: fileName, reason: errorText(error, "not a valid workspace.") }] }; }
+    const section = value.sections?.[WORKSPACE_SECTION_FOR[kind.type]];
+    if (!Array.isArray(section?.records))
+      return { records, skipped: [{ source: fileName, reason: `no ${itemLabel}s in this workspace.` }] };
+    value = section.records;
   }
   const isArray = Array.isArray(value);
   const items = isArray ? value : [value];

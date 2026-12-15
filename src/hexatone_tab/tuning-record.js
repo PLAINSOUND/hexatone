@@ -243,6 +243,18 @@ export function serializeTuningRecord(record, options = {}) {
   return file ? JSON.stringify(file, null, 2) : null;
 }
 
+// The settings a tuning is saved from: the live settings with the active
+// controller's anchor and Exquis layout, and in HEJI mode the labels shown.
+export function tuningLibrarySettings(settings, controllerId, hejiNames) {
+  const persistence = withCurrentExquisPresetLayout(
+    withCurrentControllerPresetAnchor(settings, controllerId), controllerId);
+  if (settings.key_labels !== "heji" || !Array.isArray(hejiNames) || !hejiNames.length) return persistence;
+  // In HEJI mode the visible labels are derived from the current anchor and
+  // scale. Persist those effective labels rather than an unrelated, stale
+  // note_names array left over from an earlier spelling frame.
+  return { ...persistence, note_names: [...hejiNames] };
+}
+
 // One tuning record as a download.
 export function tuningRecordFile(record) {
   const json = serializeTuningRecord(record);

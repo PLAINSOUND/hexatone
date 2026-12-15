@@ -1,4 +1,5 @@
 import RestoreOnReload from "./shared/ui/restore-on-reload.jsx";
+import { registerWorkspaceSource } from "./shared/workspace/workspace-source.js";
 import { restoresOnReload, subscribeRestorePreferences } from "./shared/persistence/restore-preferences.js";
 import { soundSelector } from "./shared/audio/sound-selector.js";
 import { useLaunchControlXL } from "./shared/controllers/use-launch-control-xl.js";
@@ -5633,6 +5634,46 @@ const App = () => {
     settings.heji_tempered_only,
     labelSettings.heji_names,
   ]);
+
+  // Export Workspace reads the current state of every area from here: only
+  // the open tab is mounted. A getter, so nothing is computed until an export.
+  const workspaceSourceRef = useRef(null);
+  workspaceSourceRef.current = () => ({
+    tuning: {
+      settings,
+      controllerId: inputController?.id ?? keysRef.current?.controller?.id,
+      hejiNames: labelSettings.heji_names,
+      modulationLibrary: modulationState?.history ?? presetModulationLibrary,
+      activeSource,
+      activePresetName,
+      isPresetDirty,
+      onSaved: onSaveCustomPreset,
+    },
+    sequence: {
+      name: activeSequenceName,
+      savedName: activeSequenceSavedName,
+      source: activeSequenceSource,
+      builtInName: activeSequenceBuiltInName,
+      description: activeSequenceDescription,
+      snapshotLabelMode,
+      autoCreateBars: sequenceAutoCreateBars,
+      manualArpeggiation,
+      legatoMode: sequenceLegato,
+      tempi: sequenceTempi,
+      snapshots,
+      bars: sequenceBars,
+      repeats: sequenceRepeats,
+      onSaved: onSequenceSaved,
+    },
+    sound: {
+      settings: soundSession.settings?.(settings) ?? settings,
+      mixer: soundSession.mixerValues?.(),
+      bankMix: soundRecall.bankMix,
+      markSaved: soundRecall.markSaved,
+    },
+    bindings: keybindings,
+  });
+  useEffect(() => registerWorkspaceSource(() => workspaceSourceRef.current()), []);
 
   const normalizedSettings = useMemo(
     () => ({

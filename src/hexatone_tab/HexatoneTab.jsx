@@ -10,7 +10,7 @@ import Layout from "./layout.js";
 import { normalizeColors } from "../shared/persistence/normalize-settings.js";
 import { presetTuningGroups } from "./preset-tunings/index.js";
 import TuningLibrary from "./tuning-library.jsx";
-import { tuningExportFile } from "./tuning-record.js";
+import { tuningExportFile, tuningLibrarySettings } from "./tuning-record.js";
 import { withCurrentExquisPresetLayout } from "../shared/controllers/exquis-layout.js";
 import { withCurrentControllerPresetAnchor } from "../shared/controllers/preset-anchors.js";
 
@@ -67,15 +67,10 @@ const Settings = ({
     }),
     [settings, persistenceSettings],
   );
-  const effectiveTuningLibrarySettings = useMemo(() => {
-    if (settings.key_labels !== "heji" || !Array.isArray(heji_names) || !heji_names.length) {
-      return persistenceSettings;
-    }
-    // In HEJI mode the visible labels are derived from the current anchor and
-    // scale. Persist those effective labels rather than an unrelated, stale
-    // note_names array left over from an earlier spelling frame.
-    return { ...persistenceSettings, note_names: [...heji_names] };
-  }, [heji_names, settings, persistenceSettings]);
+  const effectiveTuningLibrarySettings = useMemo(
+    () => tuningLibrarySettings(settings, activeControllerId, heji_names),
+    [activeControllerId, heji_names, settings],
+  );
 
   return (
     <div autoComplete="off" role="group" aria-label="Hexatone settings">

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 import PropTypes from "prop-types";
 import { fileTypeTag, SEQUENCE_FILE } from "../../shared/persistence/file-types.js";
 import { cloneJsonValue } from "../../shared/persistence/clone-json-value.js";
-import { orderLibrary, replaceInLibrary } from "../../shared/persistence/library-order.js";
+import { orderLibrary, saveLibraryRecord } from "../../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../../shared/ui/library-order-controls.jsx";
 import {
   normalizeBarMarkers,
@@ -89,8 +89,29 @@ export function loadUserSequences() {
   }
 }
 
-function saveUserSequences(sequences) {
+const libraryChanges = new EventTarget();
+
+// Called when the library is saved, here or from Export Workspace.
+export function subscribeUserSequences(callback) {
+  libraryChanges.addEventListener("change", callback);
+  return () => libraryChanges.removeEventListener("change", callback);
+}
+
+export function saveUserSequences(sequences) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(sequences.map(encodeSequenceFile)));
+  libraryChanges.dispatchEvent(new Event("change"));
+}
+
+// The current sequence as a library record, from the sequencer's state.
+export function buildSequenceRecord(name, { description, snapshotLabelMode, autoCreateBars, manualArpeggiation,
+  legatoMode, tempi, snapshots, bars, repeats, builtInName }) {
+  return normalizeSequenceRecord({
+    name, description, snapshotLabelMode, autoCreateBars, manualArpeggiation, legatoMode, tempi, snapshots,
+    pitchFrames: snapshots.some((snapshot) => snapshot?.pitchFrame)
+      ? undefined
+      : findPresetSequenceByName(builtInName)?.pitchFrames,
+    bars, repeats,
+  });
 }
 
 // Unreadable JSON yields no sequences. A file of another type, or from a newer
@@ -132,7 +153,7 @@ function sameJsonValue(a, b) {
     keys.every(key => Object.hasOwn(b, key) && sameJsonValue(a[key], b[key]));
 }
 
-function sameSequenceContent(a, b) {
+export function sameSequenceContent(a, b) {
   return !!a && !!b && sameJsonValue({ ...a, name: b.name }, b);
 }
 
@@ -163,6 +184,7 @@ const SequenceLibrary = ({
   activateAudioContext = null,
 }) => {
   const [savedSequences, setSavedSequences] = useState(loadUserSequences);
+  useEffect(() => subscribeUserSequences(() => setSavedSequences(loadUserSequences())), []);
   const [orderMode] = useLibraryOrder("sequences");
   const orderedSavedSequences = useMemo(() => orderLibrary(savedSequences, orderMode), [savedSequences, orderMode]);
   // One message line: errors, and the report after an import.
@@ -180,36 +202,32 @@ const SequenceLibrary = ({
   const snapshotsPresent = (snapshots?.length ?? 0) > 0;
   const metadataPresent =
     sequenceName.length > 0 || String(activeSequenceDescription ?? "").trim().length > 0;
+  const sequenceState = useMemo(() => ({
+    description: activeSequenceDescription,
+    snapshotLabelMode,
+    autoCreateBars,
+    manualArpeggiation,
+    legatoMode: sequenceLegato,
+    tempi,
+    snapshots,
+    bars,
+    repeats,
+    builtInName: activeBuiltInName,
+  }), [
+    activeSequenceDescription,
+    activeBuiltInName,
+    autoCreateBars,
+    bars,
+    manualArpeggiation,
+    sequenceLegato,
+    repeats,
+    snapshotLabelMode,
+    snapshots,
+    tempi,
+  ]);
   const workspaceRecord = useMemo(
-    () =>
-      normalizeSequenceRecord({
-        name: sequenceName || "User Sequence",
-        description: activeSequenceDescription,
-        snapshotLabelMode,
-        autoCreateBars,
-        manualArpeggiation,
-        legatoMode: sequenceLegato,
-        tempi,
-        snapshots,
-        pitchFrames: snapshots.some((snapshot) => snapshot?.pitchFrame)
-          ? undefined
-          : findPresetSequenceByName(activeBuiltInName)?.pitchFrames,
-        bars,
-        repeats,
-      }),
-    [
-      activeSequenceDescription,
-      activeBuiltInName,
-      autoCreateBars,
-      bars,
-      manualArpeggiation,
-      sequenceLegato,
-      repeats,
-      sequenceName,
-      snapshotLabelMode,
-      snapshots,
-      tempi,
-    ],
+    () => buildSequenceRecord(sequenceName || "User Sequence", sequenceState),
+    [sequenceName, sequenceState],
   );
   const workspaceHasContent = useMemo(() => {
     return snapshotsPresent || metadataPresent;
@@ -312,34 +330,8 @@ const SequenceLibrary = ({
   }, [setError]);
 
   const buildWorkspaceRecord = useCallback(
-    (name) =>
-      normalizeSequenceRecord({
-        name,
-        description: activeSequenceDescription,
-        snapshotLabelMode,
-        autoCreateBars,
-        manualArpeggiation,
-        legatoMode: sequenceLegato,
-        tempi,
-        snapshots,
-        pitchFrames: snapshots.some((snapshot) => snapshot?.pitchFrame)
-          ? undefined
-          : findPresetSequenceByName(activeBuiltInName)?.pitchFrames,
-        bars,
-        repeats,
-      }),
-    [
-      activeSequenceDescription,
-      activeBuiltInName,
-      autoCreateBars,
-      bars,
-      manualArpeggiation,
-      sequenceLegato,
-      repeats,
-      snapshotLabelMode,
-      snapshots,
-      tempi,
-    ],
+    (name) => buildSequenceRecord(name, sequenceState),
+    [sequenceState],
   );
 
   const loadSequenceByName = (name) => {
@@ -405,16 +397,8 @@ const SequenceLibrary = ({
       return;
     }
 
-    let next = savedSequences;
-    if (attachedName) {
-      // A rename keeps the sequence's place in a custom order.
-      next = replaceInLibrary(savedSequences, attachedName, record);
-    } else if (conflictingSequence) {
-      next = savedSequences.map((entry) => (entry.name === record.name ? record : entry));
-    } else {
-      next = [...savedSequences, record];
-    }
-    commitSequences(next);
+    // A rename keeps the sequence's place in a custom order.
+    commitSequences(saveLibraryRecord(savedSequences, record, { attachedName }).library);
     setError("");
     onSequenceSaved?.(record.name);
     return record;

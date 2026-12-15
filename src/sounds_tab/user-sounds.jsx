@@ -2,7 +2,7 @@ import { masterFloor, masterVolume, masterMute, readMasterOutput, setMasterOutpu
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import { countAudioTestEvent } from "../shared/audio/runtime-diagnostics.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, normalizeUserSound, restoreSelection, storeSoundSelection, availableUserSoundName, captureUserSound, loadUserSounds, saveUserSounds, SOUND_LIBRARY, sameSoundSettings, userSoundHasChanges } from "../shared/persistence/user-sounds.js";
+import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, normalizeUserSound, restoreSelection, storeSoundSelection, subscribeUserSounds, availableUserSoundName, captureUserSound, loadUserSounds, saveUserSounds, SOUND_LIBRARY, sameSoundSettings, userSoundHasChanges } from "../shared/persistence/user-sounds.js";
 import { orderLibrary } from "../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
 import { downloadJson, importLibraryFiles, libraryExportFile } from "../shared/persistence/library-io.js";
@@ -93,6 +93,7 @@ const EDITED_VALUE = "edited:";
 
 export default function UserSounds({ settings, onApply, workingSoundChanges, soundSession, soundRecall, nameVisible = true, children }) {
   const [sounds, setSounds] = useState(loadUserSounds);
+  useEffect(() => subscribeUserSounds(() => setSounds(loadUserSounds())), []);
   const [{ selection: selected, name, description }, setSelection] = useState(() => restoreSelection(sounds));
   const updateSelection = (selection, name, description) => {
     const next = { selection, name, description };
@@ -108,7 +109,11 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
       setSelection(selection);
     };
     soundRecall.selectionChanges.addEventListener("change", update);
-    return () => soundRecall.selectionChanges.removeEventListener("change", update);
+    soundRecall.selectionChanges.addEventListener("saved", update);
+    return () => {
+      soundRecall.selectionChanges.removeEventListener("change", update);
+      soundRecall.selectionChanges.removeEventListener("saved", update);
+    };
   }, [soundRecall]);
   // One message line: errors, and the report after an import.
   const [message, setMessage, setError] = useLibraryMessage();

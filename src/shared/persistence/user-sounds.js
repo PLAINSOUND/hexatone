@@ -11,7 +11,7 @@ import { alignDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio
 import { readSampleVolume } from "../audio/sample-volume.js";
 import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "./builtin-user-sounds.js";
 import { soundfontSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
-import { readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
+import { readManualSoundfont, readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
 import { readFluidSynthReverb } from "../audio/fluidsynth/reverb.js";
 
 export const USER_SOUNDS_KEY = "hexatone_user_sounds";
@@ -87,7 +87,12 @@ export function captureUserSound(name, settings, { id, engine, description = "",
     if (entry.key.startsWith("osc_") && entry.type !== "bool")
       values[entry.key] = storedNumber(entry.key, values[entry.key] ?? entry.default);
   }
-  const source = engine?.pendingSoundfont?.source ?? engine?.soundfontSource ?? readRememberedSoundfont();
+  // Before a bank has loaded, the bank that will load stands for it, in the
+  // order FluidSynth uses when it starts (enable-player.js): a deliberate
+  // Current SoundFont choice, else the selected sound's own bank, else the
+  // bank remembered from an earlier session.
+  const loaded = engine?.pendingSoundfont?.source ?? engine?.soundfontSource;
+  const source = loaded ?? readManualSoundfont() ?? (referenceSoundfont?.name ? null : readRememberedSoundfont());
   const useReference = referenceSoundfont && (settings.output_fluidsynth === false || !source);
   const identity = useReference ? referenceSoundfont : extractedSoundfontOrigin(source);
   const mix = useReference ? referenceSoundfont : engine;
@@ -154,9 +159,18 @@ export function loadUserSounds() {
   try { return parseUserSounds(localStorage.getItem(USER_SOUNDS_KEY) ?? "[]"); }
   catch { return []; }
 }
+const libraryChanges = new EventTarget();
+
+// Called when the library is saved, here or from Export Workspace.
+export function subscribeUserSounds(callback) {
+  libraryChanges.addEventListener("change", callback);
+  return () => libraryChanges.removeEventListener("change", callback);
+}
+
 export function saveUserSounds(records) {
   const normalized = records.map(normalizeUserSound);
   localStorage.setItem(USER_SOUNDS_KEY, JSON.stringify(normalized));
+  libraryChanges.dispatchEvent(new Event("change"));
   return normalized;
 }
 

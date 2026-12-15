@@ -13,8 +13,20 @@ export const SEQUENCE_FILE = Object.freeze({ type: "hexatone-sequence", version:
 // Sound files predate this module and name their type in `format`.
 export const SOUND_FILE = Object.freeze({ type: "hexatone-user-sound", version: 3, label: "sound" });
 
+// A workspace holds one section per library, each with that library's typed
+// records (see shared/workspace/workspace-file.js).
+export const WORKSPACE_FILE = Object.freeze({ type: "hexatone-workspace", version: 1, label: "workspace" });
+
+// The workspace section that holds each library's records.
+export const WORKSPACE_SECTION_FOR = Object.freeze({
+  [TUNING_FILE.type]: "tunings",
+  [SEQUENCE_FILE.type]: "sequences",
+  [SOUND_FILE.type]: "sounds",
+  [BINDINGS_FILE.type]: "bindings",
+});
+
 const KNOWN_FILE_LABELS = Object.fromEntries(
-  [TUNING_FILE, BINDINGS_FILE, SEQUENCE_FILE, SOUND_FILE].map(kind => [kind.type, kind.label]),
+  [TUNING_FILE, BINDINGS_FILE, SEQUENCE_FILE, SOUND_FILE, WORKSPACE_FILE].map(kind => [kind.type, kind.label]),
 );
 
 export const fileTypeTag = (kind) => ({ type: kind.type, version: kind.version });

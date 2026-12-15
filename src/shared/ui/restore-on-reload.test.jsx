@@ -39,20 +39,20 @@ it("keeps every tab's fieldset in step", () => {
   render(<><RestoreOnReload /><RestoreOnReload /></>);
   fireEvent.click(screen.getAllByLabelText("Sequences")[0]);
   expect(screen.getAllByLabelText("Sequences")[1].checked).toBe(false);
-  fireEvent.click(screen.getAllByRole("button", { name: "Hide Restore on Reload" })[0]);
+  fireEvent.click(screen.getAllByRole("button", { name: "Hide Export & Reload Options" })[0]);
   expect(screen.queryAllByLabelText("Sequences")).toHaveLength(0);
 });
 
 it("stays collapsed on the next start, unless nothing is restored", () => {
   render(<RestoreOnReload />);
-  fireEvent.click(screen.getByRole("button", { name: "Hide Restore on Reload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hide Export & Reload Options" }));
   cleanup();
   resetRestoreOnReloadSession();
   render(<RestoreOnReload />);
   expect(screen.queryByLabelText("Tunings")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Show Restore on Reload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show Export & Reload Options" }));
   for (const label of labels) fireEvent.click(screen.getByLabelText(label));
-  fireEvent.click(screen.getByRole("button", { name: "Hide Restore on Reload" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hide Export & Reload Options" }));
   cleanup();
   resetRestoreOnReloadSession();
   render(<RestoreOnReload />);

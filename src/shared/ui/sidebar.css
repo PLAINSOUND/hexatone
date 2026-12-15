@@ -936,6 +936,19 @@ td.scale-color-col .color-input {
   margin-top: 0.4em;
 }
 
+/* Export & Reload Options: Export Workspace, then the reload choices. */
+.workspace-export__actions {
+  margin-top: 0.25em;
+}
+
+.workspace-export__summary {
+  margin: 0.25em 0 0;
+}
+
+.restore-on-reload__heading {
+  margin: 0;
+}
+
 .settings-form__action-row {
   display: flex;
   justify-content: space-between;
@@ -1309,7 +1322,8 @@ td.scale-color-col .color-input {
 }
 
 /* Reach both fieldset borders across its default inline padding. */
-.output-routing-fieldset .dsf-envelope-divider {
+.output-routing-fieldset .dsf-envelope-divider,
+.restore-on-reload .dsf-envelope-divider {
   border: 0;
   border-top: 1px solid var(--color-border-ui);
   margin: 0.75em calc(-0.75em - 1px);
