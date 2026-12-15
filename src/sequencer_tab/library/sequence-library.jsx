@@ -282,6 +282,11 @@ const SequenceLibrary = ({
         : hasUnsavedChanges
           ? "saved-dirty"
           : "saved-clean";
+  // Export writes only a saved, unchanged sequence: the file is the library
+  // record, never unsaved working state.
+  const exportReady =
+    (workspaceStatus === "saved-clean" && sequenceName === savedSequenceName) ||
+    (workspaceStatus === "builtin-clean" && sequenceName === activeBuiltInName);
   const showDraftOption = activeSource !== "builtin" && workspaceStatus === "draft";
   const menuValue =
     activeSource === "builtin"
@@ -452,6 +457,10 @@ const SequenceLibrary = ({
   }, [buildWorkspaceRecord, commitSequences, onSequenceSaved, savedSequences, sequenceName]);
 
   const handleExport = () => {
+    if (!exportReady) {
+      setError("Save the sequence before exporting.");
+      return;
+    }
     if (!sequenceName) {
       setError("Please enter a Sequence Name first.");
       return;
@@ -778,6 +787,8 @@ const SequenceLibrary = ({
                 type="button"
                 class="preset-utility-btn settings-form__utility-btn--export"
                 onClick={handleExport}
+                disabled={!exportReady}
+                title={exportReady ? undefined : "Save the sequence before exporting"}
               >
                 Export .json
               </button>

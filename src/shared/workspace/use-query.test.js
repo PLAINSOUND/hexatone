@@ -24,10 +24,10 @@ import {
 import { buildQuerySpec } from "../persistence/settings-registry.js";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../tuning/workspace.js";
 
-it("round-trips tuning metadata and reconstructs a tritave from its shared scale", () => {
+it.each(["fixed_do", "moveable_do"])("round-trips %s and tuning metadata with a shared tritave", style => {
   const spec = buildQuerySpec({ int: ExtractInt, float: ExtractFloat, bool: ExtractBool,
     string: ExtractString, joined: ExtractJoinedString, modulation: ExtractModulationLibrary });
-  const fields = { scale: ["5/3", "3/1"], short_description: "Étude & étude",
+  const fields = { scale: ["5/3", "3/1"], short_description: "Étude & étude", modulation_style: style,
     exquis_rsteps: -2, exquis_drsteps: 3, exquis_anchor_note: 0, haken_anchor_note: 64,
     lumatone_anchor_note: 60, lumatone_anchor_channel: 7, linnstrument_anchor_note: 53,
     linnstrument_anchor_channel: 4 };

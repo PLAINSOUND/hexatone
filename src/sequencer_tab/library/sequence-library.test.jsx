@@ -227,6 +227,40 @@ describe("SequenceLibrary", () => {
     });
   });
 
+  it("enables Export only for a saved, unchanged sequence", async () => {
+    render(
+      <SequenceLibraryHarness initialSnapshots={[{ id: 10, notes: [] }]} initialName="Export gate" />,
+    );
+
+    const exportButton = screen.getByText("Export .json");
+    expect(exportButton.disabled).toBe(true);
+    expect(exportButton.title).toBe("Save the sequence before exporting");
+
+    fireEvent.click(screen.getByText("Save current sequence"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Export .json").disabled).toBe(false);
+    });
+  });
+
+  it("disables Export for a saved sequence with an unsaved rename", () => {
+    localStorage.setItem(
+      "hexatone_user_sequences",
+      JSON.stringify([
+        normalizeSequenceRecord({ name: "Alpha", snapshots: [{ id: 1, notes: [] }] }),
+      ]),
+    );
+    render(
+      <SequenceLibraryHarness
+        initialSource="user"
+        initialSnapshots={[{ id: 1, notes: [] }]}
+        initialName="Beta"
+        initialSavedName="Alpha"
+      />,
+    );
+    expect(screen.getByText("Export .json").disabled).toBe(true);
+  });
+
   it("reloads the selected built-in sequence from the packaged library", async () => {
     const onLoadSpy = vi.fn();
     const builtIn = findFallPresetSequence();
