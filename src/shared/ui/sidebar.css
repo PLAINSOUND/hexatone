@@ -76,6 +76,26 @@
   font-style: normal;
 }
 
+/* A trailing paragraph keeps no bottom margin, so every fieldset ends with
+   the same padding. */
+#sidebar fieldset > p:last-child,
+#sidebar fieldset > :last-child > p:last-child {
+  margin-bottom: 0;
+}
+
+/* The first row under a legend starts 10 px below it in every fieldset.
+   Hidden file inputs (display: none) may come first in the library ones. */
+#sidebar fieldset > legend + *,
+#sidebar fieldset > legend + input[type="file"] + *,
+#sidebar fieldset > legend + input[type="file"] + input[type="file"] + * {
+  margin-top: 4px;
+}
+
+/* A collapsed fieldset (legend only) keeps the same 11 px under its legend. */
+#sidebar fieldset:has(> legend:only-child) {
+  padding-bottom: 5px;
+}
+
 #sidebar fieldset {
   width: 100%;
   max-width: 100%;

@@ -39,10 +39,11 @@ function sliderExponentToSpeed(value) {
 }
 
 // The same magnetic default mapping is used by the built-in audio faders.
+// Phones in portrait show whole bpm (the short form) so it clears PITCH.
 function formatEffectiveTempoCourtesy(tempo) {
   const bpm = Number(tempo?.effectiveBpm ?? tempo?.bpm);
-  if (!Number.isFinite(bpm) || bpm <= 0) return "";
-  return `${bpm.toFixed(1)} bpm`;
+  if (!Number.isFinite(bpm) || bpm <= 0) return { full: "", short: "" };
+  return { full: `${bpm.toFixed(1)} bpm`, short: `${Math.round(bpm)} bpm` };
 }
 
 function selectControlValue(event) {
@@ -1177,7 +1178,10 @@ export function PlaybackModifiersRow({
                 commitSpeedDraft(e.currentTarget.value);
               }}
             />
-            <span class="sequencer-playback-modifier__courtesy">{speedCourtesy}</span>
+            <span class="sequencer-playback-modifier__courtesy">
+              <span class="sequencer-tempo-courtesy--full">{speedCourtesy.full}</span>
+              <span class="sequencer-tempo-courtesy--short">{speedCourtesy.short}</span>
+            </span>
           </span>
         </span>
         <span class="sequencer-playback-modifier__slider-row">

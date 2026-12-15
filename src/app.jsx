@@ -1420,9 +1420,13 @@ const App = () => {
   const [active, setActive] = useState(false);
   const [latch, setLatch] = useState(false);
   const [modulationPalettePos, setModulationPalettePos] = useState(getDefaultModulationPalettePos);
-  const [modulationPaletteCollapsed, setModulationPaletteCollapsed] = useState(false);
+  // On phones Modulation History and Snapshots start collapsed: they cover
+  // too much keyboard.
+  const startsCollapsedOnPhone = () => typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 600px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape)").matches;
+  const [modulationPaletteCollapsed, setModulationPaletteCollapsed] = useState(startsCollapsedOnPhone);
   const [snapshotPalettePos, setSnapshotPalettePos] = useState(getDefaultSnapshotPalettePos);
-  const [snapshotPaletteCollapsed, setSnapshotPaletteCollapsed] = useState(false);
+  const [snapshotPaletteCollapsed, setSnapshotPaletteCollapsed] = useState(startsCollapsedOnPhone);
 
   // Exquis LED App Mode status — set asynchronously after firmware version check.
   // null = pending / not connected; { ok: true } = active; { ok: false, reason } = failed.

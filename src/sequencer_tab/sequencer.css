@@ -70,10 +70,6 @@
   box-sizing: border-box;
 }
 
-.sequencer-capture-fieldset {
-  margin-top: 1em;
-}
-
 .sequencer-item--selected,
 .sequencer-item--manual-playing,
 .sequencer-item--timed-playing {
@@ -313,6 +309,18 @@
   position: sticky;
   z-index: 6;
   background: var(--color-bg);
+}
+
+/* In the Sounds/MIDI transport fieldset the last row is a bordered panel.
+   A panel edge reads tighter than a row of text or buttons, so it keeps a
+   little margin to match other fieldsets optically (15 px in all). */
+.io-sequencer-transport .sequencer-playback-block > :last-child {
+  margin-bottom: 4px;
+}
+
+/* Its first row starts 10 px under the legend, like other fieldsets. */
+.io-sequencer-transport .sequencer-playback-block > :first-child {
+  margin-top: 0;
 }
 
 .sequencer-playback-row {
@@ -825,7 +833,8 @@
   display: flex;
   align-items: center;
   gap: 0.8em;
-  margin: 0 0 0.45em;
+  /* 4 px between rows, like other settings rows. */
+  margin: 0 0 4px;
 }
 
 .sequencer-option-row--stacked {
@@ -1209,7 +1218,7 @@
   justify-content: space-between;
   gap: 0.55em;
   width: 100%;
-  margin-top: 0.25em;
+  margin-top: 6px; /* stacked button rows sit 6 px apart */
 }
 
 .sequencer-copy-block__range-label,
@@ -1232,7 +1241,7 @@
   justify-content: space-between;
   gap: 0.55em;
   width: 100%;
-  margin-top: 0.25em;
+  margin-top: 6px; /* stacked button rows sit 6 px apart */
 }
 
 .sequencer-copy-block__delete-range-btn {
@@ -3397,5 +3406,20 @@
     text-align: left !important;
     padding-left: 0.18em !important;
     padding-right: 0 !important;
+  }
+}
+
+/* Speed courtesy: whole bpm on phones in portrait, so it clears PITCH. */
+.sequencer-tempo-courtesy--short {
+  display: none;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .sequencer-tempo-courtesy--full {
+    display: none;
+  }
+
+  .sequencer-tempo-courtesy--short {
+    display: inline;
   }
 }

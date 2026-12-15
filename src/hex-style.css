@@ -399,6 +399,8 @@ label.dsf-pressure-off {
   align-self: stretch;
   padding: 0.4em 0.9em;
   border-right: 1px solid var(--color-border);
+  /* Follow the bar's rounded left end, so the red fill keeps it. */
+  border-radius: var(--btn-radius-pill) 0 0 var(--btn-radius-pill);
   color: var(--bound-control-color, var(--color-accent));
   letter-spacing: 0.04em;
   cursor: pointer;
@@ -1726,6 +1728,15 @@ label.dsf-pressure-off {
   background: none;
   color: var(--color-accent);
   font: inherit;
+}
+
+/* Phones, both orientations: the controls sit under the sidebar, so the
+   sidebar needs only a small end margin, not clearance above them. */
+@media (max-width: 600px) and (orientation: portrait),
+  (max-height: 500px) and (orientation: landscape) {
+  #sidebar-spacer {
+    height: calc(1em + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* Phones, both orientations: the open sidebar covers the on-screen controls

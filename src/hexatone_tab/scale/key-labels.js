@@ -731,23 +731,24 @@ const KeyLabels = (props) => {
               />
             </span>
           </label>
-          <label class="heji-anchor-fieldset__toggle-row">
+          {/* Settings: label left, checkbox right, like Show Equave Numbers. */}
+          <label>
+            Tempered Accidentals Only
             <input
               type="checkbox"
               checked={props.settings.heji_tempered_only === true}
               disabled={hejiDisabled}
               onChange={(e) => props.onChange("heji_tempered_only", e.target.checked)}
             />
-            Tempered Accidentals Only
           </label>
-          <label class="heji-anchor-fieldset__toggle-row">
+          <label>
+            Always Include Cents on Keys
             <input
               type="checkbox"
               checked={props.settings.heji_show_cents !== false}
               disabled={hejiDisabled}
               onChange={(e) => props.onChange("heji_show_cents", e.target.checked)}
             />
-            Always Include Cents on Keys
           </label>
           <label class="heji-anchor-fieldset__toggle-row">
             <input

@@ -773,10 +773,24 @@ input.equiv-cell:disabled,
 #sidebar .heji-palette-builder__toggle-row {
   display: flex;
   align-items: center !important;
-  gap: 0.65em;
+  gap: 0.5em;
   margin-top: 0;
   justify-content: flex-start;
   flex-wrap: nowrap;
+}
+
+/* Palette and its options form one compact checkbox list, spaced like the
+   Scale Degree Filters checkboxes: 22 px per row, 8 px from box to text. */
+#sidebar .heji-palette-builder__toggle-row + .heji-palette-builder__toggle-row {
+  margin-top: calc(-2px - 0.45em);
+}
+
+#sidebar .heji-anchor-fieldset__toggle-row + .heji-palette-builder {
+  margin-top: -2px;
+}
+
+#sidebar .heji-anchor-fieldset__toggle-row:has(+ .heji-palette-builder) {
+  margin-top: 4px;
 }
 
 #sidebar .heji-palette-builder__output-row {
