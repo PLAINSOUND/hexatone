@@ -1,0 +1,78 @@
+/**
+ * Order of the user libraries (tunings, sequences, sounds, keybinding sets).
+ *
+ * The stored array order is the user's own order. Each library shows it
+ * either A–Z (the default) or in that custom order; switching back to A–Z
+ * keeps the custom order for later. Menus, Next/Previous bindings and exports
+ * all use `orderedLibrary`, so they agree.
+ */
+
+import { orderPresetsByName } from "./preset-name-order.js";
+
+export const LIBRARY_ORDER_KEY = "hexatone_library_order";
+export const LIBRARY_ORDER_IDS = Object.freeze(["tunings", "sequences", "sounds", "bindings"]);
+
+const changes = new EventTarget();
+
+function readModes() {
+  try {
+    const value = JSON.parse(localStorage.getItem(LIBRARY_ORDER_KEY) ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+/** "az" or "custom". */
+export function loadLibraryOrder(id) {
+  return readModes()[id] === "custom" ? "custom" : "az";
+}
+
+export function saveLibraryOrder(id, mode) {
+  const modes = { ...readModes(), [id]: mode === "custom" ? "custom" : "az" };
+  try { localStorage.setItem(LIBRARY_ORDER_KEY, JSON.stringify(modes)); } catch { /* storage full or blocked */ }
+  changes.dispatchEvent(new Event("change"));
+}
+
+export function subscribeLibraryOrder(callback) {
+  changes.addEventListener("change", callback);
+  return () => changes.removeEventListener("change", callback);
+}
+
+export function orderLibrary(records = [], mode = "az") {
+  return mode === "custom" ? [...records] : orderPresetsByName(records);
+}
+
+/** The records as the library's menu shows them. */
+export function orderedLibrary(id, records = []) {
+  return orderLibrary(records, loadLibraryOrder(id));
+}
+
+/**
+ * Moves the named record one place up (-1) or down (+1) in the stored order.
+ * Returns the same array when it cannot move.
+ */
+export function moveLibraryRecord(records, name, direction) {
+  const index = records.findIndex((record) => record.name === name);
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= records.length) return records;
+  const next = [...records];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+/**
+ * Saves `record` in the place of `previousName` (a rename or overwrite keeps
+ * the position), removing any other entry with the record's name. Without a
+ * previous entry the record goes in place of a same-named entry, or at the end.
+ */
+export function replaceInLibrary(records, previousName, record) {
+  const at = records.findIndex((entry) => entry.name === (previousName || record.name));
+  const fallback = records.findIndex((entry) => entry.name === record.name);
+  const index = at >= 0 ? at : fallback;
+  if (index < 0) return [...records, record];
+  return records.flatMap((entry, i) => {
+    if (i === index) return [record];
+    return entry.name === record.name || (previousName && entry.name === previousName) ? [] : [entry];
+  });
+}

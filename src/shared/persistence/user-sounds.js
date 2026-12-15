@@ -1,6 +1,7 @@
 import { extractedSoundfontOrigin } from "../audio/fluidsynth/performance-banks.js";
 import { readSoundFileSettings } from "./user-sound-format.js";
 import { checkFileType, SOUND_FILE } from "./file-types.js";
+import { uniqueLibraryName } from "./library-io.js";
 import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
@@ -133,15 +134,19 @@ export function parseUserSounds(text) {
   return records.map(normalizeUserSound);
 }
 
+const isBuiltinSoundName = name => BUILTIN_USER_SOUNDS.some(sound => sound.name === name);
+
+// The shared import rules for the sound library (see library-io.js).
+export const SOUND_LIBRARY = Object.freeze({
+  kind: SOUND_FILE,
+  normalize: normalizeUserSound,
+  reserved: isBuiltinSoundName,
+  maxLength: MAX_SOUND_NAME_LENGTH,
+  fallback: "User Sound",
+});
+
 export function availableUserSoundName(base, records) {
-  const name = normalizeSoundName(base);
-  const used = new Set(records.map(record => record.name));
-  if (!used.has(name)) return name;
-  for (let suffix = 2; ; suffix++) {
-    const ending = ` ${suffix}`;
-    const candidate = `${name.slice(0, MAX_SOUND_NAME_LENGTH - ending.length).trimEnd()}${ending}`;
-    if (!used.has(candidate)) return candidate;
-  }
+  return uniqueLibraryName(normalizeSoundName(String(base ?? "")), records.map(record => record.name), SOUND_LIBRARY);
 }
 
 export function loadUserSounds() {

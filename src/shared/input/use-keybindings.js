@@ -3,7 +3,7 @@ import { layerSwitches } from "../audio/layer-switches.js";
 import { masterVolume, masterMute, readMasterOutput, setMasterOutput } from "../audio/master-output.js";
 import { midiSettingBindings, readMidiBindingSetting } from "./midi-setting-bindings.js";
 import { adjacentRecord, bindingMenuNames, menuTargets } from "./workspace-bindings.js";
-import { orderPresetsByName } from "../persistence/preset-name-order.js";
+import { orderedLibrary } from "../persistence/library-order.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { createKeybindings, isEngineBinding, midiBindingInput, resetKeybindingSelection } from "./keybindings.js";
@@ -42,7 +42,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     }
     if (id.startsWith("recall:canvas:")) return controls.current.canvas[id.slice("recall:canvas:".length)]?.();
     if (id.startsWith("recall:step:sound:")) {
-      const sounds = orderPresetsByName(loadUserSounds());
+      const sounds = orderedLibrary("sounds", loadUserSounds());
       const records = [...BUILTIN_USER_SOUNDS, ...sounds];
       const current = findSound(restoreSelection(sounds).selection, sounds);
       return recall.recall(adjacentRecord(records, records.indexOf(current), id.split(":").at(-1)));

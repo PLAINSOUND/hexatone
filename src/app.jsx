@@ -8,7 +8,7 @@ import { applyMidiBindingSetting } from "./shared/input/midi-setting-bindings.js
 import { exquisButtonInput } from "./shared/input/exquis-control-bindings.js";
 import { useDisplayTooltips } from "./shared/ui/display-tooltips.js";
 import { adjacentRecord, canvasControls, snapBinding } from "./shared/input/workspace-bindings.js";
-import { orderPresetsByName } from "./shared/persistence/preset-name-order.js";
+import { orderedLibrary } from "./shared/persistence/library-order.js";
 import { builtinTunings } from "./hexatone_tab/preset-tunings/index.js";
 import { loadUserTunings } from "./hexatone_tab/user-tunings.js";
 import { handleSidebarMenuClick } from "./shared/ui/sidebar-menu-focus.js";
@@ -4667,7 +4667,7 @@ const App = () => {
       const builtin = group === "builtin";
       const records = builtin
         ? builtinTunings
-        : orderPresetsByName(loadUserTunings());
+        : orderedLibrary("tunings", loadUserTunings());
       const index = group === activeSource ? records.findIndex(record => record.name === activePresetName) : -1;
       const target = action === "step" ? adjacentRecord(records, index, value) : records.find(record => record.name === value);
       if (!target || (isPresetDirty && target !== records[index] && !window.confirm("Discard current unsaved tuning?"))) return;

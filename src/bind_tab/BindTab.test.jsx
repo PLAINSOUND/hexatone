@@ -116,3 +116,33 @@ it("routes every saved canvas binding once per MIDI pedal press", () => {
     localStorage.removeItem("hexatone_keybindings_v1");
   }
 });
+
+it("imports keybinding sets from an array file, renames a built-in name and reports the rest", async () => {
+  localStorage.clear();
+  const midi = { inputs: new Map() };
+  function Harness() {
+    const manager = useKeybindings({}, {}, midi, 0);
+    return <BindTab manager={manager} midi={midi} />;
+  }
+  const view = render(<Harness />);
+  try {
+    const selected = screen.getByLabelText("User keybindings").value;
+    const sets = [
+      { type: "hexatone-bindings", version: 1, name: "Exquis", bindings: [] },
+      { name: "Mine", bindings: [] },
+      { name: "Broken", bindings: [{ target: { id: "nope" } }] },
+    ];
+    const files = [{ name: "sets.json", size: 10, text: async () => JSON.stringify(sets) }];
+    fireEvent.change(view.container.querySelector('input[type="file"]'), { target: { files } });
+    const report = await screen.findByText(
+      "Imported 2 keybinding sets. Renamed 1: Exquis → Exquis 2. Skipped 1: sets.json #3: binding 1 is not valid.",
+    );
+    expect(report.className).toBe("preset-notice settings-form__feedback");
+    expect([...screen.getByLabelText("User keybindings").querySelectorAll('optgroup[label="User"] option')]
+      .map(option => option.textContent)).toEqual(["Exquis 2", "Mine"]);
+    expect(screen.getByLabelText("User keybindings").value).toBe(selected);
+  } finally {
+    view.unmount();
+    localStorage.removeItem("hexatone_keybindings_v1");
+  }
+});

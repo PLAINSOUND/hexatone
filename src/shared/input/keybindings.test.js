@@ -1,6 +1,7 @@
 import { exquisButtonInput } from "./exquis-control-bindings.js";
 import { expect, it, vi } from "vitest";
-import { builtinKeybindings, createKeybindings, describeSource, midiBindingInput, resetKeybindingSelection } from "./keybindings.js";
+import { BINDINGS_LIBRARY, builtinKeybindings, createKeybindings, describeSource, midiBindingInput, normalizeBindingPreset, resetKeybindingSelection } from "./keybindings.js";
+import { addToLibrary } from "../persistence/library-io.js";
 import { launchControlPreset } from "../controllers/launch-control-xl.js";
 
 const timbre = { id: "dsf_timbre", label: "DSF Timbre", min: 0, max: 1, step: 0.001 };
@@ -149,11 +150,35 @@ it("can copy a built-in, import an exported setup, and restore working metadata"
   manager.savePreset("Live", true);
   expect(manager.builtin).toBe(false);
   expect(manager.metadata.description).toBe("My switches");
-  manager.importPresets(JSON.parse(JSON.stringify(manager.presets)));
-  manager.selectPreset("Live (2)");
+  const imported = JSON.parse(JSON.stringify(manager.presets)).map(normalizeBindingPreset);
+  manager.setPresets(addToLibrary(manager.presets, imported, BINDINGS_LIBRARY).library);
+  manager.selectPreset("Live 2");
   manager.editMetadata({ name: "Concert" });
   expect(make().metadata).toEqual({ name: "Concert", description: "My switches" });
-  expect(() => manager.importPresets([{ name: "Invalid" }])).toThrow();
+  expect(normalizeBindingPreset({ name: "Invalid" })).toBeNull();
+  expect(() => normalizeBindingPreset({ name: "Bad", bindings: [{ target: { id: "nope" } }] }))
+    .toThrow("binding 1 is not valid");
+});
+
+it("keeps a set's place when it is saved or renamed", () => {
+  const { manager } = setup();
+  for (const name of ["One", "Two", "Three"]) {
+    manager.selectPreset("Engine Switches", true);
+    manager.savePreset(name, true);
+  }
+  manager.selectPreset("Two");
+  manager.editMetadata({ name: "Second" });
+  manager.savePreset("Second");
+  expect(manager.presets.map(p => p.name)).toEqual(["One", "Second", "Three"]);
+});
+
+it("names copies with the shared rule and keeps built-in names free", () => {
+  const { manager } = setup();
+  manager.selectPreset("Engine Switches", true);
+  manager.savePreset("Engine Switches", true);
+  expect(manager.selected).toBe("Engine Switches 2");
+  manager.savePreset("Engine Switches 2", true);
+  expect(manager.selected).toBe("Engine Switches 3");
 });
 
 it("keeps a held CC toggle latched when another binding is added", () => {

@@ -3,9 +3,11 @@ import { masterFloor, masterVolume, masterMute, readMasterOutput, setMasterOutpu
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import { countAudioTestEvent } from "../shared/audio/runtime-diagnostics.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, normalizeUserSound, restoreSelection, storeSoundSelection, availableUserSoundName, captureUserSound, loadUserSounds, parseUserSounds, saveUserSounds, sameSoundSettings, userSoundHasChanges } from "../shared/persistence/user-sounds.js";
-import { orderPresetsByName } from "../shared/persistence/preset-name-order.js";
+import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, normalizeUserSound, restoreSelection, storeSoundSelection, availableUserSoundName, captureUserSound, loadUserSounds, saveUserSounds, SOUND_LIBRARY, sameSoundSettings, userSoundHasChanges } from "../shared/persistence/user-sounds.js";
+import { orderLibrary } from "../shared/persistence/library-order.js";
+import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
 import { exportFilename } from "../shared/persistence/export-filename.js";
+import { importLibraryFiles } from "../shared/persistence/library-io.js";
 import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "../shared/audio/fluidsynth/index.js";
 import { fluidSynthDeclined } from "../shared/persistence/io-reload-policy.js";
 import { useSoundRecallState } from "../shared/audio/use-sound-session.js";
@@ -109,7 +111,9 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     soundRecall.selectionChanges.addEventListener("change", update);
     return () => soundRecall.selectionChanges.removeEventListener("change", update);
   }, [soundRecall]);
-  const [error, setError] = useState("");
+  // One message line: errors, and the report after an import.
+  const [message, setMessage] = useState(null);
+  const setError = text => setMessage(text ? { text, isError: true } : null);
   const fileInput = useRef(null);
   const pickerRef = useRef(null);
   const attempt = action => {
@@ -123,6 +127,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     }
   };
   const selectedSound = findSound(selected, sounds);
+  const [orderMode] = useLibraryOrder("sounds");
   // Ignore App updates outside the saved sound (for example MIDI routing).
   const soundSettingsRef = useRef(settings);
   if (!sameSoundSettings(soundSettingsRef.current, settings)) soundSettingsRef.current = settings;
@@ -193,28 +198,23 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
         {BUILTIN_USER_SOUNDS.map((sound, index) => option(sound, `builtin:${index}`))}
       </optgroup>
       {sounds.length > 0 && <optgroup label="User">
-        {orderPresetsByName(sounds).map(sound => option(sound, `user:${sound.name}`))}
+        {orderLibrary(sounds, orderMode).map(sound => option(sound, `user:${sound.name}`))}
       </optgroup>}
     </select>;
-  }, [sounds, editedLabel]);
+  }, [sounds, editedLabel, orderMode]);
 
   return <><fieldset>
     <legend><b>Built-in &amp; User Sounds</b></legend>
     <input ref={fileInput} type="file" accept=".json" multiple class="settings-form__hidden-file-input"
       onChange={async event => {
         const input = event.currentTarget;
-        try {
-          const imported = (await Promise.all([...input.files].map(async file => {
-            try { return parseUserSounds(await file.text()); }
-            catch (error) { throw new Error(`${file.name}: ${error.message}`); }
-          }))).flat();
-          const next = loadUserSounds();
-          for (const record of imported) {
-            next.push({ ...record, name: availableUserSoundName(record.name, next) });
-          }
-          setSounds(saveUserSounds(next)); setError("");
-        } catch (error) { setError(error.message); }
+        const files = [...input.files];
         input.value = "";
+        try {
+          const result = await importLibraryFiles(files, loadUserSounds(), SOUND_LIBRARY);
+          if (result.added.length) setSounds(saveUserSounds(result.library));
+          setMessage(result.report);
+        } catch (error) { setError(error.message); }
       }} />
     <div class="preset-actions preset-actions--library preset-actions--library-import">
       <button type="button" class="preset-action-btn" onClick={() => fileInput.current.click()}>Open File(s)...</button>
@@ -225,6 +225,8 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
         aria-label="Reload selected sound" title="Reload selected sound" onClick={() => recall(selected)}>
         <span class="preset-refresh-glyph" aria-hidden="true">⟳</span>
       </button>
+      <LibraryOrderControls id="sounds" label="User sounds" records={sounds}
+        selectedName={selected.startsWith("user:") ? selected.slice(5) : ""} onReorder={next => setSounds(saveUserSounds(next))} />
       {sounds.some(sound => `user:${sound.name}` === selected) && <button type="button" class="delete-btn preset-utility-btn" onClick={() => attempt(() => {
         setSounds(saveUserSounds(sounds.filter(sound => `user:${sound.name}` !== selected)));
         if (!recall(defaultSelection))
@@ -246,7 +248,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
         })}>Export .json</button>
     </div>
     <SoundfontNote sound={selectedSound} fluidOn={!!settings?.output_fluidsynth} soundRecall={soundRecall} />
-    {error && <p class="preset-error" role="alert">{error}</p>}
+    {message && <p class={message.isError ? "preset-error" : "preset-notice settings-form__feedback"} role={message.isError ? "alert" : "status"}>{message.text}</p>}
     <MasterOutputControls />
     {children}
   </fieldset>

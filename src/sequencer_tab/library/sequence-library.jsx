@@ -1,7 +1,7 @@
 import { decodeSequenceFile, encodeSequenceFile } from "./sequence-file.js";
 import PresetInfo from "../../shared/ui/preset-info.jsx";
 import KeepScreenAwake from "../../shared/ui/keep-screen-awake.jsx";
-import { checkTextImportFiles } from "../../shared/persistence/import-limits.js";
+import { importLibraryFiles, parseLibraryRecords, uniqueLibraryName } from "../../shared/persistence/library-io.js";
 // SequenceLibrary owns the built-in and user sequence pickers.
 // It mirrors the Hexatone tuning-library workflow inside the Sequencer tab:
 // recall, save, save-as-copy, import, delete, and dirty-state confirmation for
@@ -11,9 +11,10 @@ import { createRef } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { exportFilename } from "../../shared/persistence/export-filename.js";
-import { checkFileType, SEQUENCE_FILE } from "../../shared/persistence/file-types.js";
+import { SEQUENCE_FILE } from "../../shared/persistence/file-types.js";
 import { cloneJsonValue } from "../../shared/persistence/clone-json-value.js";
-import { orderPresetsByName } from "../../shared/persistence/preset-name-order.js";
+import { orderLibrary, replaceInLibrary } from "../../shared/persistence/library-order.js";
+import LibraryOrderControls, { useLibraryOrder } from "../../shared/ui/library-order-controls.jsx";
 import {
   normalizeBarMarkers,
   normalizeRepeatMarkers,
@@ -97,18 +98,21 @@ function saveUserSequences(sequences) {
 // file has a snapshot list; without one, an untyped tuning file would load as
 // an empty sequence.
 export function parseSequenceJson(name, text) {
-  let parsed;
-  try { parsed = JSON.parse(text); } catch { return []; }
-  const records = Array.isArray(parsed) ? parsed : [parsed];
-  for (const record of records) checkFileType(record, SEQUENCE_FILE);
-  const fallbackName = name.replace(/\.json$/i, "");
-  return records
-    .filter((record) => Array.isArray(record?.snapshots))
-    .map((record) => normalizeSequenceRecord(
-      Array.isArray(parsed) ? record : { ...record, name: record.name ?? fallbackName },
-    ))
-    .filter(Boolean);
+  return parseLibraryRecords(text, name, SEQUENCE_LIBRARY);
 }
+
+const presetSequenceNames = new Set(
+  presetSequenceGroups.flatMap((group) => group.sequences.map((sequence) => sequence.name)),
+);
+
+// The shared import rules for the sequence library (see library-io.js).
+export const SEQUENCE_LIBRARY = Object.freeze({
+  kind: SEQUENCE_FILE,
+  normalize: normalizeSequenceRecord,
+  accepts: (record) => Array.isArray(record.snapshots),
+  reserved: [...presetSequenceNames],
+  fallback: "User Sequence",
+});
 
 function downloadFile(content, filename, mimeType = "application/json") {
   const blob = new Blob([content], { type: mimeType });
@@ -125,14 +129,7 @@ function safeName(name) {
 }
 
 function uniqueSequenceName(baseName, takenNames) {
-  const rawBase = String(baseName ?? "").trim() || "User Sequence";
-  const match = rawBase.match(/^(.*?)(?:\s+(\d+))?$/);
-  const stem = String(match?.[1] ?? rawBase).trim() || "User Sequence";
-  const startingSuffix = Number.parseInt(match?.[2] ?? "", 10);
-  if (!takenNames.has(rawBase)) return rawBase;
-  let suffix = Number.isFinite(startingSuffix) ? startingSuffix + 1 : 2;
-  while (takenNames.has(`${stem} ${suffix}`)) suffix += 1;
-  return `${stem} ${suffix}`;
+  return uniqueLibraryName(baseName, takenNames, SEQUENCE_LIBRARY);
 }
 
 // v7 expands pitches and events into one object. Field order can change across
@@ -177,8 +174,11 @@ const SequenceLibrary = ({
   activateAudioContext = null,
 }) => {
   const [savedSequences, setSavedSequences] = useState(loadUserSequences);
-  const orderedSavedSequences = useMemo(() => orderPresetsByName(savedSequences), [savedSequences]);
-  const [error, setError] = useState("");
+  const [orderMode] = useLibraryOrder("sequences");
+  const orderedSavedSequences = useMemo(() => orderLibrary(savedSequences, orderMode), [savedSequences, orderMode]);
+  // One message line: errors, and the report after an import.
+  const [message, setMessage] = useState(null);
+  const setError = useCallback((text) => setMessage(text ? { text, isError: true } : null), []);
   const [confirmClear, setConfirmClear] = useState(false);
   const [loadedBuiltInSequence, setLoadedBuiltInSequence] = useState(null);
   const [loadingBuiltInName, setLoadingBuiltInName] = useState("");
@@ -321,7 +321,7 @@ const SequenceLibrary = ({
     } finally {
       setLoadingBuiltInName("");
     }
-  }, []);
+  }, [setError]);
 
   const buildWorkspaceRecord = useCallback(
     (name) =>
@@ -419,10 +419,8 @@ const SequenceLibrary = ({
 
     let next = savedSequences;
     if (attachedName) {
-      next = savedSequences.filter(
-        (entry) => entry.name !== attachedName && entry.name !== record.name,
-      );
-      next.push(record);
+      // A rename keeps the sequence's place in a custom order.
+      next = replaceInLibrary(savedSequences, attachedName, record);
     } else if (conflictingSequence) {
       next = savedSequences.map((entry) => (entry.name === record.name ? record : entry));
     } else {
@@ -438,6 +436,7 @@ const SequenceLibrary = ({
     onSequenceSaved,
     savedSequences,
     sequenceName,
+    setError,
   ]);
 
   const handleSaveCopy = useCallback(() => {
@@ -454,7 +453,7 @@ const SequenceLibrary = ({
     commitSequences([...savedSequences, record]);
     setError("");
     onSequenceSaved?.(record.name);
-  }, [buildWorkspaceRecord, commitSequences, onSequenceSaved, savedSequences, sequenceName]);
+  }, [buildWorkspaceRecord, commitSequences, onSequenceSaved, savedSequences, sequenceName, setError]);
 
   const handleExport = () => {
     if (!exportReady) {
@@ -559,46 +558,15 @@ const SequenceLibrary = ({
       return;
     }
 
-    try { checkTextImportFiles(files); }
-    catch (error) { setError(error.message); if (input) input.value = ""; return; }
-    const skipped = [];
-    const parsedLists = await Promise.all(
-      files.map(
-        (file) =>
-          new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-              try { resolve(parseSequenceJson(file.name, ev.target?.result ?? "")); }
-              catch (error) { skipped.push(`${file.name}: ${error.message}`); resolve([]); }
-            };
-            reader.onerror = () => resolve([]);
-            reader.readAsText(file);
-          }),
-      ),
-    );
-
-    const imported = parsedLists.flat();
-    if (!imported.length) {
-      setError(skipped.join(" ") || "No valid sequences found in the selected files.");
-      if (input) input.value = "";
-      return;
-    }
-
-    let next = [...savedSequences];
-    const takenNames = new Set(next.map((entry) => entry.name));
-    const importedWithUniqueNames = imported.map((sequence) => {
-      const uniqueName = uniqueSequenceName(sequence.name, takenNames);
-      takenNames.add(uniqueName);
-      return { ...sequence, name: uniqueName };
-    });
-
-    for (const sequence of importedWithUniqueNames) {
-      next.push(sequence);
-    }
-    commitSequences(next);
-    // Import adds to the library and opens nothing, so unsaved work is safe.
-    setError(skipped.join(" "));
     if (input) input.value = "";
+    // Import adds to the library and opens nothing, so unsaved work is safe.
+    try {
+      const result = await importLibraryFiles(files, savedSequences, SEQUENCE_LIBRARY);
+      if (result.added.length) commitSequences(result.library);
+      setMessage(result.report);
+    } catch (error) {
+      setError(error.message);
+    }
   };
 
   const handleBuiltInSelect = async (e) => {
@@ -720,6 +688,8 @@ const SequenceLibrary = ({
                 <span class="preset-refresh-glyph">⟳</span>
               </button>
             )}
+            <LibraryOrderControls id="sequences" label="User sequences" records={savedSequences}
+              selectedName={savedSequenceName} onReorder={commitSequences} />
             {savedSequenceName && (
               <button
                 type="button"
@@ -793,7 +763,7 @@ const SequenceLibrary = ({
           </div>
         )}
 
-        {error && <p class="preset-error">{error}</p>}
+        {message && <p class={message.isError ? "preset-error" : "preset-notice settings-form__feedback"}>{message.text}</p>}
       </fieldset>
       <PresetInfo label="Sequence name" placeholder="User Sequence" name={activeSequenceName}
         description={activeSequenceDescription} onNameChange={onNameChange} onDescriptionChange={onDescriptionChange}

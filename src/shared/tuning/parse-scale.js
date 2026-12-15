@@ -73,6 +73,7 @@ export const parseScale = (scala) => {
     /^\s*-?[0-9]+\s*\/\s*-?[0-9]+\s*$/.test(value) ||
     /^\s*-?[0-9]+\s*\\\s*[0-9]+\s*$/.test(value);
   var lines = scala.split("\n");
+  let sawComment = false;
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
     let match;
@@ -96,10 +97,15 @@ export const parseScale = (scala) => {
     } else if ((match = line.match(/^\s*!\s*ABLETON_ROOT_NOTE\s+(\d+)$/))) {
       out.ableton_root_note = parseInt(match[1]);
     } else if (line.match(/^\s*!/)) {
-      if (!out.filename) {
-        const fname = line.split("!", 2)[1].trim();
-        if (fname) out.filename = fname;
+      // By Scala convention the first comment line may hold the file name
+      // ("! pyth_12.scl"). Only that line, and only a single token ending in
+      // .scl or .ascl, names the scale; other comments never do.
+      if (!sawComment) {
+        const header = line.split("!", 2)[1].trim();
+        const match = header.match(/^(\S+)\.a?scl$/i);
+        if (match) out.filename = match[1];
       }
+      sawComment = true;
       continue;
     } else if (out.description === undefined) {
       const trimmed = line.trim();
@@ -501,7 +507,8 @@ export const fileToPreset = (filename, text) => {
       : parsed.scale.length;
     const { rSteps, drSteps } = deriveImportedLayoutSteps(importedEquivSteps);
 
-    const name = parsed.filename || filename.replace(/\.(a?scl)$/i, "").replace(/_/g, " ");
+    // Scala names a scale by its file name; shown without extension, "_" as space.
+    const name = (parsed.filename || filename.replace(/\.(a?scl)$/i, "")).replace(/_/g, " ");
 
     const note_names = parsed.hexatone_note_names || [];
     const note_colors = parsed.hexatone_note_colors || [];

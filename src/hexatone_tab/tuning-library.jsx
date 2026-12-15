@@ -1,5 +1,5 @@
 import PresetInfo from "../shared/ui/preset-info.jsx";
-import { checkTextImportFiles } from "../shared/persistence/import-limits.js";
+import { importLibraryFiles } from "../shared/persistence/library-io.js";
 /**
  * src/hexatone/tuning-library.jsx
  *
@@ -13,17 +13,17 @@ import { checkTextImportFiles } from "../shared/persistence/import-limits.js";
 import { createRef } from "preact";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
-import { orderPresetsByName } from "../shared/persistence/preset-name-order.js";
+import { orderLibrary, replaceInLibrary } from "../shared/persistence/library-order.js";
+import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
 import { settingsToTuningRecord, tuningExportFile } from "./tuning-record.js";
-import { fileToPreset } from "../shared/tuning/parse-scale.js";
 import KeepScreenAwake from "../shared/ui/keep-screen-awake.jsx";
 import {
   clearUserTunings,
   deleteUserTuning,
   loadUserTunings,
-  parseTuningJson,
   saveUserTunings,
   subscribeUserTunings,
+  TUNING_LIBRARY,
   uniqueTuningName,
   upsertUserTuning,
 } from "./user-tunings.js";
@@ -61,7 +61,9 @@ const TuningLibrary = ({
 }) => {
   const [userTunings, setUserTunings] = useState(loadUserTunings);
   useEffect(() => subscribeUserTunings(() => setUserTunings(loadUserTunings())), []);
-  const [error, setError] = useState("");
+  // One message line: errors, and the report after an import.
+  const [message, setMessage] = useState(null);
+  const setError = useCallback((text) => setMessage(text ? { text, isError: true } : null), []);
   const [confirmClear, setConfirmClear] = useState(false);
   const [includeSubfolders, setIncludeSubfolders] = useState(false);
   const fileInputRef = createRef();
@@ -75,7 +77,8 @@ const TuningLibrary = ({
 
   const builtInValue = activeBuiltInName || "";
   const userValue = activeUserName || "";
-  const orderedUserTunings = useMemo(() => orderPresetsByName(userTunings), [userTunings]);
+  const [orderMode] = useLibraryOrder("tunings");
+  const orderedUserTunings = useMemo(() => orderLibrary(userTunings, orderMode), [userTunings, orderMode]);
   const workspaceRecord = useMemo(
     () =>
       settingsToTuningRecord(settings, {
@@ -169,11 +172,8 @@ const TuningLibrary = ({
 
     let nextLibrary = userTunings;
     if (attachedName) {
-      nextLibrary = userTunings.filter(
-        (entry) => entry.name !== attachedName && entry.name !== record.name,
-      );
-      nextLibrary.push(record);
-      nextLibrary = saveUserTunings(nextLibrary);
+      // A rename keeps the tuning's place in a custom order.
+      nextLibrary = saveUserTunings(replaceInLibrary(userTunings, attachedName, record));
     } else if (conflictingTuning) {
       nextLibrary = saveUserTunings(
         userTunings.map((entry) => (entry.name === record.name ? record : entry)),
@@ -189,6 +189,7 @@ const TuningLibrary = ({
     currentModulationLibrary,
     onLoadUserTuning,
     onSaveUserTuning,
+    setError,
     settings,
     tuningName,
     userTunings,
@@ -298,47 +299,24 @@ const TuningLibrary = ({
     folderInputRef.current?.click();
   };
 
-  const parseImportedFile = async (file) => {
-    const text = await file.text();
-    if (/\.json$/i.test(file.name)) return parseTuningJson(text);
-    const parsed = fileToPreset(file.name, text);
-    return parsed ? [parsed] : [];
+  // Import adds to the library and opens nothing, so unsaved work is safe.
+  const importTuningFiles = async (files) => {
+    try {
+      const result = await importLibraryFiles(files, userTunings, TUNING_LIBRARY);
+      if (result.added.length) setUserTunings(saveUserTunings(result.library));
+      setMessage(result.report);
+    } catch (error) {
+      setError(error.message);
+    }
   };
 
   const handleImportFiles = async (e) => {
     const files = Array.from(e.currentTarget?.files ?? e.target?.files ?? []).filter((file) =>
       /\.(scl|ascl|json)$/i.test(file.name),
     );
-    if (!files.length) return;
-
-    // Import adds to the library and opens nothing, so unsaved work is safe.
-    try { checkTextImportFiles(files); }
-    catch (error) { setError(error.message); return; }
-    const imported = [];
-    const skipped = [];
-    for (const file of files) {
-      let parsed;
-      try { parsed = await parseImportedFile(file); }
-      catch (error) { skipped.push(`${file.name}: ${error.message}`); continue; }
-      for (const record of parsed) {
-        const baseName = String(record?.name ?? "").trim() || file.name.replace(/\.json$/i, "");
-        const taken = [...userTunings, ...imported];
-        const needsRename = taken.some((entry) => entry.name === baseName);
-        const name = needsRename ? uniqueTuningName(baseName, taken) : baseName;
-        imported.push({ ...record, name });
-      }
-    }
-
     if (e.currentTarget) e.currentTarget.value = "";
-    if (!imported.length) {
-      setError(skipped.join(" ") || "No valid tunings found in the selected files.");
-      return;
-    }
-
-    let nextLibrary = userTunings;
-    for (const record of imported) nextLibrary = upsertUserTuning(record, nextLibrary);
-    setUserTunings(nextLibrary);
-    setError(skipped.join(" "));
+    if (!files.length) return;
+    await importTuningFiles(files);
   };
 
   const handleImportFolders = async (e) => {
@@ -361,34 +339,8 @@ const TuningLibrary = ({
       return;
     }
 
-    try { checkTextImportFiles(files); }
-    catch (error) { setError(error.message); return; }
-    const imported = [];
-    const skipped = [];
-    for (const file of files) {
-      let parsed;
-      try { parsed = await parseImportedFile(file); }
-      catch (error) { skipped.push(`${file.name}: ${error.message}`); continue; }
-      for (const record of parsed) {
-        const baseName =
-          String(record?.name ?? "").trim() || file.name.replace(/\.(json|scl|ascl)$/i, "");
-        const taken = [...userTunings, ...imported];
-        const needsRename = taken.some((entry) => entry.name === baseName);
-        const name = needsRename ? uniqueTuningName(baseName, taken) : baseName;
-        imported.push({ ...record, name });
-      }
-    }
-
     if (e.currentTarget) e.currentTarget.value = "";
-    if (!imported.length) {
-      setError(skipped.join(" ") || "No valid tunings found in the selected folder.");
-      return;
-    }
-
-    let nextLibrary = userTunings;
-    for (const record of imported) nextLibrary = upsertUserTuning(record, nextLibrary);
-    setUserTunings(nextLibrary);
-    setError(skipped.join(" "));
+    await importTuningFiles(files);
   };
 
   const handleCommitModulation = () => {
@@ -504,6 +456,8 @@ const TuningLibrary = ({
                 <span class="preset-refresh-glyph">⟳</span>
               </button>
             )}
+            <LibraryOrderControls id="tunings" label="User tunings" records={userTunings}
+              selectedName={activeUserName} onReorder={(next) => setUserTunings(saveUserTunings(next))} />
             {activeUserName && (
               <button
                 type="button"
@@ -579,7 +533,7 @@ const TuningLibrary = ({
           </div>
         )}
 
-        {error && <p class="preset-error">{error}</p>}
+        {message && <p class={message.isError ? "preset-error" : "preset-notice settings-form__feedback"}>{message.text}</p>}
       </fieldset>
       <PresetInfo label="Tuning name" name={settings.name} description={settings.description}
         dirty={dirtyBuffer}

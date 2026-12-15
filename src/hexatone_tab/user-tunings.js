@@ -9,7 +9,9 @@
  */
 import { isPresetTuningName } from "./preset-tunings/index.js";
 import { normalizeTuningRecord } from "./tuning-record.js";
-import { checkFileType, TUNING_FILE } from "../shared/persistence/file-types.js";
+import { TUNING_FILE } from "../shared/persistence/file-types.js";
+import { parseLibraryRecords, uniqueLibraryName } from "../shared/persistence/library-io.js";
+import { fileToPreset } from "../shared/tuning/parse-scale.js";
 
 export const USER_TUNINGS_STORAGE_KEY = "hexatone_custom_presets";
 
@@ -64,26 +66,33 @@ export function clearUserTunings() {
 }
 
 export function uniqueTuningName(baseName, existing = loadUserTunings()) {
-  const rawBase = String(baseName ?? "").trim() || "User Tuning";
-  const match = rawBase.match(/^(.*?)(?:\s+(\d+))?$/);
-  const stem = String(match?.[1] ?? rawBase).trim() || "User Tuning";
-  const startingSuffix = Number.parseInt(match?.[2] ?? "", 10);
-  const taken = new Set(existing.map((entry) => entry.name));
-  if (isPresetTuningName(rawBase)) taken.add(rawBase);
-  if (!taken.has(rawBase) && !isPresetTuningName(rawBase)) return rawBase;
-  let suffix = Number.isFinite(startingSuffix) ? startingSuffix + 1 : 2;
-  while (taken.has(`${stem} ${suffix}`) || isPresetTuningName(`${stem} ${suffix}`)) {
-    suffix += 1;
-  }
-  return `${stem} ${suffix}`;
+  return uniqueLibraryName(baseName, existing.map((entry) => entry.name), {
+    reserved: isPresetTuningName,
+    fallback: "User Tuning",
+  });
 }
 
-// Unreadable JSON yields no tunings. A file of another type, or from a newer
-// Hexatone, throws so the importer can say why it was skipped.
-export function parseTuningJson(text) {
-  let parsed;
-  try { parsed = JSON.parse(text); } catch { return []; }
-  const records = Array.isArray(parsed) ? parsed : [parsed];
-  for (const record of records) checkFileType(record, TUNING_FILE);
-  return records.map((record) => normalizeTuningRecord(record)).filter(Boolean);
+const normalizeImportedTuning = (record) => normalizeTuningRecord(record);
+
+/**
+ * Reads one imported tuning file: .json (one tuning or an array, typed or
+ * untyped) or a Scala .scl/.ascl file. Returns `{ records, skipped }`.
+ */
+export function parseTuningFile(text, fileName) {
+  if (/\.json$/i.test(fileName))
+    return parseLibraryRecords(text, fileName, { kind: TUNING_FILE, normalize: normalizeImportedTuning });
+  let record = null;
+  try { record = normalizeTuningRecord(fileToPreset(fileName, text)); } catch { record = null; }
+  return record
+    ? { records: [record], skipped: [] }
+    : { records: [], skipped: [{ source: fileName, reason: "not a valid Scala file." }] };
 }
+
+// The shared import rules for the tuning library (see library-io.js).
+export const TUNING_LIBRARY = Object.freeze({
+  kind: TUNING_FILE,
+  normalize: normalizeImportedTuning,
+  parseFile: parseTuningFile,
+  reserved: isPresetTuningName,
+  fallback: "User Tuning",
+});

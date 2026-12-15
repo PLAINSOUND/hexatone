@@ -13,7 +13,7 @@ import {
   clearUserTunings,
   deleteUserTuning,
   loadUserTunings,
-  parseTuningJson,
+  parseTuningFile,
   saveUserTunings,
   uniqueTuningName,
   upsertUserTuning,
@@ -108,14 +108,15 @@ describe("user tunings store", () => {
 
   it("parses canonical tuning json payloads", () => {
     expect(
-      parseTuningJson(
+      parseTuningFile(
         JSON.stringify({
           name: "JSON tuning",
           scale: ["100.", "1200."],
           lumatone_anchor_note: 12,
           lumatone_anchor_channel: 2,
         }),
-      ),
+        "json-tuning.json",
+      ).records,
     ).toEqual([
       expect.objectContaining({
         name: "JSON tuning",
@@ -137,7 +138,7 @@ describe("tuning filters in tuning files", () => {
     const degree_filters = [{ name: "Triad", degrees: [0, 4, 7] }, { name: "Fifth", degrees: [0, 7] }];
     const { json } = tuningExportFile({ name: "Twelve", scale: ["100.", "200.", "2/1"], degree_filters }, []);
     expect(JSON.parse(json).degree_filters).toEqual(degree_filters);
-    const [imported] = parseTuningJson(json);
+    const [imported] = parseTuningFile(json, "twelve.json").records;
     expect(imported.degree_filters).toEqual(degree_filters);
   });
 });

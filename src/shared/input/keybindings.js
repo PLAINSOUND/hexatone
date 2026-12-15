@@ -7,7 +7,9 @@ import { transportButtons } from "./workspace-bindings.js";
 import { exquisPanelButtons } from "./exquis-control-bindings.js";
 import { createBindingRouter, sourceId } from "./keybinding-router.js";
 import { isSoundParameter } from "../audio/sound-session.js";
-import { BINDINGS_FILE, checkFileType } from "../persistence/file-types.js";
+import { BINDINGS_FILE } from "../persistence/file-types.js";
+import { uniqueLibraryName } from "../persistence/library-io.js";
+import { replaceInLibrary } from "../persistence/library-order.js";
 
 const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13: "Pressure", 14: "Pitch bend" };
 const storageKey = "hexatone_keybindings_v1";
@@ -98,11 +100,28 @@ export const builtinKeybindings = [
 
 ];
 
-function uniqueName(name, records) {
-  let result = name;
-  for (let n = 2; records.some(p => p.name === result); n++) result = name + " (" + n + ")";
-  return result;
+/**
+ * Reads one imported keybinding set. Returns null for a record without a name
+ * or binding list; throws, naming the binding, when one binding is not valid.
+ */
+export function normalizeBindingPreset(record) {
+  if (typeof record?.name !== "string" || !record.name.trim() || !Array.isArray(record.bindings)) return null;
+  const invalid = record.bindings.findIndex(binding => !valid(binding));
+  if (invalid >= 0) throw new Error(`binding ${invalid + 1} is not valid`);
+  return { name: record.name.trim(), description: typeof record.description === "string" ? record.description : "",
+    bindings: record.bindings.map(migrateBinding) };
 }
+
+// The shared import rules for the keybinding library (see library-io.js).
+export const BINDINGS_LIBRARY = Object.freeze({
+  kind: BINDINGS_FILE,
+  itemLabel: "keybinding set",
+  normalize: normalizeBindingPreset,
+  reserved: builtinKeybindings.map(preset => preset.name),
+  fallback: "User Keybindings",
+});
+
+const uniqueName = (name, records) => uniqueLibraryName(name, records.map(p => p.name), BINDINGS_LIBRARY);
 
 // With Keybindings off in Restore on Reload, a new page starts from the
 // built-in commands. Saved keybinding presets are kept.
@@ -213,26 +232,20 @@ export function createKeybindings(storage, apply, read) {
     savePreset(name, copy = false) {
       name = name.trim();
       if (!name || (builtin && !copy)) return;
-      if (copy) name = uniqueName(name, [...presets, ...builtinKeybindings]);
+      if (copy) name = uniqueName(name, presets);
       else if (name !== selected && presets.some(p => p.name === name)) throw new Error("Name already in use. Choose another name or save as copy.");
       const record = { name, description: metadata.description, bindings };
-      const others = copy ? presets : presets.filter(p => p.name !== selected);
-      commit(bindings, [...others, record], name, false, { name, description: record.description });
+      // Saving or renaming keeps the set's place in a custom order; a copy goes at the end.
+      const library = copy || builtin ? [...presets, record] : replaceInLibrary(presets, selected, record);
+      commit(bindings, library, name, false, { name, description: record.description });
     },
     selectPreset(name, isBuiltin = false) {
       const saved = (isBuiltin ? builtinKeybindings : presets).find(p => p.name === name);
       if (saved || !name) commit(saved?.bindings ?? [], presets, name, isBuiltin, { name, description: saved?.description ?? "" }, "preset-selected");
     },
-    importPresets(records) {
-      const next = [...presets];
-      for (const record of records) {
-        checkFileType(record, BINDINGS_FILE);
-        if (typeof record?.name !== "string" || !record.name.trim() || !Array.isArray(record.bindings) ||
-            !record.bindings.every(valid))
-          throw new Error("Invalid keybinding preset.");
-        next.push({ name: uniqueName(record.name.trim(), next), description: typeof record.description === "string" ? record.description : "", bindings: record.bindings.map(migrateBinding) });
-      }
-      commit(bindings, next);
+    // Replaces the user library; import builds it with library-io's addToLibrary.
+    setPresets(library) {
+      commit(bindings, library);
     },
     deletePreset() {
       if (selected && !builtin) commit(bindings, presets.filter(p => p.name !== selected), "", false);

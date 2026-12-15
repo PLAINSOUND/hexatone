@@ -1,0 +1,193 @@
+/**
+ * One import and export path for the user libraries: tunings, sequences,
+ * sounds and keybindings. Each area supplies its file kind and normalizer; the
+ * rules here are shared.
+ *
+ * Import adds to a library and never overwrites. A bad file or record is
+ * skipped and named; the rest still import. Duplicate names get a number,
+ * checked against both user and built-in names. Every import ends with a
+ * report saying what was added, renamed and skipped.
+ */
+
+import { exportFilename } from "./export-filename.js";
+import { checkFileType } from "./file-types.js";
+import { MAX_TEXT_BATCH_BYTES, MAX_TEXT_IMPORT_BYTES } from "./import-limits.js";
+
+export const MAX_IMPORT_FILES = 10000;
+
+// Blob.text() where available; FileReader otherwise.
+const fileText = (file) => typeof file.text === "function"
+  ? file.text()
+  : new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+
+/**
+ * Reads the selected files as text. Too many files, or too many bytes in all,
+ * rejects the whole selection; an oversized or unreadable file is skipped.
+ * Returns `[{ name, text }]` and `[{ source, reason }]`.
+ */
+export async function readImportFiles(files) {
+  const list = Array.from(files ?? []);
+  if (list.length > MAX_IMPORT_FILES)
+    throw new Error(`Import at most ${MAX_IMPORT_FILES} files at once.`);
+  const total = list.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+  if (total > MAX_TEXT_BATCH_BYTES) throw new Error("Imports are limited to 32 MiB per selection.");
+  const texts = [];
+  const skipped = [];
+  for (const file of list) {
+    if ((Number(file.size) || 0) > MAX_TEXT_IMPORT_BYTES) {
+      skipped.push({ source: file.name, reason: "larger than 4 MiB." });
+      continue;
+    }
+    try {
+      texts.push({ name: file.name, text: await fileText(file) });
+    } catch {
+      skipped.push({ source: file.name, reason: "could not be read." });
+    }
+  }
+  return { texts, skipped };
+}
+
+const errorText = (error, fallback) => {
+  const text = String(error?.message ?? "").trim();
+  return text ? (/[.!?]$/.test(text) ? text : `${text}.`) : fallback;
+};
+
+/**
+ * Parses one file's text into library records. The file may hold one record
+ * or an array. Each record is checked for type and version, then normalized;
+ * a record that fails is skipped with the reason. `accepts` can reject an
+ * untyped record that belongs to another area. A single record without a
+ * name takes the file name.
+ */
+export function parseLibraryRecords(text, fileName, { kind, normalize, accepts = () => true, itemLabel = kind.label }) {
+  const records = [];
+  const skipped = [];
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { records, skipped: [{ source: fileName, reason: "not valid JSON." }] };
+  }
+  const isArray = Array.isArray(value);
+  const items = isArray ? value : [value];
+  if (!items.length) return { records, skipped: [{ source: fileName, reason: `no ${itemLabel}s found.` }] };
+  const fallbackName = String(fileName ?? "").replace(/\.[^.]+$/, "");
+  items.forEach((item, index) => {
+    const source = isArray ? `${fileName} #${index + 1}` : fileName;
+    try {
+      checkFileType(item, kind);
+      if (!item || typeof item !== "object" || Array.isArray(item) || !accepts(item))
+        throw new Error(`not a Hexatone ${kind.label} file.`);
+      const named = !isArray && !String(item.name ?? "").trim() ? { ...item, name: fallbackName } : item;
+      const record = normalize(named);
+      if (!record) throw new Error(`not a valid ${itemLabel}.`);
+      records.push(record);
+    } catch (error) {
+      skipped.push({ source, reason: errorText(error, `not a valid ${itemLabel}.`) });
+    }
+  });
+  return { records, skipped };
+}
+
+/**
+ * Returns `base`, or `base 2`, `base 3` … when the name is taken or reserved
+ * for a built-in. A trailing number continues: `Pelog 2` becomes `Pelog 3`.
+ * With `maxLength`, the stem is shortened to fit the number. `reserved` is a
+ * list of built-in names or a test function.
+ */
+export function uniqueLibraryName(base, taken, { reserved = [], maxLength = Infinity, fallback = "Untitled" } = {}) {
+  const takenSet = new Set(taken);
+  const reservedSet = typeof reserved === "function" ? null : new Set(reserved);
+  const isReserved = reservedSet ? (name) => reservedSet.has(name) : reserved;
+  const used = { has: (name) => takenSet.has(name) || isReserved(name) };
+  const fit = (stem, ending = "") =>
+    `${stem.slice(0, Math.max(0, maxLength - ending.length)).trimEnd()}${ending}`;
+  const raw = fit(String(base ?? "").trim() || fallback);
+  if (!used.has(raw)) return raw;
+  const match = raw.match(/^(.*?)\s+(\d+)$/);
+  const stem = match ? match[1] : raw;
+  let suffix = match ? Number(match[2]) + 1 : 2;
+  while (used.has(fit(stem, ` ${suffix}`))) suffix += 1;
+  return fit(stem, ` ${suffix}`);
+}
+
+/**
+ * Adds imported records to a library, renaming duplicates (also among the
+ * imported records themselves). Never overwrites.
+ */
+export function addToLibrary(existing, imported, nameOptions = {}) {
+  const taken = new Set(existing.map((record) => record.name));
+  const added = [];
+  const renamed = [];
+  for (const record of imported) {
+    const name = uniqueLibraryName(record.name, taken, nameOptions);
+    if (name !== record.name) renamed.push({ from: record.name, to: name });
+    taken.add(name);
+    added.push(name === record.name ? record : { ...record, name });
+  }
+  return { library: [...existing, ...added], added, renamed };
+}
+
+const count = (n, label) => `${n} ${label}${n === 1 ? "" : "s"}`;
+
+/**
+ * The message shown after an import. `isError` is true only when nothing
+ * was imported.
+ */
+export function importReport({ label, added = 0, renamed = [], skipped = [] }) {
+  const parts = [added ? `Imported ${count(added, label)}.` : `No ${label}s imported.`];
+  if (renamed.length)
+    parts.push(`Renamed ${renamed.length}: ${renamed.map(({ from, to }) => `${from} → ${to}`).join(", ")}.`);
+  if (skipped.length)
+    parts.push(`Skipped ${skipped.length}: ${skipped.map(({ source, reason }) => `${source}: ${reason}`).join(" ")}`);
+  return { text: parts.join(" "), isError: added === 0 };
+}
+
+/**
+ * An export file for one record or several. Records arrive already
+ * serialized by their area. `indent` is off for large compact formats.
+ */
+export function libraryExportFile(kind, records, name, { indent = 2 } = {}) {
+  const list = Array.isArray(records) ? records : [records];
+  if (!list.length) return null;
+  const value = Array.isArray(records) ? list : list[0];
+  return {
+    json: JSON.stringify(value, null, indent || undefined),
+    filename: `${exportFilename(name, kind.label)}.json`,
+  };
+}
+
+export function downloadJson({ json, filename }) {
+  const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/**
+ * The whole import for one area: read the files, parse them, add the records
+ * to the library and build the report. `parseFile` defaults to JSON records;
+ * tunings pass their own to read Scala files too.
+ */
+export async function importLibraryFiles(files, existing, {
+  kind, normalize, accepts, parseFile, reserved, maxLength, fallback, itemLabel = kind.label,
+}) {
+  const { texts, skipped } = await readImportFiles(files);
+  const imported = [];
+  for (const { name, text } of texts) {
+    const result = parseFile
+      ? await parseFile(text, name)
+      : parseLibraryRecords(text, name, { kind, normalize, accepts, itemLabel });
+    imported.push(...result.records);
+    skipped.push(...result.skipped);
+  }
+  const { library, added, renamed } = addToLibrary(existing, imported, { reserved, maxLength, fallback });
+  return { library, added, renamed, skipped, report: importReport({ label: itemLabel, added: added.length, renamed, skipped }) };
+}

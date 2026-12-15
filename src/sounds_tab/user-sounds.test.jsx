@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { beforeEach, expect, it, vi } from "vitest";
 import UserSounds from "./user-sounds.jsx";
+import { toUserSoundFile } from "../shared/persistence/user-sound-format.js";
 import { ACTIVE_SOUND_KEY, applyIOReloadPolicy, SOUND_RESTORE_KEY } from "../shared/persistence/io-reload-policy.js";
 import { BUILTIN_USER_SOUNDS, loadUserSounds } from "../shared/persistence/user-sounds.js";
 import { useState } from "preact/hooks";
@@ -159,6 +160,20 @@ it("exports the current named sound and imports without replacing equal names or
 });
 
 
+it("imports the good files, renames a built-in name and reports the skipped ones", async () => {
+  const { container } = render(<UserSounds settings={{}} onApply={vi.fn()} />);
+  const hammond = toUserSoundFile(BUILTIN_USER_SOUNDS.find(sound => sound.name === "Hammond"));
+  const files = [
+    { name: "hammond.json", text: async () => JSON.stringify({ ...hammond, id: undefined }) },
+    { name: "tuning.json", text: async () => JSON.stringify({ type: "hexatone-tuning", version: 1, name: "T", scale: ["2/1"] }) },
+  ];
+  fireEvent.change(container.querySelector('input[type="file"]'), { target: { files } });
+  const report = await screen.findByText(
+    "Imported 1 sound. Renamed 1: Hammond → Hammond 2. Skipped 1: tuning.json: This is a Hexatone tuning file, not a sound file.",
+  );
+  expect(report.className).toBe("preset-notice settings-form__feedback");
+  expect(loadUserSounds().map(sound => sound.name)).toEqual(["Hammond 2"]);
+});
 it("always offers factory defaults and a fixed sine test tone above the user sounds", () => {
   const onApply = vi.fn();
   render(<UserSounds settings={{ dsf_timbre: 0.9 }} onApply={onApply} />);

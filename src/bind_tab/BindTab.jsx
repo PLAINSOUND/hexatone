@@ -10,8 +10,11 @@ import { REVERB_KEY } from "../shared/audio/fluidsynth/reverb.js";
 import { useRef, useState } from "preact/hooks";
 import { exportFilename } from "../shared/persistence/export-filename.js";
 import { BINDINGS_FILE, fileTypeTag } from "../shared/persistence/file-types.js";
-import { builtinKeybindings, isSwitchBinding, describeSource } from "../shared/input/keybindings.js";
+import { BINDINGS_LIBRARY, builtinKeybindings, isSwitchBinding, describeSource } from "../shared/input/keybindings.js";
+import { importLibraryFiles } from "../shared/persistence/library-io.js";
 import { useBindingChanges } from "../shared/input/use-binding-changes.js";
+import { orderLibrary } from "../shared/persistence/library-order.js";
+import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
 
 // Destination order follows the fieldsets and their visible controls.
 const destinations = {
@@ -28,8 +31,11 @@ const destinations = {
 
 function UserKeybindings({ manager }) {
   const files = useRef(null);
-  const [error, setError] = useState("");
+  // One message line: errors, and the report after an import.
+  const [message, setMessage] = useState(null);
+  const setError = text => setMessage(text ? { text, isError: true } : null);
   const [editing, setEditing] = useState(false);
+  const [orderMode] = useLibraryOrder("bindings");
   const { name, description } = manager.metadata;
   const attempt = action => {
     try { action(); setError(""); }
@@ -39,10 +45,11 @@ function UserKeybindings({ manager }) {
     const input = event.currentTarget;
     const selection = Array.from(input.files);
     input.value = "";
+    // Import adds to the library and leaves the active set as it is.
     try {
-      const records = await Promise.all(selection.map(async file => JSON.parse(await file.text())));
-      manager.importPresets(records);
-      setError("");
+      const result = await importLibraryFiles(selection, manager.presets, BINDINGS_LIBRARY);
+      if (result.added.length) manager.setPresets(result.library);
+      setMessage(result.report);
     } catch (err) { setError(err.message); }
   };
   const save = copy => attempt(() => manager.savePreset(name, copy));
@@ -59,11 +66,13 @@ function UserKeybindings({ manager }) {
         onChange={e => { const id = e.currentTarget.value; attempt(() => manager.selectPreset(id.slice(id.indexOf(":") + 1), id.startsWith("builtin:"))); }}>
         <option value="" disabled hidden>Choose keybindings…</option>
         <optgroup label="Built-in">{builtinKeybindings.map(p => <option key={p.name} value={"builtin:" + p.name}>{p.menuLabel ?? p.name}</option>)}</optgroup>
-        {!!manager.presets.length && <optgroup label="User">{manager.presets.map(p => p.name).sort((a, b) => a.localeCompare(b))
+        {!!manager.presets.length && <optgroup label="User">{orderLibrary(manager.presets, orderMode).map(p => p.name)
           .map(n => <option key={n} value={"user:" + n}>{n}</option>)}</optgroup>}
       </select>
       <button type="button" class="preset-refresh-btn" disabled={!manager.selected} aria-label="Reload saved keybindings"
         onClick={() => attempt(() => manager.selectPreset(manager.selected, manager.builtin))}><span class="preset-refresh-glyph">⟳</span></button>
+      {!!manager.presets.length && <LibraryOrderControls id="bindings" label="User keybindings" records={manager.presets}
+        selectedName={manager.builtin ? "" : manager.selected} onReorder={next => attempt(() => manager.setPresets(next))} />}
       {manager.selected && !manager.builtin && <button type="button" class="delete-btn preset-utility-btn"
         onClick={() => attempt(() => manager.deletePreset())}>Delete</button>}
     </div>
@@ -81,7 +90,7 @@ function UserKeybindings({ manager }) {
           setTimeout(() => URL.revokeObjectURL(url), 0);
         })}>Export .json</button>
     </div>
-    {error && <p class="preset-error" role="alert">{error}</p>}
+    {message && <p class={message.isError ? "preset-error" : "preset-notice settings-form__feedback"} role={message.isError ? "alert" : "status"}>{message.text}</p>}
   </fieldset>
   <fieldset><legend><b>Name and Description</b></legend>
     <label><input type="text" aria-label="Keybinding preset name" placeholder="Built-in & User Keybindings"

@@ -18,6 +18,13 @@
   font-size: 0.85em;
 }
 
+/* Import report: placed like an error line; colour and italics come from
+   .settings-form__feedback, the style of other status reports. */
+.preset-notice {
+  width: 100%;
+  margin: 0.25em 0 0;
+}
+
 /* Preset selector row — select stays natural width, buttons cluster left */
 #sidebar .preset-selector-row {
   display: flex;
@@ -34,6 +41,11 @@
   flex: 0 1 22em;
   width: 22em;
   max-width: 100%;
+}
+
+/* Delete sits at the right end of a library menu row. */
+#sidebar .preset-selector-row > .delete-btn {
+  margin-left: auto;
 }
 
 #sidebar .user-sounds-selector-row {
@@ -124,4 +136,30 @@
 /* Saving is the row's main action; it sits apart from the file and delete buttons. */
 .lumatone-filter-save-btn {
   margin-left: auto;
+}
+
+/* A–Z / Custom choice and the move arrows beside a user library menu. */
+.library-order-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  flex: 0 0 auto;
+}
+
+.library-order-controls .lumatone-filter-move-group {
+  margin-left: 0;
+}
+
+/* Narrow, fixed width (same font and height as the other menus), so the user
+   menu keeps the 22em of the Built-in menu above it. Overrides the row rule that sizes and flexes every select. */
+#sidebar .preset-selector-row select.library-order-select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+}
+
+@media (max-width: 550px) {
+  #sidebar .preset-selector-row select.library-order-select {
+    flex: 0 0 auto;
+  }
 }

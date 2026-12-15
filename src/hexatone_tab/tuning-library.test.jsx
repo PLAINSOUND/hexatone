@@ -9,7 +9,7 @@ vi.mock("./preset-tunings/index.js", () => ({
 }));
 import TuningLibrary from "./tuning-library.jsx";
 import { tuningExportFile } from "./tuning-record.js";
-import { loadUserTunings, USER_TUNINGS_STORAGE_KEY } from "./user-tunings.js";
+import { loadUserTunings, saveUserTunings, USER_TUNINGS_STORAGE_KEY } from "./user-tunings.js";
 import { withCurrentControllerPresetAnchor } from "../shared/controllers/preset-anchors.js";
 
 const presetGroups = [
@@ -103,6 +103,7 @@ describe("TuningLibrary", () => {
   );
   beforeEach(() => {
     localStorage.removeItem(USER_TUNINGS_STORAGE_KEY);
+    localStorage.removeItem("hexatone_library_order");
     vi.restoreAllMocks();
     window.confirm = vi.fn(() => true);
   });
@@ -431,6 +432,20 @@ describe("TuningLibrary", () => {
     expect(onLoadSpy).not.toHaveBeenCalled();
   });
 
+  it("lists user tunings A–Z or in a custom order the arrows change", () => {
+    saveUserTunings([
+      { name: "Zeta", scale: ["2/1"] }, { name: "Alpha", scale: ["2/1"] }, { name: "Mid", scale: ["2/1"] },
+    ]);
+    render(<TuningLibraryHarness initialSettings={{ name: "Mid", scale: ["2/1"] }} initialSource="user" initialPresetName="Mid" />);
+    const shown = () => [...screen.getByRole("combobox", { name: "User tunings" }).options].slice(1).map((o) => o.textContent);
+    expect(shown()).toEqual(["Alpha", "Mid", "Zeta"]);
+    fireEvent.change(screen.getByLabelText("User tunings order"), { target: { value: "custom" } });
+    expect(shown()).toEqual(["Zeta", "Alpha", "Mid"]);
+    fireEvent.click(screen.getByLabelText("Move Mid up"));
+    expect(shown()).toEqual(["Zeta", "Mid", "Alpha"]);
+    expect(loadUserTunings().map((t) => t.name)).toEqual(["Zeta", "Mid", "Alpha"]);
+  });
+
   it("imports the good files and names each file it skipped", async () => {
     render(<TuningLibraryHarness initialSettings={{ name: "", scale: null }} onLoadSpy={vi.fn()} />);
     const file = (name, record) => ({ name, text: vi.fn(async () => JSON.stringify(record)) });
@@ -441,8 +456,29 @@ describe("TuningLibrary", () => {
     fireEvent.change(document.querySelector('input[type="file"]'), {
       currentTarget: { files }, target: { files },
     });
-    expect(await screen.findByText("Keys.json: This is a Hexatone keybindings file, not a tuning file."))
-      .toBeTruthy();
+    const report = await screen.findByText(
+      "Imported 1 tuning. Skipped 1: Keys.json: This is a Hexatone keybindings file, not a tuning file.",
+    );
+    expect(report.className).toBe("preset-notice settings-form__feedback");
     expect(loadUserTunings().map(record => record.name)).toEqual(["Good"]);
+  });
+
+  it("renames a built-in or existing name, reads Scala files, and reports an error when nothing imports", async () => {
+    render(<TuningLibraryHarness initialSettings={{ name: "", scale: null }} onLoadSpy={vi.fn()} />);
+    const input = document.querySelector('input[type="file"]');
+    const text = (name, value) => ({ name, text: vi.fn(async () => value) });
+    const builtIn = "Built A";
+    const files = [
+      text("a.json", JSON.stringify({ name: builtIn, scale: ["2/1"] })),
+      text("Just.scl", "! Just.scl\nJust\n2\n!\n3/2\n2/1\n"),
+    ];
+    fireEvent.change(input, { currentTarget: { files }, target: { files } });
+    await screen.findByText(`Imported 2 tunings. Renamed 1: ${builtIn} → ${builtIn} 2.`);
+    expect(loadUserTunings().map(record => record.name)).toEqual([`${builtIn} 2`, "Just"]);
+
+    const broken = [text("broken.json", "{")];
+    fireEvent.change(input, { currentTarget: { files: broken }, target: { files: broken } });
+    const error = await screen.findByText("No tunings imported. Skipped 1: broken.json: not valid JSON.");
+    expect(error.className).toBe("preset-error");
   });
 });

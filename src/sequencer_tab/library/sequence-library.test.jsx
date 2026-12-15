@@ -562,6 +562,21 @@ describe("SequenceLibrary", () => {
     expect(onLoadSpy).not.toHaveBeenCalled();
   });
 
+  it("renames a built-in name on import and reports what happened", async () => {
+    render(<SequenceLibraryHarness />);
+    const builtIn = "Seeds of skies, alibis";
+    const files = [
+      new File([JSON.stringify({ name: builtIn, snapshots: [] })], "seeds.json", { type: "application/json" }),
+      new File(["{"], "broken.json", { type: "application/json" }),
+    ];
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files } });
+    const report = await screen.findByText(
+      `Imported 1 sequence. Renamed 1: ${builtIn} → ${builtIn} 2. Skipped 1: broken.json: not valid JSON.`,
+    );
+    expect(report.className).toBe("preset-notice settings-form__feedback");
+    expect(loadUserSequences().map((sequence) => sequence.name)).toEqual([`${builtIn} 2`]);
+  });
+
   it("uses a single discard confirmation when loading another saved sequence from a dirty workspace", () => {
     localStorage.setItem(
       "hexatone_user_sequences",

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { BINDINGS_FILE, checkFileType, fileTypeTag, TUNING_FILE } from "./file-types.js";
 import { serializeTuningRecord, tuningExportFile } from "../../hexatone_tab/tuning-record.js";
-import { parseTuningJson } from "../../hexatone_tab/user-tunings.js";
-import { createKeybindings } from "../input/keybindings.js";
+import { parseTuningFile } from "../../hexatone_tab/user-tunings.js";
+import { BINDINGS_LIBRARY, createKeybindings } from "../input/keybindings.js";
+import { addToLibrary, parseLibraryRecords } from "./library-io.js";
 import { parseSequenceJson } from "../../sequencer_tab/library/sequence-library.jsx";
 import { parseUserSounds } from "./user-sounds.js";
 
@@ -37,43 +38,43 @@ describe("tuning files", () => {
     const text = tuningExportFile(tuning).json;
     expect(Object.keys(JSON.parse(text)).slice(0, 2)).toEqual(["type", "version"]);
     expect(JSON.parse(serializeTuningRecord(tuning))).toMatchObject({ type: "hexatone-tuning", version: 1 });
-    const [record] = parseTuningJson(text);
+    const [record] = parseTuningFile(text, "typed.json").records;
     expect(record).toMatchObject(tuning);
     expect(record.type).toBeUndefined();
     expect(record.version).toBeUndefined();
   });
 
   it("still open without a type, singly or as a list", () => {
-    expect(parseTuningJson(JSON.stringify(tuning))).toHaveLength(1);
-    expect(parseTuningJson(JSON.stringify([tuning, { ...tuning, name: "Second" }]))).toHaveLength(2);
-    expect(parseTuningJson("not json")).toEqual([]);
+    expect(parseTuningFile(JSON.stringify(tuning), "t.json").records).toHaveLength(1);
+    expect(parseTuningFile(JSON.stringify([tuning, { ...tuning, name: "Second" }]), "t.json").records).toHaveLength(2);
+    expect(parseTuningFile("not json", "t.json")).toEqual({ records: [], skipped: [{ source: "t.json", reason: "not valid JSON." }] });
   });
 
   it("refuse another area's file or a newer version", () => {
-    expect(() => parseTuningJson(JSON.stringify({ type: "hexatone-bindings", version: 1, name: "Keys", bindings: [] })))
-      .toThrow("keybindings file, not a tuning file");
-    expect(() => parseTuningJson(JSON.stringify([tuning, { ...tuning, type: "hexatone-tuning", version: 9 }])))
-      .toThrow("newer Hexatone (version 9)");
+    expect(parseTuningFile(JSON.stringify({ type: "hexatone-bindings", version: 1, name: "Keys", bindings: [] }), "k.json").skipped[0].reason)
+      .toContain("keybindings file, not a tuning file");
+    const mixed = parseTuningFile(JSON.stringify([tuning, { ...tuning, type: "hexatone-tuning", version: 9 }]), "m.json");
+    expect(mixed.records).toHaveLength(1);
+    expect(mixed.skipped[0]).toEqual({ source: "m.json #2", reason: expect.stringContaining("newer Hexatone (version 9)") });
   });
 });
 
 describe("keybinding files", () => {
-  const manager = () => createKeybindings(memoryStorage(), () => {}, () => undefined);
+  const read = (value) => parseLibraryRecords(JSON.stringify(value), "keys.json", BINDINGS_LIBRARY);
 
-  it("open with or without a type", () => {
-    const bindings = manager();
-    bindings.importPresets([{ ...fileTypeTag(BINDINGS_FILE), name: "Typed", bindings: [] }, { name: "Untyped", bindings: [] }]);
+  it("open with or without a type, and add without the tag", () => {
+    const { records } = read([{ ...fileTypeTag(BINDINGS_FILE), name: "Typed", bindings: [] }, { name: "Untyped", bindings: [] }]);
+    const bindings = createKeybindings(memoryStorage(), () => {}, () => undefined);
+    bindings.setPresets(addToLibrary(bindings.presets, records, BINDINGS_LIBRARY).library);
     expect(bindings.presets.map(preset => preset.name)).toEqual(["Typed", "Untyped"]);
     expect(bindings.presets[0]).not.toHaveProperty("type");
   });
 
   it("refuse a tuning file or a newer version", () => {
-    const bindings = manager();
-    expect(() => bindings.importPresets([{ ...fileTypeTag(TUNING_FILE), ...tuning }]))
-      .toThrow("This is a Hexatone tuning file, not a keybindings file.");
-    expect(() => bindings.importPresets([{ type: "hexatone-bindings", version: 2, name: "Next", bindings: [] }]))
-      .toThrow("newer Hexatone (version 2)");
-    expect(bindings.presets).toEqual([]);
+    expect(read({ ...fileTypeTag(TUNING_FILE), ...tuning }).skipped[0].reason)
+      .toBe("This is a Hexatone tuning file, not a keybindings file.");
+    expect(read({ type: "hexatone-bindings", version: 2, name: "Next", bindings: [] }).skipped[0].reason)
+      .toContain("newer Hexatone (version 2)");
   });
 });
 
@@ -81,18 +82,18 @@ describe("sequence files", () => {
   const sequence = { type: "hexatone-sequence", version: 6, name: "Seq", snapshots: [] };
 
   it("open typed, untyped and as a list", () => {
-    expect(parseSequenceJson("Seq.json", JSON.stringify(sequence))).toHaveLength(1);
+    expect(parseSequenceJson("Seq.json", JSON.stringify(sequence)).records).toHaveLength(1);
     const { type: _type, version: _version, ...untyped } = sequence;
-    expect(parseSequenceJson("Seq.json", JSON.stringify(untyped))).toHaveLength(1);
-    expect(parseSequenceJson("List.json", JSON.stringify([sequence, { ...sequence, name: "Two" }]))).toHaveLength(2);
+    expect(parseSequenceJson("Seq.json", JSON.stringify(untyped)).records).toHaveLength(1);
+    expect(parseSequenceJson("List.json", JSON.stringify([sequence, { ...sequence, name: "Two" }])).records).toHaveLength(2);
   });
 
   it("refuse a tuning file, typed or not, and a newer version", () => {
-    expect(() => parseSequenceJson("T.json", tuningExportFile(tuning).json))
-      .toThrow("This is a Hexatone tuning file, not a sequence file.");
-    expect(parseSequenceJson("T.json", JSON.stringify(tuning))).toEqual([]);
-    expect(() => parseSequenceJson("S.json", JSON.stringify({ ...sequence, version: 8 })))
-      .toThrow("newer Hexatone (version 8)");
+    expect(parseSequenceJson("T.json", tuningExportFile(tuning).json).skipped[0].reason)
+      .toBe("This is a Hexatone tuning file, not a sequence file.");
+    expect(parseSequenceJson("T.json", JSON.stringify(tuning)).skipped[0].reason).toBe("not a Hexatone sequence file.");
+    expect(parseSequenceJson("S.json", JSON.stringify({ ...sequence, version: 8 })).skipped[0].reason)
+      .toContain("newer Hexatone (version 8)");
   });
 });
 
