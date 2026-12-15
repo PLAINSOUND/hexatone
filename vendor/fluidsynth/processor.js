@@ -565,7 +565,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     const functions = { on: "_ps_note_on", off: "_ps_note_off", cc: "_ps_cc",
       bend: "_ps_pitch_bend", pressure: "_ps_channel_pressure" };
     const fn = functions[op];
-    if (fn) this.module[fn](this.synth, channel, a, b);
+    if (fn) return this.module[fn](this.synth, channel, a, b);
   }
 
   process(_inputs, outputs) {
@@ -620,9 +620,13 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     while (consumed < this.midiQueue.length && this.midiQueue[consumed].frame <= currentFrame) {
       try {
         const event = this.midiQueue[consumed];
-        if (event.command) this.dispatchCommand(event.command);
-        else this.dispatchMidi(event.data);
+        const result = event.command ? this.dispatchCommand(event.command) : this.dispatchMidi(event.data);
         if (event.touchTrace != null) (touchTraces ??= []).push({ type: "touch-rendered", id: event.touchTrace,
+          attack: { channel: event.command?.channel, key: event.command?.a, velocity: event.command?.b,
+            requestedProgram: event.command?.patchProgram ?? this.selectedProgram,
+            channelProgram: this.channelPrograms?.[event.command?.channel] ?? null,
+            nativeNoteOnResult: result ?? null,
+            activeSynthVoices: this.module._ps_active_voice_count?.(this.synth) ?? null },
           lateFrames: Math.max(0, currentFrame - event.frame), sampleRate,
           audioTime: currentFrame / sampleRate });
       }

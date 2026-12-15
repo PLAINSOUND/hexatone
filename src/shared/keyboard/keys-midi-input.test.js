@@ -9391,6 +9391,18 @@ describe("Keys MIDI input integration", () => {
     expect(polyTimbre).toHaveBeenCalledWith(91, 91 * 128);
   });
 
+  it.each([[false, 1200, 0], [true, 1200, 0], [false, 1902, 0], [true, 1902, 1]])(
+    "redraws only for changed octave colours (Spectrum %s, equave %i)", (spectrum, equave, redraws) => {
+      const keys = createKeys({ spectrum_colors: spectrum });
+      keys.tuning.equivInterval = equave;
+      keys.scheduleGridRedraw = vi.fn();
+      keys.shiftOctave(1);
+      expect(keys.scheduleGridRedraw).toHaveBeenCalledTimes(redraws);
+      keys.resetOctave();
+      expect(keys.scheduleGridRedraw).toHaveBeenCalledTimes(2 * redraws);
+    },
+  );
+
   it("keeps sounding static-bulk notes as the heard reference during immediate OCT", () => {
     const directOut = { id: "direct-out" };
     vi.spyOn(WebMidi, "getOutputById").mockReturnValue(directOut);

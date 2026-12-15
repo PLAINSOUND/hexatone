@@ -1674,8 +1674,7 @@ class Keys {
   // Rebuilds mts_tuning_map, retuning all sounding/sustained notes,
   // and re-sends the tuning map to any active MTS/Direct output.
   // Shift all pitches by ±1 equave without rebuilding Keys.
-  // Updates octave_offset in this.settings, redraws the grid
-  // (so colours update), and retunes any sounding/sustained notes.
+  // Degree labels and geometry stay fixed. Only Spectrum hue can change.
   shiftOctave = (dir, deferred = false) => {
     this.settings.octave_offset = (this.settings.octave_offset || 0) + dir;
     const isStaticMtsBulk =
@@ -1756,15 +1755,22 @@ class Keys {
         !this._staticDeferredBulkActive,
       );
     }
-    this.scheduleGridRedraw();
+    this._refreshOctaveColours(dir);
   };
+
+  _refreshOctaveColours(shift) {
+    // Spectrum hue repeats every 1200 cents, including in non-octave tunings.
+    if (this.settings.spectrum_colors && (shift * this.tuning.equivInterval) % 1200 !== 0)
+      this.scheduleGridRedraw();
+  }
 
   // Reset octave offset to 0 without any retune arithmetic.
   // Called on synth rebuild, PANIC, and structural changes — contexts where
   // all notes are already dead so retuning held notes is neither needed nor safe.
   resetOctave = () => {
+    const previous = this.settings.octave_offset || 0;
     this.settings.octave_offset = 0;
-    this.scheduleGridRedraw();
+    this._refreshOctaveColours(-previous);
   };
 
   updateFundamental = (newFundamental) => {

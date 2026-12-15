@@ -190,7 +190,7 @@ it("acknowledges traced attacks only after a successful render block", () => {
   const processor = Object.create(Processor.prototype);
   Object.assign(processor, { synth: 1, blockSize: 128, leftPointer: 0, rightPointer: 512,
     port: { postMessage: vi.fn() }, module: { _ps_render: vi.fn(() => 0),
-      _ps_note_on: vi.fn(), HEAPF32: new Float32Array(256) },
+      _ps_note_on: vi.fn(() => 0), _ps_active_voice_count: () => 1, HEAPF32: new Float32Array(256) },
     midiQueue: [], midiSequence: 0 });
   processor.handleMessage({ type: "midi-batch", events: [
     { frame: 64, touchTrace: 9, command: { channel: 0, op: "on", a: 60, b: 80 } },
@@ -198,6 +198,7 @@ it("acknowledges traced attacks only after a successful render block", () => {
   expect(processor.midiQueue[0].touchTrace).toBe(9);
   processor.process([], [[new Float32Array(128), new Float32Array(128)]]);
   expect(processor.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "touch-rendered", id: 9,
+    attack: expect.objectContaining({ key: 60, velocity: 80, nativeNoteOnResult: 0, activeSynthVoices: 1 }),
     lateFrames: 64, sampleRate: 48000, audioTime: 128 / 48000, renderedAtEpochMs: expect.any(Number) }));
   processor.port.postMessage.mockClear();
   processor.module._ps_render.mockReturnValue(-1);

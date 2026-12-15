@@ -17,10 +17,11 @@ export function createFluidMidiScheduler(getEngine, ensureAwake) {
   const renderTiming = event => {
     const data = event.data;
     if (data?.type === "touch-rendered") recordTouchRender(data.id, {
+      fluidSynthAttack: data.attack,
       renderQueueLateMs: data.lateFrames / data.sampleRate * 1000,
       renderedAudioTime: data.audioTime,
       renderedAtEpochMs: data.renderedAtEpochMs,
-      renderConfirmation: "FluidSynth attack processed in a successfully rendered block; not audible onset",
+      renderConfirmation: "FluidSynth rendered the block containing the attack command; see fluidSynthAttack for native note-on result",
     });
     if (data?.type === "touch-first-signal") recordTouchRender(data.id, {
       firstSignalAtEpochMs: data.renderedAtEpochMs,
