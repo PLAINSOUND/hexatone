@@ -1,7 +1,6 @@
 /**
  * Name and degree fields, with Save / Save as new / Delete / Clear All, for
- * the tuning's filters. Shared by the Lumatone Colour Filters and Continuum
- * Raster Filters panels; each panel applies a filter in its own way.
+ * the tuning's filters, in the Hexatone tab's Scale Degree Filters.
  *
  * The selected user filter is the slot being edited: Save rewrites it,
  * including a rename. Save as new adds a filter, named "User Filter N" when

@@ -1,3 +1,4 @@
+import { controllerDegreeFilter } from "../controllers/active-degree-filter.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
 // Keys is the long-lived keyboard runtime coordinator.
 // It owns persistent live state, wires together the smaller keyboard runtimes,
@@ -189,8 +190,8 @@ class Keys {
       hakenRasterThrottleMs: settings.hakenaudio_raster_throttle_ms ?? 10,
       hakenRasterAttackSuppressionMs: settings.hakenaudio_raster_attack_suppression_ms ?? 80,
       hakenRasterStability: settings.hakenaudio_raster_stability ?? 25,
-      hakenRasterFilterMode: settings.hakenaudio_raster_filter_mode ?? "all",
-      hakenRasterFilter: settings.hakenaudio_raster_filter ?? "",
+      hakenRasterFilterMode: controllerDegreeFilter(settings, "hakenaudio").mode,
+      hakenRasterFilter: controllerDegreeFilter(settings, "hakenaudio").filter,
       hakenApplyRasterInPitchBending: settings.hakenaudio_apply_raster_in_pitch_bending ?? false,
       hakenShapeXGlideToRaster: settings.hakenaudio_shape_x_glide_to_raster ?? false,
       pitchBendMode: "recency",

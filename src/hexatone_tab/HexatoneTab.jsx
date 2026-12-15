@@ -10,6 +10,7 @@ import Layout from "./layout.js";
 import { normalizeColors } from "../shared/persistence/normalize-settings.js";
 import { presetTuningGroups } from "./preset-tunings/index.js";
 import TuningLibrary from "./tuning-library.jsx";
+import ScaleDegreeFilters from "./scale-degree-filters.jsx";
 import { tuningExportFile, tuningLibrarySettings } from "./tuning-record.js";
 import { withCurrentExquisPresetLayout } from "../shared/controllers/exquis-layout.js";
 import { withCurrentControllerPresetAnchor } from "../shared/controllers/preset-anchors.js";
@@ -45,6 +46,11 @@ const Settings = ({
   heji_anchor_ratio_eff,
   heji_supported,
   heji_warning,
+  snapshots,
+  tuningRuntime,
+  snapshotIncludeZero,
+  onSaveTuningFilters,
+  onDegreeFilterChange,
 }) => {
   const [tuningSaveActionState, setTuningSaveActionState] = useState({
     visible: false,
@@ -116,6 +122,16 @@ const Settings = ({
         primaryTuningSaveVisible={primaryTuningSaveVisible}
         hasMusicalSurface={hasMusicalSurface}
         exportTuning={() => tuningExportFile(effectiveTuningLibrarySettings, currentModulationLibrary)}
+        degreeFilters={hasMusicalSurface && (
+          <ScaleDegreeFilters
+            settings={settings}
+            snapshots={snapshots}
+            tuningRuntime={tuningRuntime}
+            includeZero={snapshotIncludeZero}
+            onSaveTuningFilters={onSaveTuningFilters}
+            onDegreeFilterChange={onDegreeFilterChange}
+          />
+        )}
       />
       <Layout
         controllerId={layoutControllerId}

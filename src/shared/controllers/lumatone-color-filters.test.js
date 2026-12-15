@@ -39,21 +39,21 @@ describe("normalizeLumatoneColorFilterLibrary", () => {
 
 describe("degreeFilterSetFromSettings", () => {
   it("returns null when filtering is disabled", () => {
-    expect(degreeFilterSetFromSettings({ lumatone_degree_filter_mode: "all" })).toBeNull();
+    expect(degreeFilterSetFromSettings({ degree_filter_mode: "all" })).toBeNull();
   });
 
   it("returns a Set of active degrees when filtering is enabled", () => {
     expect([
       ...degreeFilterSetFromSettings({
-        lumatone_degree_filter_mode: "filter",
-        lumatone_degree_filter: "0,4,7",
+        degree_filter_mode: "filter",
+        degree_filter: "0,4,7",
       }),
     ]).toEqual([0, 4, 7]);
   });
 });
 
 describe("filters after the scale shrinks", () => {
-  const settings = (filter) => ({ lumatone_degree_filter_mode: "filter", lumatone_degree_filter: filter });
+  const settings = (filter) => ({ degree_filter_mode: "filter", degree_filter: filter });
 
   it("skips degrees beyond the scale instead of wrapping them", () => {
     expect([...degreeFilterSetFromSettings(settings("0,4,13"), 12)]).toEqual([0, 4]);

@@ -1,4 +1,5 @@
 import { playableDegreeSet, parseDegreeFilter as parseLumatoneDegreeFilter, formatDegreeFilter as formatLumatoneDegreeFilter } from "./degree-filter.js";
+import { controllerDegreeFilter } from "./active-degree-filter.js";
 export { parseLumatoneDegreeFilter, formatLumatoneDegreeFilter };
 /**
  * Parsing, normalisation and localStorage library for Lumatone LED degree filters.
@@ -51,8 +52,9 @@ export function writeLumatoneColorFilterLibrary(library, storage = localStorage)
 }
 
 export function degreeFilterSetFromSettings(settings, period) {
-  if (settings?.lumatone_degree_filter_mode !== "filter") return null;
-  const parsed = parseLumatoneDegreeFilter(settings?.lumatone_degree_filter ?? "");
+  const { mode, filter } = controllerDegreeFilter(settings, "lumatone");
+  if (mode !== "filter") return null;
+  const parsed = parseLumatoneDegreeFilter(filter);
   if (!parsed) return new Set();
   return playableDegreeSet(parsed, period);
 }

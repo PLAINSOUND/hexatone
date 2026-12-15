@@ -20,7 +20,7 @@ const destinations = {
   CANVAS: [...Object.keys(canvasControls).map(key => "recall:canvas:" + key), "recall:modulation"],
   HEXATONE: ["recall:tuning:builtin", "recall:step:builtin", "recall:tuning:user", "recall:step:user"],
   SEQUENCER: ["sequencer:snap", "recall:position", ...Object.keys(transportButtons).map(key => "recall:transport:" + key), "transport:speed", "transport:pitch"],
-  MIDI: ["recall:filter:lumatone", "recall:filter:hakenaudio", ...Object.keys(midiSettingBindings)],
+  MIDI: ["recall:filter:degree", "recall:filter:lumatone", "recall:filter:hakenaudio", ...Object.keys(midiSettingBindings)],
   SOUNDS: [masterVolume, masterMute, "recall:builtin", "recall:user", "recall:step:sound", "output_dsf", ...["volume", "iso226", "attack", "decay", "sustain", "release",
     "partials", "timbre", "timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease",
     ...DSF_AMOUNT_ROUTES.map(route => route.control), "pressureToVolume", "pressureToTimbre", "timbreLag", "releaseAmount", "releaseSpeed", "releaseDuration", "expressionY"].map(key => "dsf_" + key),

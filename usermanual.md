@@ -246,6 +246,12 @@ The `HEJI Notation Palette` builds accidental strings to paste into the scale ta
 
 `Decimal Places` sets the precision of the cents value, `Copy` copies the notation plus cents, and `Clear` resets the output.
 
+### Scale Degree Filters
+
+`Scale Degree Filters`, above the scale table, holds the tuning's named filters: sets of scale degrees, counted within one equave (the equave is degree 0, and a degree typed above it is folded down). Filters are saved with the tuning, in tuning files and in links. The menu chooses the one active filter for all controllers; each controller applies it in its own way (Lumatone key colours, Continuum raster). `Filter Name` and `Filtered Scale Degrees` edit the selected filter: `Save` rewrites it, `Save as new` adds one, and the arrows reorder the menu. After the scale shrinks, `Trim` removes degrees the scale no longer has. Older filters from before filters belonged to tunings are listed below the tuning's own until saved into a tuning or deleted.
+
+`Auto-Generate from Snapshots` adds a filter for each captured snapshot. With it on, `Select with Snapshot` chooses a snapshot's filter whenever that snapshot plays: from the palette, in manual playback, or in timed playback. Snapshots without notes leave the current filter in place. Both options are global and also appear in the controller panels.
+
 ### The Scale Table
 
 The scale table accepts:
@@ -551,7 +557,7 @@ Newly activated outputs receive the last timbre value received from the selected
 
 Lumatone has two modes. The default is 2D-geometry-aware: it uses a custom layout matching the key numbering of a standard Lumatone .ltn file. Notes 0–55 run left to right and top to bottom in each of five blocks, each on its own MIDI channel (1–5). From this, Hexatone knows exactly which physical key is played, maps it to the canvas, and follows changes of tuning and modulation. Key colours are sent according to the chosen `Anchor Note`, so Lumatone always matches the screen.
 
-`Lumatone Colour Filter` limits which scale degrees are coloured, which helps when learning a layout with many notes. It stores, orders, imports, and exports named collections of degrees; `Auto-Generate from Snapshots` adds filters from the notes of captured snapshots; `Include Degree 0` adds degree 0 to each as a reference. Degrees are counted within one equave: the equave is degree 0, and a degree typed above it is folded down. With it on, `Send with Snapshot` selects a snapshot's filter and sends it to the Lumatone whenever that snapshot plays: from the palette, in manual playback, or in timed playback. Snapshots without notes leave the current filter in place.
+In the Lumatone panel, `Scale Degree Filters` shows the active filter (see the HEXATONE tab), which limits the keys that are lit; choosing from this menu changes the filter for all controllers. `All Keys Dark` turns every key off and is a Lumatone setting only. `Apply Filter to Lumatone Key Colours` turns the filter on or off for the Lumatone. `Include Degree 0` adds degree 0 as a reference to the Lumatone's snapshot filters. With `Send with Snapshot` (the same setting as `Select with Snapshot`) a snapshot's filter is also sent to the Lumatone when that snapshot plays.
 
 `Mod Wheel → Timbre` (CC1, on by default) and `Foot Controller → Timbre` (CC4, off by default) drive the timbre mapping of the active outputs. With both on, soft pickup prevents jumps: the inactive control takes over when it reaches or crosses the current value. Foot-controller values are calibrated first: 18 and below become 0, 125 and above become 127, scaled linearly in between. An unassigned foot controller still forwards CC4 with this calibration. Turning off Mod Wheel → Timbre removes the wheel’s CC1 timbre route.
 
@@ -593,7 +599,7 @@ Button assignments and lighting are restored when App Mode resumes after the bro
 
 `Raster Attack Suppression` holds each new Rastered Notes attack on its tuned degree before X movement can trigger another raster note (default 80 ms; 0 ms turns it off). Pressure and timbre stay continuous, and generated raster notes don’t restart the interval. When the pedal switches an already bent note into raster mode, the note keeps its bend until it reaches a raster point.
 
-`Continuum Raster Filter` stores and orders named collections of scale degrees, counted within one equave as for the Lumatone (with the same `Auto-Generate from Snapshots` and `Include Degree 0` options); the selected filter constrains attacks and retriggers in Rastered Notes. `Apply Raster in Pitch Bending Mode` also applies it to attacks in Rastered Attack + Pitch Bend. Separately, `Shape X Glide to Raster` uses the filtered degrees, rather than every degree, as the stability centres for X Glide Shaping. Collections are imported and exported together as a .json file, and `Auto-Generate from Snapshots` adds filters from captured snapshots.
+`Continuum Raster Filters` shows the active Scale Degree Filter (see the HEXATONE tab); choosing from this menu changes the filter for all controllers. With `Apply Filter to Raster` on, the filter constrains attacks and retriggers in Rastered Notes. `Include Degree 0` adds degree 0 to the Continuum's snapshot filters. `Apply Raster in Pitch Bending Mode` also applies the filter to attacks in Rastered Attack + Pitch Bend. Separately, `Shape X Glide to Raster` uses the filtered degrees, rather than every degree, as the stability centres for X Glide Shaping.
 
 The MIDI Input `MPE Pitch Bend Range` sets the incoming scaling; for Continuum it defaults to 96 semitones and keeps explicit edits, including 0 for no incoming bend. Input is expected in MPE+ format: normally a bend range of 96, with CC87 giving a one-shot high-resolution LSB for pitch bend, CC74, and channel pressure (X, Y, Z). Optional MPE+ pitch-bend output adds high-resolution CC87 data; turn it off if an older MIDI connection can’t handle the extra messages.
 

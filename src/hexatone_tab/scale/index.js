@@ -323,7 +323,7 @@ const Scale = (props) => {
       <KeyLabels {...props} hideHejiSpelling={collapsed} />
       {!collapsed && (
         <>
-          <br />
+          {props.degreeFilters || <br />}
           <ScaleTable
             key={props.settings.scale?.length}
             {...props}

@@ -69,8 +69,8 @@ describe("buildLumatoneColorEntries", () => {
   it("blanks degrees outside the active Lumatone filter", () => {
     const entries = buildLumatoneColorEntries.call({
       settings: {
-        lumatone_degree_filter_mode: "filter",
-        lumatone_degree_filter: "0,7",
+        degree_filter_mode: "filter",
+        degree_filter: "0,7",
       },
       controllerMap: new Map([
         ["3.10", { x: 0, y: 0 }],
@@ -95,8 +95,7 @@ describe("buildLumatoneColorEntries", () => {
   it("blanks every key in All Keys Dark mode", () => {
     const entries = buildLumatoneColorEntries.call({
       settings: {
-        lumatone_degree_filter_mode: "dark",
-        lumatone_degree_filter: "",
+        lumatone_degree_filter_dark: true,
       },
       controllerMap: new Map([
         ["3.10", { x: 0, y: 0 }],

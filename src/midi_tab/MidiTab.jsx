@@ -25,7 +25,7 @@ export default function MidiTab({
   snapshots,
   tuningRuntime,
   onEnableLumatoneAutoSync,
-  onSaveTuningFilters,
+  onDegreeFilterChange,
   onProbeLumatoneConnection,
   lumatoneDriverReady,
   lumatoneFirmwareVersion
@@ -61,7 +61,7 @@ export default function MidiTab({
         exquisLedStatus={exquisLedStatus}
         keysRef={keysRef}
         onEnableLumatoneAutoSync={onEnableLumatoneAutoSync}
-        onSaveTuningFilters={onSaveTuningFilters}
+        onDegreeFilterChange={onDegreeFilterChange}
         onProbeLumatoneConnection={onProbeLumatoneConnection}
         lumatoneDriverReady={lumatoneDriverReady}
         lumatoneFirmwareVersion={lumatoneFirmwareVersion}

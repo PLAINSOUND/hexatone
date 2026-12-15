@@ -1,11 +1,10 @@
 /**
- * The filter library shared by the Lumatone Colour Filters and Continuum Raster
- * Filters panels: the current tuning's filters, then the controller's older
- * global filters. Each panel applies a chosen filter in its own way.
+ * The Scale Degree Filters library: the current tuning's filters, then the
+ * older global filters the Lumatone and Continuum panels kept before.
  */
 import { useMemo, useState } from "preact/hooks";
 import { degreesBeyondScale, formatDegreeFilter, parseDegreeFilter } from "../controllers/degree-filter.js";
-import { legacyFilterEntries, tuningFilterEntries, writeLegacyFilters } from "../controllers/tuning-filters.js";
+import { legacyFilterEntries, removeLegacyFilter, tuningFilterEntries } from "../controllers/tuning-filters.js";
 
 /** "User Filter N" with the lowest number no filter of this tuning uses yet. */
 export function nextUserFilterName(filters) {
@@ -15,20 +14,20 @@ export function nextUserFilterName(filters) {
   return `User Filter ${number}`;
 }
 
-export function useTuningFilters({ controller, tuningFilters, onSaveTuningFilters }) {
+export function useTuningFilters({ tuningFilters, onSaveTuningFilters }) {
   const filters = useMemo(() => tuningFilterEntries(tuningFilters), [tuningFilters]);
-  const [legacy, setLegacy] = useState(() => legacyFilterEntries(controller));
+  const [legacy, setLegacy] = useState(() => legacyFilterEntries());
 
   const commit = (next) => onSaveTuningFilters?.(
     next.map(({ name, filter }) => ({ name, degrees: parseDegreeFilter(filter) ?? [] })),
   );
-  const writeLegacy = (next) => {
-    writeLegacyFilters(controller, next);
-    setLegacy(legacyFilterEntries(controller));
+  const dropLegacy = (name) => {
+    removeLegacyFilter(name);
+    setLegacy(legacyFilterEntries());
   };
   // Saving an older filter's name into the tuning moves that filter here.
   const retireLegacy = (name) => {
-    if (legacy.some((entry) => entry.name === name)) writeLegacy(legacy.filter((entry) => entry.name !== name));
+    if (legacy.some((entry) => entry.name === name)) dropLegacy(name);
   };
 
   const find = (id) => filters.find((entry) => entry.id === id) ?? legacy.find((entry) => entry.id === id) ?? null;
@@ -61,7 +60,8 @@ export function useTuningFilters({ controller, tuningFilters, onSaveTuningFilter
   };
 
   const remove = (id) => {
-    if (legacy.some((entry) => entry.id === id)) writeLegacy(legacy.filter((entry) => entry.id !== id));
+    const older = legacy.find((entry) => entry.id === id);
+    if (older) dropLegacy(older.name);
     else commit(filters.filter((entry) => entry.id !== id));
   };
 

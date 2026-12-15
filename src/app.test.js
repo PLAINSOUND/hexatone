@@ -212,6 +212,9 @@ vi.mock("./shared/persistence/settings-registry.js", () => ({
   buildRegistryDefaults: () => ({}),
   PRESET_SKIP_KEYS: [],
   STORED_KEYS: [],
+  PER_CONTROLLER_ENTRIES: [],
+  CROSS_CONTROLLER_ENTRIES: [],
+  LOCAL_ENTRIES: [],
 }));
 vi.mock("./shared/persistence/session-defaults.js", () => ({ default: {} }));
 vi.mock("./shared/controllers/exquis-leds.js", () => ({ ExquisLEDs: class {
@@ -2940,4 +2943,35 @@ it("keeps a native Sound selector visible when its popup changes the visual view
     viewport.dispatchEvent(new Event("resize"));
   });
   expect(container.firstElementChild.classList.contains("text-entry-active")).toBe(true);
+});
+
+describe("Select with Snapshot", () => {
+  it("chooses a palette snapshot's filter as the active Scale Degree Filter", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    });
+    const previousSettings = settings;
+    settings = { ...settings, degree_filter_snapshots: true, degree_filter_send_with_snapshot: true };
+    localStorage.setItem("hexatone_persist_on_reload", "true");
+    sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({
+      snapshots: [{ id: 1, length: 1, notes: [{ id: "a", midicents: 69, start: 0, end: 1 }] }],
+      bars: [], tempi: [], repeats: [],
+    }));
+    const keys = { settings: { fundamental: 440, note_names: [], heji_names: [] },
+      playSnapshot: vi.fn(), stopSnapshot: vi.fn(), panic: vi.fn() };
+    const view = render(<App />);
+    try {
+      await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
+      act(() => lastKeyboardProps.onKeysReady(keys));
+      fireEvent.click(screen.getByLabelText("Play snapshot 1"));
+      expect(localStorage.getItem("hexatone_degree_filter_selected")).toBe("Snapshot 1");
+      expect(keys.settings).toMatchObject({ degree_filter_mode: "filter", degree_filter: "0" });
+    } finally {
+      view.unmount();
+      settings = previousSettings;
+      localStorage.removeItem("hexatone_persist_on_reload");
+      localStorage.removeItem("hexatone_degree_filter_selected");
+      sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
+    }
+  });
 });

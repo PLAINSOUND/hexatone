@@ -1,18 +1,28 @@
 import { fireEvent, render, screen } from "@testing-library/preact";
-import { useState } from "preact/hooks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LumatoneSettings from "./lumatone-settings.js";
 
-// Filters belong to the tuning: keep its list in state as the app does.
-function WithTuningFilters({ initial = [], onSave, settings, ...props }) {
-  const [filters, setFilters] = useState(initial);
-  const save = (next) => { onSave?.(next); setFilters(next); };
-  return <LumatoneSettings {...props} settings={{ ...settings, degree_filters: filters }} onSaveTuningFilters={save} />;
+const twelve = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100];
+const optionLabels = () => [...screen.getByRole("combobox", { name: "Scale Degree Filters" })
+  .querySelectorAll("option")].map((option) => option.textContent);
+
+// The panel mirrors the one Scale Degree Filter; changes go to onDegreeFilterChange.
+function renderFilterPanel(settings = {}, props = {}) {
+  const onDegreeFilterChange = vi.fn();
+  const view = render(
+    <LumatoneSettings
+      settings={{ midi_passthrough: false, lumatone_out_port: null, degree_filter_mode: "all", degree_filter: "", ...settings }}
+      rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
+      midiOutputs={new Map()}
+      keysRef={{ current: null }}
+      hasSysexMidi={true}
+      onChange={vi.fn()}
+      onDegreeFilterChange={onDegreeFilterChange}
+      {...props}
+    />,
+  );
+  return { onDegreeFilterChange, ...view };
 }
-import {
-  LUMATONE_COLOR_FILTER_LIBRARY_KEY,
-  LUMATONE_COLOR_FILTER_SELECTED_KEY,
-} from "../../shared/controllers/lumatone-color-filters.js";
 
 describe("LumatoneSettings", () => {
   beforeEach(() => {
@@ -150,561 +160,90 @@ describe("LumatoneSettings", () => {
     expect(sendLumatoneLayoutAndColours).toHaveBeenCalledOnce();
   });
 
-  it("applies a saved colour filter from the selector", () => {
-
-    const onChange = vi.fn();
-    const saveControllerPref = vi.fn();
-    const keysRef = {
-      current: {
-        settings: { lumatone_led_sync: true },
-        syncLumatoneLEDs: vi.fn(),
-      },
-    };
-
-    render(
-      <LumatoneSettings
-        settings={{
-          midi_passthrough: false,
-          lumatone_out_port: null,
-          lumatone_led_sync: true,
-          lumatone_degree_filter_mode: "all",
-          lumatone_degree_filter: "",
-          degree_filters: [{ name: "Subset", degrees: [7, 0, 4] }],
-        }}
-        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
-        midiOutputs={new Map()}
-        keysRef={keysRef}
-        hasSysexMidi={true}
-        onChange={onChange}
-        saveControllerPref={saveControllerPref}
-      />,
-    );
-
-    fireEvent.change(screen.getByLabelText("Lumatone Colour Filters"), {
-      target: { value: "Subset" },
-    });
-
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_mode", "filter");
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter", "0,4,7");
-    expect(saveControllerPref).toHaveBeenCalledWith(null, "lumatone_degree_filter_mode", "filter");
-    expect(saveControllerPref).toHaveBeenCalledWith(null, "lumatone_degree_filter", "0,4,7");
-    expect(keysRef.current.syncLumatoneLEDs).toHaveBeenCalledTimes(1);
+  it("chooses the one Scale Degree Filter, without an editor", () => {
+    const { onDegreeFilterChange } = renderFilterPanel({ degree_filters: [{ name: "Subset", degrees: [7, 0, 4] }] });
+    expect(optionLabels()).toEqual(["All Degrees", "All Keys Dark", "──────── User Filters ────────", "Subset"]);
+    expect(screen.queryByText("Filter Name")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save as new" })).toBeNull();
+    expect(screen.getByText("Edit Filters in the Hexatone tab Scale Settings.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Scale Degree Filters"), { target: { value: "Subset" } });
+    expect(onDegreeFilterChange).toHaveBeenCalledWith({ degree_filter_mode: "filter", degree_filter: "0,4,7" }, undefined);
+    expect(onDegreeFilterChange).toHaveBeenCalledTimes(1);
   });
 
-  describe("filter editor", () => {
-    // Settings and the tuning's filters live in state, as in the app.
-    const renderEditor = ({ filters = [{ name: "Subset", degrees: [0, 4] }], mode = "all", filter = "", scale } = {}) => {
-      const onSave = vi.fn();
-      function Live() {
-        const [settings, setSettings] = useState({ midi_passthrough: false, lumatone_out_port: null,
-          lumatone_led_sync: true, lumatone_degree_filter_mode: mode, lumatone_degree_filter: filter, scale });
-        const [list, setList] = useState(filters);
-        return <LumatoneSettings settings={{ ...settings, degree_filters: list }}
-          onSaveTuningFilters={(next) => { onSave(next); setList(next); }}
-          onChange={(key, value) => setSettings((current) => ({ ...current, [key]: value }))}
-          rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }} midiOutputs={new Map()}
-          keysRef={{ current: null }} hasSysexMidi={true} saveControllerPref={vi.fn()} />;
-      }
-      render(<Live />);
-      return onSave;
-    };
-    const menu = () => screen.getByRole("combobox", { name: "Lumatone Colour Filters" });
-    const nameField = () => screen.getByLabelText("Lumatone filter name");
-    const degreesField = () => screen.getByLabelText("Lumatone filter scale degrees");
-    const button = (name) => screen.getByRole("button", { name });
-    const optionLabels = () => [...menu().querySelectorAll("option")].map((option) => option.textContent);
-
-    it("shows name and degree fields with Save and Save as new, without Open or Write", () => {
-      renderEditor();
-      expect(screen.getByText("Lumatone Colour Filters")).toBeTruthy();
-      expect(screen.getByText("Filter Name")).toBeTruthy();
-      expect(screen.getByText("Filtered Scale Degrees")).toBeTruthy();
-      expect(button("Save as new")).toBeTruthy();
-      expect(button("Save").disabled).toBe(true);
-      expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Write" })).toBeNull();
-    });
-
-    it("saves as new under the next free User Filter number and selects it", () => {
-      const onSave = renderEditor({ filters: [{ name: "User Filter 1", degrees: [0] }, { name: "User Filter 3", degrees: [4] }] });
-      expect(nameField().placeholder).toBe("User Filter 2");
-      fireEvent.input(degreesField(), { target: { value: "0, 7" } });
-      fireEvent.click(button("Save as new"));
-      expect(onSave.mock.lastCall[0].map((entry) => entry.name)).toEqual(["User Filter 1", "User Filter 3", "User Filter 2"]);
-      expect(menu().value).toBe("User Filter 2");
-      expect(nameField().value).toBe("User Filter 2");
-      expect(button("Delete")).toBeTruthy();
-    });
-
-    it("saves edits and a rename into the selected filter", () => {
-      const onSave = renderEditor();
-      fireEvent.change(menu(), { target: { value: "Subset" } });
-      expect(nameField().value).toBe("Subset");
-      expect(button("Save").disabled).toBe(true);
-      fireEvent.input(degreesField(), { target: { value: "0, 7" } });
-      fireEvent.keyDown(degreesField(), { key: "Enter" });
-      // The edited filter stays selected until it is saved or reverted.
-      expect(menu().value).toBe("Subset");
-      fireEvent.input(nameField(), { target: { value: "Fifth" } });
-      fireEvent.click(button("Save"));
-      expect(onSave.mock.lastCall[0]).toEqual([{ name: "Fifth", degrees: [0, 7] }]);
-      expect(menu().value).toBe("Fifth");
-      expect(button("Save").disabled).toBe(true);
-    });
-
-    it("saves a copy of the selected filter when its name is unchanged", () => {
-      const onSave = renderEditor();
-      fireEvent.change(menu(), { target: { value: "Subset" } });
-      fireEvent.click(button("Save as new"));
-      expect(onSave.mock.lastCall[0]).toEqual([
-        { name: "Subset", degrees: [0, 4] }, { name: "User Filter 1", degrees: [0, 4] },
-      ]);
-      expect(menu().value).toBe("User Filter 1");
-    });
-
-    it("refuses a name another filter uses", () => {
-      const onSave = renderEditor({ filters: [{ name: "Subset", degrees: [0, 4] }, { name: "Other", degrees: [2] }] });
-      fireEvent.change(menu(), { target: { value: "Subset" } });
-      fireEvent.input(nameField(), { target: { value: "Other" } });
-      expect(screen.getByText("Name already used")).toBeTruthy();
-      expect(button("Save").disabled).toBe(true);
-      expect(button("Save as new").disabled).toBe(true);
-      expect(onSave).not.toHaveBeenCalled();
-    });
-
-    it("selects the newly saved filter even when another has the same degrees", () => {
-      renderEditor();
-      fireEvent.input(nameField(), { target: { value: "Same degrees" } });
-      fireEvent.input(degreesField(), { target: { value: "0, 4" } });
-      fireEvent.click(button("Save as new"));
-      expect(menu().value).toBe("Same degrees");
-    });
-
-    it("asks inline before Clear All, in place of the save buttons", () => {
-      const onSave = renderEditor();
-      fireEvent.click(button("Clear All"));
-      expect(screen.getByText("Clear all user filters?")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Save as new" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-      fireEvent.click(button("Cancel"));
-      expect(onSave).not.toHaveBeenCalled();
-      expect(button("Save as new")).toBeTruthy();
-      fireEvent.click(button("Clear All"));
-      fireEvent.click(button("Yes, clear"));
-      expect(onSave).toHaveBeenLastCalledWith([]);
-      expect(screen.queryByRole("button", { name: "Clear All" })).toBeNull();
-      expect(button("Save as new")).toBeTruthy();
-    });
-
-    it("offers to trim filters after the scale shrinks, deleting any left empty", () => {
-      const twelve = Array.from({ length: 12 }, (_, i) => `${(i + 1) * 100}.`);
-      const onSave = renderEditor({ scale: twelve, filters: [
-        { name: "Keep", degrees: [0, 4] }, { name: "Mixed", degrees: [0, 13] }, { name: "Gone", degrees: [14] },
-      ] });
-      expect(screen.getByText("2 filters use degrees above 11")).toBeTruthy();
-      fireEvent.click(button("Trim"));
-      fireEvent.click(button("Cancel"));
-      expect(onSave).not.toHaveBeenCalled();
-      fireEvent.click(button("Trim"));
-      fireEvent.click(button("Yes, trim"));
-      expect(onSave).toHaveBeenLastCalledWith([{ name: "Keep", degrees: [0, 4] }, { name: "Mixed", degrees: [0] }]);
-      expect(screen.queryByText(/degrees above/)).toBeNull();
-    });
-
-    it("lists the tuning's filters, then older global filters, and moves one into the tuning", () => {
-      localStorage.setItem(LUMATONE_COLOR_FILTER_LIBRARY_KEY, JSON.stringify([{ name: "Old", degrees: [2] }]));
-      const onSave = renderEditor();
-      expect(optionLabels()).toEqual([
-        "All Degrees", "All Keys Dark", "──────── User Filters ────────", "Subset",
-        "──── Older filters (all tunings) ────", "Old",
-      ]);
-      fireEvent.change(menu(), { target: { value: "legacy:Old" } });
-      expect(nameField().value).toBe("Old");
-      fireEvent.click(button("Save as new"));
-      expect(onSave.mock.lastCall[0]).toEqual([{ name: "Subset", degrees: [0, 4] }, { name: "Old", degrees: [2] }]);
-      expect(JSON.parse(localStorage.getItem(LUMATONE_COLOR_FILTER_LIBRARY_KEY))).toEqual([]);
-    });
-  });
-
-  it("applies the All Keys Dark built-in option", () => {
-    const onChange = vi.fn();
-    const saveControllerPref = vi.fn();
-    const keysRef = {
-      current: {
-        settings: { lumatone_led_sync: true },
-        syncLumatoneLEDs: vi.fn(),
-      },
-    };
-
-    render(
-      <LumatoneSettings
-        settings={{
-          midi_passthrough: false,
-          lumatone_out_port: null,
-          lumatone_led_sync: true,
-          lumatone_degree_filter_mode: "all",
-          lumatone_degree_filter: "",
-        }}
-        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
-        midiOutputs={new Map()}
-        keysRef={keysRef}
-        hasSysexMidi={true}
-        onChange={onChange}
-        saveControllerPref={saveControllerPref}
-      />,
-    );
-
-    fireEvent.change(screen.getByLabelText("Lumatone Colour Filters"), {
-      target: { value: "dark" },
-    });
-
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_mode", "dark");
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter", "");
-    expect(saveControllerPref).toHaveBeenCalledWith(null, "lumatone_degree_filter_mode", "dark");
-    expect(saveControllerPref).toHaveBeenCalledWith(null, "lumatone_degree_filter", "");
-    expect(keysRef.current.syncLumatoneLEDs).toHaveBeenCalledTimes(1);
-  });
-
-  it("offers live snapshot-derived filter entries only when auto-generation is enabled", () => {
-    const onChange = vi.fn();
-    const saveControllerPref = vi.fn();
-    const keysRef = {
-      current: {
-        settings: { lumatone_led_sync: true },
-        syncLumatoneLEDs: vi.fn(),
-      },
-    };
-
-    render(
-      <LumatoneSettings
-        settings={{
-          midi_passthrough: false,
-          lumatone_out_port: null,
-          lumatone_led_sync: true,
-          lumatone_degree_filter_mode: "all",
-          lumatone_degree_filter: "",
-          lumatone_degree_filter_snapshots: false,
-          scale: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
-          equivInterval: 1200,
-          reference_degree: 9,
-          fundamental: 440,
-        }}
-        snapshots={[
-          {
-            id: 1,
-            notes: [{ midicents: 69 }, { midicents: 64 }, { midicents: 60 }],
-          },
-        ]}
-        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
-        midiOutputs={new Map()}
-        keysRef={keysRef}
-        hasSysexMidi={true}
-        onChange={onChange}
-        saveControllerPref={saveControllerPref}
-      />,
-    );
-
-    const select = screen.getByRole("combobox", { name: "Lumatone Colour Filters" });
-    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "All Degrees",
-      "All Keys Dark",
+  it("keeps All Keys Dark a Lumatone setting and leaves it when a filter is chosen", () => {
+    const { onDegreeFilterChange, unmount } = renderFilterPanel({ degree_filters: [{ name: "Subset", degrees: [0, 4] }] });
+    fireEvent.change(screen.getByLabelText("Scale Degree Filters"), { target: { value: "dark" } });
+    expect(onDegreeFilterChange).toHaveBeenLastCalledWith({ lumatone_degree_filter_dark: true });
+    unmount();
+    const dark = renderFilterPanel({ lumatone_degree_filter_dark: true, degree_filters: [{ name: "Subset", degrees: [0, 4] }] });
+    const menu = screen.getByLabelText("Scale Degree Filters");
+    expect(menu.value).toBe("dark");
+    fireEvent.change(menu, { target: { value: "Subset" } });
+    expect(dark.onDegreeFilterChange.mock.calls.map(([updates]) => updates)).toEqual([
+      { lumatone_degree_filter_dark: false },
+      { degree_filter_mode: "filter", degree_filter: "0,4" },
     ]);
+  });
 
+  it("switches applying the filter to key colours", () => {
+    const { onDegreeFilterChange } = renderFilterPanel();
+    const apply = screen.getByLabelText("Apply Filter to Lumatone Key Colours");
+    expect(apply.checked).toBe(true);
+    fireEvent.click(apply);
+    expect(onDegreeFilterChange).toHaveBeenLastCalledWith({ lumatone_apply_degree_filter: false });
+  });
+
+  it("mirrors the global Auto-Generate and Send with Snapshot, with its own Include Degree 0", () => {
+    const snapshots = [{ id: 1, notes: [{ midicents: 64 }, { midicents: 67 }] }];
+    const tuning = { scale: twelve, equivInterval: 1200, reference_degree: 9, fundamental: 440 };
+    const off = renderFilterPanel(tuning, { snapshots });
+    expect(optionLabels()).toEqual(["All Degrees", "All Keys Dark"]);
     expect(screen.queryByLabelText("Send with Snapshot")).toBeNull();
-
+    expect(screen.queryByLabelText("Include Degree 0")).toBeNull();
     fireEvent.click(screen.getByLabelText("Auto-Generate from Snapshots"));
+    expect(off.onDegreeFilterChange).toHaveBeenLastCalledWith({ degree_filter_snapshots: true });
+    off.unmount();
 
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_snapshots", true);
-    expect(saveControllerPref).toHaveBeenCalledWith(null, "lumatone_degree_filter_snapshots", true);
+    const on = renderFilterPanel({ ...tuning, degree_filter_snapshots: true, lumatone_degree_filter_include_zero: true },
+      { snapshots });
+    expect(optionLabels()).toEqual(["All Degrees", "All Keys Dark", "──────── Snapshots ────────", "Snapshot 1"]);
+    fireEvent.change(screen.getByLabelText("Scale Degree Filters"), { target: { value: "__snapshot__:1" } });
+    expect(on.onDegreeFilterChange).toHaveBeenLastCalledWith({ degree_filter_mode: "filter", degree_filter: "0,4,7" }, undefined);
+    fireEvent.click(screen.getByLabelText("Include Degree 0"));
+    expect(on.onDegreeFilterChange).toHaveBeenLastCalledWith({ lumatone_degree_filter_include_zero: false });
+    fireEvent.click(screen.getByLabelText("Send with Snapshot"));
+    expect(on.onDegreeFilterChange).toHaveBeenLastCalledWith({ degree_filter_send_with_snapshot: true });
   });
 
-  it("shows Send with Snapshot under Auto-Generate from Snapshots and saves it", () => {
-    const onChange = vi.fn();
-    const saveControllerPref = vi.fn();
-    render(
-      <LumatoneSettings
-        settings={{
-          midi_passthrough: false,
-          lumatone_out_port: null,
-          lumatone_degree_filter_mode: "all",
-          lumatone_degree_filter: "",
-          lumatone_degree_filter_snapshots: true,
-          lumatone_degree_filter_send_with_snapshot: false,
-          scale: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
-          equivInterval: 1200,
-          reference_degree: 9,
-          fundamental: 440,
-        }}
-        snapshots={[]}
-        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
-        midiOutputs={new Map()}
-        keysRef={{ current: null }}
-        hasSysexMidi={true}
-        onChange={onChange}
-        saveControllerPref={saveControllerPref}
-      />,
-    );
-
-    const checkbox = screen.getByLabelText("Send with Snapshot");
-    expect(checkbox.checked).toBe(false);
-    fireEvent.click(checkbox);
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_send_with_snapshot", true);
-    expect(saveControllerPref).toHaveBeenCalledWith(
-      null,
-      "lumatone_degree_filter_send_with_snapshot",
-      true,
-    );
-  });
-
-  it("shows Include Degree 0 under Auto-Generate from Snapshots and saves it", () => {
-    const onChange = vi.fn();
-    const saveControllerPref = vi.fn();
-    render(
-      <LumatoneSettings
-        settings={{
-          lumatone_degree_filter_mode: "all",
-          lumatone_degree_filter: "",
-          lumatone_degree_filter_snapshots: true,
-          scale: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
-          equivInterval: 1200,
-          reference_degree: 9,
-          fundamental: 440,
-        }}
-        snapshots={[{ id: 1, notes: [{ midicents: 64 }, { midicents: 67 }] }]}
-        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
-        midiOutputs={new Map()}
-        keysRef={{ current: null }}
-        hasSysexMidi={true}
-        onChange={onChange}
-        saveControllerPref={saveControllerPref}
-      />,
-    );
-    const checkbox = screen.getByLabelText("Include Degree 0");
-    expect(checkbox.checked).toBe(false);
-    fireEvent.click(checkbox);
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_include_zero", true);
-    expect(saveControllerPref).toHaveBeenCalledWith(null, "lumatone_degree_filter_include_zero", true);
-  });
-
-  it("applies an enabled snapshot-derived filter against the current tuning", () => {
-    const onChange = vi.fn();
-    const keysRef = {
-      current: {
-        settings: { lumatone_led_sync: true },
-        syncLumatoneLEDs: vi.fn(),
-      },
-    };
-
-    render(
-      <LumatoneSettings
-        settings={{
-          midi_passthrough: false,
-          lumatone_out_port: null,
-          lumatone_led_sync: true,
-          lumatone_degree_filter_mode: "all",
-          lumatone_degree_filter: "",
-          lumatone_degree_filter_snapshots: true,
-          scale: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
-          equivInterval: 1200,
-          reference_degree: 9,
-          fundamental: 440,
-        }}
-        snapshots={[
-          {
-            id: 1,
-            notes: [{ midicents: 69 }, { midicents: 64 }, { midicents: 60 }],
-          },
-        ]}
-        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
-        midiOutputs={new Map()}
-        keysRef={keysRef}
-        hasSysexMidi={true}
-        onChange={onChange}
-      />,
-    );
-
-    const select = screen.getByRole("combobox", { name: "Lumatone Colour Filters" });
-    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "All Degrees",
-      "All Keys Dark",
-      "──────── Snapshots ────────",
-      "Snapshot 1",
-    ]);
-
-    fireEvent.change(select, { target: { value: "__snapshot__:1" } });
-
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter_mode", "filter");
-    expect(onChange).toHaveBeenCalledWith("lumatone_degree_filter", "0,4,9");
-    expect(keysRef.current.syncLumatoneLEDs).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows generated snapshot filters when the setting is already enabled and snapshots load later", () => {
-    const onChange = vi.fn();
-    const keysRef = {
-      current: {
-        settings: { lumatone_led_sync: true },
-        syncLumatoneLEDs: vi.fn(),
-      },
-    };
-
-    const props = {
-      settings: {
-        midi_passthrough: false,
-        lumatone_out_port: null,
-        lumatone_led_sync: true,
-        lumatone_degree_filter_mode: "all",
-        lumatone_degree_filter: "",
-        lumatone_degree_filter_snapshots: true,
-        scale: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
-        equivInterval: 1200,
-        reference_degree: 9,
-        fundamental: 440,
-      },
-      rawPorts: { output: { id: "lumatone", name: "Lumatone MIDI" } },
-      midiOutputs: new Map(),
-      keysRef,
-      hasSysexMidi: true,
-      onChange,
-    };
-
-    const { rerender } = render(<LumatoneSettings {...props} snapshots={[]} />);
-
-    let select = screen.getByRole("combobox", { name: "Lumatone Colour Filters" });
-    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "All Degrees",
-      "All Keys Dark",
-    ]);
-
+  it("shows generated snapshot filters when snapshots load later", () => {
+    const settings = { degree_filter_snapshots: true, scale: twelve, equivInterval: 1200, reference_degree: 9, fundamental: 440 };
+    const { rerender } = renderFilterPanel(settings, { snapshots: [] });
+    expect(optionLabels()).toEqual(["All Degrees", "All Keys Dark"]);
     rerender(
       <LumatoneSettings
-        {...props}
-        snapshots={[
-          {
-            id: 1,
-            notes: [{ midicents: 69 }, { midicents: 64 }, { midicents: 60 }],
-          },
-        ]}
-      />,
-    );
-
-    select = screen.getByRole("combobox", { name: "Lumatone Colour Filters" });
-    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "All Degrees",
-      "All Keys Dark",
-      "──────── Snapshots ────────",
-      "Snapshot 1",
-    ]);
-  });
-
-  it("builds generated snapshot filters from restored raw Scala settings when a normalized tuning runtime is available", () => {
-    const onChange = vi.fn();
-    const keysRef = {
-      current: {
-        settings: { lumatone_led_sync: true },
-        syncLumatoneLEDs: vi.fn(),
-      },
-    };
-
-    render(
-      <LumatoneSettings
-        settings={{
-          midi_passthrough: false,
-          lumatone_out_port: null,
-          lumatone_led_sync: true,
-          lumatone_degree_filter_mode: "all",
-          lumatone_degree_filter: "",
-          lumatone_degree_filter_snapshots: true,
-          scale: [
-            "100.0",
-            "200.0",
-            "300.0",
-            "400.0",
-            "500.0",
-            "600.0",
-            "700.0",
-            "800.0",
-            "900.0",
-            "1000.0",
-            "1100.0",
-            "2/1",
-          ],
-          equivInterval: 1200,
-          reference_degree: 9,
-          fundamental: 440,
-        }}
-        tuningRuntime={{
-          scale: [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
-          equivInterval: 1200,
-          referenceDegree: 9,
-          fundamental: 440,
-        }}
-        snapshots={[
-          {
-            id: 1,
-            notes: [{ midicents: 69 }, { midicents: 64 }, { midicents: 60 }],
-          },
-        ]}
+        settings={{ midi_passthrough: false, degree_filter_mode: "all", degree_filter: "", ...settings }}
+        snapshots={[{ id: 1, notes: [{ midicents: 69 }, { midicents: 64 }, { midicents: 60 }] }]}
         rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
         midiOutputs={new Map()}
-        keysRef={keysRef}
-        hasSysexMidi={true}
-        onChange={onChange}
-      />,
-    );
-
-    const select = screen.getByRole("combobox", { name: "Lumatone Colour Filters" });
-    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "All Degrees",
-      "All Keys Dark",
-      "──────── Snapshots ────────",
-      "Snapshot 1",
-    ]);
-  });
-
-  it("lets the user reorder saved filters in the menu", () => {
-    localStorage.setItem(LUMATONE_COLOR_FILTER_SELECTED_KEY, "Second");
-
-    render(
-      <WithTuningFilters
-        initial={[{ name: "First", degrees: [0] }, { name: "Second", degrees: [7] }]}
-        settings={{
-          midi_passthrough: false,
-          lumatone_out_port: null,
-          lumatone_led_sync: true,
-          lumatone_degree_filter_mode: "filter",
-          lumatone_degree_filter: "7",
-        }}
-        rawPorts={{ output: { id: "lumatone", name: "Lumatone MIDI" } }}
-        midiOutputs={new Map()}
-        keysRef={{
-          current: {
-            settings: { lumatone_led_sync: true },
-            syncLumatoneLEDs: vi.fn(),
-          },
-        }}
+        keysRef={{ current: null }}
         hasSysexMidi={true}
         onChange={vi.fn()}
       />,
     );
+    expect(optionLabels()).toEqual(["All Degrees", "All Keys Dark", "──────── Snapshots ────────", "Snapshot 1"]);
+  });
 
-    const select = screen.getByRole("combobox", { name: "Lumatone Colour Filters" });
-    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "All Degrees",
-      "All Keys Dark",
-      "──────── User Filters ────────",
-      "First",
-      "Second",
-    ]);
-
-    fireEvent.click(screen.getByRole("button", { name: "Move filter up" }));
-
-    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "All Degrees",
-      "All Keys Dark",
-      "──────── User Filters ────────",
-      "Second",
-      "First",
-    ]);
+  it("builds snapshot filters from restored raw Scala settings when a normalized tuning runtime is available", () => {
+    renderFilterPanel({
+      degree_filter_snapshots: true,
+      scale: ["100.0", "200.0", "300.0", "400.0", "500.0", "600.0", "700.0", "800.0", "900.0", "1000.0", "1100.0", "2/1"],
+      equivInterval: 1200, reference_degree: 9, fundamental: 440,
+    }, {
+      tuningRuntime: { scale: twelve, equivInterval: 1200, referenceDegree: 9, fundamental: 440 },
+      snapshots: [{ id: 1, notes: [{ midicents: 69 }, { midicents: 64 }, { midicents: 60 }] }],
+    });
+    expect(optionLabels()).toEqual(["All Degrees", "All Keys Dark", "──────── Snapshots ────────", "Snapshot 1"]);
   });
 
   it("sends a generated 2D bypass layout without a blocking alert", () => {
@@ -801,6 +340,6 @@ describe("LumatoneSettings", () => {
     expect(screen.getByText("Send Layout and Colours")).toBeTruthy();
     expect(screen.queryByText("Send Blank Layout")).toBeNull();
     expect(screen.queryByText("Automatically Send Layout and Colours")).toBeNull();
-    expect(screen.queryByText("Lumatone Colour Filters")).toBeNull();
+    expect(screen.queryByText("Scale Degree Filters")).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { restoresOnReload, subscribeRestorePreferences } from "./shared/persiste
 import { soundSelector } from "./shared/audio/sound-selector.js";
 import { useLaunchControlXL } from "./shared/controllers/use-launch-control-xl.js";
 import { rememberFilterSelection, resolveFilterBinding, resolveSnapshotFilter } from "./shared/controllers/filter-keybindings.js";
+import { controllerDegreeFilter, includeZeroFor } from "./shared/controllers/active-degree-filter.js";
 import { saveControllerPref as persistMidiControllerPref } from "./shared/input/controller-anchor.js";
 import { applyMidiBindingSetting } from "./shared/input/midi-setting-bindings.js";
 import { exquisButtonInput } from "./shared/input/exquis-control-bindings.js";
@@ -4619,41 +4620,48 @@ const App = () => {
       },
     };
   }
-  function applyControllerFilterChoice(controller, choice, { send = false } = {}) {
+  // The one active Scale Degree Filter and its global preferences: stored,
+  // given to the keyboard at once, and sent to the Lumatone LEDs when they
+  // change (always for a direct choice, otherwise when Auto Send is on).
+  const onDegreeFilterChange = (updates, { send = false } = {}) => {
+    if (!updates) return;
+    const keys = keysRef.current;
+    const live = keys?.settings ?? settings;
+    const changed = Object.entries(updates).some(([key, next]) => live[key] !== next);
+    for (const [key, next] of Object.entries(updates))
+      persistMidiControllerPref(inputController, key, next, settings, updates);
+    onAtomicChange(updates);
+    if (!keys?.settings) return;
+    Object.assign(keys.settings, updates);
+    if (changed && (send || keys.settings.lumatone_led_sync)) keys.syncLumatoneLEDs?.();
+  };
+  function applyFilterChoice(choice, options) {
     if (!choice) return;
     rememberFilterSelection(choice.selectionKey, choice.name);
-    for (const [key, next] of Object.entries(choice.updates))
-      persistMidiControllerPref(inputController, key, next, settings, choice.updates);
-    onAtomicChange(choice.updates);
-    if (controller === "lumatone" && keysRef.current?.settings) {
-      Object.assign(keysRef.current.settings, choice.updates);
-      if (send || settings.lumatone_led_sync) keysRef.current.syncLumatoneLEDs?.();
-    }
+    onDegreeFilterChange(choice.updates, options);
   }
-  // Send with Snapshot: playing a snapshot selects its auto-generated Lumatone
-  // colour filter and sends it. Read through a ref so playback callbacks keep
-  // stable identities.
+  // Called, not read here: the input controller is resolved further down.
+  const snapshotIncludeZero = () => includeZeroFor(settings, inputController?.id);
+  // Select with Snapshot: playing a snapshot selects its auto-generated filter.
+  // Read through a ref so playback callbacks keep stable identities.
   sendSnapshotFilterRef.current = (snapshotIndex) => {
-    if (inputController?.id !== "lumatone") return;
-    if (!settings.lumatone_degree_filter_snapshots) return;
-    if (!settings.lumatone_degree_filter_send_with_snapshot) return;
-    const choice = resolveSnapshotFilter("lumatone", snapshotIndex, settings, snapshots, tuningRuntime);
-    if (!choice) return;
-    const live = keysRef.current?.settings ?? settings;
-    const unchanged = Object.entries(choice.updates).every(([key, next]) => live[key] === next);
-    if (unchanged) {
-      rememberFilterSelection(choice.selectionKey, choice.name);
-      return;
-    }
-    applyControllerFilterChoice("lumatone", choice, { send: true });
+    if (!settings.degree_filter_snapshots || !settings.degree_filter_send_with_snapshot) return;
+    applyFilterChoice(resolveSnapshotFilter(snapshotIndex, settings, snapshots, tuningRuntime,
+      { includeZero: snapshotIncludeZero() }), { send: true });
   };
   const keybindings = useKeybindings(soundSession, settings, midi, midiTick, soundRecall, setBoundEngine, {
+    // Older bindings name the Lumatone or Continuum menu; both now choose the
+    // one Scale Degree Filter. "All Keys Dark" stays a Lumatone setting.
     filter(controller, action, value) {
-      if (inputController?.id !== controller) return;
-      applyControllerFilterChoice(
-        controller,
-        resolveFilterBinding(controller, action, value, settings, snapshots, tuningRuntime),
-      );
+      if (controller === "lumatone" && action === "select" && value === "dark") {
+        onDegreeFilterChange({ lumatone_degree_filter_dark: true }, { send: true });
+        return;
+      }
+      const choice = resolveFilterBinding(action, value, settings, snapshots, tuningRuntime,
+        { includeZero: snapshotIncludeZero() });
+      if (choice && controller === "lumatone" && settings.lumatone_degree_filter_dark)
+        choice.updates = { ...choice.updates, lumatone_degree_filter_dark: false };
+      applyFilterChoice(choice);
     },
     setMidiSetting(id, value) {
       applyMidiBindingSetting(id, value, onChange, exquisLedsRef.current);
@@ -4925,6 +4933,7 @@ const App = () => {
     ],
   );
 
+  const hakenRasterFilter = controllerDegreeFilter(settings, "hakenaudio");
   const inputRuntime = useMemo(
     () => ({
       target: inputTarget,
@@ -4976,8 +4985,8 @@ const App = () => {
       hakenRasterThrottleMs: settings.hakenaudio_raster_throttle_ms ?? 10,
       hakenRasterAttackSuppressionMs: settings.hakenaudio_raster_attack_suppression_ms ?? 80,
       hakenRasterStability: settings.hakenaudio_raster_stability ?? 25,
-      hakenRasterFilterMode: settings.hakenaudio_raster_filter_mode ?? "all",
-      hakenRasterFilter: settings.hakenaudio_raster_filter ?? "",
+      hakenRasterFilterMode: hakenRasterFilter.mode,
+      hakenRasterFilter: hakenRasterFilter.filter,
       hakenApplyRasterInPitchBending: settings.hakenaudio_apply_raster_in_pitch_bending ?? false,
       hakenShapeXGlideToRaster: settings.hakenaudio_shape_x_glide_to_raster ?? false,
     }),
@@ -5014,8 +5023,8 @@ const App = () => {
       settings.hakenaudio_raster_throttle_ms,
       settings.hakenaudio_raster_attack_suppression_ms,
       settings.hakenaudio_raster_stability,
-      settings.hakenaudio_raster_filter_mode,
-      settings.hakenaudio_raster_filter,
+      hakenRasterFilter.mode,
+      hakenRasterFilter.filter,
       settings.hakenaudio_apply_raster_in_pitch_bending,
       settings.hakenaudio_shape_x_glide_to_raster,
     ],
@@ -5987,7 +5996,7 @@ const App = () => {
         snapshots={snapshots}
         tuningRuntime={tuningRuntime}
         onEnableLumatoneAutoSync={enableLumatoneAutoSyncNow}
-        onSaveTuningFilters={onSaveTuningFilters}
+        onDegreeFilterChange={onDegreeFilterChange}
         onProbeLumatoneConnection={probeLumatoneConnection}
         lumatoneDriverReady={lumatoneDriverReady}
         lumatoneFirmwareVersion={lumatoneFirmwareVersion}
@@ -6981,6 +6990,11 @@ const App = () => {
                   playingSnapshotId={playingSnapshotId}
                   onPlaySnapshot={onPlaySnapshot}
                   onDeleteSnapshot={onDeleteSnapshot}
+                  snapshots={snapshots}
+                  tuningRuntime={tuningRuntime}
+                  snapshotIncludeZero={snapshotIncludeZero()}
+                  onSaveTuningFilters={onSaveTuningFilters}
+                  onDegreeFilterChange={onDegreeFilterChange}
                 />
                 <Credits />
               </>

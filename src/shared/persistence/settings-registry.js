@@ -86,6 +86,13 @@ export const SETTINGS_REGISTRY = [
   // Filters). Session only: the list can be long, and tuning files carry it.
   // The tuning's saved filters travel in links, as part of the tuning.
   { key: "degree_filters", tier: "url", type: "filters", default: [], presetSkip: true },
+  // The active Scale Degree Filter, shared by all controllers (see active-degree-filter.js).
+  { key: "degree_filter_mode", tier: "local", type: "string", default: "all", perController: false },
+  { key: "degree_filter", tier: "local", type: "string", default: "", perController: false },
+  { key: "degree_filter_snapshots", tier: "local", type: "bool", default: false, perController: false,
+    description: "Add a filter for each captured snapshot to the Scale Degree Filters menu" },
+  { key: "degree_filter_send_with_snapshot", tier: "local", type: "bool", default: false, perController: false,
+    description: "Select each snapshot's filter when that snapshot plays" },
   ...[...EXQUIS_PRESET_LAYOUT_FIELDS, ...CONTROLLER_PRESET_ANCHOR_FIELDS].map(key => ({
     key, tier: "url", type: "int", default: null, presetSkip: true, tuningGeometry: true,
   })),
@@ -317,29 +324,12 @@ export const SETTINGS_REGISTRY = [
       "Haken Continuum Rastered Notes hysteresis amount to reduce note flutter near boundaries",
   },
   {
-    key: "hakenaudio_raster_filter_mode",
-    tier: "local",
-    type: "string",
-    default: "all",
-    perController: true,
-    description: "Haken Continuum raster filter mode: all degrees or selected degree subset",
-  },
-  {
-    key: "hakenaudio_raster_filter",
-    tier: "local",
-    type: "string",
-    default: "",
-    perController: true,
-    description:
-      "Comma-separated scale degrees allowed for Continuum rastered attacks and Rastered Notes retriggering",
-  },
-  {
-    key: "hakenaudio_raster_filter_snapshots",
+    key: "hakenaudio_apply_raster_filter",
     tier: "local",
     type: "bool",
-    default: false,
+    default: true,
     perController: true,
-    description: "Show auto-generated Continuum raster filters derived from captured snapshots",
+    description: "Restrict Continuum rastered attacks to the active Scale Degree Filter",
   },
   {
     key: "hakenaudio_raster_filter_include_zero",
@@ -632,29 +622,20 @@ export const SETTINGS_REGISTRY = [
     description: "Lumatone output saturation multiplier (0–2; 1 = original)",
   },
   {
-    key: "lumatone_degree_filter_mode",
+    key: "lumatone_apply_degree_filter",
     tier: "local",
-    type: "string",
-    default: "all",
+    type: "bool",
+    default: true,
     perController: false,
-    description: "Lumatone LED colour filter mode: all degrees or selected degree subset",
+    description: "Light only the active Scale Degree Filter's degrees on the Lumatone",
   },
   {
-    key: "lumatone_degree_filter",
-    tier: "local",
-    type: "string",
-    default: "",
-    perController: false,
-    description:
-      "Comma-separated scale degrees that remain lit on the Lumatone when degree filtering is active",
-  },
-  {
-    key: "lumatone_degree_filter_snapshots",
+    key: "lumatone_degree_filter_dark",
     tier: "local",
     type: "bool",
     default: false,
     perController: false,
-    description: "Show auto-generated Lumatone colour filters derived from captured snapshots",
+    description: "Turn all Lumatone key LEDs off",
   },
   {
     key: "lumatone_degree_filter_include_zero",
@@ -663,15 +644,6 @@ export const SETTINGS_REGISTRY = [
     default: false,
     perController: false,
     description: "Add degree 0 as a reference to each auto-generated Lumatone snapshot filter",
-  },
-  {
-    key: "lumatone_degree_filter_send_with_snapshot",
-    tier: "local",
-    type: "bool",
-    default: false,
-    perController: false,
-    description:
-      "Select and send each snapshot's auto-generated Lumatone colour filter when that snapshot plays",
   },
   { key: "exquis_layout_override", tier: "local", type: "bool", default: false, perController: false },
   { key: "exquis_rSteps", tier: "local", type: "int", default: EXQUIS_LAYOUT_DEFAULTS.exquis_rSteps, perController: false },

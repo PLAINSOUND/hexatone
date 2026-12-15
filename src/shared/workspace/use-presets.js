@@ -369,8 +369,7 @@ const RESTORABLE_INPUT_RUNTIME_KEYS = [
   "hakenaudio_note_off_delay",
   "hakenaudio_raster_throttle_ms",
   "hakenaudio_raster_stability",
-  "hakenaudio_raster_filter_mode",
-  "hakenaudio_raster_filter",
+  "hakenaudio_apply_raster_filter",
   "hakenaudio_apply_raster_in_pitch_bending",
   "hakenaudio_shape_x_glide_to_raster",
 ];

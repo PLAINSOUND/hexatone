@@ -945,7 +945,8 @@ td.scale-color-col .color-input {
   margin: 0.25em 0 0;
 }
 
-.restore-on-reload__heading {
+.restore-on-reload__heading,
+.scale-degree-filters__heading {
   margin: 0;
 }
 
@@ -1323,7 +1324,8 @@ td.scale-color-col .color-input {
 
 /* Reach both fieldset borders across its default inline padding. */
 .output-routing-fieldset .dsf-envelope-divider,
-.restore-on-reload .dsf-envelope-divider {
+.restore-on-reload .dsf-envelope-divider,
+.scale-degree-filters .dsf-envelope-divider {
   border: 0;
   border-top: 1px solid var(--color-border-ui);
   margin: 0.75em calc(-0.75em - 1px);
@@ -1358,6 +1360,13 @@ td.scale-color-col .color-input {
 
 #sidebar label.settings-form__checkbox-row--tight {
   margin-top: -0.1em;
+}
+
+/* The hint under a controller's Scale Degree Filters menu stays with the menu
+   and its checkboxes, as one group. */
+#sidebar .degree-filter-hint {
+  margin: 0;
+  line-height: 1.5em;
 }
 
 .settings-form__state-btn--connected {

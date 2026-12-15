@@ -3,8 +3,8 @@
  *
  * A filter is a list of scale degrees, so it only means something in the
  * tuning it was made for. Each tuning carries one list in its `degree_filters`
- * field. The MIDI tab shows the same list as Lumatone Colour Filters or
- * Continuum Raster Filters; each controller keeps its own active choice.
+ * field. The Hexatone tab's Scale Degree Filters edit it and choose the one
+ * active filter (active-degree-filter.js); controllers apply that choice.
  *
  * Before filters moved into tunings, each controller had one global library in
  * localStorage. Those entries stay visible as "older filters" until the user
@@ -40,17 +40,30 @@ export function tuningFilterEntries(list) {
   }));
 }
 
-const legacyStore = (controller) => controller === "lumatone"
-  ? { read: readLumatoneColorFilterLibrary, write: writeLumatoneColorFilterLibrary }
-  : { read: readContinuumRasterFilterLibrary, write: writeContinuumRasterFilterLibrary };
+const LEGACY_STORES = [
+  { read: readLumatoneColorFilterLibrary, write: writeLumatoneColorFilterLibrary },
+  { read: readContinuumRasterFilterLibrary, write: writeContinuumRasterFilterLibrary },
+];
 
-/** The controller's older global filters, with ids that cannot clash with a tuning's filter names. */
-export function legacyFilterEntries(controller) {
-  return legacyStore(controller).read().map((entry) => ({
-    id: LEGACY_FILTER_PREFIX + entry.name, name: entry.name, filter: entry.filter, legacy: true,
-  }));
+/**
+ * The older global filters of both controllers, once per name (Lumatone's
+ * first), with ids that cannot clash with a tuning's filter names.
+ */
+export function legacyFilterEntries() {
+  const seen = new Set();
+  const entries = [];
+  for (const store of LEGACY_STORES) for (const entry of store.read()) {
+    if (seen.has(entry.name)) continue;
+    seen.add(entry.name);
+    entries.push({ id: LEGACY_FILTER_PREFIX + entry.name, name: entry.name, filter: entry.filter, legacy: true });
+  }
+  return entries;
 }
 
-export function writeLegacyFilters(controller, entries) {
-  legacyStore(controller).write(entries.map(({ name, filter }) => ({ name, filter })));
+/** Removes an older filter by name from both controllers' stores. */
+export function removeLegacyFilter(name) {
+  for (const store of LEGACY_STORES) {
+    const entries = store.read();
+    if (entries.some((entry) => entry.name === name)) store.write(entries.filter((entry) => entry.name !== name));
+  }
 }

@@ -15,6 +15,14 @@ describe("KeyLabels HEJI anchor handling", () => {
     view.rerender(<KeyLabels {...props} hideHejiSpelling={false} />);
     expect(spelling.hidden).toBe(false);
   });
+  it("shows the HEJI Anchor only while Key Labels are HEJI", () => {
+    const props = { onChange: vi.fn(), onAtomicChange: vi.fn(), hideHejiSpelling: false };
+    const view = render(<KeyLabels {...props} settings={{ key_labels: "note_names", fundamental: 440 }} />);
+    const spelling = screen.getByText("HEJI Anchor (Spelling with 0¢ Deviation)").closest("fieldset");
+    expect(spelling.hidden).toBe(true);
+    view.rerender(<KeyLabels {...props} settings={{ key_labels: "heji", fundamental: 440 }} />);
+    expect(spelling.hidden).toBe(false);
+  });
   const pitchFrameFor = ({
     scale = ["3/2", "2/1"],
     reference_degree = 1,

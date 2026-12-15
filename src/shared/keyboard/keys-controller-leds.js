@@ -16,7 +16,6 @@ import {
 } from "../tuning/color-transfer.js";
 import {
   degreeFilterSetFromSettings,
-  LUMATONE_COLOR_FILTER_DARK,
 } from "../controllers/lumatone-color-filters.js";
 import { detectController } from "../controllers/registry.js";
 import { applyControllerPresetAnchor } from "../controllers/preset-anchors.js";
@@ -318,7 +317,7 @@ export function sendLumatoneBypassLayout() {
 
 export function buildLumatoneColorEntries() {
   const entries = [];
-  const darkMode = this.settings?.lumatone_degree_filter_mode === LUMATONE_COLOR_FILTER_DARK;
+  const darkMode = !!this.settings?.lumatone_degree_filter_dark;
   const degreeFilter = degreeFilterSetFromSettings(this.settings,
     this.settings?.equivSteps || this.tuning?.scale?.length);
   for (const [mapKey, coords] of this.controllerMap) {

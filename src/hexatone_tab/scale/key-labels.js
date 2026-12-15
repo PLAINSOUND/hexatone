@@ -498,7 +498,8 @@ const KeyLabels = (props) => {
         // deviation reads 0¢ on a tuning meter — by its ratio from degree 0 (1/1)
         // and its HEJI pitch-class spelling.  This pitch need not be a scale degree.
         // Default: ratio "1/1" labelled "nA" — A natural is the just root.
-        <fieldset class="heji-anchor-fieldset" hidden={props.hideHejiSpelling}>
+        // Shown only while Key Labels are HEJI.
+        <fieldset class="heji-anchor-fieldset" hidden={props.hideHejiSpelling || props.settings.key_labels !== "heji"}>
           <legend>HEJI Anchor (Spelling with 0¢ Deviation)</legend>
           {hejiDisabled && (
             <p class="settings-form__warning-copy">

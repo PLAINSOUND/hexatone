@@ -1,5 +1,3 @@
-import { useFilterSelection } from "../../shared/workspace/use-filter-selection.js";
-import { FilterEditor, useFilterEditor } from "../../shared/ui/filter-editor.jsx";
 // This module owns the Haken Continuum-specific MIDI Input controls that only
 // make sense for MPE input modes. It renders the Continuum X Glide mode
 // selector unconditionally when the Haken is active, and keeps the shared
@@ -7,18 +5,12 @@ import { FilterEditor, useFilterEditor } from "../../shared/ui/filter-editor.jsx
 // can flip between them without losing access to the paired settings.
 
 import PropTypes from "prop-types";
-import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
+import { useCallback } from "preact/hooks";
 import OutputPortPicker from "../output-port-picker.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
-import {
-  CONTINUUM_RASTER_FILTER_ALL,
-  CONTINUUM_RASTER_FILTER_CUSTOM,
-  CONTINUUM_RASTER_FILTER_SELECTED_KEY,
-  formatContinuumRasterFilter,
-  parseContinuumRasterFilter,
-} from "../../shared/controllers/continuum-raster-filters.js";
 import { useTuningFilters } from "../../shared/workspace/use-tuning-filters.js";
-import { deriveSnapshotFilterEntries } from "../../sequencer_tab/snapshot-filter-library.js";
+import { useActiveDegreeFilter } from "../../shared/workspace/use-active-degree-filter.js";
+import { DegreeFilterMenu, SnapshotFilterOptions } from "../../shared/ui/degree-filter-menu.jsx";
 
 const HakenContinuumSettings = ({
   ctrl,
@@ -30,19 +22,15 @@ const HakenContinuumSettings = ({
   onChange,
   saveControllerPref,
   hakenPedalLearnActive,
-  onSaveTuningFilters,
+  onDegreeFilterChange,
 }) => {
-  // User filters belong to the current tuning; older global filters follow them.
-  const library = useTuningFilters({
-    controller: "hakenaudio",
-    tuningFilters: settings.degree_filters,
-    onSaveTuningFilters,
+  // The filters are edited in the Hexatone tab; this panel chooses the shared
+  // active filter and how the raster uses it.
+  const library = useTuningFilters({ tuningFilters: settings.degree_filters });
+  const active = useActiveDegreeFilter({
+    settings, snapshots, tuningRuntime, library, onDegreeFilterChange,
+    includeZero: !!settings.hakenaudio_raster_filter_include_zero,
   });
-  const savedFilters = library.filters;
-  const libraryFilters = useMemo(() => [...library.filters, ...library.legacy], [library.filters, library.legacy]);
-  const [selectedSavedName, setSelectedSavedName] = useFilterSelection(CONTINUUM_RASTER_FILTER_SELECTED_KEY, CONTINUUM_RASTER_FILTER_ALL);
-  const [draftFilter, setDraftFilter] = useState(settings.hakenaudio_raster_filter ?? "");
-  const [filterError, setFilterError] = useState("");
   const xGlideMode = settings.hakenaudio_x_glide_mode ?? "pitch_bending";
   const xGlideShaping = Math.max(
     0,
@@ -78,157 +66,6 @@ const HakenContinuumSettings = ({
     },
     [ctrl, onChange, saveControllerPref, settings],
   );
-  useEffect(() => {
-    setDraftFilter(settings.hakenaudio_raster_filter ?? "");
-  }, [settings.hakenaudio_raster_filter]);
-
-
-  const selectedSavedFilter = useMemo(
-    () => libraryFilters.find((entry) => entry.id === selectedSavedName) ?? null,
-    [libraryFilters, selectedSavedName],
-  );
-  const selectedSavedIndex = useMemo(
-    () => savedFilters.findIndex((entry) => entry.id === selectedSavedName),
-    [savedFilters, selectedSavedName],
-  );
-  const activeFilter = settings.hakenaudio_raster_filter ?? "";
-  const filterActive = settings.hakenaudio_raster_filter_mode === "filter";
-  const showSnapshotFilters = !!settings.hakenaudio_raster_filter_snapshots;
-  const filterRuntime = useMemo(
-    () => ({
-      ...(tuningRuntime ?? {
-        scale: settings.scale,
-        equivInterval: settings.equivInterval,
-      }),
-      referenceDegree: settings.reference_degree,
-      fundamental: settings.fundamental,
-    }),
-    [
-      settings.equivInterval,
-      settings.fundamental,
-      settings.reference_degree,
-      settings.scale,
-      tuningRuntime,
-    ],
-  );
-  // Typed degrees fold into one equave: the equave itself becomes 0.
-  const degreesPerEquave = filterRuntime.scale?.length || undefined;
-  const snapshotFilters = useMemo(
-    () =>
-      !showSnapshotFilters
-        ? []
-        : deriveSnapshotFilterEntries(snapshots, filterRuntime, "Snapshot",
-            { includeZero: !!settings.hakenaudio_raster_filter_include_zero }).map((entry) => ({
-            ...entry,
-            filter: formatContinuumRasterFilter(entry.degrees),
-          })),
-    [filterRuntime, settings.hakenaudio_raster_filter_include_zero, showSnapshotFilters, snapshots],
-  );
-  const matchingGeneratedFilter = useMemo(
-    () => snapshotFilters.find((entry) => entry.filter === activeFilter) ?? null,
-    [activeFilter, snapshotFilters],
-  );
-  const matchingSavedFilter = useMemo(
-    () => libraryFilters.find((entry) => entry.filter === activeFilter) ?? null,
-    [activeFilter, libraryFilters],
-  );
-  const selectedGeneratedFilter = useMemo(
-    () => snapshotFilters.find((entry) => entry.name === selectedSavedName) ?? null,
-    [selectedSavedName, snapshotFilters],
-  );
-  // The chosen filter names the menu entry while its degrees are active, even
-  // when a snapshot or another filter has the same degrees.
-  const selectedMatch = [selectedGeneratedFilter, selectedSavedFilter]
-    .find((entry) => entry?.filter === activeFilter) ?? null;
-  // A selected saved filter stays shown while its degrees are edited.
-  const selectedValue = filterActive
-    ? (selectedSavedFilter?.id ?? selectedMatch?.id ?? matchingGeneratedFilter?.id ?? matchingSavedFilter?.id ?? CONTINUUM_RASTER_FILTER_CUSTOM)
-    : CONTINUUM_RASTER_FILTER_ALL;
-
-  const applyFilter = (rawFilter, nextSavedName = selectedSavedName) => {
-    const parsed = parseContinuumRasterFilter(rawFilter);
-    if (!parsed) {
-      setFilterError("Scale-degree filter must use non-negative integers separated by commas.");
-      return false;
-    }
-    const normalizedFilter = formatContinuumRasterFilter(parsed, degreesPerEquave);
-    setFilterError("");
-    setDraftFilter(normalizedFilter);
-    updateHakenPref("hakenaudio_raster_filter_mode", "filter", {
-      hakenaudio_raster_filter_mode: "filter",
-    });
-    updateHakenPref("hakenaudio_raster_filter", normalizedFilter, {
-      hakenaudio_raster_filter: normalizedFilter,
-    });
-    setSelectedSavedName(nextSavedName);
-    return true;
-  };
-
-  useEffect(() => {
-    if (!filterActive || !selectedGeneratedFilter) return;
-    if (selectedGeneratedFilter.filter === activeFilter) return;
-    setDraftFilter(selectedGeneratedFilter.filter);
-    updateHakenPref("hakenaudio_raster_filter_mode", "filter", {
-      hakenaudio_raster_filter_mode: "filter",
-    });
-    updateHakenPref("hakenaudio_raster_filter", selectedGeneratedFilter.filter, {
-      hakenaudio_raster_filter: selectedGeneratedFilter.filter,
-    });
-  }, [activeFilter, filterActive, selectedGeneratedFilter, updateHakenPref]);
-
-  const selectAllDegrees = () => {
-    setFilterError("");
-    setDraftFilter("");
-    updateHakenPref("hakenaudio_raster_filter_mode", "all", {
-      hakenaudio_raster_filter_mode: "all",
-    });
-    updateHakenPref("hakenaudio_raster_filter", "", {
-      hakenaudio_raster_filter: "",
-    });
-    setSelectedSavedName(CONTINUUM_RASTER_FILTER_ALL);
-  };
-
-  const handleSelectFilter = (e) => {
-    const value = e.target.value;
-    if (value === CONTINUUM_RASTER_FILTER_ALL) {
-      selectAllDegrees();
-      return;
-    }
-    if (value === CONTINUUM_RASTER_FILTER_CUSTOM) return;
-    const generated = snapshotFilters.find((filter) => filter.id === value);
-    const entry = generated ?? library.find(value);
-    if (!entry) return;
-    const selection = generated ? entry.name : entry.id;
-    setSelectedSavedName(selection);
-    applyFilter(entry.filter, selection);
-  };
-
-  const normalizeDraft = (raw) => {
-    const parsed = parseContinuumRasterFilter(raw);
-    return parsed ? formatContinuumRasterFilter(parsed, degreesPerEquave) : null;
-  };
-  const editor = useFilterEditor({
-    library,
-    selectedId: selectedSavedName,
-    draftFilter,
-    normalize: normalizeDraft,
-    apply: (filter, id) => applyFilter(filter, id),
-    selectAll: selectAllDegrees,
-    activeFilter,
-    scaleSize: degreesPerEquave,
-  });
-
-  const handleReloadSaved = () => {
-    if (!selectedSavedFilter) return;
-    editor.resetName();
-    applyFilter(selectedSavedFilter.filter, selectedSavedFilter.id);
-  };
-
-  const moveSelectedFilter = (direction) => {
-    if (selectedSavedIndex < 0) return;
-    library.move(selectedSavedName, direction);
-  };
-
   return (
     <>
       <OutputPortPicker
@@ -298,97 +135,31 @@ const HakenContinuumSettings = ({
       <label title="Restricts Rastered Notes attacks and subsequent X-driven retriggers to the selected scale degrees. It can optionally restrict attacks in Rastered Attack + Pitch Bend mode as well.">
         Continuum Raster Filters
         <span class="sidebar-input lumatone-filter-selector">
-          {selectedSavedFilter && (
-            <button
-              type="button"
-              class="preset-refresh-btn"
-              title="Reload saved filter"
-              aria-label="Reload saved raster filter"
-              onClick={handleReloadSaved}
-            >
-              <span class="preset-refresh-glyph">⟳</span>
-            </button>
-          )}
-          <select
-            data-binding-menu="hakenaudio" data-binding-custom={selectedValue === "__custom__" ? activeFilter : undefined}
-            aria-label="Continuum Raster Filters"
-            value={selectedValue}
-            onChange={handleSelectFilter}
-          >
-            <option value={CONTINUUM_RASTER_FILTER_ALL}>All Degrees</option>
-            {savedFilters.length > 0 && (
-              <option value="__separator__" disabled>
-                ──────── User Filters ────────
-              </option>
-            )}
-            {filterActive && selectedValue === CONTINUUM_RASTER_FILTER_CUSTOM && (
-              <option value={CONTINUUM_RASTER_FILTER_CUSTOM}>Current Custom Filter</option>
-            )}
-            {savedFilters.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-            {snapshotFilters.length > 0 && (
-              <option value="__snapshot_separator__" disabled>
-                ──────── Snapshots ────────
-              </option>
-            )}
-            {snapshotFilters.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-            {library.legacy.length > 0 && (
-              <option value="__legacy_separator__" disabled>
-                ──── Older filters (all tunings) ────
-              </option>
-            )}
-            {library.legacy.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-          {selectedSavedIndex >= 0 && (
-            <span class="lumatone-filter-move-group">
-              <button
-                type="button"
-                class="preset-refresh-btn lumatone-filter-move-btn"
-                title="Move filter up"
-                aria-label="Move raster filter up"
-                disabled={selectedSavedIndex <= 0}
-                onClick={() => moveSelectedFilter(-1)}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                class="preset-refresh-btn lumatone-filter-move-btn"
-                title="Move filter down"
-                aria-label="Move raster filter down"
-                disabled={selectedSavedIndex < 0 || selectedSavedIndex >= savedFilters.length - 1}
-                onClick={() => moveSelectedFilter(1)}
-              >
-                ↓
-              </button>
-            </span>
-          )}
+          <DegreeFilterMenu
+            active={active}
+            library={library}
+            onSelect={active.select}
+            ariaLabel="Continuum Raster Filters"
+            bindingMenu="hakenaudio"
+          />
         </span>
       </label>
+      <p class="settings-form__helper-text degree-filter-hint">
+        <em>Edit Filters in the Hexatone tab Scale Settings.</em>
+      </p>
       <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
         <input
           type="checkbox"
-          checked={showSnapshotFilters}
+          checked={settings.hakenaudio_apply_raster_filter !== false}
           onChange={(e) => {
-            updateHakenPref("hakenaudio_raster_filter_snapshots", e.target.checked, {
-              hakenaudio_raster_filter_snapshots: e.target.checked,
+            updateHakenPref("hakenaudio_apply_raster_filter", e.target.checked, {
+              hakenaudio_apply_raster_filter: e.target.checked,
             });
           }}
         />
-        <span>Auto-Generate from Snapshots</span>
+        <span class="settings-form__checkbox-label">Apply Filter to Raster</span>
       </label>
-      {showSnapshotFilters && (
+      <SnapshotFilterOptions settings={settings} active={active}>
         <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
           <input
             type="checkbox"
@@ -401,7 +172,7 @@ const HakenContinuumSettings = ({
           />
           <span>Include Degree 0</span>
         </label>
-      )}
+      </SnapshotFilterOptions>
       <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
         <input
           type="checkbox"
@@ -429,20 +200,6 @@ const HakenContinuumSettings = ({
         />
         <span class="settings-form__checkbox-label">Shape X Glide to Raster</span>
       </label>
-      <FilterEditor
-        editor={editor}
-        library={library}
-        draftFilter={draftFilter}
-        onDraftInput={(value) => {
-          setDraftFilter(value);
-          setFilterError("");
-        }}
-        onDraftEnter={(value) => applyFilter(value,
-          editor.editingSaved ? selectedSavedName : CONTINUUM_RASTER_FILTER_CUSTOM)}
-        filterError={filterError}
-        labelClass="settings-form__fixed-label"
-        ariaPrefix="Continuum raster"
-      />
 
       <label title="Shapes Continuum X bending around the current note. 0 is linear. Higher values create stronger pockets of stability around note centres and faster movement between them.">
         X Glide Shaping
@@ -586,7 +343,7 @@ HakenContinuumSettings.propTypes = {
   midiOutputs: PropTypes.object,
   onChange: PropTypes.func.isRequired,
   saveControllerPref: PropTypes.func.isRequired,
-  onSaveTuningFilters: PropTypes.func,
+  onDegreeFilterChange: PropTypes.func,
   hakenPedalLearnActive: PropTypes.bool,
 };
 

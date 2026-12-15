@@ -747,10 +747,9 @@ const MIDIio = (props) => {
                       hasSysexMidi={hasSysexMidi}
                       onChange={props.onChange}
                       onEnableLumatoneAutoSync={props.onEnableLumatoneAutoSync}
-                      onSaveTuningFilters={props.onSaveTuningFilters}
+                      onDegreeFilterChange={props.onDegreeFilterChange}
                       onProbeLumatoneConnection={props.onProbeLumatoneConnection}
                       driverReady={props.lumatoneDriverReady}
-                      saveControllerPref={saveControllerPref}
                     />
                   )}
 
@@ -1147,7 +1146,7 @@ const MIDIio = (props) => {
               midiOutputs={props.midi?.outputs}
               onChange={props.onChange}
               saveControllerPref={saveControllerPref}
-              onSaveTuningFilters={props.onSaveTuningFilters}
+              onDegreeFilterChange={props.onDegreeFilterChange}
               hakenPedalLearnActive={props.hakenPedalLearnActive}
             />
           )}
@@ -1168,11 +1167,13 @@ MIDIio.propTypes = {
     midi_passthrough: PropTypes.bool,
     midiin_channel_legacy: PropTypes.bool,
     lumatone_led_sync: PropTypes.bool,
-    lumatone_degree_filter_mode: PropTypes.string,
-    lumatone_degree_filter: PropTypes.string,
-    lumatone_degree_filter_snapshots: PropTypes.bool,
+    degree_filter_mode: PropTypes.string,
+    degree_filter: PropTypes.string,
+    degree_filter_snapshots: PropTypes.bool,
+    degree_filter_send_with_snapshot: PropTypes.bool,
+    lumatone_apply_degree_filter: PropTypes.bool,
+    lumatone_degree_filter_dark: PropTypes.bool,
     lumatone_degree_filter_include_zero: PropTypes.bool,
-    lumatone_degree_filter_send_with_snapshot: PropTypes.bool,
     linnstrument_led_sync: PropTypes.bool,
     linnstrument_channel_allocation: PropTypes.string,
     linnstrument_pitch_bend_mode: PropTypes.string,
@@ -1197,9 +1198,7 @@ MIDIio.propTypes = {
     hakenaudio_note_off_delay: PropTypes.number,
     hakenaudio_raster_throttle_ms: PropTypes.number,
     hakenaudio_raster_stability: PropTypes.number,
-    hakenaudio_raster_filter_mode: PropTypes.string,
-    hakenaudio_raster_filter: PropTypes.string,
-    hakenaudio_raster_filter_snapshots: PropTypes.bool,
+    hakenaudio_apply_raster_filter: PropTypes.bool,
     hakenaudio_raster_filter_include_zero: PropTypes.bool,
     hakenaudio_apply_raster_in_pitch_bending: PropTypes.bool,
     hakenaudio_shape_x_glide_to_raster: PropTypes.bool,
@@ -1226,7 +1225,7 @@ MIDIio.propTypes = {
   ensureMidiAccess: PropTypes.func,
   onChange: PropTypes.func.isRequired,
   onEnableLumatoneAutoSync: PropTypes.func,
-  onSaveTuningFilters: PropTypes.func,
+  onDegreeFilterChange: PropTypes.func,
   onProbeLumatoneConnection: PropTypes.func,
   lumatoneDriverReady: PropTypes.bool,
   lumatoneFirmwareVersion: PropTypes.string,

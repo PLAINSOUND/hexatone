@@ -1,6 +1,4 @@
 import { applyMidiBindingSetting } from "../../shared/input/midi-setting-bindings.js";
-import { useFilterSelection } from "../../shared/workspace/use-filter-selection.js";
-import { FilterEditor, useFilterEditor } from "../../shared/ui/filter-editor.jsx";
 /**
  * Lumatone-specific MIDI Input panel: LED routing/filters and wheel/pedal controls.
  * Persists controller preferences and requests live LED updates through Keys;
@@ -8,32 +6,13 @@ import { FilterEditor, useFilterEditor } from "../../shared/ui/filter-editor.jsx
  */
 
 import PropTypes from "prop-types";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import OutputPortPicker from "../output-port-picker.js";
-import {
-  formatLumatoneDegreeFilter,
-  LUMATONE_COLOR_FILTER_ALL,
-  LUMATONE_COLOR_FILTER_DARK,
-  LUMATONE_COLOR_FILTER_CUSTOM,
-  LUMATONE_COLOR_FILTER_SELECTED_KEY,
-  parseLumatoneDegreeFilter,
-} from "../../shared/controllers/lumatone-color-filters.js";
+import { LUMATONE_COLOR_FILTER_DARK } from "../../shared/controllers/lumatone-color-filters.js";
 import { useTuningFilters } from "../../shared/workspace/use-tuning-filters.js";
-import { deriveSnapshotFilterEntries } from "../../sequencer_tab/snapshot-filter-library.js";
-
-function pushFilterSettingsToKeys(keysRef, nextMode, nextFilter, shouldSync = true) {
-  const keys = keysRef?.current;
-  if (!keys?.settings) return;
-  keys.settings.lumatone_degree_filter_mode = nextMode;
-  keys.settings.lumatone_degree_filter = nextFilter;
-  if (shouldSync && keys.settings.lumatone_led_sync) keys.syncLumatoneLEDs?.();
-}
-
-function persistLumatoneFilterSettings(saveControllerPref, mode, filter) {
-  saveControllerPref?.(null, "lumatone_degree_filter_mode", mode);
-  saveControllerPref?.(null, "lumatone_degree_filter", filter);
-}
+import { useActiveDegreeFilter } from "../../shared/workspace/use-active-degree-filter.js";
+import { DegreeFilterMenu, SnapshotFilterOptions } from "../../shared/ui/degree-filter-menu.jsx";
 
 const LumatoneSettings = ({
   settings,
@@ -47,38 +26,26 @@ const LumatoneSettings = ({
   onEnableLumatoneAutoSync,
   onProbeLumatoneConnection,
   driverReady = true,
-  saveControllerPref,
-  onSaveTuningFilters,
+  onDegreeFilterChange,
 }) => {
-  // User filters belong to the current tuning; older global filters follow them.
-  const library = useTuningFilters({
-    controller: "lumatone",
-    tuningFilters: settings.degree_filters,
-    onSaveTuningFilters,
+  // The filters are edited in the Hexatone tab; this panel chooses the shared
+  // active filter and how the Lumatone shows it.
+  const library = useTuningFilters({ tuningFilters: settings.degree_filters });
+  const active = useActiveDegreeFilter({
+    settings, snapshots, tuningRuntime, library, onDegreeFilterChange,
+    includeZero: !!settings.lumatone_degree_filter_include_zero,
   });
-  const savedFilters = library.filters;
-  const libraryFilters = useMemo(() => [...library.filters, ...library.legacy], [library.filters, library.legacy]);
-  const [selectedSavedName, setSelectedSavedName] = useFilterSelection(LUMATONE_COLOR_FILTER_SELECTED_KEY, LUMATONE_COLOR_FILTER_ALL);
-  const [draftFilter, setDraftFilter] = useState(settings.lumatone_degree_filter ?? "");
-  const [filterError, setFilterError] = useState("");
+  const dark = !!settings.lumatone_degree_filter_dark;
+  const handleSelectFilter = (value) => {
+    if (value === LUMATONE_COLOR_FILTER_DARK) {
+      onDegreeFilterChange?.({ lumatone_degree_filter_dark: true });
+      return;
+    }
+    if (dark) onDegreeFilterChange?.({ lumatone_degree_filter_dark: false });
+    active.select(value);
+  };
   const [probeStatus, setProbeStatus] = useState({ state: "idle", message: "" });
 
-  useEffect(() => {
-    setDraftFilter(settings.lumatone_degree_filter ?? "");
-  }, [settings.lumatone_degree_filter]);
-
-
-  const selectedSavedFilter = useMemo(
-    () => libraryFilters.find((entry) => entry.id === selectedSavedName) ?? null,
-    [libraryFilters, selectedSavedName],
-  );
-  const selectedSavedIndex = useMemo(
-    () => savedFilters.findIndex((entry) => entry.id === selectedSavedName),
-    [savedFilters, selectedSavedName],
-  );
-  const activeFilter = settings.lumatone_degree_filter ?? "";
-  const filterActive = settings.lumatone_degree_filter_mode === "filter";
-  const showSnapshotFilters = !!settings.lumatone_degree_filter_snapshots;
 
   const handleProbeConnection = async () => {
     const driver = keysRef?.current?.lumatoneLEDs;
@@ -121,153 +88,6 @@ const LumatoneSettings = ({
             ? `Lumatone returned status ${result.status}.`
             : "Lumatone SysEx connection is unavailable.";
     setProbeStatus({ state: "error", message });
-  };
-
-  const filterRuntime = useMemo(
-    () => ({
-      ...(tuningRuntime ?? {
-        scale: settings.scale,
-        equivInterval: settings.equivInterval,
-      }),
-      referenceDegree: settings.reference_degree,
-      fundamental: settings.fundamental,
-    }),
-    [
-      settings.equivInterval,
-      settings.fundamental,
-      settings.reference_degree,
-      settings.scale,
-      tuningRuntime,
-    ],
-  );
-  // Typed degrees fold into one equave: the equave itself becomes 0.
-  const degreesPerEquave = filterRuntime.scale?.length || undefined;
-  const snapshotFilters = useMemo(
-    () =>
-      !showSnapshotFilters
-        ? []
-        : deriveSnapshotFilterEntries(snapshots, filterRuntime, "Snapshot",
-            { includeZero: !!settings.lumatone_degree_filter_include_zero }).map((entry) => ({
-            ...entry,
-            filter: formatLumatoneDegreeFilter(entry.degrees),
-          })),
-    [filterRuntime, settings.lumatone_degree_filter_include_zero, showSnapshotFilters, snapshots],
-  );
-  const matchingGeneratedFilter = useMemo(
-    () => snapshotFilters.find((entry) => entry.filter === activeFilter) ?? null,
-    [activeFilter, snapshotFilters],
-  );
-  const matchingSavedFilter = useMemo(
-    () => libraryFilters.find((entry) => entry.filter === activeFilter) ?? null,
-    [activeFilter, libraryFilters],
-  );
-  const selectedGeneratedFilter = useMemo(
-    () => snapshotFilters.find((entry) => entry.name === selectedSavedName) ?? null,
-    [selectedSavedName, snapshotFilters],
-  );
-  // The chosen filter names the menu entry while its degrees are active, even
-  // when a snapshot or another filter has the same degrees.
-  const selectedMatch = [selectedGeneratedFilter, selectedSavedFilter]
-    .find((entry) => entry?.filter === activeFilter) ?? null;
-  const selectedValue =
-    settings.lumatone_degree_filter_mode === LUMATONE_COLOR_FILTER_DARK
-      ? LUMATONE_COLOR_FILTER_DARK
-      : filterActive
-        // A selected saved filter stays shown while its degrees are edited.
-        ? (selectedSavedFilter?.id ?? selectedMatch?.id ?? matchingGeneratedFilter?.id ?? matchingSavedFilter?.id ?? LUMATONE_COLOR_FILTER_CUSTOM)
-        : LUMATONE_COLOR_FILTER_ALL;
-
-  const applyFilter = (rawFilter, nextSavedName = selectedSavedName, shouldSync = true) => {
-    const parsed = parseLumatoneDegreeFilter(rawFilter);
-    if (!parsed) {
-      setFilterError("Scale-degree filter must use non-negative integers separated by commas.");
-      return false;
-    }
-    const normalizedFilter = formatLumatoneDegreeFilter(parsed, degreesPerEquave);
-    setFilterError("");
-    setDraftFilter(normalizedFilter);
-    onChange("lumatone_degree_filter_mode", "filter");
-    onChange("lumatone_degree_filter", normalizedFilter);
-    persistLumatoneFilterSettings(saveControllerPref, "filter", normalizedFilter);
-    pushFilterSettingsToKeys(keysRef, "filter", normalizedFilter, shouldSync);
-    setSelectedSavedName(nextSavedName);
-    return true;
-  };
-
-  useEffect(() => {
-    if (!filterActive || !selectedGeneratedFilter) return;
-    if (selectedGeneratedFilter.filter === activeFilter) return;
-    setDraftFilter(selectedGeneratedFilter.filter);
-    onChange("lumatone_degree_filter_mode", "filter");
-    onChange("lumatone_degree_filter", selectedGeneratedFilter.filter);
-    persistLumatoneFilterSettings(saveControllerPref, "filter", selectedGeneratedFilter.filter);
-    pushFilterSettingsToKeys(keysRef, "filter", selectedGeneratedFilter.filter, true);
-  }, [activeFilter, filterActive, keysRef, onChange, saveControllerPref, selectedGeneratedFilter]);
-
-  const selectAllDegrees = () => {
-    setFilterError("");
-    setDraftFilter("");
-    onChange("lumatone_degree_filter_mode", "all");
-    onChange("lumatone_degree_filter", "");
-    persistLumatoneFilterSettings(saveControllerPref, "all", "");
-    pushFilterSettingsToKeys(keysRef, "all", "", true);
-    setSelectedSavedName(LUMATONE_COLOR_FILTER_ALL);
-  };
-
-  const selectAllKeysDark = () => {
-    setFilterError("");
-    setDraftFilter("");
-    onChange("lumatone_degree_filter_mode", LUMATONE_COLOR_FILTER_DARK);
-    onChange("lumatone_degree_filter", "");
-    persistLumatoneFilterSettings(saveControllerPref, LUMATONE_COLOR_FILTER_DARK, "");
-    pushFilterSettingsToKeys(keysRef, LUMATONE_COLOR_FILTER_DARK, "", true);
-    setSelectedSavedName(LUMATONE_COLOR_FILTER_DARK);
-  };
-
-  const handleSelectFilter = (e) => {
-    const value = e.target.value;
-    if (value === LUMATONE_COLOR_FILTER_ALL) {
-      selectAllDegrees();
-      return;
-    }
-    if (value === LUMATONE_COLOR_FILTER_DARK) {
-      selectAllKeysDark();
-      return;
-    }
-    if (value === LUMATONE_COLOR_FILTER_CUSTOM) return;
-    const generated = snapshotFilters.find((filter) => filter.id === value);
-    const entry = generated ?? library.find(value);
-    if (!entry) return;
-    const selection = generated ? entry.name : entry.id;
-    setSelectedSavedName(selection);
-    applyFilter(entry.filter, selection, true);
-  };
-
-  const normalizeDraft = (raw) => {
-    const parsed = parseLumatoneDegreeFilter(raw);
-    return parsed ? formatLumatoneDegreeFilter(parsed, degreesPerEquave) : null;
-  };
-  const editor = useFilterEditor({
-    library,
-    selectedId: selectedSavedName,
-    draftFilter,
-    normalize: normalizeDraft,
-    // Saving changes the LEDs only when the saved degrees differ from the active ones.
-    apply: (filter, id) => applyFilter(filter, id, filter !== activeFilter),
-    selectAll: selectAllDegrees,
-    activeFilter,
-    scaleSize: degreesPerEquave,
-  });
-
-  const handleReloadSaved = () => {
-    if (!selectedSavedFilter) return;
-    editor.resetName();
-    applyFilter(selectedSavedFilter.filter, selectedSavedFilter.id, true);
-  };
-
-  const moveSelectedFilter = (direction) => {
-    if (selectedSavedIndex < 0) return;
-    library.move(selectedSavedName, direction);
   };
 
   const handleSendBypassLayout = () => {
@@ -395,152 +215,40 @@ const LumatoneSettings = ({
           {rawPorts && (
             <>
               <label>
-                Lumatone Colour Filters
+                Scale Degree Filters
                 <span class="sidebar-input lumatone-filter-selector">
-                  {selectedSavedFilter && (
-                    <button
-                      type="button"
-                      class="preset-refresh-btn"
-                      title="Reload saved filter"
-                      aria-label="Reload saved filter"
-                      onClick={handleReloadSaved}
-                    >
-                      <span class="preset-refresh-glyph">⟳</span>
-                    </button>
-                  )}
-                  <select
-                    data-binding-menu="lumatone" data-binding-custom={selectedValue === "__custom__" ? activeFilter : undefined}
-            aria-label="Lumatone Colour Filters"
-                    value={selectedValue}
-                    onChange={handleSelectFilter}
-                  >
-                    <option value={LUMATONE_COLOR_FILTER_ALL}>All Degrees</option>
-                    <option value={LUMATONE_COLOR_FILTER_DARK}>All Keys Dark</option>
-                    {savedFilters.length > 0 && (
-                      <option value="__separator__" disabled>
-                        ──────── User Filters ────────
-                      </option>
-                    )}
-                    {filterActive && selectedValue === LUMATONE_COLOR_FILTER_CUSTOM && (
-                      <option value={LUMATONE_COLOR_FILTER_CUSTOM}>Current Custom Filter</option>
-                    )}
-                    {savedFilters.map((entry) => (
-                      <option key={entry.id} value={entry.id}>
-                        {entry.name}
-                      </option>
-                    ))}
-                    {snapshotFilters.length > 0 && (
-                      <option value="__snapshot_separator__" disabled>
-                        ──────── Snapshots ────────
-                      </option>
-                    )}
-                    {snapshotFilters.map((entry) => (
-                      <option key={entry.id} value={entry.id}>
-                        {entry.name}
-                      </option>
-                    ))}
-                    {library.legacy.length > 0 && (
-                      <option value="__legacy_separator__" disabled>
-                        ──── Older filters (all tunings) ────
-                      </option>
-                    )}
-                    {library.legacy.map((entry) => (
-                      <option key={entry.id} value={entry.id}>
-                        {entry.name}
-                      </option>
-                    ))}
-                  </select>
-                  {selectedSavedIndex >= 0 && (
-                    <span class="lumatone-filter-move-group">
-                      <button
-                        type="button"
-                        class="preset-refresh-btn lumatone-filter-move-btn"
-                        title="Move filter up"
-                        aria-label="Move filter up"
-                        disabled={selectedSavedIndex <= 0}
-                        onClick={() => moveSelectedFilter(-1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        class="preset-refresh-btn lumatone-filter-move-btn"
-                        title="Move filter down"
-                        aria-label="Move filter down"
-                        disabled={
-                          selectedSavedIndex < 0 || selectedSavedIndex >= savedFilters.length - 1
-                        }
-                        onClick={() => moveSelectedFilter(1)}
-                      >
-                        ↓
-                      </button>
-                    </span>
-                  )}
+                  <DegreeFilterMenu
+                    active={active}
+                    library={library}
+                    value={dark ? LUMATONE_COLOR_FILTER_DARK : active.selectedValue}
+                    onSelect={handleSelectFilter}
+                    ariaLabel="Scale Degree Filters"
+                    bindingMenu="lumatone"
+                    extraOptions={[{ value: LUMATONE_COLOR_FILTER_DARK, label: "All Keys Dark" }]}
+                  />
                 </span>
               </label>
+              <p class="settings-form__helper-text degree-filter-hint">
+                <em>Edit Filters in the Hexatone tab Scale Settings.</em>
+              </p>
               <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
                 <input
                   type="checkbox"
-                  checked={showSnapshotFilters}
-                  onChange={(e) => {
-                    onChange("lumatone_degree_filter_snapshots", e.target.checked);
-                    saveControllerPref?.(
-                      null,
-                      "lumatone_degree_filter_snapshots",
-                      e.target.checked,
-                    );
-                  }}
+                  checked={settings.lumatone_apply_degree_filter !== false}
+                  onChange={(e) => onDegreeFilterChange?.({ lumatone_apply_degree_filter: e.target.checked })}
                 />
-                <span>Auto-Generate from Snapshots</span>
+                <span>Apply Filter to Lumatone Key Colours</span>
               </label>
-              {showSnapshotFilters && (
+              <SnapshotFilterOptions settings={settings} active={active} sendLabel="Send with Snapshot">
                 <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
                   <input
                     type="checkbox"
                     checked={!!settings.lumatone_degree_filter_include_zero}
-                    onChange={(e) => {
-                      onChange("lumatone_degree_filter_include_zero", e.target.checked);
-                      saveControllerPref?.(
-                        null,
-                        "lumatone_degree_filter_include_zero",
-                        e.target.checked,
-                      );
-                    }}
+                    onChange={(e) => onDegreeFilterChange?.({ lumatone_degree_filter_include_zero: e.target.checked })}
                   />
                   <span>Include Degree 0</span>
                 </label>
-              )}
-              {showSnapshotFilters && (
-                <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
-                  <input
-                    type="checkbox"
-                    checked={!!settings.lumatone_degree_filter_send_with_snapshot}
-                    onChange={(e) => {
-                      onChange("lumatone_degree_filter_send_with_snapshot", e.target.checked);
-                      saveControllerPref?.(
-                        null,
-                        "lumatone_degree_filter_send_with_snapshot",
-                        e.target.checked,
-                      );
-                    }}
-                  />
-                  <span>Send with Snapshot</span>
-                </label>
-              )}
-              <FilterEditor
-                editor={editor}
-                library={library}
-                draftFilter={draftFilter}
-                onDraftInput={(value) => {
-                  setDraftFilter(value);
-                  setFilterError("");
-                }}
-                onDraftEnter={(value) => applyFilter(value,
-                  editor.editingSaved ? selectedSavedName : LUMATONE_COLOR_FILTER_CUSTOM, true)}
-                filterError={filterError}
-                labelClass="settings-form__inline-label settings-form__label-nowrap"
-                ariaPrefix="Lumatone"
-              />
+              </SnapshotFilterOptions>
             </>
           )}
         </>
@@ -566,8 +274,7 @@ LumatoneSettings.propTypes = {
   onEnableLumatoneAutoSync: PropTypes.func,
   onProbeLumatoneConnection: PropTypes.func,
   driverReady: PropTypes.bool,
-  saveControllerPref: PropTypes.func,
-  onSaveTuningFilters: PropTypes.func,
+  onDegreeFilterChange: PropTypes.func,
 };
 
 export default LumatoneSettings;

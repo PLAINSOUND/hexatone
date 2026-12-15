@@ -7,34 +7,33 @@ import { menuTargets } from "../input/workspace-bindings.js";
 
 beforeEach(() => localStorage.clear());
 
-it.each([
-  ["lumatone", "lumatone_degree_filter"],
-  ["hakenaudio", "hakenaudio_raster_filter"],
-])("recalls and steps through %s filters without a mounted menu", (group, prefix) => {
-  // Filters belong to the tuning: the same list serves both controllers.
-  const settings = { [prefix + "_snapshots"]: true, fundamental: 440,
+it.each(["degree", "lumatone", "hakenaudio"])("offers recall targets for the %s menu", (group) => {
+  expect(menuTargets(group, "Third: fifth").map(t => t.id)).toEqual([
+    `recall:filter:${group}:select:Third: fifth`, `recall:filter:${group}:next`, `recall:filter:${group}:previous`,
+  ]);
+});
+
+it("recalls and steps through the one active filter without a mounted menu", () => {
+  const settings = { degree_filter_snapshots: true, fundamental: 440,
     degree_filters: [{ name: "Third: fifth", degrees: [2, 4] }] };
   const snapshots = [{ notes: [{ frequency: 440 }] }];
   const tuning = { scale: [0, 700], equivInterval: 1200 };
   const run = (action, value) => {
-    const choice = resolveFilterBinding(group, action, value, settings, snapshots, tuning);
+    const choice = resolveFilterBinding(action, value, settings, snapshots, tuning);
     if (choice) {
       rememberFilterSelection(choice.selectionKey, choice.name);
       Object.assign(settings, choice.updates);
     }
     return choice;
   };
-  expect(menuTargets(group, "Third: fifth").map(t => t.id)).toEqual([
-    `recall:filter:${group}:select:Third: fifth`, `recall:filter:${group}:next`, `recall:filter:${group}:previous`,
-  ]);
-  // Menu order: All Degrees, (All Keys Dark), the tuning's filters, then snapshot filters.
-  expect(run("select", "Third: fifth").updates[prefix]).toBe("2,4");
+  // Menu order: All Degrees, the tuning's filters, then snapshot filters.
+  expect(run("select", "Third: fifth").updates).toEqual({ degree_filter_mode: "filter", degree_filter: "2,4" });
   expect(run("next").name).toBe("Snapshot 1");
   expect(run("next").name).toBe("all");
   expect(run("previous").name).toBe("Snapshot 1");
   expect(run("previous").name).toBe("Third: fifth");
-  expect(run("previous").name).toBe(group === "lumatone" ? "dark" : "all");
-  expect(run("custom", "4,2").updates[prefix]).toBe("2,4");
+  expect(run("previous").name).toBe("all");
+  expect(run("custom", "4,2").updates.degree_filter).toBe("2,4");
   expect(run("select", "Missing")).toBeUndefined();
 });
 
@@ -47,35 +46,41 @@ it("uses the slider units for Lumatone LEDs and boolean state for bypass", () =>
   expect(onChange).toHaveBeenCalledWith("midiin_bend_bypass", true);
 });
 
-it("resolves one snapshot's filter for Send with Snapshot", () => {
+it("resolves one snapshot's filter for Select with Snapshot, with the controller's degree-0 choice", () => {
   const settings = { fundamental: 440, reference_degree: 0 };
   const tuning = { scale: [0, 400, 700], equivInterval: 1200 };
+  const fifth = 440 * 2 ** (7 / 12);
   const snapshots = [
-    { notes: [{ frequency: 440 }, { frequency: 440 * 2 ** (7 / 12) }] },
+    { notes: [{ frequency: 440 }, { frequency: fifth }] },
     { notes: [] },
+    { notes: [{ frequency: fifth }] },
   ];
-  expect(resolveSnapshotFilter("lumatone", 0, settings, snapshots, tuning)).toEqual({
-    selectionKey: "hexatone_lumatone_color_filter_selected",
+  expect(resolveSnapshotFilter(0, settings, snapshots, tuning)).toEqual({
+    selectionKey: "hexatone_degree_filter_selected",
     name: "Snapshot 1",
-    updates: { lumatone_degree_filter_mode: "filter", lumatone_degree_filter: "0,2" },
+    updates: { degree_filter_mode: "filter", degree_filter: "0,2" },
   });
+  expect(resolveSnapshotFilter(2, settings, snapshots, tuning).updates.degree_filter).toBe("2");
+  expect(resolveSnapshotFilter(2, settings, snapshots, tuning, { includeZero: true }).updates.degree_filter)
+    .toBe("0,2");
   // No mappable notes or no snapshot: the current filter stays.
-  expect(resolveSnapshotFilter("lumatone", 1, settings, snapshots, tuning)).toBeUndefined();
-  expect(resolveSnapshotFilter("lumatone", 5, settings, snapshots, tuning)).toBeUndefined();
-  expect(resolveSnapshotFilter("exquis", 0, settings, snapshots, tuning)).toBeUndefined();
+  expect(resolveSnapshotFilter(1, settings, snapshots, tuning)).toBeUndefined();
+  expect(resolveSnapshotFilter(5, settings, snapshots, tuning)).toBeUndefined();
 });
 
-it.each([
-  ["lumatone", "lumatone_degree_filter", writeLumatoneColorFilterLibrary],
-  ["hakenaudio", "hakenaudio_raster_filter", writeContinuumRasterFilterLibrary],
-])("steps from the tuning's %s filters to the older global ones", (group, prefix, write) => {
-  write([{ name: "Third: fifth", filter: "1" }]);
+it("steps from the tuning's filters to the older global ones of both controllers", () => {
+  writeLumatoneColorFilterLibrary([{ name: "Third: fifth", filter: "1" }]);
+  writeContinuumRasterFilterLibrary([{ name: "Third: fifth", filter: "3" }, { name: "Raster", filter: "0,1" }]);
   const settings = { degree_filters: [{ name: "Third: fifth", degrees: [2, 4] }] };
   const tuning = { scale: [0, 700], equivInterval: 1200 };
-  const select = resolveFilterBinding(group, "select", "Third: fifth", settings, [], tuning);
-  expect(select.updates[prefix]).toBe("2,4");
-  rememberFilterSelection(select.selectionKey, select.name);
-  Object.assign(settings, select.updates);
-  const next = resolveFilterBinding(group, "next", undefined, settings, [], tuning);
-  expect(next).toMatchObject({ name: "legacy:Third: fifth", updates: { [prefix]: "1" } });
+  const step = (action, value) => {
+    const choice = resolveFilterBinding(action, value, settings, [], tuning);
+    rememberFilterSelection(choice.selectionKey, choice.name);
+    Object.assign(settings, choice.updates);
+    return choice;
+  };
+  expect(step("select", "Third: fifth").updates.degree_filter).toBe("2,4");
+  // An older name kept by both controllers is listed once, the Lumatone's first.
+  expect(step("next")).toMatchObject({ name: "legacy:Third: fifth", updates: { degree_filter: "1" } });
+  expect(step("next")).toMatchObject({ name: "legacy:Raster", updates: { degree_filter: "0,1" } });
 });
