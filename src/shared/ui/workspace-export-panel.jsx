@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { readWorkspaceSource } from "../workspace/workspace-source.js";
 import { pickJsonSaveTarget } from "../persistence/library-io.js";
+import { workspaceFileName } from "../persistence/file-types.js";
 import { LibraryMessage, useLibraryMessage } from "./library-actions.jsx";
 import { useWorkspaceImport } from "./workspace-import.jsx";
 
@@ -53,7 +54,7 @@ export default function WorkspaceExportPanel() {
     try {
       // The save dialog opens first, straight from the click: browsers refuse
       // it once other work has run. A cancel there saves and reports nothing.
-      const target = await pickJsonSaveTarget(`hexatone-workspace-${new Date().toISOString().slice(0, 10)}.json`);
+      const target = await pickJsonSaveTarget(workspaceFileName());
       if (!target) return;
       const { exportWorkspace, findUnsavedWork } = await loadExport();
       const source = readWorkspaceSource();
@@ -91,10 +92,10 @@ export default function WorkspaceExportPanel() {
         <label class="settings-form__checkbox-row settings-form__reload-checkbox"
           title="Saves unsaved work in each tab to its library before export. Off, unsaved work is left out.">
           <input type="checkbox" checked={autosave} onChange={(event) => changeAutosave(event.currentTarget.checked)} />
-          <em class="settings-form__global-preference">
+          <span class="settings-form__checkbox-label">
             Automatically save current tabs
             {preview?.unsaved.length > 0 && ` (${preview.unsaved.map((item) => item.name).join(", ")})`}
-          </em>
+          </span>
         </label>
       </div>}
       <LibraryMessage message={message} />

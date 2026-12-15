@@ -155,7 +155,7 @@ export default function MonoOutputSettings({ settings, midi, outputs, onSettingC
           </>}
         </>
       )}
-      <br />
+      <hr class="dsf-envelope-divider" />
       </>
     </>
   );

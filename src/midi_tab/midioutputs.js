@@ -64,7 +64,7 @@ const sendMpePitchBendRange = (
 
 const MidiOutputs = (props) => {
   const [collapsed, setCollapsed] = useState(
-    () => sessionStorage.getItem("hexatone_midi_output_collapsed") !== "false",
+    () => sessionStorage.getItem("hexatone_midi_output_collapsed") === "true",
   );
   const setOutputEnabled = (name, enabled) => {
     save(name, enabled, props.onChange);
@@ -475,7 +475,7 @@ const MidiOutputs = (props) => {
           );
         })()}
 
-      <br />
+      <hr class="dsf-envelope-divider" />
 
       {/* ── MTS BULK DUMP ──────────────────────────────────────────────── */}
       </>
@@ -647,7 +647,7 @@ const MidiOutputs = (props) => {
         </>
       )}
 
-      <br />
+      <hr class="dsf-envelope-divider" />
 
       {/* ── MPE ────────────────────────────────────────────────────────── */}
       </>

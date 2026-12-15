@@ -1,4 +1,5 @@
 import RestoreOnReload from "./shared/ui/restore-on-reload.jsx";
+import MasterOutputBar from "./shared/ui/master-output-bar.jsx";
 import { registerWorkspaceSource } from "./shared/workspace/workspace-source.js";
 import { restoresOnReload, subscribeRestorePreferences } from "./shared/persistence/restore-preferences.js";
 import { soundSelector } from "./shared/audio/sound-selector.js";
@@ -1060,20 +1061,27 @@ const App = () => {
   const [settings, setSettings] = useQuery(APP_QUERY_SPEC, APP_SETTINGS_DEFAULTS, [], PRESET_SKIP_KEYS, STORED_KEYS);
   const usesSharedAudio = !!(settings.output_dsf || settings.output_sample || settings.output_fluidsynth);
   const usesLocalSuperSonic = !!(settings.output_osc && settings.osc_local && !settings.osc_server_off);
+  // The keyboard keeps the callback it was built with, so the callback reads
+  // the current state from a ref. A stale "not yet interacted" would otherwise
+  // re-run the first wake, and flash "Starting audio…", on every touch.
+  const audioGestureStateRef = useRef({ userHasInteracted, usesSharedAudio });
+  audioGestureStateRef.current = { userHasInteracted: audioGestureStateRef.current.userHasInteracted || userHasInteracted, usesSharedAudio };
   const primeAudioFromUserInteraction = useCallback(async () => {
+    const gesture = audioGestureStateRef.current;
     // A previous wake may still be pending, or the engine may still be importing.
     // Issue resume before either wait, while Safari recognizes this gesture.
-    if (usesSharedAudio) {
+    if (gesture.usesSharedAudio) {
       void resumeSharedAudioFromGesture().catch(() => { /* Retry on the next gesture. */ });
     }
-    const needsInitialPrepare = !userHasInteracted;
+    const needsInitialPrepare = !gesture.userHasInteracted;
     const needsHardRefresh = audioNeedsHardRefreshRef.current;
     if (audioWakePromiseRef.current) {
       await audioWakePromiseRef.current;
       return;
     }
     if (!needsInitialPrepare && !needsHardRefresh) return;
-    if (!userHasInteracted) {
+    if (needsInitialPrepare) {
+      gesture.userHasInteracted = true;
       setUserHasInteracted(true);
     }
     setAudioWaking(true);
@@ -1095,7 +1103,7 @@ const App = () => {
     });
     audioWakePromiseRef.current = wakePromise;
     await wakePromise;
-  }, [holdAudioAttempt, userHasInteracted, usesSharedAudio]);
+  }, [holdAudioAttempt]);
 
   const soundSettingsAtClose = useRef(settings);
   soundSettingsAtClose.current = settings;
@@ -6093,7 +6101,11 @@ const App = () => {
       {showRecoveryFirst ? recoveryAlert : <MissingSoundfontAlert
         waitingForRestore={soundfontRestoreProgress?.phase === "waiting" &&
           (startingPatchAudio || audioRecovery.restoring || audioRecovery.needsStartForBanner)}
-        startingAudio={startingPatchAudio} enabled={settings.output_fluidsynth} lookupComplete={soundfontLookupComplete} recall={soundRecall}
+        startingAudio={startingPatchAudio} enabled={settings.output_fluidsynth}
+        // Before audio has started nothing can sound, so the start prompt
+        // comes first; a missing SoundFont is reported once audio runs.
+        deferMissing={!userHasInteracted && audioRecovery.needsStartForBanner}
+        lookupComplete={soundfontLookupComplete} recall={soundRecall}
         onDisableFluidSynth={() => {
           setFluidSynthDeclined(true);
           cancelStartupSoundfontRestore();
@@ -6235,6 +6247,7 @@ const App = () => {
       </button>
       <div id="bottom-bar">
         <div id="main-bottom-controls">
+          <MasterOutputBar />
           <div id="octave-island" data-binding-menu="octave">
             <button
               className="octave-btn"

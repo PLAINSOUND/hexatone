@@ -17,7 +17,7 @@ it("replaces the ISO checkbox with a persisted percentage fader", () => {
   const onChange = vi.fn();
   const view = render(<DsfSettings settings={{ output_dsf: true, dsf_iso226: .5 }} onChange={onChange} />);
   expect(screen.queryByRole("checkbox", { name: /ISO/ })).toBeNull();
-  const slider = screen.getByRole("slider", { name: "DSF ISO-226 compensation amount" });
+  const slider = screen.getByRole("slider", { name: "DSF ISO-226 Compensation Amount" });
   expect(slider.getAttribute("aria-valuenow")).toBe("0.5");
   expect(screen.getAllByText("50%").length).toBeGreaterThan(0);
   fireEvent.keyDown(slider, { key: "Home" });
@@ -45,18 +45,18 @@ it.each([["Pressure → Volume (Peak)", "pressureToVolume"], ["Pressure → Timb
 it("persists signed timbre envelope amount and independent zero-time stages", () => {
   const onChange = vi.fn();
   render(<DsfSettings settings={{ output_dsf: true }} onChange={onChange} />);
-  const amount = screen.getByRole("slider", { name: "DSF Timbre peak offset" });
+  const amount = screen.getByRole("slider", { name: "DSF Timbre Peak Offset" });
   expect(Number(amount.getAttribute("aria-valuenow"))).toBeCloseTo(-.5, 12);
   fireEvent.keyDown(amount, { key: "Home" });
   expect(onChange).toHaveBeenLastCalledWith("dsf_timbrePeakOffset", -1);
   expect(localStorage.getItem("dsf_timbrePeakOffset")).toBe("-1");
-  for (const [label, key] of [["Timbre attack", "timbreAttack"], ["Timbre decay", "timbreDecay"], ["Timbre release", "timbreRelease"]]) {
+  for (const [label, key] of [["Timbre Attack", "timbreAttack"], ["Timbre Decay", "timbreDecay"], ["Timbre Release", "timbreRelease"]]) {
     fireEvent.keyDown(screen.getByRole("slider", { name: `DSF ${label}` }), { key: "Home" });
     expect(onChange).toHaveBeenLastCalledWith(`dsf_${key}`, 0);
     expect(localStorage.getItem(`dsf_${key}`)).toBe("0");
     localStorage.removeItem(`dsf_${key}`);
   }
-  const sustain = screen.getByRole("slider", { name: "DSF Timbre sustain offset" });
+  const sustain = screen.getByRole("slider", { name: "DSF Timbre Sustain Offset" });
   fireEvent.keyDown(sustain, { key: "End" });
   expect(onChange).toHaveBeenLastCalledWith("dsf_timbreSustainOffset", 1);
   localStorage.removeItem("dsf_timbreSustainOffset");
@@ -91,7 +91,7 @@ it("places each envelope under its fader and hides bypassed controls without era
   const settings = { output_dsf: true, dsf_attack: 75, dsf_timbrePeakOffset: .4 };
   const view = render(<DsfSettings settings={settings} onChange={onChange} />);
   const sliders = screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"));
-  expect(sliders.slice(0, 9)).toEqual(["DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release"]);
+  expect(sliders.slice(0, 9)).toEqual(["DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 Compensation Amount", "DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release"]);
   const timbre = screen.getByRole("slider", { name: "DSF Timbre" });
   const tiltFrequency = screen.getByRole("slider", { name: "DSF Timbre Tilt Frequency" });
   const tiltAmount = screen.getByRole("slider", { name: "DSF Timbre Tilt Amount" });
@@ -104,15 +104,15 @@ it("places each envelope under its fader and hides bypassed controls without era
   expect(localStorage.getItem("dsf_volumeEnvelope")).toBe("false");
   view.rerender(<DsfSettings settings={{ ...settings, dsf_volumeEnvelope: false }} onChange={onChange} />);
   expect(screen.queryByRole("slider", { name: "DSF Attack" })).toBeNull();
-  expect(screen.getByRole("slider", { name: "DSF Timbre attack" })).toBeTruthy();
+  expect(screen.getByRole("slider", { name: "DSF Timbre Attack" })).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Timbre ADSR" }));
   expect(onChange).toHaveBeenLastCalledWith("dsf_timbreEnvelope", false);
   view.rerender(<DsfSettings settings={{ ...settings, dsf_volumeEnvelope: false, dsf_timbreEnvelope: false }} onChange={onChange} />);
-  expect(screen.queryByRole("slider", { name: "DSF Timbre peak offset" })).toBeNull();
+  expect(screen.queryByRole("slider", { name: "DSF Timbre Peak Offset" })).toBeNull();
   expect(screen.getByRole("slider", { name: "DSF Timbre" })).toBeTruthy();
   view.rerender(<DsfSettings settings={settings} onChange={onChange} />);
   expect(screen.getByRole("slider", { name: "DSF Attack" }).getAttribute("aria-valuenow")).toBe("75");
-  expect(Number(screen.getByRole("slider", { name: "DSF Timbre peak offset" }).getAttribute("aria-valuenow"))).toBeCloseTo(.4, 12);
+  expect(Number(screen.getByRole("slider", { name: "DSF Timbre Peak Offset" }).getAttribute("aria-valuenow"))).toBeCloseTo(.4, 12);
   localStorage.removeItem("dsf_volumeEnvelope");
   localStorage.removeItem("dsf_timbreEnvelope");
 });
@@ -126,8 +126,8 @@ it("keeps collapsed Envelopes controls as compact as Bypass and restores its pro
       setSettings(current => ({ ...current, [key]: value }))} />;
   }
   render(<Harness />);
-  const compactSliders = ["DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 compensation amount",
-    "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount"];
+  const compactSliders = ["DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 Compensation Amount",
+    "DSF Number of Harmonic Partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount"];
   const compact = () => screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"));
   expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("envelopes");
   fireEvent.click(screen.getByRole("button", { name: "Hide DSF settings" }));
@@ -149,7 +149,7 @@ it("keeps collapsed Envelopes controls as compact as Bypass and restores its pro
   fireEvent.change(screen.getByRole("combobox", { name: "Expression" }), { target: { value: "envelopes" } });
   expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("envelopes");
   expect(screen.getByRole("slider", { name: "DSF Attack" }).getAttribute("aria-valuenow")).toBe("320");
-  expect(screen.getByRole("slider", { name: "DSF Timbre attack" }).getAttribute("aria-valuenow")).toBe("455");
+  expect(screen.getByRole("slider", { name: "DSF Timbre Attack" }).getAttribute("aria-valuenow")).toBe("455");
 });
 it("shows the pressure envelope controls without ADSRs or inactive velocity routes", () => {
   render(<DsfSettings settings={{ output_dsf: true, dsf_expressionMode: "pressure",
@@ -157,8 +157,8 @@ it("shows the pressure envelope controls without ADSRs or inactive velocity rout
   expect(screen.queryByRole("checkbox", { name: "Volume Envelope" })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: "Timbre ADSR" })).toBeNull();
   for (const name of ["DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release",
-    "DSF Timbre peak offset", "DSF Timbre attack", "DSF Timbre decay",
-    "DSF Timbre sustain offset", "DSF Timbre release", "DSF Velocity → Attack",
+    "DSF Timbre Peak Offset", "DSF Timbre Attack", "DSF Timbre Decay",
+    "DSF Timbre Sustain Offset", "DSF Timbre Release", "DSF Velocity → Attack",
     "DSF Pressure → Volume"])
     expect(screen.queryByRole("slider", { name })).toBeNull();
   expect(screen.getByRole("slider", { name: "DSF Release Velocity → Release" })).toBeTruthy();
@@ -195,7 +195,7 @@ it("hides Pressure expression controls when the DSF section is collapsed", () =>
     expect(screen.queryByRole("slider", { name })).toBeNull();
   expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);
   expect(screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"))).toEqual([
-    "DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
+    "DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 Compensation Amount", "DSF Number of Harmonic Partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
   ]);
 });
 it.each([[0, "Favours low"], [.5, "Linear"], [1, "Favours high"]])(
@@ -318,7 +318,7 @@ it("shows decimal base timbre and independent signed peak and sustain offsets", 
   const onChange = vi.fn();
   render(<DsfSettings settings={{ output_dsf: true, dsf_timbre: .25 }} onChange={onChange} />);
   expect(screen.getAllByText("0.25")).toHaveLength(2);
-  for (const [label, key] of [["Timbre peak offset", "timbrePeakOffset"], ["Timbre sustain offset", "timbreSustainOffset"]]) {
+  for (const [label, key] of [["Timbre Peak Offset", "timbrePeakOffset"], ["Timbre Sustain Offset", "timbreSustainOffset"]]) {
     const slider = screen.getByRole("slider", { name: `DSF ${label}` });
     expect(slider.getAttribute("aria-valuemin")).toBe("-1");
     expect(slider.getAttribute("aria-valuemax")).toBe("1");
@@ -335,12 +335,12 @@ it("shows the requested default sound and decimal volume range", () => {
   const volume = screen.getByRole("slider", { name: "DSF Volume" });
   expect(volume.getAttribute("aria-valuemin")).toBe("0");
   expect(volume.getAttribute("aria-valuemax")).toBe("1");
-  const expected = { Volume: .25, "ISO-226 compensation amount": 0,
+  const expected = { Volume: .25, "ISO-226 Compensation Amount": 0,
     Attack: 12, Decay: 1500, Sustain: 1.5, Release: 120,
-    "Number of harmonic partials": 1024, Timbre: .25,
+    "Number of Harmonic Partials": 1024, Timbre: .25,
     "Timbre Tilt Frequency": 1000, "Timbre Tilt Amount": 0,
-    "Timbre peak offset": -.5, "Timbre attack": 750, "Timbre decay": 5000,
-    "Timbre sustain offset": -.75, "Timbre release": 2,
+    "Timbre Peak Offset": -.5, "Timbre Attack": 750, "Timbre Decay": 5000,
+    "Timbre Sustain Offset": -.75, "Timbre Release": 2,
     "Velocity → Volume": .5, "Velocity → Timbre": .5, "Velocity → Attack": .5,
     "Release Velocity → Release": .5, "Pressure → Volume (Peak)": .5, "Pressure → Timbre": .5, "Expression (Y/Mod/Foot)": .5 };
   for (const [label, value] of Object.entries(expected))
@@ -359,7 +359,7 @@ it("defaults to the compact controls, uses the shared animated toggle and rememb
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(toggle.querySelector(".disclosure-toggle-glyph--collapsed")).toBeTruthy();
   expect(screen.getAllByRole("slider").map(node => node.getAttribute("aria-label"))).toEqual([
-    "DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 compensation amount", "DSF Number of harmonic partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
+    "DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 Compensation Amount", "DSF Number of Harmonic Partials", "DSF Timbre", "DSF Timbre Tilt Frequency", "DSF Timbre Tilt Amount",
   ]);
   expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("envelopes");
   expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(0);
@@ -370,7 +370,7 @@ it("defaults to the compact controls, uses the shared animated toggle and rememb
   expect(screen.getByRole("button", { name: "Hide DSF settings" }).getAttribute("aria-expanded")).toBe("true");
   expect(toggle.querySelector(".disclosure-toggle-glyph--expanded")).toBeTruthy();
   expect(screen.getByRole("slider", { name: "DSF Attack" }).getAttribute("aria-valuenow")).toBe("75");
-  expect(Number(screen.getByRole("slider", { name: "DSF Timbre peak offset" }).getAttribute("aria-valuenow"))).toBeCloseTo(-.4, 12);
+  expect(Number(screen.getByRole("slider", { name: "DSF Timbre Peak Offset" }).getAttribute("aria-valuenow"))).toBeCloseTo(-.4, 12);
   expect(sessionStorage.getItem("hexatone_dsf_collapsed")).toBe("false");
   view.unmount();
   render(<DsfSettings settings={settings} onChange={onChange} />);
@@ -394,7 +394,7 @@ it("plays fader edits immediately and saves the working value before the drag co
     </>;
   }
   render(<Harness />);
-  const slider = screen.getByRole("slider", { name: "DSF ISO-226 compensation amount" });
+  const slider = screen.getByRole("slider", { name: "DSF ISO-226 Compensation Amount" });
   slider.getBoundingClientRect = () => ({ left: 0, width: 100 });
   // Use MouseEvent to supply pointer coordinates in jsdom.
   fireEvent(slider, new MouseEvent("PointerDown", { bubbles: true, clientX: 51 }));

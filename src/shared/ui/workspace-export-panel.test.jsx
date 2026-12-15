@@ -118,6 +118,19 @@ it("previews a workspace file, changes nothing until Import, then adds and repor
   expect(screen.queryByRole("status")).toBeNull();
 });
 
+it("warns about unsaved work only when Load Tabs would open over it", async () => {
+  register({ tuningDirty: true });
+  render(<WorkspaceExportPanel />);
+  chooseFile(workspaceFile({ type: "hexatone-workspace", version: 1, sections: {
+    tunings: { records: [tuningFileRecord(tuning("Other", ["5/4", "2/1"]))], selected: { source: "user", name: "Other" } },
+  } }));
+  const loadTabs = await screen.findByLabelText("Load Tabs");
+  expect(screen.queryByText("Unsaved work will be replaced.")).toBeNull();
+  fireEvent.click(loadTabs);
+  expect(screen.getByText("Unsaved work will be replaced.")).toBeTruthy();
+  expect(screen.queryByLabelText("Load Keybinding")).toBeNull();
+});
+
 it("asks before Replace removes saved items", async () => {
   register();
   render(<WorkspaceExportPanel />);

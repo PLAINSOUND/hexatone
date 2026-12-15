@@ -68,14 +68,12 @@ export function createCreditsContent(version) {
     },
     {
       children: [
-        emphasis(
-          "The text font with embedded HEJI accidentals (Plainsound Sans) is designed by Thomas Nicholson. Unicode data for copying/pasting may be found at ",
-          link(
-            "w3c-cg.github.io/smufl/latest/tables",
-            "https://w3c-cg.github.io/smufl/latest/tables/extended-helmholtz-ellis-accidentals-just-intonation.html",
-          ),
-          ".",
+        "The text font with embedded HEJI accidentals (Plainsound Sans) is designed by Thomas Nicholson. Unicode data for copying/pasting may be found at ",
+        link(
+          "w3c-cg.github.io/smufl/latest/tables",
+          "https://w3c-cg.github.io/smufl/latest/tables/extended-helmholtz-ellis-accidentals-just-intonation.html",
         ),
+        ".",
       ],
     },
     {

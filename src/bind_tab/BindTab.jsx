@@ -13,7 +13,7 @@ import { downloadJson, importLibraryFiles, libraryExportFile } from "../shared/p
 import { useBindingChanges } from "../shared/input/use-binding-changes.js";
 import { orderLibrary } from "../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
-import { ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
+import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
 
 // Destination order follows the fieldsets and their visible controls.
 const destinations = {
@@ -64,11 +64,11 @@ function UserKeybindings({ manager }) {
     <input type="file" hidden multiple accept=".json,application/json" ref={files} onChange={open} />
     <div class="preset-actions preset-actions--library preset-actions--library-import">
       <button type="button" class="preset-action-btn" onClick={() => files.current.click()}>Open File(s)...</button>
-      <ExportAllButton library={BINDINGS_LIBRARY} records={orderLibrary(manager.presets, orderMode)}
-        name="user-keybindings" onReport={setMessage} />
       {manager.builtin && manager.selected === "HEXATONE" && <a class="preset-action-btn"
         href={import.meta.env.BASE_URL + "controllers/launch-control-xl-3/HEXATONE.syx"}
         download="HEXATONE.syx">Download XL3 layout (.syx)</a>}
+      <ClearAllButton count={manager.presets.length} question="Clear all user keybindings?"
+        onClear={() => attempt(() => manager.clearPresets())} />
     </div>
     <div class="preset-selector-row user-sounds-selector-row">
       <select aria-label="User keybindings" value={manager.selected ? (manager.builtin ? "builtin:" : "user:") + manager.selected : ""}
@@ -90,7 +90,11 @@ function UserKeybindings({ manager }) {
         <button type="button" class="preset-action-btn" disabled={!name.trim() || manager.builtin} onClick={() => save(false)}>Save</button>
         <button type="button" class="preset-action-btn" disabled={!name.trim()} onClick={() => save(true)}>Save as copy</button>
       </span>
-      <ExportButton dirty={manager.dirty} disabled={!name.trim()} onExport={exportSaved} onSaveAndExport={saveAndExport} />
+      <span class="settings-form__action-group">
+        <ExportAllButton library={BINDINGS_LIBRARY} records={orderLibrary(manager.presets, orderMode)}
+          name="user-keybindings" onReport={setMessage} />
+        <ExportButton dirty={manager.dirty} disabled={!name.trim()} onExport={exportSaved} onSaveAndExport={saveAndExport} />
+      </span>
     </div>
     <LibraryMessage message={message} />
   </fieldset>

@@ -75,7 +75,7 @@ describe("Scale panel — default state", () => {
     const actions = [/Add Scale Degree/, /Edit Scala File/, /Divide Equave/, /Divide Octave/];
     for (const name of actions) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(document.querySelector("table")).toBeNull();
-    fireEvent.click(screen.getByTitle("Toggle to show scale table"));
+    fireEvent.click(screen.getByRole("button", { name: "Show Scale Settings" }));
     for (const name of actions) expect(screen.getByRole("button", { name })).not.toBeNull();
   });
   beforeEach(() => {

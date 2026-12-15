@@ -87,20 +87,20 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
   };
   const faders = [
     ["volume", "Volume", 0.01, controls.volume.toFixed(2)],
-    ["iso226", "ISO-226 compensation amount", 0.01, `${Math.round(controls.iso226 * 100)}%`],
+    ["iso226", "ISO-226 Compensation Amount", 0.01, `${Math.round(controls.iso226 * 100)}%`],
     ["attack", "Attack", dsfEnvelopeStep, `${controls.attack} ms`],
     ["decay", "Decay", dsfEnvelopeStep, `${controls.decay} ms`],
     ["sustain", "Sustain", 0.01, `${Math.round(controls.sustain * 100)}%`],
     ["release", "Release", dsfEnvelopeStep, `${controls.release} ms`],
-    ["partials", "Number of harmonic partials", 1, controls.partials],
+    ["partials", "Number of Harmonic Partials", 1, controls.partials],
     ["timbre", "Timbre", 0.001, controls.timbre.toFixed(2)],
     ["timbreTiltFrequency", "Timbre Tilt Frequency", 1, `${Math.round(controls.timbreTiltFrequency)} Hz`],
     ["timbreTiltAmount", "Timbre Tilt Amount", 0.01, timbreTiltAmountLabel(controls.timbreTiltAmount)],
-    ["timbrePeakOffset", "Timbre peak offset", 0.01, `${Math.round(controls.timbrePeakOffset * 100)}%`],
-    ["timbreAttack", "Timbre attack", dsfEnvelopeStep, `${controls.timbreAttack} ms`],
-    ["timbreDecay", "Timbre decay", dsfEnvelopeStep, `${controls.timbreDecay} ms`],
-    ["timbreSustainOffset", "Timbre sustain offset", 0.01, `${Math.round(controls.timbreSustainOffset * 100)}%`],
-    ["timbreRelease", "Timbre release", dsfEnvelopeStep, `${controls.timbreRelease} ms`],
+    ["timbrePeakOffset", "Timbre Peak Offset", 0.01, `${Math.round(controls.timbrePeakOffset * 100)}%`],
+    ["timbreAttack", "Timbre Attack", dsfEnvelopeStep, `${controls.timbreAttack} ms`],
+    ["timbreDecay", "Timbre Decay", dsfEnvelopeStep, `${controls.timbreDecay} ms`],
+    ["timbreSustainOffset", "Timbre Sustain Offset", 0.01, `${Math.round(controls.timbreSustainOffset * 100)}%`],
+    ["timbreRelease", "Timbre Release", dsfEnvelopeStep, `${controls.timbreRelease} ms`],
   ];
   const isBypass = controls.expressionMode === "bypass";
   const isPressure = controls.expressionMode === "pressure";

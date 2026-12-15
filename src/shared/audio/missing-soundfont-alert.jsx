@@ -9,7 +9,7 @@ import { findSound, loadUserSounds, restoreSelection } from "../persistence/user
 import { readySoundfontRecall } from "./fluidsynth/soundfont-source.js";
 import AudioRecoveryAlert from "./recovery-alert.jsx";
 
-export default function MissingSoundfontAlert({ enabled = true, startingAudio, waitingForRestore, lookupComplete, recall, onReleaseSustain, onLoadSoundfonts, onDisableFluidSynth, children }) {
+export default function MissingSoundfontAlert({ enabled = true, deferMissing = false, startingAudio, waitingForRestore, lookupComplete, recall, onReleaseSustain, onLoadSoundfonts, onDisableFluidSynth, children }) {
   const state = useSoundRecallState(recall);
   const reference = useMemo(() => {
     if (state?.reference) return state.reference;
@@ -45,6 +45,8 @@ export default function MissingSoundfontAlert({ enabled = true, startingAudio, w
     startingAudio && !(enabled && (missing || overBudget)) ? "Starting audio…" :
     pending?.phase === "loading" ? `Loading ${pending.name}…` : null;
   if ((!enabled && !progress) || (!progress && !missing && !overBudget) || (!manual && dismissed === revision)) return children ?? null;
+  // Not yet: the start prompt (children) asks for the first tap; this notice follows once audio runs.
+  if (deferMissing && !progress && missing) return children ?? null;
   const missingMessage = `FluidSynth has no SoundFont${reference?.name ? ` (${reference.name})` : ""} in this browser.`;
   return <AudioRecoveryAlert
     onReleaseSustain={waiting ? onReleaseSustain : undefined}

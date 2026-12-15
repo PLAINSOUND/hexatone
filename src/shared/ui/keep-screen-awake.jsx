@@ -7,7 +7,7 @@ export default function KeepScreenAwake() {
     <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
       <label class="settings-form__checkbox-row settings-form__reload-checkbox">
         <input type="checkbox" checked={enabled} onChange={event => setEnabled(event.currentTarget.checked)} />
-        <em class="settings-form__global-preference">Keep screen awake while playing</em>
+        <span class="settings-form__checkbox-label">Keep screen awake while playing</span>
       </label>
     </div>
   );

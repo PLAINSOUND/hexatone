@@ -8,8 +8,8 @@
  * number ("Name 2"). Each section holds the same typed records as that
  * library's Export All, so each tab's Open File(s) can read its own section.
  */
-import { fileTypeTag, WORKSPACE_FILE } from "../persistence/file-types.js";
-import { pickJsonSaveTarget, uniqueLibraryName } from "../persistence/library-io.js";
+import { fileTypeTag, WORKSPACE_FILE, workspaceFileName } from "../persistence/file-types.js";
+import { uniqueLibraryName } from "../persistence/library-io.js";
 import { orderedLibrary, saveLibraryRecord } from "../persistence/library-order.js";
 import { loadUserTunings, saveUserTunings, TUNING_LIBRARY } from "../../hexatone_tab/user-tunings.js";
 import { normalizeTuningRecord, settingsToTuningRecord, tuningLibrarySettings } from "../../hexatone_tab/tuning-record.js";
@@ -252,23 +252,16 @@ export function workspaceFile(source, { writtenBy = "Hexatone", savedSelections 
   return { ...fileTypeTag(WORKSPACE_FILE), writtenBy, sections };
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-const workspaceFileName = () => `hexatone-workspace-${today()}.json`;
-
 /**
- * Asks where to save, then saves the chosen areas, writes the file and
- * returns the report text. Returns null when the user cancels the save
- * dialog; nothing is saved then. target: a save target already chosen,
- * so the dialog can open straight from the click.
+ * Saves the chosen areas, writes the file to `target` and returns the report
+ * text. The caller asks where to save first (pickJsonSaveTarget), straight
+ * from the click, so a cancel there changes nothing.
  * save: the area ids to save first; other unsaved areas are left out.
- * download: a test hook that replaces the save dialog.
+ * download: a test hook used in place of `target`.
  */
 export async function exportWorkspace(source, { save = [], unsaved = [], writtenBy, download, target: chosen } = {}) {
-  const filename = workspaceFileName();
-  const target = download
-    ? { write: (json) => download({ json, filename }) }
-    : chosen ?? await pickJsonSaveTarget(filename);
-  if (!target) return null;
+  const target = chosen ?? (download && { write: (json) => download({ json, filename: workspaceFileName() }) });
+  if (!target) throw new Error("No file was chosen for the workspace.");
   const saved = [];
   const renamed = [];
   const failed = [];

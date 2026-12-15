@@ -16,6 +16,7 @@ export const SOUND_FILE = Object.freeze({ type: "hexatone-user-sound", version: 
 // A workspace holds one section per library, each with that library's typed
 // records (see shared/workspace/workspace-file.js).
 export const WORKSPACE_FILE = Object.freeze({ type: "hexatone-workspace", version: 1, label: "workspace" });
+export const workspaceFileName = (date = new Date()) => `hexatone-workspace-${date.toISOString().slice(0, 10)}.json`;
 
 // The workspace section that holds each library's records.
 export const WORKSPACE_SECTION_FOR = Object.freeze({

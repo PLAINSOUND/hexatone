@@ -14,7 +14,7 @@ export default function IOPreferences() {
             setRearticulate(enabled);
             localStorage.setItem(PATCH_REARTICULATION_KEY, String(enabled));
           }} />
-          <em class="settings-form__global-preference">Change patches immediately and rearticulate</em>
+          <span class="settings-form__checkbox-label">Change patches immediately and rearticulate</span>
         </label>
       </div>
       <KeepScreenAwake />

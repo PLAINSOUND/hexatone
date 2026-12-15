@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ExportAllButton, ExportButton, LibraryMessage } from "./library-actions.jsx";
+import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage } from "./library-actions.jsx";
 import { importLibraryFiles, libraryExportFile } from "../persistence/library-io.js";
 import { TUNING_LIBRARY } from "../../hexatone_tab/user-tunings.js";
 import { normalizeTuningRecord } from "../../hexatone_tab/tuning-record.js";
@@ -102,5 +102,21 @@ describe("Export All round trip", () => {
   it("is hidden for an empty library", () => {
     render(<ExportAllButton library={TUNING_LIBRARY} records={[]} name="user-tunings" />);
     expect(screen.queryByText("Export All")).toBeNull();
+  });
+});
+
+describe("ClearAllButton", () => {
+  it("asks first, clears on Yes, and shows nothing for an empty library", () => {
+    const onClear = vi.fn();
+    const view = render(<ClearAllButton count={2} question="Clear all user sounds?" onClear={onClear} />);
+    fireEvent.click(screen.getByText("Clear All"));
+    expect(screen.getByText("Clear all user sounds?")).toBeTruthy();
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(onClear).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Clear All"));
+    fireEvent.click(screen.getByText("Yes, clear"));
+    expect(onClear).toHaveBeenCalledTimes(1);
+    view.rerender(<ClearAllButton count={0} question="Clear all user sounds?" onClear={onClear} />);
+    expect(screen.queryByText("Clear All")).toBeNull();
   });
 });

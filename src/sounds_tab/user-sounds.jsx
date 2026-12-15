@@ -1,12 +1,10 @@
-import { masterFloor, masterVolume, masterMute, readMasterOutput, setMasterOutput, subscribeMasterOutput } from "../shared/audio/master-output.js";
-import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import { countAudioTestEvent } from "../shared/audio/runtime-diagnostics.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, normalizeUserSound, restoreSelection, storeSoundSelection, subscribeUserSounds, availableUserSoundName, captureUserSound, loadUserSounds, saveUserSounds, SOUND_LIBRARY, sameSoundSettings, userSoundHasChanges } from "../shared/persistence/user-sounds.js";
 import { orderLibrary } from "../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
 import { downloadJson, importLibraryFiles, libraryExportFile } from "../shared/persistence/library-io.js";
-import { ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
+import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
 import { peekFluidSynthEngine, subscribeFluidSynthEngine } from "../shared/audio/fluidsynth/index.js";
 import { fluidSynthDeclined } from "../shared/persistence/io-reload-policy.js";
 import { useSoundRecallState } from "../shared/audio/use-sound-session.js";
@@ -23,26 +21,6 @@ function SoundfontNote({ sound, fluidOn, soundRecall }) {
   const text = !fluidOn || fluidSynthDeclined() ? `Uses SoundFont ${names}; FluidSynth is off.`
     : state?.phase === "missing" ? `Uses SoundFont ${names}, not loaded in this browser.` : "";
   return text ? <p class="settings-form__feedback" role="status">{text}</p> : null;
-}
-
-function MasterOutputControls() {
-  const [, refresh] = useState(0);
-  useLayoutEffect(() => subscribeMasterOutput(() => refresh(n => n + 1)), []);
-  const db = readMasterOutput(masterVolume);
-  const display = (db === masterFloor ? "−∞" : (db > 0 ? "+" : "") + db.toFixed(1)) + " dB";
-  return <>
-    <label>Master Volume
-      <span class="sidebar-input settings-form__range-row">
-        <CustomRangeSlider bindingTarget={masterVolume} ariaLabel="Master Volume" ariaValueText={display} min={masterFloor} max={12}
-          step={0.1} coarseStep={1} fineDrag defaultValue={0} value={db} onInputValue={v => setMasterOutput(masterVolume, v)} />
-        <span class="settings-form__range-value">{display}</span>
-      </span>
-    </label>
-    <label>Mute
-      <input type="checkbox" data-binding-target={masterMute} data-binding-label="Master Mute"
-        checked={!!readMasterOutput(masterMute)} onChange={e => setMasterOutput(masterMute, e.currentTarget.checked)} />
-    </label>
-  </>;
 }
 
 function SoundName({ name, onInput, selectedSound, capture, soundSession, workingSoundChanges, visible, onDirtyChange }) {
@@ -233,8 +211,12 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
       }} />
     <div class="preset-actions preset-actions--library preset-actions--library-import">
       <button type="button" class="preset-action-btn" onClick={() => fileInput.current.click()}>Open File(s)...</button>
-      <ExportAllButton library={SOUND_LIBRARY} records={orderLibrary(sounds, orderMode)}
-        name="user-sounds" onReport={setMessage} />
+      <ClearAllButton count={sounds.length} question="Clear all user sounds?" onClear={() => attempt(() => {
+        const wasUser = selected.startsWith("user:");
+        setSounds(saveUserSounds([]));
+        if (wasUser && !recall(defaultSelection))
+          updateSelection(defaultSelection, defaultSound.name, defaultSound.description);
+      })} />
     </div>
     <div class="preset-selector-row user-sounds-selector-row">
       {soundPicker}
@@ -255,11 +237,14 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
         <button type="button" class="preset-action-btn" disabled={!name.trim() || selected.startsWith("builtin:")} onClick={() => save(false)}>Save</button>
         <button type="button" class="preset-action-btn" disabled={!name.trim()} onClick={() => save(true)}>Save as copy</button>
       </span>
-      <ExportButton dirty={edited || !selectedSound} disabled={!name.trim()} onExport={exportSaved} onSaveAndExport={saveAndExport} />
+      <span class="settings-form__action-group">
+        <ExportAllButton library={SOUND_LIBRARY} records={orderLibrary(sounds, orderMode)}
+          name="user-sounds" onReport={setMessage} />
+        <ExportButton dirty={edited || !selectedSound} disabled={!name.trim()} onExport={exportSaved} onSaveAndExport={saveAndExport} />
+      </span>
     </div>
     <SoundfontNote sound={selectedSound} fluidOn={!!settings?.output_fluidsynth} soundRecall={soundRecall} />
     <LibraryMessage message={message} />
-    <MasterOutputControls />
     {children}
   </fieldset>
   <fieldset>

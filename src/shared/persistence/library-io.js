@@ -16,7 +16,7 @@ import { MAX_TEXT_BATCH_BYTES, MAX_TEXT_IMPORT_BYTES } from "./import-limits.js"
 export const MAX_IMPORT_FILES = 10000;
 
 // Blob.text() where available; FileReader otherwise.
-const fileText = (file) => typeof file.text === "function"
+export const readFileText = (file) => typeof file.text === "function"
   ? file.text()
   : new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -44,7 +44,7 @@ export async function readImportFiles(files) {
       continue;
     }
     try {
-      texts.push({ name: file.name, text: await fileText(file) });
+      texts.push({ name: file.name, text: await readFileText(file) });
     } catch {
       skipped.push({ source: file.name, reason: "could not be read." });
     }
@@ -118,6 +118,10 @@ export function parseLibraryValue(value, fileName, { kind, normalize, accepts = 
  * With `maxLength`, the stem is shortened to fit the number. `reserved` is a
  * list of built-in names or a test function.
  */
+/** Whether `name` is reserved: `reserved` is a list of built-in names or a test function. */
+export const isReservedName = (name, reserved = []) =>
+  typeof reserved === "function" ? !!reserved(name) : reserved.includes(name);
+
 export function uniqueLibraryName(base, taken, { reserved = [], maxLength = Infinity, fallback = "Untitled" } = {}) {
   const takenSet = new Set(taken);
   const reservedSet = typeof reserved === "function" ? null : new Set(reserved);

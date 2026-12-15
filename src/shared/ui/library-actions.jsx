@@ -1,6 +1,7 @@
 /**
  * Shared pieces of the four library panels (tunings, sequences, sounds,
- * keybindings): the message line, Export with "Save first?", and Export All.
+ * keybindings): the message line, Export with "Save first?", Export All and
+ * Clear All.
  */
 import { useCallback, useEffect, useState } from "preact/hooks";
 import PropTypes from "prop-types";
@@ -90,7 +91,7 @@ export function ExportAllButton({ library, records, name, onReport }) {
   if (!records.length) return null;
   const label = library.itemLabel ?? library.kind.label;
   return (
-    <button type="button" class="preset-action-btn library-export-all"
+    <button type="button" class="preset-utility-btn library-export-all"
       onClick={() => {
         try {
           const count = exportLibrary(library, records, name);
@@ -109,4 +110,42 @@ ExportAllButton.propTypes = {
   records: PropTypes.array.isRequired,
   name: PropTypes.string.isRequired,
   onReport: PropTypes.func,
+};
+
+/**
+ * Clear All at the end of a library's file row. Asks first; the question
+ * takes a line of its own, right-aligned. Renders nothing for an empty library.
+ */
+export function ClearAllButton({ count, question, onClear }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => { if (!count) setAsking(false); }, [count]);
+  if (!count) return null;
+  return (
+    <span class="preset-actions__clear-slot">
+      {asking ? (
+        <span class="preset-actions__confirm">
+          <em class="preset-actions__confirm-text">{question}</em>
+          <button type="button" class="delete-btn preset-utility-btn settings-form__inline-button--nowrap"
+            onClick={() => { setAsking(false); onClear(); }}>
+            Yes, clear
+          </button>
+          <button type="button" class="preset-utility-btn settings-form__inline-button--nowrap"
+            onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </span>
+      ) : (
+        <button type="button" class="delete-btn preset-utility-btn preset-actions__clear-trigger"
+          onClick={() => setAsking(true)}>
+          Clear All
+        </button>
+      )}
+    </span>
+  );
+}
+
+ClearAllButton.propTypes = {
+  count: PropTypes.number.isRequired,
+  question: PropTypes.string.isRequired,
+  onClear: PropTypes.func.isRequired,
 };

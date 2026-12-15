@@ -104,6 +104,9 @@ export function useWorkspaceImport({ setMessage, setError, busy, setBusy }) {
 
   const bindingsSection = plan?.sections.find((section) => section.id === "bindings");
   const opens = plan?.sections.filter((section) => section.opens && section.id !== "bindings") ?? [];
+  // Only the areas that will be opened lose their unsaved work.
+  const replacing = unsaved.some((item) => (open && opens.some((section) => section.id === item.id)) ||
+    (openBindings && bindingsSection?.opens && item.id === "bindings"));
   const panel = plan && (
     <div class="workspace-import" role="group" aria-label="Import Workspace preview">
       <p class="settings-form__feedback workspace-import__file">
@@ -123,6 +126,9 @@ export function useWorkspaceImport({ setMessage, setError, busy, setBusy }) {
       {plan.missingTargets.length > 0 && (
         <p class="settings-form__feedback">Keybindings recall missing {plan.missingTargets.join(", ")}.</p>
       )}
+      {plan.ignored.length > 0 && (
+        <p class="settings-form__feedback">Not read by this version: {plan.ignored.join(", ")}.</p>
+      )}
       {opens.length > 0 && (
         <label class="settings-form__checkbox-row workspace-import__option"
           title={`Opens ${opens.map((section) => `${section.label} “${section.opens.name}”`).join(", ")} after import.`}>
@@ -137,7 +143,7 @@ export function useWorkspaceImport({ setMessage, setError, busy, setBusy }) {
           <span>Load Keybinding</span>
         </label>
       )}
-      {open && unsaved.length > 0 && (
+      {replacing && (
         <p class="settings-form__feedback">
           Unsaved work will be replaced.
         </p>
@@ -171,14 +177,16 @@ export function useWorkspaceImport({ setMessage, setError, busy, setBusy }) {
   return { button, panel };
 }
 
-// Kept in step with workspace-import.js; small enough to repeat here so the
-// preview renders without waiting for the module again.
+// One row's summary: count, then renames, replacements and unreadable entries.
 function sectionSummary(section) {
   if (!section.present) return `none in this file`;
   const noun = section.count === 1 ? section.plural.replace(/s$/, "") : section.plural;
   const notes = [];
   if (section.mode === "skip") notes.push("not imported");
-  else if (section.renamed.length) notes.push(`${section.renamed.length} renamed`);
+  else {
+    if (section.unchanged?.length) notes.push(`${section.unchanged.length} already present`);
+    if (section.renamed.length) notes.push(`${section.renamed.length} renamed`);
+  }
   if (section.mode === "replace" && section.removed.length) notes.push(`replaces ${section.removed.length}`);
   if (section.skipped.length) notes.push(`${section.skipped.length} unreadable`);
   return `${section.count} ${noun}${notes.length ? ` (${notes.join(", ")})` : ""}`;

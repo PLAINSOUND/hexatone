@@ -147,8 +147,10 @@ const Scale = (props) => {
         <button
           type="button"
           class="section-collapse-toggle"
+          aria-label={collapsed ? "Show Scale Settings" : "Hide Scale Settings"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Toggle to show Scale Settings" : "Toggle to hide Scale Settings"}
           onClick={() => handleToggle(!collapsed)}
-          title={collapsed ? "Toggle to show scale table" : "Toggle to hide scale table"}
         >
           <span
             class={`disclosure-toggle-glyph disclosure-toggle-glyph--${collapsed ? "collapsed" : "expanded"}`}

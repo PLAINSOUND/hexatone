@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  commitWorkspaceImport, openWorkspaceSelection, planWorkspaceImport, readWorkspaceFile, replaceLosses,
+  commitWorkspaceImport, importWorkspaceReport, openWorkspaceSelection, planWorkspaceImport, readWorkspaceFile,
+  replaceLosses,
 } from "./workspace-import.js";
 import { loadUserTunings, saveUserTunings } from "../../hexatone_tab/user-tunings.js";
 import { tuningFileRecord, normalizeTuningRecord } from "../../hexatone_tab/tuning-record.js";
-import { loadUserSequences } from "../../sequencer_tab/library/sequence-library.jsx";
+import { loadUserSequences, normalizeSequenceRecord, saveUserSequences } from "../../sequencer_tab/library/sequence-library.jsx";
+import { BUILTIN_USER_SOUNDS, loadUserSounds, saveUserSounds } from "../persistence/user-sounds.js";
+import { WORKSPACE_AREAS } from "./workspace-export.js";
 import { BINDINGS_LIBRARY } from "../input/keybindings.js";
 
 const tuning = (name, scale) => normalizeTuningRecord({ name, scale, equivSteps: scale.length });
@@ -71,6 +74,44 @@ describe("planning an import", () => {
     expect(plan.sections.find((section) => section.id === "sequences")).toMatchObject({ present: false, mode: "skip" });
     expect(loadUserTunings().map((record) => record.name)).toEqual(["Mine", "Alpha"]);
     expect(state.bindings.setPresets).not.toHaveBeenCalled();
+  });
+
+  it("lists sections this version does not read, and plans again without parsing again", () => {
+    const value = workspace({ tunings: { records: [tuningFileRecord(tuning("Beta", ["5/4", "2/1"]))], selected: null },
+      midi: { setup: {} } });
+    const first = planWorkspaceImport(value, source());
+    expect(first.ignored).toEqual(["midi"]);
+    expect(importWorkspaceReport(first)).toContain("Ignored (not read by this version): midi.");
+    const again = planWorkspaceImport(value, source(), { tunings: "replace" });
+    expect(again.sections.find((section) => section.id === "tunings").added[0])
+      .toBe(first.sections.find((section) => section.id === "tunings").added[0]);
+  });
+
+  it("leaves out items already present unchanged, so importing your own export changes nothing", () => {
+    saveUserSequences([normalizeSequenceRecord({
+      name: "Fall", snapshots: [{ id: 1, notes: [] }], bars: [{ id: 1, position: 1, numerator: 4, denominator: 4 }],
+    })]);
+    saveUserSounds([{ ...BUILTIN_USER_SOUNDS[0], id: undefined, name: "My Sound" }]);
+    const live = BINDINGS_LIBRARY.normalize({ name: "Live", description: "", bindings: [recallTuning("Mine")] });
+    const state = source({ bindings: manager([live]) });
+    const sections = Object.fromEntries(WORKSPACE_AREAS.map((area) =>
+      [area.id, { records: area.load(state).map(area.library.toFile), selected: null }]));
+    const plan = planWorkspaceImport(workspace(sections), state);
+    for (const section of plan.sections) {
+      expect(section.added, section.id).toEqual([]);
+      expect(section.unchanged.length, section.id).toBe(section.count);
+    }
+    expect(importWorkspaceReport(plan)).toBe("Imported workspace: nothing new.\n" +
+      "Already present: 2 tunings, 1 sequence, 1 sound, 1 keybinding set.");
+    commitWorkspaceImport(plan, state);
+    expect(loadUserTunings().map((record) => record.name)).toEqual(["Mine", "Alpha"]);
+    expect(loadUserSounds().map((record) => record.name)).toEqual(["My Sound"]);
+  });
+
+  it("still adds a changed item under a new name", () => {
+    const sections = { tunings: { records: [tuningFileRecord(tuning("Alpha", ["5/4", "2/1"]))], selected: null } };
+    const tunings = planWorkspaceImport(workspace(sections), source()).sections[0];
+    expect(tunings).toMatchObject({ unchanged: [], renamed: [{ from: "Alpha", to: "Alpha 2" }] });
   });
 
   it("points recall bindings at a renamed tuning", () => {

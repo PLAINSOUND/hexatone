@@ -61,18 +61,18 @@ export default function ScaleDegreeFilters({
   return (
     <div class="scale-degree-filters">
       <hr class="dsf-envelope-divider" />
-      <p class="settings-form__helper-text scale-degree-filters__heading"><em>Scale Degree Filters</em></p>
+      <p class="settings-form__subheading scale-degree-filters__heading"><b>Scale Degree Filters</b></p>
       <label>
         Active Filter
         <span class="sidebar-input lumatone-filter-selector">
+          <DegreeFilterMenu active={active} library={library} onSelect={handleSelect}
+            ariaLabel="Scale Degree Filters" bindingMenu="degree" />
           {saved && (
             <button type="button" class="preset-refresh-btn" title="Reload saved filter" aria-label="Reload saved filter"
               onClick={() => { editor.resetName(); apply(saved.filter, saved.id); }}>
               <span class="preset-refresh-glyph">⟳</span>
             </button>
           )}
-          <DegreeFilterMenu active={active} library={library} onSelect={handleSelect}
-            ariaLabel="Scale Degree Filters" bindingMenu="degree" />
           {index >= 0 && (
             <span class="lumatone-filter-move-group">
               <button type="button" class="preset-refresh-btn lumatone-filter-move-btn" title="Move filter up"

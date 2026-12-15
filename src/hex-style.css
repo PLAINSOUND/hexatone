@@ -61,7 +61,11 @@
   --color-border-ui: #c8b8b8; /* sidebar input / fieldset border */
   --color-text: #330000; /* primary dark text */
   --color-text-help: #666666; /* sidebar instructions */
+  --color-text-soft: #6b5a5a; /* secondary labels, captions, grid headings */
+  --color-text-status: #996666; /* status lines: the app's current state */
+  --color-text-muted: #999999; /* disabled, inactive or derived values */
   --color-accent: #990000; /* links, active states, destructive */
+  --color-accent-dark: #660000; /* hover and pressed on accent controls */
   --color-accent-hot: #ff0000; /* hover on links */
   --color-latch: #ff3333; /* latch-active buttons */
 
@@ -298,7 +302,7 @@ a:hover {
 
 .scsynth-layer-label--muted,
 label.dsf-pressure-off {
-  color: #888;
+  color: var(--color-text-muted);
 }
 
 .audio-recovery-alert {
@@ -309,13 +313,29 @@ label.dsf-pressure-off {
   gap: 0.35rem;
   line-height: 1.55;
   align-content: center;
-  bottom: 0.5rem;
+  /* Above the Master Volume bar (bottom 3.75rem, about 1.75rem tall). */
+  bottom: 6rem;
   left: 0.5rem;
   right: 0.5rem;
   z-index: 100;
   padding: 0.5rem;
   box-shadow: 0 0 14px rgba(230, 170, 45, 0.38);
-  color: #9a2f2f;
+  color: var(--color-accent);
+}
+
+/* Phones: a centred card, clear of the Master Volume bar and bottom controls. */
+@media (max-width: 600px) and (orientation: portrait),
+  (max-height: 500px) and (orientation: landscape) {
+  .audio-recovery-alert {
+    top: 50%;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translate(-50%, -50%);
+    width: min(22rem, calc(100vw - 2rem));
+    box-sizing: border-box;
+    border-radius: 6px;
+  }
 }
 
 .audio-recovery-alert,
@@ -326,8 +346,8 @@ label.dsf-pressure-off {
 
 .audio-recovery-alert span {
   flex: 1 1 100%;
-  font-style: italic;
-  color: #9a2f2f;
+  font-size: 0.9em;
+  color: var(--color-accent);
 }
 
 .audio-recovery-alert button {
@@ -347,6 +367,106 @@ label.dsf-pressure-off {
 .text-entry-active #snapshot-palette {
   display: none !important;
   pointer-events: none;
+}
+
+/* ── 5. Master output bar: Mute, Master Volume, dB ───────── */
+/* → shared/ui/master-output-bar.jsx */
+
+/* Desktop: spans OCT to MOD (OCT starts at 50% - 13rem), 8 px above them. */
+#master-output-bar {
+  position: fixed;
+  bottom: 3.75rem;
+  left: calc(50% - 13rem);
+  width: 24rem;
+  box-sizing: border-box;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0 0.7em 0 0;
+  border-radius: var(--btn-radius-pill);
+  background-color: var(--color-bg-btn);
+  border: 1px solid var(--color-border);
+  font-size: 0.85em;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.master-output-bar__mute {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  padding: 0.4em 0.9em;
+  border-right: 1px solid var(--color-border);
+  color: var(--bound-control-color, var(--color-accent));
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.master-output-bar__mute input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.master-output-bar__mute:hover {
+  background-color: var(--color-bg-btn-hover);
+}
+
+.master-output-bar--muted .master-output-bar__mute {
+  background-color: var(--color-latch);
+  color: #ffffff;
+}
+
+.master-output-bar__mute:has(input:focus-visible) {
+  outline: 1px solid var(--color-border-ui);
+  outline-offset: -2px;
+}
+
+.master-output-bar__fader {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.master-output-bar__fader .settings-range-slider {
+  width: 100%;
+}
+
+.master-output-bar--muted .master-output-bar__fader,
+.master-output-bar--muted .master-output-bar__value {
+  opacity: 0.45;
+}
+
+.master-output-bar__value {
+  flex: 0 0 auto;
+  min-width: 4.2em;
+  text-align: right;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Phone landscape: the islands use a 0.95em font, so OCT starts at
+   50% - 12.35rem and MOD ends near 50% + 9.75rem. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #master-output-bar {
+    left: calc(50% - 12.35rem);
+    width: 22.1rem;
+  }
+}
+
+/* Phone portrait: a full-width first row of the bottom controls grid. */
+@media (max-width: 600px) and (orientation: portrait) {
+  #master-output-bar {
+    position: static;
+    grid-column: 1 / -1;
+    width: auto;
+    font-size: 0.8em;
+  }
 }
 
 /* ── 5a. Octave island ────────────────────────────────────── */
@@ -389,7 +509,7 @@ label.dsf-pressure-off {
 
 .octave-defer-active {
   background-color: #f3cec5;
-  color: #8a2a1f;
+  color: var(--color-accent);
   transition:
     background-color 0.1s ease,
     color 0.1s ease;
@@ -417,9 +537,10 @@ label.dsf-pressure-off {
     left: 50%;
     transform: translateX(-50%);
     z-index: 11;
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
     align-items: center;
-    gap: 0.6em;
+    gap: 0.5em 0.6em;
   }
 
   #main-bottom-controls #octave-island,
@@ -466,7 +587,7 @@ label.dsf-pressure-off {
 
   #snapshot-button,
   #redraw-button {
-    bottom: 3em !important;
+    bottom: 5.6rem !important; /* above the Master Volume bar */
   }
 }
 
@@ -792,7 +913,7 @@ label.dsf-pressure-off {
   border-radius: var(--btn-radius-pill);
   background-color: rgba(255, 248, 248, 0.75);
   border: 1px solid rgba(192, 160, 160, 0.6);
-  color: #880000;
+  color: var(--color-accent);
   font-size: 0.82rem;
   font-family: inherit;
   -webkit-touch-callout: none;
@@ -868,7 +989,7 @@ label.dsf-pressure-off {
 
 .snapshot-play-btn--plain:hover {
   background: transparent;
-  color: #660000;
+  color: var(--color-accent-dark);
 }
 
 .snapshot-play-btn:active,
@@ -886,7 +1007,7 @@ label.dsf-pressure-off {
 }
 
 .snapshot-play-btn--plain:active {
-  color: #550000;
+  color: var(--color-accent-dark);
   box-shadow: none;
 }
 
@@ -941,7 +1062,7 @@ label.dsf-pressure-off {
 
 .snapshot-del-btn:hover,
 .snapshot-del-btn:active {
-  color: #660000;
+  color: var(--color-accent-dark);
 }
 
 #modulation-palette {
@@ -965,18 +1086,6 @@ label.dsf-pressure-off {
 #snapshot-palette[data-palette-front="true"],
 #modulation-palette[data-palette-front="true"] {
   z-index: 13;
-}
-
-@media (max-width: 600px) and (orientation: portrait) {
-  #snapshot-palette,
-  #modulation-palette {
-    z-index: 8;
-  }
-
-  #snapshot-palette[data-palette-front="true"],
-  #modulation-palette[data-palette-front="true"] {
-    z-index: 9;
-  }
 }
 
 .modulation-palette-header {
@@ -1051,7 +1160,7 @@ label.dsf-pressure-off {
 }
 
 .modulation-palette-close:hover {
-  color: #660000;
+  color: var(--color-accent-dark);
 }
 
 .modulation-palette-toggle {
@@ -1263,13 +1372,13 @@ label.dsf-pressure-off {
 }
 
 .modulation-palette-row-active .modulation-palette-route {
-  color: #9a2f2f;
+  color: var(--color-accent);
   font-style: normal;
 }
 
 .modulation-palette-row-active .modulation-palette-modulation,
 .modulation-palette-row-active .modulation-palette-count {
-  color: #9a2f2f;
+  color: var(--color-accent);
 }
 
 .modulation-palette-count {
@@ -1574,7 +1683,7 @@ label.dsf-pressure-off {
   background: rgba(250, 249, 248, 0.94);
   border: 1px solid rgba(120, 80, 80, 0.35);
   box-shadow: 0 2px 12px rgba(70, 40, 40, 0.12);
-  color: #330000;
+  color: var(--color-text);
   font-size: 11px;
   line-height: 1.25;
   font-family: monospace;
@@ -1615,6 +1724,33 @@ label.dsf-pressure-off {
   padding: 0;
   border: 0;
   background: none;
-  color: #990000;
+  color: var(--color-accent);
   font: inherit;
+}
+
+/* Phones, both orientations: the open sidebar covers the on-screen controls
+   (Master Volume bar, OCT, SUSTAIN, MOD, PANIC, snapshot, redraw) and the
+   Snapshot and Modulation palettes, so they do not mix with the settings. The sidebar is z-index 10. */
+@media (max-width: 600px) and (orientation: portrait),
+  (max-height: 500px) and (orientation: landscape) {
+  #main-bottom-controls,
+  #master-output-bar,
+  #octave-island,
+  #sustain-island,
+  #modulation-island,
+  #panic-button,
+  #snapshot-button,
+  #redraw-button {
+    z-index: 9 !important;
+  }
+
+  #snapshot-palette,
+  #modulation-palette {
+    z-index: 8;
+  }
+
+  #snapshot-palette[data-palette-front="true"],
+  #modulation-palette[data-palette-front="true"] {
+    z-index: 9;
+  }
 }

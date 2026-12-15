@@ -2,7 +2,7 @@ import { decodeSequenceFile, encodeSequenceFile } from "./sequence-file.js";
 import PresetInfo from "../../shared/ui/preset-info.jsx";
 import KeepScreenAwake from "../../shared/ui/keep-screen-awake.jsx";
 import { downloadJson, importLibraryFiles, libraryExportFile, parseLibraryRecords, uniqueLibraryName } from "../../shared/persistence/library-io.js";
-import { ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../../shared/ui/library-actions.jsx";
+import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../../shared/ui/library-actions.jsx";
 // SequenceLibrary owns the built-in and user sequence pickers.
 // It mirrors the Hexatone tuning-library workflow inside the Sequencer tab:
 // recall, save, save-as-copy, import, delete, and dirty-state confirmation for
@@ -189,7 +189,6 @@ const SequenceLibrary = ({
   const orderedSavedSequences = useMemo(() => orderLibrary(savedSequences, orderMode), [savedSequences, orderMode]);
   // One message line: errors, and the report after an import.
   const [message, setMessage, setError] = useLibraryMessage();
-  const [confirmClear, setConfirmClear] = useState(false);
   const [loadedBuiltInSequence, setLoadedBuiltInSequence] = useState(null);
   const [loadingBuiltInName, setLoadingBuiltInName] = useState("");
   const fileInputRef = createRef();
@@ -522,7 +521,6 @@ const SequenceLibrary = ({
   const handleClearConfirmed = () => {
     commitSequences([]);
     setError("");
-    setConfirmClear(false);
   };
 
   const handleOpenFiles = async (e) => {
@@ -644,8 +642,7 @@ const SequenceLibrary = ({
           >
             Open File(s)…
           </button>
-          <ExportAllButton library={SEQUENCE_LIBRARY} records={orderedSavedSequences}
-            name="user-sequences" onReport={setMessage} />
+          <ClearAllButton count={savedSequences.length} question="Clear all user sequences?" onClear={handleClearConfirmed} />
         </div>
 
         {(savedSequences.length > 0 || showDraftOption) && (
@@ -680,55 +677,30 @@ const SequenceLibrary = ({
           </label>
         )}
 
-        <div class="preset-actions preset-actions--library">
-          {savedSequences.length > 0 && (
-            <span class="preset-actions__clear-slot">
-              {confirmClear ? (
-                <span class="preset-actions__confirm">
-                  <em class="preset-actions__confirm-text">Clear all user sequences?</em>
-                  <button
-                    type="button"
-                    class="delete-btn preset-utility-btn settings-form__inline-button--nowrap"
-                    onClick={handleClearConfirmed}
-                  >
-                    Yes, clear
-                  </button>
-                  <button
-                    type="button"
-                    class="preset-utility-btn settings-form__inline-button--nowrap"
-                    onClick={() => setConfirmClear(false)}
-                  >
-                    Cancel
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  class="delete-btn preset-utility-btn preset-actions__clear-trigger"
-                  onClick={() => setConfirmClear(true)}
-                >
-                  Clear All
-                </button>
-              )}
-            </span>
-          )}
-        </div>
 
-        {workspaceHasContent && (
+        {(workspaceHasContent || savedSequences.length > 0) && (
           <div
             ref={primarySaveRowRef}
             class="settings-form__action-row settings-form__action-row--top"
           >
             <span class="settings-form__action-group settings-form__action-group--wrap">
-              <button type="button" class="preset-action-btn" onClick={handleSave}>
-                {saveLabel}
-              </button>
-              <button type="button" class="preset-action-btn" onClick={handleSaveCopy}>
-                Save as copy
-              </button>
+              {workspaceHasContent && (
+                <>
+                  <button type="button" class="preset-action-btn" onClick={handleSave}>
+                    {saveLabel}
+                  </button>
+                  <button type="button" class="preset-action-btn" onClick={handleSaveCopy}>
+                    Save as copy
+                  </button>
+                </>
+              )}
             </span>
             <span class="settings-form__action-group settings-form__action-group--sequence-export">
-              <ExportButton dirty={!exportReady} onExport={handleExport} onSaveAndExport={handleSaveAndExport} />
+              <ExportAllButton library={SEQUENCE_LIBRARY} records={orderedSavedSequences}
+                name="user-sequences" onReport={setMessage} />
+              {workspaceHasContent && (
+                <ExportButton dirty={!exportReady} onExport={handleExport} onSaveAndExport={handleSaveAndExport} />
+              )}
             </span>
           </div>
         )}

@@ -142,6 +142,21 @@ it("preserves existing bindings and recalls named sets independently of working 
   expect(restored.bindings).toEqual(legacy);
 });
 
+it("clears every user set and keeps the working bindings, unsaved", () => {
+  const { manager, make } = setup();
+  manager.open(timbre, "listen");
+  manager.input(key);
+  manager.confirm();
+  manager.savePreset("One");
+  manager.savePreset("Two", true);
+  const working = manager.bindings;
+  manager.clearPresets();
+  expect(manager.presets).toEqual([]);
+  expect(manager.selected).toBe("");
+  expect(manager.bindings).toEqual(working);
+  expect(make().presets).toEqual([]);
+});
+
 it("can copy a built-in, import an exported setup, and restore working metadata", () => {
   const { manager, make } = setup();
   manager.selectPreset("Engine Switches", true);

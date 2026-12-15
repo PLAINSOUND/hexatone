@@ -40,13 +40,13 @@ export default function RestoreOnReload() {
       </legend>
       {!collapsed && <WorkspaceExportPanel />}
       {!collapsed && <hr class="dsf-envelope-divider" />}
-      {!collapsed && <p class="settings-form__helper-text restore-on-reload__heading"><em>Restore on Reload</em></p>}
+      {!collapsed && <p class="settings-form__subheading restore-on-reload__heading"><b>Restore on Reload</b></p>}
       {!collapsed && RESTORE_AREAS.map(area => (
         <div key={area.id} class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
           <label class="settings-form__checkbox-row settings-form__reload-checkbox">
             <input type="checkbox" checked={enabled[area.id]}
               onChange={event => setRestoreOnReload(area.id, event.currentTarget.checked)} />
-            <em class="settings-form__global-preference">{area.label}</em>
+            <span class="settings-form__checkbox-label">{area.label}</span>
           </label>
         </div>
       ))}

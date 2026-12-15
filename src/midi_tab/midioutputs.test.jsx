@@ -37,15 +37,19 @@ describe("MidiOutputs FluidSynth independence", () => {
     sessionStorage.setItem("hexatone_midi_output_collapsed", "false");
   });
 
-  it("defaults to collapsed in a fresh session", () => {
+  it("defaults to open in a fresh session, and remembers a collapse", () => {
     sessionStorage.removeItem("hexatone_midi_output_collapsed");
+    const view = render(<MidiOutputs {...makeProps()} />);
+    expect(screen.getByRole("button", { name: "Hide MIDI Output settings" }).getAttribute("aria-expanded")).toBe("true");
+    view.unmount();
+    sessionStorage.setItem("hexatone_midi_output_collapsed", "true");
     render(<MidiOutputs {...makeProps()} />);
     expect(screen.getByRole("button", { name: "Show MIDI Output settings" }).getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByRole("checkbox", { name: "MTS Real-Time Tuning" })).toBeTruthy();
   });
 
   it("keeps all four output switches actionable while configuration is collapsed", () => {
-    sessionStorage.removeItem("hexatone_midi_output_collapsed");
+    sessionStorage.setItem("hexatone_midi_output_collapsed", "true");
     const props = makeProps();
     props.onChange = vi.fn();
     render(<MidiOutputs {...props} />);
@@ -87,7 +91,7 @@ describe("MidiOutputs FluidSynth independence", () => {
   });
 
   it("keeps settings collapsed when disabling an output", () => {
-    sessionStorage.removeItem("hexatone_midi_output_collapsed");
+    sessionStorage.setItem("hexatone_midi_output_collapsed", "true");
     const props = makeProps({ output_mts: true });
     props.onChange = vi.fn();
     render(<MidiOutputs {...props} />);
@@ -97,7 +101,7 @@ describe("MidiOutputs FluidSynth independence", () => {
   });
 
   it("keeps enabled output routing visible while hiding descriptions and advanced controls", () => {
-    sessionStorage.removeItem("hexatone_midi_output_collapsed");
+    sessionStorage.setItem("hexatone_midi_output_collapsed", "true");
     const props = makeProps({ output_mono: true, mono_device: "main-1", output_mts: true,
       output_mts_bulk: true, output_mpe: true, mpe_device: "main-1", mpe_mode: "standard" });
     const view = render(<MidiOutputs {...props} />);
@@ -221,7 +225,7 @@ describe("MidiOutputs FluidSynth independence", () => {
       const { container } = render(<MidiOutputs {...makeProps({ output_mono: enabled })} />);
       expect(container.querySelector('input[type="checkbox"]').name).toBe("output_mono");
       const mtsLabel = screen.getByText("MTS Real-Time Tuning").closest("label");
-      expect(mtsLabel.previousElementSibling.tagName).toBe("BR");
+      expect(mtsLabel.previousElementSibling.tagName).toBe("HR");
     },
   );
 

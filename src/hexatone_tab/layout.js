@@ -35,12 +35,10 @@ const Layout = (props) => {
         <button
           type="button"
           class="section-collapse-toggle"
+          aria-label={collapsed ? "Show Hexatone Layout settings" : "Hide Hexatone Layout settings"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Toggle to show Hexatone Layout settings" : "Toggle to hide Hexatone Layout settings"}
           onClick={() => handleToggle(!collapsed)}
-          title={
-            collapsed
-              ? "Toggle to show Hexatone Layout settings"
-              : "Toggle to hide Hexatone Layout settings"
-          }
         >
           <span
             class={`disclosure-toggle-glyph disclosure-toggle-glyph--${collapsed ? "collapsed" : "expanded"}`}

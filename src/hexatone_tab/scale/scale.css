@@ -237,7 +237,7 @@ td.scale-frequency-col input.frequency-input {
 input.equiv-cell,
 input.equiv-cell:disabled,
 #sidebar table input:disabled {
-  color: #bb9999;
+  color: var(--color-text-muted);
   border-color: #e8d8d8;
   background: transparent;
   -webkit-text-fill-color: #bb9999; /* overrides iOS/Safari disabled grey */
@@ -255,7 +255,7 @@ input.equiv-cell:disabled,
   min-height: 1.5em;
   box-sizing: border-box;
   text-align: right;
-  color: #7a6666;
+  color: var(--color-text-soft);
   font-variant-numeric: tabular-nums;
   -webkit-user-select: none;
   user-select: none;
@@ -273,14 +273,14 @@ input.equiv-cell:disabled,
   display: inline-block;
   width: 2.2em;
   text-align: right;
-  color: #666;
-  font-size: 0.85em;
+  color: var(--color-text-help);
+  font-size: 0.9em;
   padding-right: 2px;
   white-space: nowrap;
 }
 
 .scala-input__cents--error {
-  color: #c0392b;
+  color: var(--color-accent);
 }
 
 /* HEJI auto-generated name cell in the Name column */
@@ -300,7 +300,7 @@ input.equiv-cell:disabled,
 }
 
 .heji-name-cell--modulated {
-  color: #9a2f2f;
+  color: var(--color-accent);
 }
 
 .scale-table__equave-label {
@@ -413,7 +413,7 @@ input.equiv-cell:disabled,
 }
 
 .tune-delta.tune-comparing {
-  color: #660000;
+  color: var(--color-accent-dark);
   font-style: italic;
 }
 
@@ -485,7 +485,7 @@ input.equiv-cell:disabled,
   display: flex;
   gap: 10px;
   align-items: baseline;
-  font-size: 0.88em;
+  font-size: 0.9em;
   flex-wrap: wrap;
 }
 
@@ -503,14 +503,14 @@ input.equiv-cell:disabled,
 }
 
 .rationalise-candidate--out-of-bounds .rationalise-candidate__meta {
-  color: #bb6666;
+  color: var(--color-accent);
 }
 
 .rationalise-candidate__ratio {
   font-weight: 700;
 }
 .rationalise-candidate__meta {
-  color: #885f5f;
+  color: var(--color-text-soft);
 }
 .rationalise-candidate__heji {
   display: inline-block;
@@ -611,7 +611,7 @@ input.equiv-cell:disabled,
 }
 
 .degree-gutter--selected .degree-gutter__number {
-  color: #8e2020;
+  color: var(--color-accent);
 }
 
 .degree-gutter__live-led {
@@ -650,7 +650,7 @@ input.equiv-cell:disabled,
   display: block;
   width: 100%;
   height: 100%;
-  color: #6f3535;
+  color: var(--color-text-soft);
   font-weight: 600;
   font-family: "Plainsound Sans", serif;
   line-height: 0.8em;
@@ -665,7 +665,7 @@ input.equiv-cell:disabled,
 }
 
 .degree-gutter__delete:hover .degree-gutter__delete-glyph {
-  color: #8e2020;
+  color: var(--color-accent);
 }
 
 .scale-row--drop-target td {
@@ -804,8 +804,8 @@ input.equiv-cell:disabled,
 
 .heji-palette-builder__output-controls > span,
 .heji-palette-builder__group-label {
-  color: #774444;
-  font-size: 0.92em;
+  color: var(--color-text-soft);
+  font-size: 0.9em;
 }
 
 .heji-palette-builder__output-controls {
@@ -963,7 +963,7 @@ input.equiv-cell:disabled,
 .heji-palette-builder__octave-value {
   min-width: 2.1em;
   align-self: center;
-  color: #5e4444;
+  color: var(--color-text-soft);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -1119,7 +1119,7 @@ input.equiv-cell:disabled,
 
 .auto-prime-colors-grid__label {
   min-width: 1.9em;
-  color: #774444;
+  color: var(--color-text-soft);
   flex-shrink: 0;
   text-align: right;
 }
@@ -1286,7 +1286,7 @@ input.equiv-cell:disabled,
 }
 
 .settings-panel__close:hover {
-  color: #660000;
+  color: var(--color-accent-dark);
 }
 
 .scale-search-prefs {
@@ -1297,7 +1297,7 @@ input.equiv-cell:disabled,
 
 .scale-search-prefs legend {
   padding: 0 0.25em;
-  color: #774444;
+  color: var(--color-text-soft);
 }
 
 /* Top row: existing-ratios dropdown (left) + Restore Defaults button (right) */
@@ -1306,7 +1306,7 @@ input.equiv-cell:disabled,
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5em;
-  color: #5e4444;
+  color: var(--color-text-soft);
 }
 
 .scale-search-prefs__top-row select {
@@ -1358,7 +1358,7 @@ input.equiv-cell:disabled,
   display: flex;
   flex-direction: column;
   gap: 0.25em;
-  color: #5e4444;
+  color: var(--color-text-soft);
 }
 
 .scale-search-prefs__field input,
@@ -1380,7 +1380,7 @@ input.equiv-cell:disabled,
 
 .scale-search-prefs__prime-label {
   text-align: center;
-  color: #5e4444;
+  color: var(--color-text-soft);
 }
 
 /* UT [min input] [max input] OT laid out in a row */
@@ -1403,7 +1403,7 @@ input.equiv-cell:disabled,
 }
 
 .scale-search-prefs__prime-badge {
-  color: #774444;
+  color: var(--color-text-soft);
   flex-shrink: 0;
   line-height: 1;
 }
@@ -1460,7 +1460,7 @@ input.equiv-cell:disabled,
 }
 
 .frequency-input--derived {
-  color: #bb9999;
+  color: var(--color-text-muted);
   -webkit-text-fill-color: #bb9999;
 }
 

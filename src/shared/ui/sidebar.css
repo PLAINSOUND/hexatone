@@ -64,6 +64,18 @@
   padding-left: 4px;
 }
 
+/* Credits read as secondary text, like instructions. Titles inside them turn
+   upright. The donation line keeps the normal text style. */
+#sidebar .credits-panel p:not(#donation-link) {
+  color: var(--color-text-help);
+  font-style: italic;
+  font-size: 0.9em;
+}
+
+#sidebar .credits-panel p:not(#donation-link) em {
+  font-style: normal;
+}
+
 #sidebar fieldset {
   width: 100%;
   max-width: 100%;
@@ -408,7 +420,7 @@
   border: 1px solid var(--color-border-ui);
   border-radius: var(--btn-radius-square);
   background: #f3efef;
-  color: #6b5656;
+  color: var(--color-text-soft);
   font-size: 0.82em;
   line-height: 1;
   position: relative;
@@ -469,7 +481,7 @@
 }
 
 .color-cell-btn--active {
-  color: #660000;
+  color: var(--color-accent-dark);
 }
 
 .color-swatch-hitbox {
@@ -777,12 +789,24 @@ td.scale-color-col .color-input {
   flex-wrap: nowrap;
 }
 
-/* Library panels (tunings, sequences, sounds, keybindings): every row under
-   the menu keeps the same gap as the menu row itself. */
+/* Clear All sits at the end of the file row; its confirmation takes a line
+   of its own, right-aligned, so the row never overflows. */
+.preset-actions--library:has(.preset-actions__confirm) {
+  flex-wrap: wrap;
+}
+
+.preset-actions--library .preset-actions__clear-slot:has(.preset-actions__confirm) {
+  flex-basis: 100%;
+}
+
+/* Library panels (tunings, sequences, sounds, keybindings) have three
+   groups: the file row, the menu row, and Save / Export. Rows of bordered
+   buttons need more air between groups than the 4px between label rows. */
+#sidebar .preset-actions--library + .preset-selector-row,
 .preset-selector-row + .preset-actions--library,
 .preset-selector-row + .settings-form__action-row,
 .preset-actions--library + .settings-form__action-row {
-  margin-top: 0.25em;
+  margin-top: 0.625em;
 }
 
 .preset-actions__clear-slot {
@@ -823,6 +847,7 @@ td.scale-color-col .color-input {
   margin-bottom: 0;
   margin-left: 0.25rem;
   height: auto;
+  width: auto;
   flex: 0 0 auto;
   align-self: center;
   line-height: 1.5em;
@@ -833,7 +858,7 @@ td.scale-color-col .color-input {
   top: -0.1em;
 }
 
-.preset-actions__inline-checkbox .settings-form__helper-text {
+.preset-actions__inline-checkbox .settings-form__checkbox-label {
   display: inline-block;
   position: relative;
   top: -0.08em;
@@ -886,18 +911,32 @@ td.scale-color-col .color-input {
 .settings-form__stacked-helper,
 .settings-form__intro-copy {
   color: var(--color-text-help);
-  font-size: inherit;
+  font-size: 0.9em;
   font-style: italic;
+}
+
+/* Instructions shrink once, even when nested. */
+:is(.settings-form__helper-text, .settings-form__stacked-helper, .settings-form__intro-copy)
+  :is(.settings-form__helper-text, .settings-form__stacked-helper, .settings-form__intro-copy) {
+  font-size: inherit;
 }
 
 .settings-form__checkbox-label {
-  color: #333333;
+  color: var(--color-text);
 }
 
-.settings-form__feedback,
-.settings-form__global-preference {
-  color: #996666;
+.settings-form__feedback {
+  color: var(--color-text-status);
   font-style: italic;
+}
+
+/* Status lines report the app's state, a step smaller than the controls. */
+.settings-form__feedback {
+  font-size: 0.9em;
+}
+
+.settings-form__feedback .settings-form__feedback {
+  font-size: inherit;
 }
 
 .settings-form__reload-row {
@@ -916,7 +955,13 @@ td.scale-color-col .color-input {
   margin-bottom: 0;
 }
 
-.settings-form__reload-row--compact + .settings-form__reload-row--compact {
+/* Stacked preference checkboxes: 24 px rows, 4 px apart, like other rows. */
+#sidebar .settings-form__reload-row--compact,
+#sidebar .settings-form__reload-row--compact + .settings-form__reload-row--compact {
+  margin-top: 4px;
+}
+
+#sidebar .settings-form__reload-row--compact > label.settings-form__checkbox-row {
   margin-top: 0;
 }
 
@@ -969,6 +1014,12 @@ td.scale-color-col .color-input {
   margin-top: 0.75em;
 }
 
+/* A heading inside a section, below a divider: bold like the section title. */
+.settings-form__subheading {
+  color: var(--color-text);
+  font-style: normal;
+}
+
 .restore-on-reload__heading,
 .scale-degree-filters__heading {
   margin: 0;
@@ -1000,13 +1051,39 @@ td.scale-color-col .color-input {
   text-align: center;
 }
 
+/* Phones: the name menu gets its own line, with ⟳ at its end; A–Z and
+   Delete go below it.
+   Save and Export stay on one line, tightened; if they still do not fit,
+   the Export pair moves down as a whole instead of splitting. */
 @media (max-width: 480px) {
-  .settings-form__action-group--sequence-export {
-    margin-top: calc(1.5em + 0.35rem);
+  #sidebar .preset-selector-row:not(.auto-prime-colors-palette-selector) {
+    flex-wrap: wrap;
+    row-gap: 0.625em;
   }
 
-  .settings-form__action-group--tuning-export {
-    margin-top: calc(1.5em + 0.35rem);
+  #sidebar .preset-selector-row:not(.auto-prime-colors-palette-selector) select:not(.library-order-select) {
+    flex: 1 1 calc(100% - 1.5em - 8px);
+    width: auto;
+  }
+
+  .settings-form__action-row {
+    flex-wrap: wrap;
+    column-gap: 4px;
+  }
+
+  .settings-form__action-row .settings-form__action-group {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .settings-form__action-row .settings-form__action-group:last-child {
+    margin-left: auto;
+  }
+
+  .settings-form__action-row .preset-action-btn,
+  .settings-form__action-row .preset-utility-btn {
+    padding-left: 0.4em;
+    padding-right: 0.4em;
   }
 }
 
@@ -1016,7 +1093,7 @@ td.scale-color-col .color-input {
 
 .settings-form__description-value {
   text-align: right;
-  font-size: 0.85em;
+  font-size: 0.9em;
   line-height: 1;
 }
 
@@ -1083,7 +1160,7 @@ td.scale-color-col .color-input {
 
 .settings-form__compact-input--disabled {
   background: #f0eded;
-  color: #999999;
+  color: var(--color-text-muted);
   cursor: default;
 }
 
@@ -1113,7 +1190,7 @@ td.scale-color-col .color-input {
 }
 
 .settings-form__value--compact {
-  font-size: 0.85em;
+  font-size: 0.9em;
 }
 
 .settings-form__value--grow {
@@ -1126,7 +1203,7 @@ td.scale-color-col .color-input {
 
 .settings-form__status-value {
   text-align: right;
-  font-size: 0.85em;
+  font-size: 0.9em;
   font-style: italic;
 }
 
@@ -1135,11 +1212,13 @@ td.scale-color-col .color-input {
 }
 
 .settings-form__status-value--missing {
-  color: #996666;
+  color: var(--color-text-status);
 }
 
+/* Errors and warnings: upright, accent red, 0.9 size. */
 .settings-form__status-value--warning {
-  color: #cc4400;
+  color: var(--color-accent);
+  font-style: normal;
 }
 
 .settings-form__status-value--warning-tight {
@@ -1147,20 +1226,20 @@ td.scale-color-col .color-input {
 }
 
 .settings-form__status-value--inactive {
-  color: #888888;
+  color: var(--color-text-muted);
 }
 
 .settings-fieldset--blank-surface .settings-form__inactive-until-surface input:disabled {
-  color: #999999;
+  color: var(--color-text-muted);
   -webkit-text-fill-color: #999999;
 }
 
 .settings-fieldset--blank-surface .settings-form__inactive-until-surface .scala-input__cents {
-  color: #999999;
+  color: var(--color-text-muted);
 }
 
 .settings-fieldset--blank-surface .settings-form__surface-activator-hint input {
-  color: #999999;
+  color: var(--color-text-muted);
   -webkit-text-fill-color: #999999;
 }
 
@@ -1174,7 +1253,7 @@ td.scale-color-col .color-input {
 }
 
 .settings-form__tabular-value--muted {
-  color: #6b5a5a;
+  color: var(--color-text-soft);
 }
 
 .settings-form__inline-label {
@@ -1214,9 +1293,9 @@ td.scale-color-col .color-input {
 }
 
 .settings-form__warning-copy {
-  color: #8b3a2e;
+  color: var(--color-accent);
   margin: 0 0 0.75em 0;
-  font-style: italic;
+  font-size: 0.9em;
 }
 
 .settings-form__stack {
@@ -1252,7 +1331,7 @@ td.scale-color-col .color-input {
 
 .settings-form__status-caption {
   font-size: 0.9em;
-  color: #6b5a5a;
+  color: var(--color-text-soft);
   margin-top: -0.25em;
   margin-bottom: 0.35em;
 }
@@ -1321,7 +1400,7 @@ td.scale-color-col .color-input {
   font-variant-numeric: tabular-nums;
   min-width: 5.2em;
   text-align: right;
-  font-size: 0.85em;
+  font-size: 0.9em;
 }
 
 .settings-form__range-value--short {

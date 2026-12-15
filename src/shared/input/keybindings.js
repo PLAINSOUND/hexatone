@@ -252,6 +252,10 @@ export function createKeybindings(storage, apply, read) {
     deletePreset() {
       if (selected && !builtin) commit(bindings, presets.filter(p => p.name !== selected), "", false);
     },
+    // Removes every user set. The working bindings stay, unsaved, as Delete leaves them.
+    clearPresets() {
+      commit(bindings, [], builtin ? selected : "", builtin);
+    },
     setFine: router.setFine,
     open(target, phase = "menu", position, existing) {
       if (!supported(target.id)) return;

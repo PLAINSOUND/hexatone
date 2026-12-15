@@ -167,7 +167,7 @@
 }
 
 .sequencer-gutter--selected .sequencer-gutter__number {
-  color: #8e2020;
+  color: var(--color-accent);
 }
 
 .sequencer-cell {
@@ -197,7 +197,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  color: #6f3535;
+  color: var(--color-text-soft);
   font-family: "Plainsound Sans", serif;
   line-height: 0.8em;
   text-align: center;
@@ -205,7 +205,7 @@
 }
 
 .sequencer-gutter__delete:hover .sequencer-gutter__delete-glyph {
-  color: #8e2020;
+  color: var(--color-accent);
 }
 
 .sequencer-row__count {
@@ -269,7 +269,7 @@
 }
 
 .sequencer-snapshots__row--playing .sequencer-snapshots__label {
-  color: #990000;
+  color: var(--color-accent);
   font-weight: 700;
 }
 
@@ -293,7 +293,7 @@
 }
 
 .sequencer-snapshots__action-btn--delete {
-  color: #996666;
+  color: var(--color-text-status);
 }
 
 .sequencer-row__reset {
@@ -453,6 +453,7 @@
 .sequencer-playback-label {
   font-weight: bold;
   font-size: 0.9em;
+  white-space: nowrap;
   margin-right: 0.4em;
   line-height: 1;
   display: inline-flex;
@@ -492,7 +493,7 @@
 
 .sequencer-playback-range {
   color: rgba(92, 72, 72, 0.74);
-  font-size: 0.82em;
+  font-size: 0.9em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -500,7 +501,7 @@
   width: 3.2em;
   min-width: 3.2em;
   height: 1.5em;
-  font-size: 0.86em;
+  font-size: 0.9em;
   padding-right: 0.2em;
 }
 
@@ -521,7 +522,7 @@
   min-width: 1.8em;
   text-align: center;
   color: rgba(92, 72, 72, 0.88);
-  font-size: 0.86em;
+  font-size: 0.9em;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -564,7 +565,7 @@
 }
 
 .sequencer-playback-modifier__label {
-  font-size: 0.88em;
+  font-size: 0.9em;
   font-weight: 700;
   line-height: 1;
 }
@@ -572,7 +573,7 @@
 .sequencer-playback-modifier__suffix,
 .sequencer-playback-modifier__courtesy {
   color: rgba(92, 72, 72, 0.74);
-  font-size: 0.82em;
+  font-size: 0.9em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -601,7 +602,7 @@
   flex: 0 0 6.5em;
   min-width: 0;
   height: 1.5em;
-  font-size: 0.86em;
+  font-size: 0.9em;
   text-align: center !important;
   justify-content: center;
 }
@@ -1113,8 +1114,8 @@
 
 .sequencer-copy-block__status {
   min-width: 0;
-  color: #996666;
-  font-size: 0.82em;
+  color: var(--color-text-status);
+  font-size: 0.9em;
   line-height: 1.5em;
   text-align: right;
 }
@@ -1149,8 +1150,8 @@
 .sequencer-fieldset__save-status {
   margin-top: 0;
   min-width: 0;
-  color: #996666;
-  font-size: 0.82em;
+  color: var(--color-text-status);
+  font-size: 0.9em;
   line-height: 1.5em;
   text-align: right;
   white-space: nowrap;
@@ -1387,7 +1388,7 @@
 }
 
 #sidebar .sequencer-bars-add__position--hint {
-  color: #bb9999;
+  color: var(--color-text-muted);
   -webkit-text-fill-color: #bb9999;
 }
 
@@ -1417,7 +1418,7 @@
 .sequencer-bars-add__meter-separator {
   position: relative;
   left: -0.3em;
-  color: #6f5f5f;
+  color: var(--color-text-soft);
   line-height: 1;
 }
 
@@ -1428,14 +1429,14 @@
 }
 
 .sequencer-bars-add__equals {
-  color: #8f7c7c;
+  color: var(--color-text-soft);
   line-height: 1;
 }
 
 .sequencer-bars-add__suffix {
   position: static;
   font-size: 0.9em;
-  color: #8f7c7c;
+  color: var(--color-text-soft);
   line-height: 1;
   white-space: nowrap;
   padding-right: 0.35em;
@@ -1547,7 +1548,7 @@
   border: none;
   border-radius: 0;
   background: transparent;
-  color: #880000;
+  color: var(--color-accent);
   font: inherit;
   line-height: 1;
   box-shadow: none;
@@ -1660,7 +1661,7 @@
 }
 
 #sidebar .sequencer-arrow-btn:hover {
-  color: #660000;
+  color: var(--color-accent-dark);
 }
 
 #sidebar .sequencer-arrow-btn:disabled {
@@ -2162,7 +2163,7 @@
 }
 
 .sequencer-events-grid__heading {
-  color: #6f5e5e;
+  color: var(--color-text-soft);
   font-size: 0.77em;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -2248,7 +2249,7 @@
   border: 1px solid rgba(160, 140, 140, 0.55);
   border-radius: 999px;
   background: var(--color-bg);
-  color: #6f3535;
+  color: var(--color-text-soft);
   font-size: 0.8em;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -2410,7 +2411,7 @@
   font-size: 0.72em;
   line-height: 1;
   white-space: nowrap;
-  color: #4a1414;
+  color: var(--color-text);
 }
 
 .sequencer-repeat-row__count-input {
@@ -2429,7 +2430,7 @@
   box-shadow: none;
   display: inline-block;
   flex: 0 0 auto;
-  color: #4a1414;
+  color: var(--color-text);
 }
 
 #sidebar .sequencer-repeat-row .sequencer-repeat-row__count-input.sequencer-event__input,
@@ -2451,7 +2452,7 @@
   align-items: baseline;
   line-height: 1;
   margin-left: -0.02em;
-  color: #4a1414;
+  color: var(--color-text);
 }
 
 .sequencer-repeat-row__count-input--hint,
@@ -2584,7 +2585,7 @@
   border: 1px solid rgba(160, 140, 140, 0.55);
   border-radius: 0.28em;
   background: #fff4b8;
-  color: #5a2d2d;
+  color: var(--color-text);
   font-size: 0.88em;
   line-height: 1;
   cursor: pointer;
@@ -2613,7 +2614,7 @@
 }
 
 .sequencer-events-header {
-  color: #6f5e5e;
+  color: var(--color-text-soft);
   font-size: 0.77em;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -3190,7 +3191,7 @@
 #sidebar
   .sequencer-events-grid
   input[type="text"].sequencer-event__input.sequencer-event__position--out-of-range {
-  color: #9b1f1f;
+  color: var(--color-accent);
 }
 
 #sidebar
@@ -3198,7 +3199,7 @@
   input[type="text"].sequencer-event__input.sequencer-event__pitch-draft {
   position: relative;
   z-index: 3;
-  color: #5a2d2d;
+  color: var(--color-text);
   -webkit-text-fill-color: #5a2d2d;
   outline: 1px solid rgba(180, 145, 45, 0.8);
   background: #fff4b8;

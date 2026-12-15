@@ -3236,8 +3236,9 @@ const Sequencer = ({
           <button
             type="button"
             class="section-collapse-toggle"
-            title={copyInsertCollapsed ? "Show Selected Range controls" : "Hide Selected Range controls"}
+            aria-label={copyInsertCollapsed ? "Show Copy & Insert settings" : "Hide Copy & Insert settings"}
             aria-expanded={!copyInsertCollapsed}
+            title={copyInsertCollapsed ? "Toggle to show Copy & Insert settings" : "Toggle to hide Copy & Insert settings"}
             onClick={() => {
               sessionStorage.setItem("hexatone_sequencer_copy_insert_collapsed", !copyInsertCollapsed);
               setCopyInsertCollapsed(!copyInsertCollapsed);
@@ -3469,7 +3470,9 @@ const Sequencer = ({
           <button
             type="button"
             class="section-collapse-toggle"
-            title={editControlsExpanded ? "Hide Edit & Play controls" : "Show Edit & Play controls"}
+            aria-label={editControlsExpanded ? "Hide Edit & Play settings" : "Show Edit & Play settings"}
+            aria-expanded={editControlsExpanded}
+            title={editControlsExpanded ? "Toggle to hide Edit & Play settings" : "Toggle to show Edit & Play settings"}
             onClick={(e) => {
               e.stopPropagation();
               toggleEditPlayLayout();

@@ -156,7 +156,7 @@ const ManualSidebar = ({
           <label class="settings-form__checkbox-row settings-form__reload-checkbox">
             <input type="checkbox" checked={displayTooltips}
               onChange={event => onDisplayTooltipsChange(event.currentTarget.checked)} />
-            <em class="settings-form__global-preference">Display Tooltips</em>
+            <span class="settings-form__checkbox-label">Display Tooltips</span>
           </label>
         </div>
       </fieldset>
