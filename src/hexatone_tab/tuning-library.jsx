@@ -311,15 +311,7 @@ const TuningLibrary = ({
     );
     if (!files.length) return;
 
-    if (
-      hasUnsavedWorkspace &&
-      typeof window !== "undefined" &&
-      !window.confirm("Discard current unsaved tuning?")
-    ) {
-      if (e.currentTarget) e.currentTarget.value = "";
-      return;
-    }
-
+    // Import adds to the library and opens nothing, so unsaved work is safe.
     try { checkTextImportFiles(files); }
     catch (error) { setError(error.message); return; }
     const imported = [];
@@ -347,7 +339,6 @@ const TuningLibrary = ({
     for (const record of imported) nextLibrary = upsertUserTuning(record, nextLibrary);
     setUserTunings(nextLibrary);
     setError(skipped.join(" "));
-    onLoadUserTuning?.(imported[imported.length - 1]);
   };
 
   const handleImportFolders = async (e) => {

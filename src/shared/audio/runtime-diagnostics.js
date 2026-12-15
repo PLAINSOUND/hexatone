@@ -5,6 +5,8 @@ import { registeredAudioContexts } from "./audio-suspension.js";
 import { getTouchInputMode } from "../keyboard/touch-input-mode.js";
 const events = [];
 const latency = [];
+const idleMidiAttacks = [];
+const MIDI_IDLE_MS = 5000;
 const stages = [];
 const measurementClocks = new WeakMap();
 let currentStage = null;
@@ -116,6 +118,7 @@ export function setLatencyMeasurementEnabled(enabled) {
   latencyEnabled = enabled;
   touch = null;
   latency.length = 0;
+  idleMidiAttacks.length = 0;
   stages.length = 0;
   currentStage = null;
   eventLoopGaps.length = 0;
@@ -276,10 +279,31 @@ export function withTouchTiming(event, action) {
   try { return action(); }
   finally { touch = previous; }
 }
+// Keep the first MIDI attack and each return after a gap, even if an engine
+// declines the note before reaching its output probe.
+export function withMidiAttackTiming(timestamp, action) {
+  notifyInputAttack("midi", timestamp);
+  if (!latencyEnabled) return action();
+  const previous = touch;
+  beginTouchTiming({ type: "noteon", timeStamp: timestamp });
+  touch.inputSource = "midi";
+  touch.msSincePreviousAttack = previousAttack ? touch.at - previousAttack.at : null;
+  previousAttack = { touchId: touch.id, at: touch.at };
+  if (touch.msSincePreviousAttack === null || touch.msSincePreviousAttack >= MIDI_IDLE_MS) {
+    touch.idleRecord = { at: new Date().toISOString(), touchId: touch.id,
+      msSincePreviousAttack: touch.msSincePreviousAttack, inputAgeMs: touch.inputAgeMs,
+      contexts: registeredAudioContexts().map(context => ({
+        contextId: audioContextId(context), state: context.state, currentTime: context.currentTime,
+      })), outputs: [] };
+    keep(idleMidiAttacks, touch.idleRecord, 20);
+  }
+  try { return action(); }
+  finally { touch = previous; }
+}
 export function recordTouchAudio(backend, context, scheduledDelayMs = 0) {
   if (!latencyEnabled || !touch || touch.seen.has(backend)) return;
   touch.seen.add(backend);
-  if (touch.seen.size === 1) notifyInputAttack(touch.inputSource, touch.at - (touch.inputAgeMs ?? 0));
+  if (touch.seen.size === 1 && touch.inputSource !== "midi") notifyInputAttack(touch.inputSource, touch.at - (touch.inputAgeMs ?? 0));
   const submittedAt = performance.now();
   // Time since the previous attack from a different input event.
   if (touch.msSincePreviousAttack === undefined) {
@@ -310,6 +334,7 @@ export function recordTouchAudio(backend, context, scheduledDelayMs = 0) {
       ? dispatchMs + Math.max(0, scheduledDelayMs) + (baseLatencyMs ?? 0) + outputLatencyMs : null };
   measurement.outputProbeStatus = onsetMonitor?.arm(backend, context, measurement.id, measurement.scheduledDelayMs) ?? "unavailable";
   latency.push(measurement);
+  touch.idleRecord?.outputs.push(measurement);
   measurementClocks.set(measurement, { handlerAt: touch.at,
     handlerEpochMs: Date.now() - dispatchMs });
   // Preserve up to 180 rows per stage for a five-pass comparison, bounded
@@ -332,7 +357,8 @@ export function timeTouchDraw(draw) {
 }
 export function recordTouchRender(id, detail) {
   if (!latencyEnabled) return;
-  const measurement = latency.find(entry => entry.id === id);
+  const measurement = latency.find(entry => entry.id === id) ??
+    idleMidiAttacks.map(attack => attack.outputs.find(entry => entry.id === id)).find(Boolean);
   if (!measurement) return;
   Object.assign(measurement, detail);
   if (Number.isFinite(detail.outputAttackLevelAudioTime) && Number.isFinite(measurement.outputFirstSignalAudioTime))
@@ -386,8 +412,9 @@ export function audioRuntimeReport() {
     eventToSound: eventToSound.map(probe => ({ ...probe })),
     soundfontLoads: soundfontLoads.map(trace => ({ ...trace })),
     midiInput: midiInputReport(),
+    idleMidiAttacks: [...idleMidiAttacks],
     midiInputMeaning: "Incoming MIDI while measurement is on. byType counts messages per type (noteOn, noteOff, polyPressure, cc, channelPressure, pitchBend, sysex). handlerMs is the synchronous time in Hexatone's handler, including dispatch to every engine; it excludes the MIDI library's own parsing and awaited work. inputAgeMs is the time from the message's timestamp to the start of its handler: a rising value means messages queue behind other main-thread work. Statistics cover the latest 2000 messages per type. peakMessagesPerSecond is the highest count in one wall-clock second. longTasks counts main-thread tasks over 50 ms where the browser reports them (supported: false in Safari and Firefox).",
     soundfontLoadMeaning: "One row per SoundFont load while measurement is on. stagesMs: cacheCheck (resident-bank query), gapWait (waiting for a pause in playing), read (database or network read into memory, including databaseOpenMs), transfer (posting the bytes to the worklet until it acknowledged or loaded), stagedWait (staged bank waiting for silence), suspendedCommit (all audio suspended while the worklet loaded). worklet holds the worklet's own virtualFile, nativeLoad and presetSetup times. memoryBefore/memoryAfter are WASM heap sizes. firstNoteAfterLoadMs is the time to the next timed FluidSynth attack. outcome is loaded, cached, cancelled or failed.",
     renderTimingMeaning: "One output tap per AudioContext compares wall-clock and audio time each render quantum. maxCallbackGapMs approximates the device buffer period and maxBurstQuanta the quanta rendered per buffer; a change in either after a stall suggests the output buffer changed. A render-stall is recorded when wall-clock time minus audio time rises at least 75 ms above its recent minimum: the render thread fell behind real time. skippedFrames counts audio frames the tap never saw. acousticProbes are microphone round trips from click output to detected input, including output, input and acoustic delay; compare them before and after an event on the same device and route. eventToSound pairs each played note (touch, mouse, keyboard or midi) with the next sustained onset the microphone heard; delays run from the input event's timestamp to the processing of that onset, so they include microphone input buffering and the speaker-to-microphone distance.",
-  latencyMeaning: "Across engines, inputToOutputFirstSignalMs and inputToOutputAttackLevelMs measure time to rendering the first sample crossing 0.00001 and 0.01 full scale respectively at the individual engine output before master gain. These need 20 ms of preceding silence and exclude device buffering. outputProbeStatus explains unavailable or incomplete measurements. inputAgeMs is event timestamp to the browser note handler (mouse, keyboard or touch). eventToCaptureMs ends at window capture; captureToHandlerMs measures propagation to the canvas handler. handlerPreparationMs is included in dispatchMs (handler entry to backend submission). recentEventLoopDelayMs is the largest 25ms timer delay observed in the preceding second, contextual evidence only, not an additive latency. Pre-capture delay cannot distinguish OS/browser input processing from main-thread waiting. inputToRenderMs measures event to FluidSynth rendered attack block using millisecond wall clocks; handlerToRenderMs excludes input age, and renderReplyDelayMs measures the return-message delay. inputToFirstSignalRenderMs observes the first non-silent mixed-output block after an attack from silence; it includes the sound envelope but excludes browser/device output buffering. These wall-clock measurements are approximate and clock jumps invalidate them. inputToRenderConfirmationMs includes the return-message trip and main-thread waiting. estimatedOutputMs adds scheduling and browser latency estimates; it excludes envelopes, engine queues and speaker measurement. Missing output latency is unknown, not zero. Async attacks are not attributed. Per-row context: dispatchOrder is the engine's position when one input event starts several engines (each later engine's dispatchMs includes the earlier ones); drawMs is the pressed-key canvas draw after the attacks; msSincePreviousAttack is the time from the previous timed input event; outputPrecedingSilenceMs is the silence at this engine's output before the onset; touchInputMode, contextId, sampleRate and liveContexts describe the set-up. engine-ready events give per-engine start times by stage." };
+  latencyMeaning: "Across engines, inputToOutputFirstSignalMs and inputToOutputAttackLevelMs measure time to rendering the first sample crossing 0.00001 and 0.01 full scale respectively at the individual engine output before master gain. These need 20 ms of preceding silence and exclude device buffering. outputProbeStatus explains unavailable or incomplete measurements. inputAgeMs is event timestamp to the browser note handler (mouse, keyboard, touch or MIDI). eventToCaptureMs ends at window capture; captureToHandlerMs measures propagation to the canvas handler. handlerPreparationMs is included in dispatchMs (handler entry to backend submission). recentEventLoopDelayMs is the largest 25ms timer delay observed in the preceding second, contextual evidence only, not an additive latency. Pre-capture delay cannot distinguish OS/browser input processing from main-thread waiting. inputToRenderMs measures event to FluidSynth rendered attack block using millisecond wall clocks; handlerToRenderMs excludes input age, and renderReplyDelayMs measures the return-message delay. inputToFirstSignalRenderMs observes the first non-silent mixed-output block after an attack from silence; it includes the sound envelope but excludes browser/device output buffering. These wall-clock measurements are approximate and clock jumps invalidate them. inputToRenderConfirmationMs includes the return-message trip and main-thread waiting. estimatedOutputMs adds scheduling and browser latency estimates; it excludes envelopes, engine queues and speaker measurement. Missing output latency is unknown, not zero. Async attacks are not attributed. Per-row context: dispatchOrder is the engine's position when one input event starts several engines (each later engine's dispatchMs includes the earlier ones); drawMs is the pressed-key canvas draw after the attacks; msSincePreviousAttack is the time from the previous timed input event; outputPrecedingSilenceMs is the silence at this engine's output before the onset; touchInputMode, contextId, sampleRate and liveContexts describe the set-up. engine-ready events give per-engine start times by stage." };
 }

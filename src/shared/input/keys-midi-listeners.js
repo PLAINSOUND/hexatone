@@ -3,7 +3,7 @@
 // and controller-specific behaviors such as LinnStrument UF X glide. It does
 // not own harmonic frame derivation or canvas rendering directly.
 
-import { countAudioTestEvent, measureMidiInput, notifyInputAttack } from "../audio/runtime-diagnostics.js";
+import { countAudioTestEvent, measureMidiInput, withMidiAttackTiming } from "../audio/runtime-diagnostics.js";
 import Point from "../keyboard/point.js";
 import { applyInputBend } from "./bend-bypass.js";
 import { exquisBendBypassControl } from "./exquis-control-bindings.js";
@@ -726,7 +726,6 @@ export function setupMidiInput() {
       const handlers = {};
       const listenMidi = (type, kind, handler) => {
         handlers[type] = (e) => measureMidiInput(kind, e.timestamp, () => {
-          if (type === "noteon" && e.note?.rawAttack > 0) notifyInputAttack("midi", e.timestamp);
           return handler(e);
         });
       };
@@ -768,7 +767,8 @@ export function setupMidiInput() {
               this._linnUfXOnsetState.set(key, { startedAtMs: performance.now() });
               this._linnUfXInitPending.add(key);
             }
-            this.midinoteOn(e);
+            if (e.note.rawAttack > 0) withMidiAttackTiming(e.timestamp, () => this.midinoteOn(e));
+            else this.midinoteOn(e);
             notes.played.unshift(e.note.number + 128 * (e.message.channel - 1));
           },
         );

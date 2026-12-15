@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { audioRuntimeReport, beginTouchTiming, recordTouchAudio, recordTouchRender,
-  traceAudioImport, withTouchTiming, captureInputTiming, markInputHandler,
+  traceAudioImport, withMidiAttackTiming, withTouchTiming, captureInputTiming, markInputHandler,
   countAudioTestEvent, recordEventLoopGap, setLatencyMeasurementEnabled, recordAudioRuntime, markAudioTestStage } from "./runtime-diagnostics.js";
 
 beforeEach(() => setLatencyMeasurementEnabled(true));
@@ -229,4 +229,30 @@ it("measures MIDI input handlers only while measurement is on", async () => {
   setLatencyMeasurementEnabled(false);
   measureMidiInput("cc", 0, () => {});
   expect(audioRuntimeReport().midiInput.byType).toEqual({});
+});
+
+it("keeps all four outputs of the first post-idle MIDI note after ordinary history rolls over", () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+  const shared = { state: "running" }, sonic = { state: "running" };
+  try {
+    withMidiAttackTiming(100, () => recordTouchAudio("dsf", shared));
+    clock.mockReturnValue(10100);
+    let id;
+    withMidiAttackTiming(10098, () => {
+      for (const backend of ["dsf", "samples", "fluidsynth", "supersonic"])
+        id = recordTouchAudio(backend, backend === "supersonic" ? sonic : shared);
+    });
+    for (let i = 0; i < 185; i++)
+      withMidiAttackTiming(10100, () => recordTouchAudio("dsf", shared));
+    recordTouchRender(id, { outputProbeStatus: "measured", inputToOutputFirstSignalMs: 16 });
+    const report = audioRuntimeReport();
+    expect(report.idleMidiAttacks).toHaveLength(2);
+    const attack = report.idleMidiAttacks[1];
+    expect(attack).toMatchObject({ msSincePreviousAttack: 10000, inputAgeMs: 2 });
+    expect(attack.outputs.map(row => row.backend)).toEqual(["dsf", "samples", "fluidsynth", "supersonic"]);
+    expect(attack.outputs.every(row => row.touchId === attack.touchId && row.inputSource === "midi")).toBe(true);
+    expect(attack.outputs[3]).toMatchObject({ outputProbeStatus: "measured", inputToOutputFirstSignalMs: 16 });
+    expect(new Set(attack.outputs.map(row => row.contextId)).size).toBe(2);
+    expect(report.touchLatency.some(row => row.id === id)).toBe(false);
+  } finally { clock.mockRestore(); }
 });

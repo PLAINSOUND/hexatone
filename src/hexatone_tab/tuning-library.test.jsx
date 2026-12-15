@@ -399,7 +399,7 @@ describe("TuningLibrary", () => {
     expect(loadUserTunings()).toEqual([]);
   });
 
-  it("imports tuning json files into the user library and activates the last imported record", async () => {
+  it("imports tuning json files into the user library without opening them", async () => {
     const onLoadSpy = vi.fn();
 
     render(
@@ -428,10 +428,7 @@ describe("TuningLibrary", () => {
         scale: ["100.", "1200."],
       }),
     ]);
-    expect(onLoadSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Imported" }),
-      expect.objectContaining({ source: "user" }),
-    );
+    expect(onLoadSpy).not.toHaveBeenCalled();
   });
 
   it("imports the good files and names each file it skipped", async () => {

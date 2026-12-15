@@ -495,20 +495,20 @@ describe("SequenceLibrary", () => {
     expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe("Empty Study");
   });
 
-  it("opens a compact sequence file and stores the library in compact format", async () => {
+  it("imports a compact sequence file into the library in compact format without opening it", async () => {
     const onLoadSpy = vi.fn();
     render(<SequenceLibraryHarness onLoadSpy={onLoadSpy} />);
     const note = { midicents: 63.123456789, attackVelocity: 88, velocity: 88, ratioText: "7/6", scalaInterval: "7/6" };
     const file = encodeSequenceFile(normalizeSequenceRecord({ name: "Compact", snapshots: [{ id: 1, notes: [note] }] }));
     const files = [new File([JSON.stringify(file)], "compact.json", { type: "application/json" })];
     fireEvent.change(document.querySelector('input[type="file"]'), { target: { files } });
-    await waitFor(() => expect(onLoadSpy).toHaveBeenCalled());
-    expect(onLoadSpy.mock.calls.at(-1)[0].snapshots[0].notes[0]).toMatchObject(note);
+    await waitFor(() => expect(loadUserSequences()).toHaveLength(1));
+    expect(onLoadSpy).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem("hexatone_user_sequences"))[0].version).toBe(7);
     expect(loadUserSequences()[0].snapshots[0].notes[0]).toMatchObject(note);
   });
 
-  it("imports duplicate names with a numeric suffix without stashing the current draft", async () => {
+  it("imports duplicate names with a numeric suffix and keeps the current draft open", async () => {
     localStorage.setItem(
       "hexatone_user_sequences",
       JSON.stringify([
@@ -557,12 +557,9 @@ describe("SequenceLibrary", () => {
     });
 
     await waitFor(() => {
-      expect(onLoadSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ name: "FALL 2" }),
-        expect.objectContaining({ source: "user" }),
-      );
+      expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["FALL", "FALL 2"]);
     });
-    expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["FALL", "FALL 2"]);
+    expect(onLoadSpy).not.toHaveBeenCalled();
   });
 
   it("uses a single discard confirmation when loading another saved sequence from a dirty workspace", () => {

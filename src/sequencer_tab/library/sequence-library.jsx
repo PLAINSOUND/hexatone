@@ -596,11 +596,8 @@ const SequenceLibrary = ({
       next.push(sequence);
     }
     commitSequences(next);
+    // Import adds to the library and opens nothing, so unsaved work is safe.
     setError(skipped.join(" "));
-    const firstImported = importedWithUniqueNames[0] ?? null;
-    if (firstImported) {
-      onLoadSequence(firstImported, { source: "user" });
-    }
     if (input) input.value = "";
   };
 
