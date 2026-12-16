@@ -95,6 +95,7 @@ export async function stopFluidSynthEngine({ naturalRelease = false, rememberBan
   if (previous?.node) {
     recoveryGates.get(previous.node)?.disconnect();
     previous.node.disconnect();
+    markFluidNodeRetiring(previous.node);
     previous.node.port.postMessage({ type: "dispose" });
     retireFluidNode(previous.node);
     previous.node = null;
@@ -151,13 +152,17 @@ const commitAttempts = new Map();
 function commitStagedBank(node, context, requestId) {
   recordAudioRuntime("fluidsynth-suspended-commit", { requestId });
   let done;
+  if (retiringNodes.has(node)) return;
   void withAudioSuspended(async () => {
+    // FluidSynth may have been turned off or replaced while audio was being
+    // paused. A retired worklet never answers: resume everything at once.
+    if (retiringNodes.has(node)) return;
     done = waitForMessage(node, data => data?.requestId === requestId &&
       COMMIT_RESULT_TYPES.includes(data.type), false, 60000);
     node.port.postMessage({ type: "commit-pending-soundfont", requestId });
     await done;
   }, [context]).then(() => commitAttempts.delete(requestId), error => {
-    if (error?.name !== "AudioSuspendFailedError") {
+    if (error?.name !== "AudioSuspendFailedError" || retiringNodes.has(node)) {
       commitAttempts.delete(requestId);
       return; // The load request reports its own failure.
     }
@@ -175,8 +180,18 @@ function commitStagedBank(node, context, requestId) {
 // dead worklet cannot send "processor-disposed", and a wait held open on it
 // would keep every engine suspended until its timeout.
 const nodeWaits = new WeakMap();
+// Marked before "dispose" is posted: no new work is sent to these worklets.
+const retiringNodes = new WeakSet();
+// Retired: their waits have ended, and a new one fails at once.
+const retiredNodes = new WeakSet();
+function markFluidNodeRetiring(node) {
+  if (node) retiringNodes.add(node);
+}
 function retireFluidNode(node) {
-  const waits = node && nodeWaits.get(node);
+  if (!node) return;
+  retiringNodes.add(node);
+  retiredNodes.add(node);
+  const waits = nodeWaits.get(node);
   if (!waits) return;
   nodeWaits.delete(node);
   for (const end of waits) end();
@@ -185,6 +200,10 @@ function retireFluidNode(node) {
 const waitForMessage = (node, predicate, failOnError = false, timeoutMs = 30000,
   { signal, observe } = {}) =>
   new Promise((resolve, reject) => {
+    if (retiredNodes.has(node)) {
+      reject(new DOMException("FluidSynth was turned off", "AbortError"));
+      return;
+    }
     let timeout;
     const onRetired = () => {
       cleanUp();
@@ -416,6 +435,7 @@ async function rebindEngineToContext(context, signal) {
   // sample bank, rather than retaining both until replacement succeeds.
   if (oldNode) {
     failedNodes.add(oldNode);
+    markFluidNodeRetiring(oldNode);
     const disposed = waitForMessage(oldNode, message => message?.type === "processor-disposed", false, 250);
     try { oldNode.port.postMessage({ type: "dispose" }); } catch { /* Dead worklet. */ }
     let acknowledged = false;
@@ -427,7 +447,9 @@ async function rebindEngineToContext(context, signal) {
   }
   const nextNode = await createWorkletNode(context);
   const discard = () => {
+    markFluidNodeRetiring(nextNode);
     try { nextNode.port.postMessage({ type: "dispose" }); } catch { /* Dead worklet. */ }
+    retireFluidNode(nextNode);
     recoveryGates.get(nextNode)?.disconnect();
     nextNode.disconnect?.();
     try { nextNode.port.close?.(); } catch { /* Already closed by the browser. */ }
@@ -483,7 +505,9 @@ async function rebindEngineToContext(context, signal) {
       checkCurrent();
     } catch (error) {
       recoveryGates.get(nextNode)?.disconnect();
+      markFluidNodeRetiring(nextNode);
       try { nextNode.port.postMessage({ type: "dispose" }); } catch { /* Port already closed. */ }
+      retireFluidNode(nextNode);
       nextNode.disconnect?.();
       try {
         nextNode.port.close?.();
@@ -869,13 +893,17 @@ async function loadBankIntoEngine(active, file, {
       if (!admission.fitsAlone || admission.fitsAlongside) return;
       await waitForColdBankGap(canLoadColdBank, signal, onWaitingForSilence, onLoadingBank);
       const node = active.node;
-      const room = waitForMessage(node, data => data.type === "soundfont-room-result" &&
+      // The worklet ends a reservation with a room result, or with a switch
+      // error when it gives up (audio could not be paused for the eviction).
+      const room = waitForMessage(node, data => ["soundfont-room-result", "soundfont-switch-error"].includes(data?.type) &&
         data.requestId === requestId, true, Infinity, { signal, observe: data => {
           if (data.type === "soundfont-waiting" && data.requestId === requestId) onWaitingForSilence?.();
         } });
       node.port.postMessage({ type: "make-soundfont-room", fileBytes, requestId, commitOnRequest: true });
       try {
-        if (!(await room).fits) throw new Error("SoundFont memory budget exceeded.");
+        const result = await room;
+        if (result.type === "soundfont-switch-error") throw new Error(result.message || "The SoundFont could not be loaded.");
+        if (!result.fits) throw new Error("SoundFont memory budget exceeded.");
       } finally {
         if (signal?.aborted) node.port.postMessage({ type: "cancel-pending-soundfont", requestId });
       }

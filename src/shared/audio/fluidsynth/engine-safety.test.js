@@ -120,3 +120,53 @@ it("defers a bank commit while audio cannot be paused, then gives up after five 
   nodes[0].emit({ type: "soundfont-switch-error", requestId: request.requestId, message: last.reason });
   await failure;
 });
+
+it("fails a load that needs room for a new bank when the worklet gives up on the eviction", async () => {
+  const { context, nodes, fluid } = await setup();
+  const engine = await fluid.getFluidSynthEngine();
+  // A resident bank large enough that the new one only fits after eviction.
+  nodes[0].emit({ type: "soundfont-cache", supportsBankReservation: true,
+    estimatedBytes: 600, budgetBytes: 1000, keys: [], preparedKeys: [], banks: [] });
+  expect(engine.soundfontCache?.supportsBankReservation).toBe(true);
+  context.suspend = vi.fn(async () => { throw new Error("cannot suspend"); });
+  const source = { name: "next.sf2", url: "https://example.com/next.sf2", size: 400,
+    arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) };
+  const load = fluid.loadFluidSynthSoundFont(source, {});
+  const failure = expect(load).rejects.toThrow("Audio could not be paused for the SoundFont load");
+  const sent = type => nodes[0].port.postMessage.mock.calls.map(([message]) => message).filter(message => message.type === type);
+  await vi.waitFor(() => expect(sent("make-soundfont-room")).toHaveLength(1));
+  const { requestId } = sent("make-soundfont-room")[0];
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    nodes[0].emit({ type: "soundfont-commit-ready", requestId });
+    await vi.waitFor(() => expect(sent("defer-pending-soundfont")).toHaveLength(attempt));
+  }
+  const last = sent("defer-pending-soundfont").at(-1);
+  expect(last.giveUp).toBe(true);
+  nodes[0].emit({ type: "soundfont-switch-error", requestId, message: last.reason });
+  await failure;
+  expect(source.arrayBuffer).not.toHaveBeenCalled();
+});
+
+it("does not send a bank commit to a worklet turned off while audio was being paused", async () => {
+  const { context, nodes, fluid } = await setup();
+  const { audioSuspendedForWork } = await import("../audio-suspension.js");
+  const engine = await fluid.getFluidSynthEngine();
+  let finishSuspend;
+  context.suspend = vi.fn(() => new Promise(resolve => {
+    finishSuspend = () => { context.state = "suspended"; resolve(); };
+  }));
+  const source = { name: "large.sf2", url: "https://example.com/large.sf2", arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) };
+  const load = fluid.loadFluidSynthSoundFont(source, {});
+  void load.catch(() => {});
+  await vi.waitFor(() => expect(engine.pendingSoundfont).toBeTruthy());
+  const [request] = nodes[0].port.postMessage.mock.lastCall;
+  nodes[0].emit({ type: "soundfont-commit-ready", requestId: request.requestId });
+  await vi.waitFor(() => expect(context.suspend).toHaveBeenCalled());
+  await fluid.stopFluidSynthEngine();
+  finishSuspend();
+  // Everything resumes at once, not after the 60-second commit timeout.
+  await vi.waitFor(() => expect(audioSuspendedForWork()).toBe(false), { timeout: 500 });
+  expect(context.state).toBe("running");
+  const sent = nodes[0].port.postMessage.mock.calls.map(([message]) => message.type);
+  expect(sent).not.toContain("commit-pending-soundfont");
+});
