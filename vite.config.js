@@ -172,6 +172,10 @@ export default defineConfig({
         usermanual: path.resolve(__dirname, 'usermanual.html'),
       },
       output: {
+        // Grouping shared modules can make chunks import each other in a
+        // loop, which ran tuning-record.js before its constants existed.
+        // Keep module bodies running in source order regardless of chunk.
+        strictExecutionOrder: true,
         codeSplitting: {
           groups: [
             {
