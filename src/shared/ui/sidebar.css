@@ -1043,9 +1043,12 @@ td.scale-color-col .color-input {
   font-style: normal;
 }
 
+/* Section headings inside a fieldset: the first row's text starts 12 px
+   below the heading's text, as it does under a fieldset's legend. */
 .restore-on-reload__heading,
-.scale-degree-filters__heading {
-  margin: 0;
+.scale-degree-filters__heading,
+.scale-table__heading {
+  margin: 0 0 12px;
 }
 
 .settings-form__action-row {
@@ -1454,7 +1457,9 @@ td.scale-color-col .color-input {
 .scale-degree-filters .dsf-envelope-divider {
   border: 0;
   border-top: 1px solid var(--color-border-ui);
-  margin: 0.75em calc(-0.75em - 1px);
+  /* 10 px above and below: the same as a fieldset's bottom padding, so a
+     divider sits as far below the last row as a fieldset's border does. */
+  margin: 10px calc(-0.75em - 1px);
   width: calc(100% + 1.5em + 2px);
 }
 

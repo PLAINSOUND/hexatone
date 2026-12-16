@@ -83,6 +83,25 @@ describe("Scale panel — default state", () => {
     sessionStorage.setItem("hexatone_scale_collapsed", "false");
   });
 
+  it("heads the scale table with a bold Scale Table section heading", () => {
+    render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}} />);
+    const heading = screen.getByText("Scale Table");
+    expect(heading.tagName).toBe("B");
+    expect(!!(heading.compareDocumentPosition(document.querySelector("table")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  it("places the Divide buttons between the scale table and Add Scale Degree", () => {
+    render(<Scale settings={{ ...minimalSettings, equivSteps: 12 }} onChange={() => {}} onImport={() => {}} />);
+    const table = document.querySelector("table");
+    const divide = screen.getByRole("button", { name: /Divide Equave/ });
+    const octave = screen.getByRole("button", { name: /Divide Octave/ });
+    const add = screen.getByRole("button", { name: /Add Scale Degree/ });
+    const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(table, divide)).toBe(true);
+    expect(follows(divide, octave)).toBe(true);
+    expect(follows(octave, add)).toBe(true);
+  });
+
   it("renders the scale table with a remembered expanded state", () => {
     render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}} />);
     expect(document.querySelector("table")).not.toBeNull();
@@ -122,7 +141,7 @@ describe("Scale panel — default state", () => {
     expect(screen.getByLabelText("reference frequency").disabled).toBe(true);
     expect(screen.getByLabelText("Assigned Scale Degree").disabled).toBe(true);
     expect(screen.getByLabelText("degree 0 frequency").disabled).toBe(true);
-    expect(screen.getByLabelText("equave").disabled).toBe(true);
+    expect(screen.queryByLabelText("equave")).toBeNull();
     expect(screen.getByLabelText("Scale Size").disabled).toBe(false);
     expect(screen.getByLabelText("Scale Size").value).toBe("0");
     expect(document.querySelector(".scale-table__equave-label")).toBeNull();
@@ -155,7 +174,7 @@ describe("Scale panel — default state", () => {
     const scaleActions = screen
       .getByRole("button", { name: /edit scala file/i })
       .closest(".settings-form__action-group");
-    const stickySave = screen.getByRole("button", { name: "Save" });
+    const stickySave = screen.getByRole("button", { name: "Save User Tuning" });
 
     expect(
       scaleActions.compareDocumentPosition(stickySave) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -179,7 +198,7 @@ describe("Scale panel — default state", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save User Tuning" })).toBeNull();
   });
 
   it("does not show the scala import textarea initially", () => {
@@ -197,7 +216,8 @@ describe("Scale panel — default state", () => {
     sessionStorage.setItem("hexatone_scale_collapsed", "true");
     render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}} />);
     expect(document.querySelector("table")).toBeNull();
-    expect(screen.getByText("Equave")).not.toBeNull();
+    expect(screen.getByLabelText("Scale Size")).not.toBeNull();
+    expect(screen.queryByText("Equave")).toBeNull(); // Set in the table only.
     expect(screen.getByText("Key Labels")).not.toBeNull();
     expect(screen.getByLabelText("Modulation Style")).not.toBeNull();
   });
@@ -346,11 +366,13 @@ describe("Scale panel — default state", () => {
     expect(frequencyInput.value).toBe("440.000000");
   });
 
-  it("commits a descending equave ratio and keeps the typed form visible", () => {
+  it("commits a descending equave ratio in the scale table and keeps the typed form visible", () => {
     const onChange = vi.fn();
     render(<Scale settings={minimalSettings} onChange={onChange} onImport={() => {}} />);
 
-    const equaveInput = screen.getByLabelText("equave");
+    // The equave is the table's last row; there is no separate Equave field.
+    expect(screen.queryByLabelText("equave")).toBeNull();
+    const equaveInput = screen.getByLabelText(`pitch ${minimalSettings.scale.length - 1}`);
     fireEvent.input(equaveInput, { target: { value: "1/2" } });
     fireEvent.blur(equaveInput);
 

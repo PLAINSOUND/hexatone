@@ -168,7 +168,7 @@ Hexatone includes built-in tunings and supports user presets. Import a Scala fil
 
 - assign a reference frequency (Hz) to any scale degree, to 1/1 (degree 0), or to the `HEJI Anchor (Spelling with 0¢ Deviation)`; the three update each other
 - change the scale size
-- set the equave, the interval at which the scale pattern repeats
+- set the equave, the interval at which the scale pattern repeats, in the last row of the scale table
 - generate an equal division of any interval with the chosen number of steps
 - set `Modulation Style` (see [Modulation](#manual-modulation); the `MOD` button is under [Performance Controls](#manual-performance-controls))
 - edit key colours manually or derive them from a palette (see [Key Colours](#manual-key-colours))

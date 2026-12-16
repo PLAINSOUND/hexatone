@@ -492,6 +492,17 @@ const KeyLabels = (props) => {
           onChange={(e) => props.onChange("show_equaves", e.target.checked)}
         />
       </label>
+      <label>
+        Modulation Style
+        <select
+          class="sidebar-input"
+          value={props.settings.modulation_style ?? "fixed_do"}
+          onChange={(e) => props.onChange("modulation_style", e.target.value)}
+        >
+          <option value="moveable_do">Moveable Do / Fixed Layout</option>
+          <option value="fixed_do">Fixed Do / Moveable Layout</option>
+        </select>
+      </label>
       {
         // The two fields below together define the rational offset for the entire
         // HEJI spelling.  They name a single reference pitch — the one whose

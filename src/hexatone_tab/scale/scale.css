@@ -1083,9 +1083,9 @@ input.equiv-cell:disabled,
   margin-top: 0.75em;
 }
 
+/* An ordinary row: the same 4 px as the labels around it. */
 .scale-colors-group {
-  margin-top: 1em;
-  padding-top: 0.15em;
+  margin-top: 4px;
 }
 
 .scale-colors-fieldset-actions {
@@ -1289,7 +1289,9 @@ input.equiv-cell:disabled,
 
 .settings-panel__close {
   position: absolute;
-  top: -1.3em;
+  /* Centres the cross on the fieldset's top-right corner, where the top
+     border runs through the middle of the legend (measured in a browser). */
+  top: -1.625em;
   right: -0.8em;
   padding: 0.3em 0.4em;
   font-size: 1em;

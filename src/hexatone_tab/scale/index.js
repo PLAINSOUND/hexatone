@@ -11,7 +11,6 @@ import KeyLabels from "./key-labels.js";
 import ScaleTable from "./scale-table/index.js";
 import ScalaImport from "./scala-import.js";
 import { settingsToAbletonScala, parseScalaInterval } from "../../shared/tuning/parse-scale.js";
-import ScalaInput from "./scala-input.js";
 import FundamentalTuneCell from "./fundamental-tune-cell.js";
 import FrequencyInput from "../../shared/tuning/frequency-input.js";
 import { buildAutoSelectInputProps } from "../../shared/ui/input-selection.js";
@@ -102,12 +101,10 @@ const Scale = (props) => {
     setCollapsed(c);
   };
 
-  // Get current equave value from scale array
   const scale = settingsScale || [];
   const effectiveEquivSteps = hasMusicalSurface
     ? scale.length || settingsEquivSteps || 1
     : 0;
-  const equaveValue = scale.length > 0 ? scale[scale.length - 1] : "2/1";
   const previewFundamental = useMemo(
     () => getEffectiveFundamentalHz({ fundamental }, previewState),
     [fundamental, previewState],
@@ -130,15 +127,6 @@ const Scale = (props) => {
     },
     [workspace, previewState, referenceDegree, onChange],
   );
-
-  // Handle equave change - update the last element of scale array
-  const handleEquaveChange = (str) => {
-    const next = [...scale];
-    if (next.length > 0) {
-      next[next.length - 1] = str;
-      props.onChange("scale", next);
-    }
-  };
 
   return (
     <fieldset data-canvas-keyboard-controls class={hasMusicalSurface ? undefined : "settings-fieldset--blank-surface"}>
@@ -254,20 +242,25 @@ const Scale = (props) => {
           }}
         />
       </label>
-      <label class={hasMusicalSurface ? undefined : "settings-form__inactive-until-surface"}>
-        Equave
-        <ScalaInput
-          context="interval"
-          commitNegative
-          value={equaveValue}
-          onChange={handleEquaveChange}
-          showCanonicalOnCommit
-          inputClass="settings-form__scala-input settings-form__scala-input--right"
-          wrapperClass="sidebar-input"
-          aria-label="equave"
-          disabled={!hasMusicalSurface}
-        />
-      </label>
+      <Colors {...props} rawSettings={props.rawSettings ?? props.settings} />
+      <KeyLabels {...props} hideHejiSpelling={collapsed} />
+      {!collapsed && (
+        <>
+          {props.degreeFilters || <br />}
+          <p class="settings-form__subheading scale-table__heading"><b>Scale Table</b></p>
+          <ScaleTable
+            key={props.settings.scale?.length}
+            {...props}
+            hasMusicalSurface={hasMusicalSurface}
+            previewState={previewState}
+            onPreviewChange={setPreviewState}
+            importCount={props.importCount}
+            liveScaleTableSnapshot={liveScaleTableSnapshot}
+            liveScaleTableActivityOnly
+          />
+          <br />
+        </>
+      )}
       {!collapsed && effectiveEquivSteps > 1 && (
         <div class="divide-btns">
           <button
@@ -310,35 +303,6 @@ const Scale = (props) => {
           </button>
         </div>
       )}
-      <label>
-        Modulation Style
-        <select
-          class="sidebar-input"
-          value={props.settings.modulation_style ?? "fixed_do"}
-          onChange={(e) => props.onChange("modulation_style", e.target.value)}
-        >
-          <option value="moveable_do">Moveable Do / Fixed Layout</option>
-          <option value="fixed_do">Fixed Do / Moveable Layout</option>
-        </select>
-      </label>
-      <Colors {...props} rawSettings={props.rawSettings ?? props.settings} />
-      <KeyLabels {...props} hideHejiSpelling={collapsed} />
-      {!collapsed && (
-        <>
-          {props.degreeFilters || <br />}
-          <ScaleTable
-            key={props.settings.scale?.length}
-            {...props}
-            hasMusicalSurface={hasMusicalSurface}
-            previewState={previewState}
-            onPreviewChange={setPreviewState}
-            importCount={props.importCount}
-            liveScaleTableSnapshot={liveScaleTableSnapshot}
-            liveScaleTableActivityOnly
-          />
-          <br />
-        </>
-      )}
       {!collapsed && (importing ? (
         <div>
           <ScalaImport {...props} exportAnchor={exportAnchor} onExportAnchor={setExportAnchor} onImport={doImport} onCancel={cancelImport} />
@@ -369,7 +333,8 @@ const Scale = (props) => {
                 class="preset-action-btn"
                 onClick={props.tuningSaveActionState.action}
               >
-                {props.tuningSaveActionState.label}
+                {/* Away from the User Tunings fieldset, say what is saved. */}
+                {props.tuningSaveActionState.label === "Save" ? "Save User Tuning" : props.tuningSaveActionState.label}
               </button>
             </span>
           </div>
