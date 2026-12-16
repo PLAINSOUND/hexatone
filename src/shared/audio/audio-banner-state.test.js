@@ -49,3 +49,8 @@ it("never asks for the tap again while an accepted tap's attempt runs", () => {
   // Once the attempt ends, a stopped context asks again.
   expect(audioBannerState({ needsStart: true })).toEqual({ message: TAP_TO_RESTART, tap: true });
 });
+
+it("shows a recovery's own progress message while audio is restoring", () => {
+  expect(audioBannerState({ status: "FluidSynth waiting for notes to end…", kind: "starting", starting: true }))
+    .toEqual({ message: "FluidSynth waiting for notes to end…" });
+});

@@ -288,3 +288,62 @@ it("can cancel direct engine activation during a cold-start wait before creating
   await expect(start).rejects.toMatchObject({ name: "AbortError" });
   expect(peekFluidSynthEngine()).toBeNull();
 });
+
+it("rebuilds a failed worklet during targeted recovery only once the other engines are silent", async () => {
+  vi.resetModules();
+  const gain = () => ({ gain: { value: 1, cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() });
+  const context = { state: "running", currentTime: 1, sampleRate: 48000, destination: {}, createGain: gain,
+    audioWorklet: { addModule: vi.fn(async () => {}) } };
+  vi.doMock("../sample/prime-shared-audio.js", () => ({
+    primeSharedSampleAudio: () => Promise.resolve(context),
+    recoverSharedAudioContext: vi.fn(() => Promise.resolve(context)),
+    peekSharedAudioContextNow: () => context,
+  }));
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
+  const nodes = [];
+  vi.stubGlobal("AudioWorkletNode", class {
+    constructor() {
+      nodes.push(this);
+      const listeners = new Set();
+      const emit = data => listeners.forEach(listener => listener({ data }));
+      this.port = {
+        addEventListener: (_, listener) => listeners.add(listener),
+        removeEventListener: (_, listener) => listeners.delete(listener),
+        start: vi.fn(), close: vi.fn(),
+        postMessage: vi.fn(message => {
+          if (message.type === "dispose") queueMicrotask(() => emit({ type: "processor-disposed" }));
+        }),
+      };
+      queueMicrotask(() => emit({ type: "ready" }));
+      this.connect = vi.fn();
+      this.disconnect = vi.fn();
+    }
+  });
+  const { registerSilenceCheck } = await import("../audio-suspension.js");
+  const { getFluidSynthEngine, forceFluidSynthEngineRebuild } = await import("./index.js");
+  await getFluidSynthEngine();
+  let silent = false;
+  const unregister = registerSilenceCheck(() => silent);
+  vi.useFakeTimers();
+  try {
+    const rebuilt = vi.fn();
+    const failed = vi.fn();
+    const onSilenceWait = vi.fn();
+    const rebuilding = forceFluidSynthEngineRebuild({ sharedContext: context, waitForSilence: true, onSilenceWait })
+      .then(rebuilt, failed);
+    // Playing on for longer than the rebuild's 35 s limit is not a failure.
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(nodes).toHaveLength(1);
+    expect(rebuilt).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+    expect(onSilenceWait.mock.calls).toEqual([[true]]);
+    silent = true;
+    await vi.advanceTimersByTimeAsync(100);
+    vi.useRealTimers();
+    await rebuilding;
+    expect(onSilenceWait.mock.calls).toEqual([[true], [false]]);
+    expect(nodes).toHaveLength(2);
+    expect(rebuilt).toHaveBeenCalledWith(true);
+  } finally { unregister(); vi.useRealTimers(); }
+});

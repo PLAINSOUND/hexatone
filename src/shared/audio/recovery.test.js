@@ -171,6 +171,218 @@ describe("built-in audio recovery", () => {
       expect(fluid.forceAudioRebuild).toHaveBeenCalledOnce();
     });
   });
+  describe("recovery scoped to failed contexts", () => {
+    const context = state => {
+      const ctx = { state, get currentTime() { return Date.now() / 1000; },
+        suspend: vi.fn(async () => { ctx.state = "suspended"; }), resume: vi.fn(async () => { ctx.state = "running"; }) };
+      return ctx;
+    };
+    const engine = (name, ctx) => ({ ...backend(name), getAudioContext: () => ctx,
+      muteForRecovery: vi.fn(), allSoundOff: vi.fn(), fadeAfterRecovery: vi.fn() });
+    const setup = () => {
+      const shared = context("running");
+      const own = context("suspended");
+      const dsf = { ...engine("dsf", shared), usesSharedAudioContext: true };
+      const sonic = engine("supersonic", own);
+      const parkedFluid = engine("fluidsynth", shared);
+      const synth = { childSynths: () => [dsf, sonic], getRecoveryOutputs: () => [dsf, sonic, parkedFluid] };
+      return { shared, own, dsf, sonic, parkedFluid, synth };
+    };
+    it("restarts only the engines on a stopped context, leaving the others playing", async () => {
+      vi.useFakeTimers();
+      const { audioAttackAllowed } = await import("./attack-gate.js");
+      const { shared, own, dsf, sonic, parkedFluid, synth } = setup();
+      const releaseNotes = vi.fn();
+      const log = createAudioRecovery();
+      const work = log.restore(synth, { contexts: [own], releaseNotes });
+      expect(audioAttackAllowed(shared)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await work).toEqual([{ backend: "supersonic", ok: true }]);
+      expect(own.resume).toHaveBeenCalled();
+      expect(sonic.fadeAfterRecovery).toHaveBeenCalled();
+      for (const call of [shared.suspend, dsf.muteForRecovery, dsf.allSoundOff, parkedFluid.muteForRecovery, releaseNotes])
+        expect(call).not.toHaveBeenCalled();
+      expect(log.report(synth).events.find(event => event.name === "before-recovery").scoped).toEqual(["supersonic"]);
+    });
+    it("recovers everything when the stopped contexts cover every playing engine", async () => {
+      vi.useFakeTimers();
+      const { shared, own, dsf, synth } = setup();
+      const releaseNotes = vi.fn();
+      const work = createAudioRecovery().restore(synth, { contexts: [own, shared], releaseNotes });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await work).map(result => result.backend).sort()).toEqual(["dsf", "supersonic"]);
+      expect(releaseNotes).toHaveBeenCalledOnce();
+      expect(dsf.muteForRecovery).toHaveBeenCalled();
+    });
+  });
+  describe("the record of muted outputs", () => {
+    const failing = () => {
+      const synth = { ...backend("dsf", vi.fn(async () => { throw new Error("No processor"); })),
+        muteForRecovery: vi.fn(), fadeAfterRecovery: vi.fn() };
+      return synth;
+    };
+    it("keeps an engine whose full recovery failed recorded as muted, until one succeeds", async () => {
+      const synth = failing();
+      const log = createAudioRecovery();
+      expect((await log.restore(synth))[0].ok).toBe(false);
+      expect(synth.muteForRecovery).toHaveBeenCalled();
+      expect(synth.fadeAfterRecovery).not.toHaveBeenCalled();
+      expect(log.needsRestore(synth)).toBe(true);
+      synth.forceAudioRebuild = vi.fn(async () => {});
+      expect((await log.restore(synth))[0].ok).toBe(true);
+      expect(synth.fadeAfterRecovery).toHaveBeenCalledOnce();
+      expect(log.needsRestore(synth)).toBe(false);
+    });
+    it("keeps an engine whose targeted recovery failed recorded as muted", async () => {
+      const synth = failing();
+      const log = createAudioRecovery();
+      expect((await log.restore(graph(synth), { engines: [synth] }))[0].ok).toBe(false);
+      expect(log.needsRestore(graph(synth))).toBe(true);
+    });
+    it("records outputs muted and unmuted outside a recovery run", () => {
+      const synth = failing();
+      const log = createAudioRecovery();
+      log.muteOutput(synth, 0);
+      expect(synth.muteForRecovery).toHaveBeenCalledWith(0);
+      expect(log.needsRestore(synth)).toBe(true);
+      log.unmuteOutput(synth, { durationMs: 80 });
+      expect(synth.fadeAfterRecovery).toHaveBeenCalledWith({ durationMs: 80 });
+      expect(log.needsRestore(synth)).toBe(false);
+    });
+  });
+  describe("one recovery owner per engine", () => {
+    // A parked engine whose background rebuild is held until finish().
+    const parkedSetup = () => {
+      let finish;
+      const parked = { ...backend("supersonic", vi.fn(() => new Promise(resolve => { finish = resolve; }))),
+        muteForRecovery: vi.fn(), allSoundOff: vi.fn() };
+      const playing = backend("dsf");
+      let current = [playing];
+      const synth = { childSynths: () => current, getRecoveryOutputs: () => [playing, parked] };
+      return { parked, playing, synth, finish: () => finish(), activate: () => { current = [playing, parked]; } };
+    };
+    it("adopts a parked engine's recovery when the engine is in use again", async () => {
+      const { parked, synth, finish, activate } = parkedSetup();
+      const log = createAudioRecovery();
+      await log.restore(synth);
+      expect(parked.forceAudioRebuild).toHaveBeenCalledOnce();
+      activate();
+      const second = log.restore(synth);
+      expect(parked.muteForRecovery).toHaveBeenCalledOnce();
+      expect(parked.allSoundOff).toHaveBeenCalledOnce();
+      finish();
+      expect(await second).toEqual([{ backend: "dsf", ok: true }, { backend: "supersonic", ok: true }]);
+      expect(parked.forceAudioRebuild).toHaveBeenCalledOnce();
+      expect(log.report(synth).events.some(event => event.name === "recovery-adopted" && event.backend === "supersonic")).toBe(true);
+    });
+    it("rebuilds again after a parked engine's recovery when a full replacement is requested", async () => {
+      const { parked, synth, finish, activate } = parkedSetup();
+      const log = createAudioRecovery({ recoverSharedContext: async () => ({ state: "running" }) });
+      await log.restore(synth);
+      activate();
+      const replacing = log.restore(synth, { forceRecreate: true });
+      await Promise.resolve();
+      expect(parked.forceAudioRebuild).toHaveBeenCalledOnce();
+      parked.forceAudioRebuild = vi.fn(async () => {});
+      finish();
+      await replacing;
+      expect(parked.forceAudioRebuild).toHaveBeenCalledWith({ forceRecreate: true });
+      expect(parked.muteForRecovery).toHaveBeenCalledTimes(2);
+      expect(parked.allSoundOff).toHaveBeenCalledTimes(2);
+    });
+    it("lifts only a parked engine's own block when it recovers", async () => {
+      const { audioAttackBlocks, blockAudioAttacks } = await import("./attack-gate.js");
+      const { parked, synth, finish } = parkedSetup();
+      // Its restart fails, so it waits on the held rebuild.
+      const context = { state: "running", get currentTime() { return Date.now() / 1000; },
+        suspend: async () => { throw new Error("suspend failed"); } };
+      parked.getAudioContext = () => context;
+      const log = createAudioRecovery();
+      await log.restore(synth);
+      expect(audioAttackBlocks(context)).toEqual(["parked-recovery"]);
+      blockAudioAttacks(context, "watchdog");
+      finish();
+      await vi.waitFor(() => expect(audioAttackBlocks(context)).toEqual(["watchdog"]));
+    });
+  });
+  describe("targeted recovery", () => {
+    const setup = () => {
+      const context = {
+        state: "running", get currentTime() { return Date.now() / 1000; },
+        suspend: vi.fn(async () => {}), resume: vi.fn(async () => {}),
+      };
+      const healthy = { ...backend("dsf"), usesSharedAudioContext: true, getAudioContext: () => context,
+        muteForRecovery: vi.fn(), allSoundOff: vi.fn() };
+      const failed = { ...backend("fluidsynth"), getAudioContext: () => context,
+        muteForRecovery: vi.fn(), allSoundOff: vi.fn(), fadeAfterRecovery: vi.fn() };
+      return { context, healthy, failed, synth: graph(healthy, failed) };
+    };
+    it("rebuilds only the failed engine, on its running context, while the others play on", async () => {
+      vi.useFakeTimers();
+      const { audioAttackAllowed } = await import("./attack-gate.js");
+      const { context, healthy, failed, synth } = setup();
+      const releaseNotes = vi.fn();
+      const work = createAudioRecovery().restore(synth, { engines: [failed], releaseNotes });
+      expect(audioAttackAllowed(context)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await work).toEqual([{ backend: "fluidsynth", ok: true }]);
+      expect(failed.forceAudioRebuild).toHaveBeenCalledWith(expect.objectContaining({ sharedContext: context, waitForSilence: true }));
+      expect(failed.muteForRecovery).toHaveBeenCalled();
+      expect(failed.allSoundOff).toHaveBeenCalled();
+      expect(failed.fadeAfterRecovery).toHaveBeenCalled();
+      for (const call of [healthy.forceAudioRebuild, healthy.muteForRecovery, healthy.allSoundOff,
+        context.suspend, releaseNotes]) expect(call).not.toHaveBeenCalled();
+      expect(audioAttackAllowed(context)).toBe(true);
+    });
+    it("rebuilds an engine on its own context without a shared context", async () => {
+      vi.useFakeTimers();
+      const { failed } = setup();
+      const own = { ...backend("supersonic"), getAudioContext: failed.getAudioContext };
+      const work = createAudioRecovery().restore(graph(own), { engines: [own] });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await work).toEqual([{ backend: "supersonic", ok: true }]);
+      expect(own.forceAudioRebuild).toHaveBeenCalledWith(expect.objectContaining({ sharedContext: null, waitForSilence: true }));
+    });
+    it("does not count a wait for silence against an engine's time limit", async () => {
+      vi.useFakeTimers();
+      const { failed, synth } = setup();
+      let silent;
+      failed.forceAudioRebuild = vi.fn(async ({ onSilenceWait }) => {
+        onSilenceWait(true);
+        await new Promise(resolve => { silent = resolve; });
+        onSilenceWait(false);
+      });
+      const log = createAudioRecovery({ timeoutMs: 1000 });
+      const onSilenceWait = vi.fn();
+      const work = log.restore(synth, { engines: [failed], onSilenceWait });
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(onSilenceWait.mock.calls).toEqual([[true, "fluidsynth"]]);
+      silent();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await work).toEqual([{ backend: "fluidsynth", ok: true }]);
+      expect(onSilenceWait.mock.calls).toEqual([[true, "fluidsynth"], [false, "fluidsynth"]]);
+      expect(log.report(synth).events.map(event => event.name)).toEqual(
+        expect.arrayContaining(["recovery-waiting-for-silence", "recovery-silence-reached"]));
+    });
+    it("still times out a rebuild that hangs after its wait", async () => {
+      vi.useFakeTimers();
+      const { failed, synth } = setup();
+      failed.forceAudioRebuild = vi.fn(async ({ onSilenceWait }) => {
+        onSilenceWait(true);
+        onSilenceWait(false);
+        await new Promise(() => {});
+      });
+      const work = createAudioRecovery({ timeoutMs: 1000 }).restore(synth, { engines: [failed] });
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(await work).toEqual([{ backend: "fluidsynth", ok: false, error: "Audio recovery timed out" }]);
+    });
+    it("reports an engine that is no longer in use", async () => {
+      const { failed, healthy } = setup();
+      expect(await createAudioRecovery().restore(graph(healthy), { engines: [failed] }))
+        .toEqual([{ backend: "built-in audio", ok: false, error: "The failed audio engine is no longer in use" }]);
+      expect(failed.forceAudioRebuild).not.toHaveBeenCalled();
+    });
+  });
   describe("the silent drain", () => {
     const engine = (state, { replaceContext = false } = {}) => {
       const make = (initial = state) => ({

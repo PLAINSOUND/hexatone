@@ -518,7 +518,7 @@ See the [Developer Quickstart](./DEVELOPER_QUICKSTART.md) for local setup, and [
 
 ### Audio Recovery
 
-If audio has not started or has stopped, for example after the device sleeps, the audio banner asks you to tap anywhere; the next tap or key press starts it. In a desktop browser other than Safari, audio that stops after you have used the page restarts on its own when you return to it, and the banner appears only if that fails. After a reload, audio and the remembered SoundFont start without a tap when the browser allows the site to play sound; otherwise the banner asks for one. If an engine fails to start, the banner offers `Retry` and `Report`, which saves diagnostics. `Dismiss` hides the banner.
+If audio has not started or has stopped, for example after the device sleeps, the audio banner asks you to tap anywhere; the next tap or key press starts it. In a desktop browser other than Safari, audio that stops after you have used the page restarts on its own when you return to it, and the banner appears only if that fails. If a single engine fails there while the others keep playing, only that engine restarts and the others play on; FluidSynth reloads its SoundFont at the next pause in playing, and until then the banner says `FluidSynth waiting for notes to end…`. Elsewhere the banner asks for a tap, which restarts every engine. After a reload, audio and the remembered SoundFont start without a tap when the browser allows the site to play sound; otherwise the banner asks for one. If an engine fails to start, the banner offers `Retry` and `Report`, which saves diagnostics. `Dismiss` hides the banner.
 
 ### MIDI Setup
 

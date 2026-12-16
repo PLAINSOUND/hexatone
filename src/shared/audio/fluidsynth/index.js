@@ -620,12 +620,31 @@ export async function ensureFluidSynthEngineAwake() {
   return context.state === "running";
 }
 
+// waitForSilence: a rebuild while other engines play (targeted recovery)
+// loads its bank only in a gap, as a staged bank commits only then. The wait
+// lasts as long as the playing does: it comes before the rebuild's time
+// limit, and onSilenceWait(true/false) lets the caller pause its own.
 export async function forceFluidSynthEngineRebuild({
   sharedContext = null,
+  waitForSilence = false,
+  onSilenceWait = null,
 } = {}) {
   if (!engine) return false;
-  if (sharedContext && (sharedContext !== peekSharedAudioContextNow() || sharedContext.state === "closed"))
-    throw new Error("FluidSynth recovery received a stale context");
+  const checkContext = () => {
+    if (sharedContext && (sharedContext !== peekSharedAudioContextNow() || sharedContext.state === "closed"))
+      throw new Error("FluidSynth recovery received a stale context");
+  };
+  checkContext();
+  if (waitForSilence && !otherAudioSilent()) {
+    recordAudioRuntime("fluidsynth-recovery-waiting-for-silence");
+    onSilenceWait?.(true);
+    try { await waitForColdBankGap(otherAudioSilent); }
+    finally { onSilenceWait?.(false); }
+    recordAudioRuntime("fluidsynth-recovery-silence-reached");
+    // FluidSynth may have been turned off, or the context replaced, meanwhile.
+    if (!engine) return false;
+    checkContext();
+  }
   const controller = new AbortController();
   let timer;
   const currentContext = peekSharedAudioContextNow();

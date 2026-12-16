@@ -18,10 +18,39 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
   const startedAt = new Date().toISOString();
   const history = [];
   let pending = null;
-  // Parked engines still recovering in the background, from an earlier restore.
-  const parkedRecovering = new Set();
+  // One owner per engine: each engine's recovery in progress, from any
+  // restore. A parked engine's background recovery outlives its restore; if
+  // the engine is in use again before it ends, the next restore adopts that
+  // recovery rather than starting a second one on the same engine.
+  const inFlight = new Map();
+  const own = (s, work) => {
+    const promise = work.finally(() => { if (inFlight.get(s) === promise) inFlight.delete(s); });
+    inFlight.set(s, promise);
+    return promise;
+  };
+  const adopt = s => {
+    record("recovery-adopted", { backend: s.audioBackend ?? "samples" });
+    return inFlight.get(s);
+  };
+  // A parked engine's gate block has its own owner: its recovery opens only
+  // that, never a block that a later recovery holds on the same context.
+  const PARKED = "parked-recovery";
   let hideTimer;
   const mutedOutputs = new Set();
+  // Recovery mutes and unmutes engines only through these two, so the record
+  // matches the outputs: an engine whose recovery failed stays recorded as
+  // muted, and needsRestore keeps its warning up (and the watchdog asking)
+  // even once its clock and processor look healthy again.
+  const muteOutput = (child, durationMs) => {
+    const route = child.muteForRecovery?.(durationMs);
+    if (child.muteForRecovery) mutedOutputs.add(child);
+    return route;
+  };
+  const unmuteOutput = (child, options) => {
+    const route = child.fadeAfterRecovery?.(options);
+    mutedOutputs.delete(child);
+    return route;
+  };
   const contextIds = new WeakMap();
   // Each context's state just before its restart: a context the browser or
   // system had suspended was not rendering, so it holds no stale audio.
@@ -53,6 +82,9 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         return { backend: s.audioBackend ?? "samples", error: String(error.message ?? error) };
       }
     });
+  // Engines waiting for silence before they rebuild (FluidSynth, in a
+  // targeted recovery): their time limit does not run meanwhile.
+  const waitingForSilence = new Set();
   const run = async (s, action, restart, { restartOnly = false } = {}) => {
     const backend = s.audioBackend ?? "samples";
     const originalContext = restartOnly ? s.getAudioContext?.() : null;
@@ -122,7 +154,14 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       await Promise.race([
         work,
         new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error("Audio recovery timed out")), timeoutMs);
+          let elapsed = 0;
+          let last = Date.now();
+          timer = setInterval(() => {
+            const now = Date.now();
+            if (!waitingForSilence.has(s)) elapsed += now - last;
+            last = now;
+            if (elapsed >= timeoutMs) reject(new Error("Audio recovery timed out"));
+          }, Math.min(250, timeoutMs));
         }),
       ]);
       const diagnostic = s.getDiagnostics?.();
@@ -131,8 +170,7 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         throw new Error(`AudioContext is ${context.state} after recovery`);
       }
       const result = { backend, ok: true };
-      const outputRoute = s.fadeAfterRecovery?.();
-      mutedOutputs.delete(s);
+      const outputRoute = unmuteOutput(s);
       if (outputRoute) record("recovery-output-reconnected", { backend, ...outputRoute });
       record("recovery-fade-in", { backend, durationMs: 80 });
       record("recovery-result", result);
@@ -142,13 +180,55 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       record("recovery-result", result);
       return result;
     } finally {
-      clearTimeout(timer);
+      clearInterval(timer);
     }
+  };
+  // Targeted recovery: rebuild only engines that failed on a running context,
+  // while the others play on. No context restarts, no blocked attack gates
+  // and no released notes: each failed engine is silenced by its own output
+  // mute until it fades back in. An engine on the shared context rebuilds on
+  // that same context; FluidSynth waits for silence before it loads its bank.
+  const restoreEngines = (synth, engines, onSilenceWait) => {
+    const targets = playbackOutputs(synth).filter(child => engines.includes(child));
+    const name = child => child.audioBackend ?? "samples";
+    record("before-recovery", { targeted: targets.map(name), outputs: snapshot(synth) });
+    const adopted = new Set(targets.filter(child => inFlight.has(child)));
+    if (!targets.length) {
+      const result = { backend: "built-in audio", ok: false, error: "The failed audio engine is no longer in use" };
+      record("recovery-result", result);
+      return Promise.resolve([result]);
+    }
+    for (const child of targets.filter(child => !adopted.has(child))) {
+      const outputRoute = muteOutput(child);
+      if (outputRoute) record("recovery-output-disconnected", { backend: name(child), ...outputRoute });
+      record("recovery-muted", { backend: name(child) });
+      try { child.allSoundOff?.(); }
+      catch (error) { record("silence-error", { backend: name(child), error: String(error.message ?? error) }); }
+    }
+    const rebuild = s => s.forceAudioRebuild
+      ? () => s.forceAudioRebuild({ sharedContext: s.usesSharedAudioContext ? s.getAudioContext?.() ?? null : null,
+        waitForSilence: true, onSilenceWait: waiting => {
+          if (waiting) waitingForSilence.add(s);
+          else waitingForSilence.delete(s);
+          record(waiting ? "recovery-waiting-for-silence" : "recovery-silence-reached", { backend: name(s) });
+          try { onSilenceWait?.(waiting, name(s)); }
+          catch (error) { record("silence-wait-listener-error", { error: String(error.message ?? error) }); }
+        } })
+      : s.ensureAwake ?? s.prepare;
+    pending = Promise.all(targets.map(s => adopted.has(s) ? adopt(s) : own(s, run(s, rebuild(s), null))))
+      .then(results => {
+        record("after-recovery", { outputs: snapshot(synth) });
+        return results;
+      })
+      .finally(() => { pending = null; });
+    return pending;
   };
   return {
     record,
     snapshot,
     playbackOutputs,
+    muteOutput,
+    unmuteOutput,
     needsRestore(synth) {
       return playbackOutputs(synth).some((child) => mutedOutputs.has(child));
     },
@@ -158,8 +238,7 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       for (const child of children) {
         blockAudioAttacks(child.getAudioContext?.());
         try {
-          const route = child.muteForRecovery?.(40);
-          if (child.muteForRecovery) mutedOutputs.add(child);
+          const route = muteOutput(child, 40);
           record("hide-fade-out", { backend: child.audioBackend ?? "samples", ...route });
         } catch (error) {
           record("hide-fade-error", { error: String(error.message ?? error) });
@@ -169,7 +248,7 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       hideTimer = setTimeout(() => {
         for (const child of children) {
           try {
-            child.muteForRecovery?.();
+            muteOutput(child);
             child.allSoundOff?.();
             Promise.resolve(child.clearRecoveryEvents?.()).then(
               (result) => record("hide-events-cleared", { backend: child.audioBackend ?? "samples", droppedEvents: result?.droppedEvents ?? null }),
@@ -184,21 +263,40 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
     cancelHide() {
       clearTimeout(hideTimer);
     },
-    restore(synth, { releaseNotes, forceRecreate = false, restartOnly = false } = {}) {
+    // contexts: recover only the engines on these failed contexts (an
+    // automatic wake), so engines on other contexts play on. A scope that
+    // covers every playing engine is an ordinary recovery.
+    // onSilenceWait(waiting, backend): a targeted engine starts or stops
+    // waiting for notes to end before it rebuilds.
+    restore(synth, { releaseNotes, forceRecreate = false, restartOnly = false, engines = null, contexts = null,
+      onSilenceWait = null } = {}) {
       if (forceRecreate && restartOnly) throw new Error("Diagnostic suspend/resume cannot replace audio contexts");
+      if (engines && (forceRecreate || restartOnly)) throw new Error("Targeted recovery neither replaces nor cycles contexts");
       clearTimeout(hideTimer);
       if (pending) return pending;
+      if (engines) return restoreEngines(synth, engines, onSilenceWait);
       // Automatic recovery waits only for engines that can sound now. Parked
       // engines (kept for fast patch changes) recover alongside, in the
       // background, so they neither delay playback nor hold its gates. A full
       // replacement (forceRecreate) and diagnostic cycling include them all.
       // With nothing in use, the parked engines are the recovery itself.
-      const playing = playbackOutputs(synth);
+      const scope = contexts && !forceRecreate && !restartOnly ? new Set(contexts) : null;
+      const inScope = child => scope.has(child.getAudioContext?.());
+      const allPlaying = playbackOutputs(synth);
+      const scoped = !!scope && allPlaying.filter(inScope).length < allPlaying.length;
+      const playing = scoped ? allPlaying.filter(inScope) : allPlaying;
+      const pool = scoped ? outputs(synth).filter(inScope) : outputs(synth);
       const everything = forceRecreate || restartOnly || !playing.length;
       const background = everything ? []
-        : outputs(synth).filter(child => !playing.includes(child) && !parkedRecovering.has(child));
-      const children = everything ? outputs(synth) : playing;
+        : pool.filter(child => !playing.includes(child) && !inFlight.has(child));
+      const children = everything ? pool : playing;
+      // An engine still recovering: adopt that recovery. A full replacement
+      // or diagnostic cycle waits for it, then runs its own (see start).
+      const underWay = new Set(children.filter(child => inFlight.has(child)));
+      const adopted = forceRecreate || restartOnly ? new Set() : underWay;
+      const fresh = [...children, ...background].filter(child => !underWay.has(child));
       record("before-recovery", { forceRecreate, restartOnly, outputs: snapshot(synth),
+        ...(scoped ? { scoped: children.map(child => child.audioBackend ?? "samples") } : {}),
         ...(background.length ? { parked: background.map(child => child.audioBackend ?? "samples") } : {}) });
       if (!children.length) {
         const result = {
@@ -209,18 +307,17 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         record("recovery-result", result);
         return Promise.resolve([result]);
       }
-      for (const child of [...children, ...background]) {
-        blockAudioAttacks(child.getAudioContext?.());
-        const outputRoute = child.muteForRecovery?.();
+      const silence = child => {
+        blockAudioAttacks(child.getAudioContext?.(), background.includes(child) ? PARKED : undefined);
+        const outputRoute = muteOutput(child);
         if (outputRoute)
           record("recovery-output-disconnected", {
             backend: child.audioBackend ?? "samples",
             ...outputRoute,
           });
         record("recovery-muted", { backend: child.audioBackend ?? "samples" });
-      }
-      releaseNotes?.();
-      for (const child of [...children, ...background]) {
+      };
+      const soundOff = child => {
         try {
           child.allSoundOff?.();
         } catch (error) {
@@ -229,7 +326,28 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
             error: String(error.message ?? error),
           });
         }
-      }
+      };
+      fresh.forEach(silence);
+      // Releasing browser notes would cut notes on the contexts left playing;
+      // a scoped recovery silences only its own engines, and held notes
+      // rejoin them once they recover.
+      if (!scoped) releaseNotes?.();
+      fresh.forEach(soundOff);
+      // Registers each engine's recovery as its owner. An adopted engine
+      // returns the recovery already under way; with one under way, a full
+      // replacement or diagnostic cycle runs after it, silencing again first.
+      const start = (s, begin) => {
+        if (adopted.has(s)) return adopt(s);
+        const previous = inFlight.get(s);
+        return own(s, previous
+          ? previous.then(() => {
+            silence(s);
+            soundOff(s);
+            restartBySynth.set(s, restartFor(s));
+            return begin();
+          })
+          : begin());
+      };
       const restarts = new Map();
       const restartFor = (s) => {
         if (forceRecreate) return null;
@@ -246,7 +364,7 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         return restarts.get(context);
       };
       // Restarts start here, in the original gesture, for parked engines too.
-      const restartBySynth = new Map([...children, ...background].map((s) => [s, restartFor(s)]));
+      const restartBySynth = new Map(fresh.map((s) => [s, restartFor(s)]));
       const rebuild = s => forceRecreate
         ? () => s.forceAudioRebuild({ forceRecreate: true })
         : s.forceAudioRebuild ?? s.ensureAwake ?? s.prepare;
@@ -292,13 +410,13 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
           throw new Error("Audio engine did not adopt the recovered shared context");
       });
       const sampleWork = Promise.all(
-        samples.map((s) =>
+        samples.map((s) => start(s, () =>
           sharedContextWork ? recoverSharedEngine(s) : run(s, rebuild(s), restartBySynth.get(s), { restartOnly }),
-        ),
+        )),
       );
-      const otherWork = independent.map((s) =>
+      const otherWork = independent.map((s) => start(s, () =>
         run(s, rebuild(s), restartBySynth.get(s), { restartOnly }),
-      );
+      ));
       // Engines on the shared context wait for the samples' handoff, unless
       // they may run alongside: then they wait only for the shared restart,
       // and for the samples again if it failed (a sample rebuild may then
@@ -311,20 +429,18 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         return sampleRestart.then(() => {}, () => sampleWork);
       };
       if (parallel && sampleRestart && dependents.length) record("shared-engines-parallel");
-      const dependentWork = Promise.all(dependents.map(s => sharedContextWork
+      const dependentWork = Promise.all(dependents.map(s => start(s, () => sharedContextWork
         ? recoverSharedEngine(s)
-        : afterSamples(s).then(() => run(s, rebuild(s), restartBySynth.get(s), { restartOnly }))));
+        : afterSamples(s).then(() => run(s, rebuild(s), restartBySynth.get(s), { restartOnly })))));
       // Parked engines: the same steps, in the background, under the same rule.
+      // Each opens only its own block: a context shared with current engines
+      // opens with their results.
       for (const s of background) {
-        parkedRecovering.add(s);
-        void afterSamples(s).then(() => run(s, rebuild(s), restartBySynth.get(s))).then(result => {
+        void start(s, () => afterSamples(s).then(() => run(s, rebuild(s), restartBySynth.get(s))).then(result => {
           record("parked-recovery-result", result);
-          // Open the parked engine's context only if no current engine shares
-          // it: those contexts open with the current engines' results.
-          const context = s.getAudioContext?.();
-          if (result.ok && !children.some(child => child.getAudioContext?.() === context))
-            allowAudioAttacks(context);
-        }).finally(() => parkedRecovering.delete(s));
+          if (result.ok) allowAudioAttacks(s.getAudioContext?.(), PARKED);
+          return result;
+        }));
       }
       pending = Promise.all([sampleWork, Promise.all(otherWork), dependentWork])
         .then((groups) => {

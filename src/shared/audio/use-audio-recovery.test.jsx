@@ -86,28 +86,37 @@ it("installs latency probes only while enabled and cleans them up", () => {
   } finally { add.mockRestore(); remove.mockRestore(); }
 });
 
-it("coalesces Retry taps during startup into one serialized fresh attempt", async () => {
+// Taps during an attempt coalesce into one request, run after it as needed.
+const queuedTaps = async ({ firstResult, tap = {} }) => {
   let finish;
   const initialise = Object.assign(vi.fn()
     .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
     .mockResolvedValue({ errors: [] }), { needed: () => true });
-  const synthRef = { current: null };
-  const initialiseRef = { current: initialise };
-  const keysRef = { current: null };
   let recovery;
   function Harness() {
-    recovery = useAudioRecovery(synthRef, keysRef, {}, initialiseRef);
+    recovery = useAudioRecovery({ current: null }, { current: null }, {}, { current: initialise });
     return <span data-testid="status">{recovery.status}</span>;
   }
   render(<Harness />);
   let first;
   await act(async () => { first = recovery.restore(); });
-  await act(async () => { await recovery.restore(); await recovery.restore(); });
+  await act(async () => { await recovery.restore(tap); await recovery.restore(); });
   expect(initialise).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("status").textContent).toBe("Starting audio…");
-  await act(async () => { finish({ errors: [] }); await first; });
-  expect(initialise).toHaveBeenCalledTimes(2);
+  await act(async () => { finish(firstResult); await first; });
+  await act(async () => {});
+  return initialise;
+};
+it("drops Retry taps made during an attempt that succeeds", async () => {
+  expect(await queuedTaps({ firstResult: { errors: [] } })).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("status").textContent).toBe("");
+});
+it("runs Retry taps made during an attempt that fails, once", async () => {
+  expect(await queuedTaps({ firstResult: { errors: [{ error: "No output" }] } })).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId("status").textContent).toBe("");
+});
+it("runs a full rebuild requested during an attempt that succeeds", async () => {
+  expect(await queuedTaps({ firstResult: { errors: [] }, tap: { forceRecreate: true } })).toHaveBeenCalledTimes(2);
 });
 
 function harness() {
@@ -243,6 +252,76 @@ const wakeableSynth = (context) => ({ audioBackend: "supersonic", getAudioContex
   getDiagnostics: () => ({ audioContext: context }), muteForRecovery: vi.fn(), allSoundOff: vi.fn(),
   fadeAfterRecovery: vi.fn(), ensureAwake: vi.fn(async () => {}) });
 
+// Two contexts on desktop: DSF on the shared one, SuperSonic on its own.
+const twoContexts = () => {
+  const shared = resumableContext("running");
+  const own = resumableContext("running");
+  const dsf = { ...wakeableSynth(shared), audioBackend: "dsf" };
+  const sonic = wakeableSynth(own);
+  function Harness() {
+    useAudioRecovery({ current: { childSynths: () => [dsf, sonic] } }, { current: null }, {});
+    return null;
+  }
+  render(<Harness />);
+  return { shared, own, dsf, sonic };
+};
+it("on focus, restarts only the context that stopped", async () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  try {
+    const { shared, own, dsf, sonic } = twoContexts();
+    own.state = "suspended";
+    act(() => window.dispatchEvent(new Event("focus")));
+    await vi.waitFor(() => expect(sonic.fadeAfterRecovery).toHaveBeenCalled());
+    expect(own.state).toBe("running");
+    for (const call of [shared.suspend, dsf.muteForRecovery, dsf.allSoundOff]) expect(call).not.toHaveBeenCalled();
+  } finally { cleanup(); ua.mockRestore(); hidden.mockRestore(); }
+});
+it("from the watchdog, restarts only the context that stopped", async () => {
+  vi.useFakeTimers();
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  try {
+    const { shared, own, dsf, sonic } = twoContexts();
+    const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    await tick();
+    await tick();
+    own.state = "suspended";
+    await tick();
+    await tick();
+    expect(sonic.fadeAfterRecovery).toHaveBeenCalled();
+    expect(own.state).toBe("running");
+    for (const call of [shared.suspend, dsf.muteForRecovery, dsf.allSoundOff]) expect(call).not.toHaveBeenCalled();
+  } finally { cleanup(); ua.mockRestore(); }
+});
+it("wakes a context that stopped while a targeted recovery was busy, once it ends", async () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const own = resumableContext("running");
+  const shared = resumableContext("running");
+  let finishRebuild;
+  const failed = { ...wakeableSynth(own),
+    forceAudioRebuild: vi.fn(() => new Promise(resolve => { finishRebuild = resolve; })) };
+  const healthy = { ...wakeableSynth(shared), audioBackend: "dsf" };
+  let recovery;
+  function Harness() {
+    recovery = useAudioRecovery({ current: { childSynths: () => [healthy, failed] } }, { current: null }, {});
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  try {
+    render(<Harness />);
+    let targeted;
+    act(() => { targeted = recovery.restore({ quiet: true, engines: [failed] }); });
+    await vi.waitFor(() => expect(failed.forceAudioRebuild).toHaveBeenCalled());
+    shared.state = "suspended";
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(shared.resume).not.toHaveBeenCalled();
+    finishRebuild();
+    expect(await targeted).toBe(true);
+    await vi.waitFor(() => expect(shared.state).toBe("running"));
+    expect(shared.resume).toHaveBeenCalled();
+  } finally { cleanup(); ua.mockRestore(); hidden.mockRestore(); }
+});
+
 it("restarts a desktop context on its own when the page returns, without asking for a tap", async () => {
   const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
@@ -274,6 +353,122 @@ it("restarts a desktop context on its own when the page returns, without asking 
     await vi.waitFor(() => expect(wakings.at(-1)).toBe(false));
     expect(screen.getByTestId("status").textContent).toBe("");
   } finally { cleanup(); ua.mockRestore(); hidden.mockRestore(); }
+});
+
+// One engine fails on a running desktop context, beside a healthy one.
+const engineFailure = async ({ rebuildFails = false } = {}) => {
+  vi.useFakeTimers();
+  const clock = { state: "running", get currentTime() { return Date.now() / 1000; },
+    suspend: vi.fn(async () => {}), resume: vi.fn(async () => {}) };
+  const time = () => clock.currentTime;
+  let closed = false;
+  const sonic = { audioBackend: "supersonic", getAudioContext: () => clock,
+    forceAudioRebuild: vi.fn(async () => { if (rebuildFails) throw new Error("No transport"); closed = false; }),
+    muteForRecovery: vi.fn(), fadeAfterRecovery: vi.fn(),
+    getDiagnostics: () => ({ audioContext: { state: clock.state, currentTime: time() }, engine: { transport: { closed } } }) };
+  const dsf = { audioBackend: "dsf", getAudioContext: () => clock, forceAudioRebuild: vi.fn(), muteForRecovery: vi.fn(),
+    allSoundOff: vi.fn(), getDiagnostics: () => ({ audioContext: { state: clock.state, currentTime: time() } }) };
+  const keys = { releaseActiveBrowserNotes: vi.fn(), rejoinRecoveredAudio: vi.fn() };
+  let recovery;
+  function Harness() {
+    recovery = useAudioRecovery({ current: { childSynths: () => [dsf, sonic] } }, { current: keys }, {},
+      undefined, { current: { loading: false } });
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  render(<Harness />);
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  await tick();
+  await tick();
+  closed = true;
+  await tick();
+  await tick();
+  // The engine reports healthy again, although its output is still muted.
+  return { clock, sonic, dsf, keys, tick, recovery: () => recovery, heal: () => { closed = false; } };
+};
+it("rebuilds only a failed engine on a running desktop context, without a tap", async () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  try {
+    const { clock, sonic, dsf, keys } = await engineFailure();
+    expect(sonic.forceAudioRebuild).toHaveBeenCalledOnce();
+    expect(keys.rejoinRecoveredAudio).toHaveBeenCalledWith(["supersonic"]);
+    for (const call of [clock.suspend, dsf.forceAudioRebuild, dsf.muteForRecovery, dsf.allSoundOff,
+      keys.releaseActiveBrowserNotes]) expect(call).not.toHaveBeenCalled();
+    expect(screen.getByTestId("status").textContent).toBe("");
+  } finally { cleanup(); ua.mockRestore(); }
+});
+it("asks for a tap when rebuilding a failed engine fails", async () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  try {
+    const { clock, sonic } = await engineFailure({ rebuildFails: true });
+    expect(sonic.forceAudioRebuild).toHaveBeenCalledOnce();
+    expect(clock.suspend).not.toHaveBeenCalled();
+    expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
+  } finally { cleanup(); ua.mockRestore(); }
+});
+it("says FluidSynth is waiting for notes to end, at once, until it has rebuilt", async () => {
+  vi.useFakeTimers();
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  const clock = { state: "running", get currentTime() { return Date.now() / 1000; } };
+  let failed = false;
+  let silent;
+  const fluid = { audioBackend: "fluidsynth", usesSharedAudioContext: true, getAudioContext: () => clock,
+    muteForRecovery: vi.fn(), fadeAfterRecovery: vi.fn(), allSoundOff: vi.fn(),
+    forceAudioRebuild: vi.fn(async ({ onSilenceWait }) => {
+      onSilenceWait(true);
+      await new Promise(resolve => { silent = resolve; });
+      onSilenceWait(false);
+      failed = false;
+    }),
+    getDiagnostics: () => ({ audioContext: { state: clock.state, currentTime: clock.currentTime }, processorFailed: failed }) };
+  const statuses = [];
+  function Harness() {
+    const recovery = useAudioRecovery({ current: { childSynths: () => [fluid] } }, { current: null }, {},
+      undefined, { current: { loading: false } });
+    statuses.push(recovery.status);
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  try {
+    render(<Harness />);
+    const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    await tick();
+    await tick();
+    failed = true;
+    await tick();
+    expect(screen.getByTestId("status").textContent).toBe("FluidSynth waiting for notes to end…");
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(screen.getByTestId("status").textContent).toBe("FluidSynth waiting for notes to end…");
+    await act(async () => { silent(); await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.getByTestId("status").textContent).toBe("");
+    expect(statuses).not.toContain("Audio stopped. Tap anywhere to restart.");
+    expect(fluid.fadeAfterRecovery).toHaveBeenCalled();
+  } finally { cleanup(); ua.mockRestore(); }
+});
+it("keeps the warning after a failed recovery while the muted engine looks healthy again", async () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  try {
+    const { sonic, tick, heal } = await engineFailure({ rebuildFails: true });
+    heal();
+    await tick();
+    await tick();
+    expect(sonic.fadeAfterRecovery).not.toHaveBeenCalled();
+    expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
+    // No automatic attempt after the failure: the warning asks for a tap.
+    expect(sonic.forceAudioRebuild).toHaveBeenCalledOnce();
+  } finally { cleanup(); ua.mockRestore(); }
+});
+it("keeps a failed Retry's message, with Report, rather than replacing it with the tap prompt", async () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  try {
+    const { tick, heal, recovery, clock } = await engineFailure({ rebuildFails: true });
+    heal();
+    // The context restart fails too, so SuperSonic must be rebuilt, and fails.
+    clock.suspend = vi.fn(async () => { throw new Error("suspend failed"); });
+    await act(async () => { const work = recovery().restore(); await vi.advanceTimersByTimeAsync(3000); await work; });
+    expect(screen.getByTestId("status").textContent).toBe("Couldn't restore supersonic.");
+    await tick();
+    await tick();
+    expect(screen.getByTestId("status").textContent).toBe("Couldn't restore supersonic.");
+  } finally { cleanup(); ua.mockRestore(); }
 });
 
 it("asks for a tap at once when the page has never been clicked or on mobile", async () => {
