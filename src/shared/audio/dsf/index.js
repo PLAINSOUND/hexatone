@@ -112,7 +112,12 @@ export async function createDsfSynth({ controls = {}, fundamental = 440, referen
       rebuilding ??= build().finally(() => { rebuilding = null; });
       return rebuilding;
     },
-    resumeAfterAudioRestart: () => synth.forceAudioRebuild(),
+    // The restarted context keeps a healthy processor; recovery's checks
+    // (clock, processing, the clear acknowledgement) fall back to a rebuild
+    // if it does not respond.
+    async resumeAfterAudioRestart() {
+      if (context !== ensureSharedAudioContext() || failed) await synth.forceAudioRebuild();
+    },
     muteForRecovery(durationMs) { recoveryMuted = true; return gate?.mute(durationMs); },
     fadeAfterRecovery() { recoveryMuted = false; return gate?.fadeIn(); },
     clearRecoveryEvents() {

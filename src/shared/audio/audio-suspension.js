@@ -43,6 +43,30 @@ export function otherAudioSilent() {
   return true;
 }
 
+// Load Now: the user lets a SoundFont load that waits for silence go ahead
+// while notes still sound (on WebKit all audio pauses for it; elsewhere other
+// engines may click). It covers one load's waits, before its bytes are read
+// and before its bank is switched in, and ends when a bank is switched in.
+export const SILENCE_OVERRIDE_MS = 30000;
+let silenceOverrideUntil = 0;
+const overrideListeners = new Set();
+export function overrideSilenceWait() {
+  silenceOverrideUntil = Date.now() + SILENCE_OVERRIDE_MS;
+  for (const listener of overrideListeners) {
+    try { listener(); } catch { /* One listener cannot stop the others. */ }
+  }
+}
+export function silenceWaitOverridden() {
+  return Date.now() < silenceOverrideUntil;
+}
+export function endSilenceOverride() {
+  silenceOverrideUntil = 0;
+}
+export function onSilenceWaitOverride(listener) {
+  overrideListeners.add(listener);
+  return () => overrideListeners.delete(listener);
+}
+
 const providers = new Set();
 const lastSuspension = new WeakMap();
 const resumeFailureListeners = new Set();

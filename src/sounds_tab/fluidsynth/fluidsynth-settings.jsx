@@ -32,6 +32,7 @@ import { isLargeHostedSoundfont, matchSoundfontVariant, soundfontVariantsFor, BA
 import { canLoadColdSoundfont, forgetPerformanceBank, performanceBankRemovals, readPerformanceBanks, rememberExtractedSoundfontOrigin, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
 import MixerFader from "../mixer-fader.jsx";
 import { placeBelowWorkspaceTabs } from "../../shared/ui/place-below-tabs.js";
+import { overrideSilenceWait } from "../../shared/audio/audio-suspension.js";
 import { FLUID_VOLUME_KEY } from "../../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../../shared/audio/fluidsynth/reverb.js";
 import { SMOOTHING_KEY, normalizeFluidSynthSmoothing, readFluidSynthSmoothing, soundfontSmoothing } from "../../shared/audio/fluidsynth/smoothing.js";
@@ -726,6 +727,9 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       </label>}
       {canCancelLoad && <div class="fluidsynth-settings__load-row">
         <div class="preset-actions preset-actions--end fluidsynth-settings__prepare-actions">
+          {/* Load the waiting SoundFont now, although notes still sound. */}
+          {(waitingForSilence || recalled?.phase === "waiting") &&
+            <button type="button" class="preset-action-btn" onClick={overrideSilenceWait}>Load Now</button>}
           <button type="button" class="preset-action-btn" onClick={cancelLoad}>
             {waitingForSilence || recalled?.phase === "waiting" ? "Cancel Load" : "Cancel Download"}
           </button>

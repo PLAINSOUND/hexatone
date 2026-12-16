@@ -1,5 +1,5 @@
 // Session-only, bounded diagnostics. Never include audio assets or MIDI traffic.
-import { restartAudioContext, verifyAudioClock } from "./restart-context.js";
+import { PROGRESS_POLL_MS, restartAudioContext, verifyAudioClock } from "./restart-context.js";
 import { audioSuspendedForWork, isSuspendedForWork } from "./audio-suspension.js";
 import { audioRuntimeReport } from "./runtime-diagnostics.js";
 import { blockAudioAttacks, allowAudioAttacks } from "./attack-gate.js";
@@ -10,6 +10,8 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
   const startedAt = new Date().toISOString();
   const history = [];
   let pending = null;
+  // Parked engines still recovering in the background, from an earlier restore.
+  const parkedRecovering = new Set();
   let hideTimer;
   const mutedOutputs = new Set();
   const contextIds = new WeakMap();
@@ -52,14 +54,16 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         let cleared;
         if (restart) {
           try {
-            await restart;
+            const restarted = await restart;
             // Diagnostic cycling must not enter a backend preparation path:
             // those may replace a processor or reload its SoundFont.
             if (!restartOnly)
               await (s.resumeAfterAudioRestart ?? s.ensureAwake ?? s.prepare)?.call(s);
             if (restartOnly && s.getAudioContext?.() !== originalContext)
               throw new Error("AudioContext changed during diagnostic suspend/resume");
-            await verifyAudioClock(s.getAudioContext());
+            // The restart already saw this context's clock advance; check
+            // again only if the engine moved to another context.
+            if (s.getAudioContext() !== restarted) await verifyAudioClock(s.getAudioContext());
             await verifyEngineProgress(s);
             // A moving context clock cannot prove that its worklet responds.
             // Failure here must enter the rebuild path, not just fail Retry.
@@ -163,8 +167,18 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       if (forceRecreate && restartOnly) throw new Error("Diagnostic suspend/resume cannot replace audio contexts");
       clearTimeout(hideTimer);
       if (pending) return pending;
-      const children = outputs(synth);
-      record("before-recovery", { forceRecreate, restartOnly, outputs: snapshot(synth) });
+      // Automatic recovery waits only for engines that can sound now. Parked
+      // engines (kept for fast patch changes) recover alongside, in the
+      // background, so they neither delay playback nor hold its gates. A full
+      // replacement (forceRecreate) and diagnostic cycling include them all.
+      // With nothing in use, the parked engines are the recovery itself.
+      const playing = playbackOutputs(synth);
+      const everything = forceRecreate || restartOnly || !playing.length;
+      const background = everything ? []
+        : outputs(synth).filter(child => !playing.includes(child) && !parkedRecovering.has(child));
+      const children = everything ? outputs(synth) : playing;
+      record("before-recovery", { forceRecreate, restartOnly, outputs: snapshot(synth),
+        ...(background.length ? { parked: background.map(child => child.audioBackend ?? "samples") } : {}) });
       if (!children.length) {
         const result = {
           backend: "built-in audio",
@@ -174,7 +188,7 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         record("recovery-result", result);
         return Promise.resolve([result]);
       }
-      for (const child of children) {
+      for (const child of [...children, ...background]) {
         blockAudioAttacks(child.getAudioContext?.());
         const outputRoute = child.muteForRecovery?.();
         if (outputRoute)
@@ -185,7 +199,7 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         record("recovery-muted", { backend: child.audioBackend ?? "samples" });
       }
       releaseNotes?.();
-      for (const child of children) {
+      for (const child of [...children, ...background]) {
         try {
           child.allSoundOff?.();
         } catch (error) {
@@ -209,7 +223,8 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         }
         return restarts.get(context);
       };
-      const restartBySynth = new Map(children.map((s) => [s, restartFor(s)]));
+      // Restarts start here, in the original gesture, for parked engines too.
+      const restartBySynth = new Map([...children, ...background].map((s) => [s, restartFor(s)]));
       const rebuild = s => forceRecreate
         ? () => s.forceAudioRebuild({ forceRecreate: true })
         : s.forceAudioRebuild ?? s.ensureAwake ?? s.prepare;
@@ -271,6 +286,20 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
           ),
         ),
       );
+      // Parked engines: the same steps, in the background. A parked engine
+      // on the shared context follows the sample handoff like the others.
+      for (const s of background) {
+        parkedRecovering.add(s);
+        const after = s.usesSharedAudioContext && s.family !== "sample" ? sampleWork : Promise.resolve();
+        void after.then(() => run(s, rebuild(s), restartBySynth.get(s))).then(result => {
+          record("parked-recovery-result", result);
+          // Open the parked engine's context only if no current engine shares
+          // it: those contexts open with the current engines' results.
+          const context = s.getAudioContext?.();
+          if (result.ok && !children.some(child => child.getAudioContext?.() === context))
+            allowAudioAttacks(context);
+        }).finally(() => parkedRecovering.delete(s));
+      }
       pending = Promise.all([sampleWork, Promise.all(otherWork), dependentWork])
         .then((groups) => {
           const results = groups.flat();
@@ -330,7 +359,7 @@ export async function verifyEngineProgress(synth, timeoutMs = 1200) {
   let paused = false;
   let last = Date.now();
   while (elapsed < timeoutMs) {
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await new Promise(resolve => setTimeout(resolve, PROGRESS_POLL_MS));
     const now = Date.now();
     const step = now - last;
     last = now;

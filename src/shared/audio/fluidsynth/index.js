@@ -21,7 +21,8 @@ import { readRecoverySoundfont } from "./recovery-source.js";
 import { soundfontAdmission, soundfontCacheBudget } from "./cache-budget.js";
 import { recordAudioRuntime, recordSoundfontLoad, registerFluidSynthLifecycleDiagnostics,
   startEngineTiming } from "../runtime-diagnostics.js";
-import { heavyWorkSuspendsAudio, otherAudioSilent, withAudioSuspended } from "../audio-suspension.js";
+import { endSilenceOverride, heavyWorkSuspendsAudio, onSilenceWaitOverride, otherAudioSilent,
+  silenceWaitOverridden, withAudioSuspended } from "../audio-suspension.js";
 import { waitForAudioTime } from "../audio-readiness.js";
 import { getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "../runtime-diagnostics.js";
 
@@ -157,9 +158,19 @@ const COMMIT_ATTEMPTS = 5;
 const SILENCE_RETRY_MS = 50;
 const commitAttempts = new Map();
 const waitingForSilence = new Set();
+// Banks staged in a worklet, waiting to be switched in: Load Now commits them
+// without waiting for the worklet to report its own silence.
+const stagedRequests = new Map();
+// A commit in progress: a second one for the same request would wait for an
+// answer the worklet never sends, holding audio paused on WebKit.
+const committingRequests = new Set();
+onSilenceWaitOverride(() => {
+  for (const [requestId, { node, context }] of stagedRequests) commitStagedBank(node, context, requestId);
+});
 function commitStagedBank(node, context, requestId) {
-  if (retiringNodes.has(node)) return;
-  if (!otherAudioSilent()) {
+  if (retiringNodes.has(node) || committingRequests.has(requestId)) return;
+  const overridden = silenceWaitOverridden();
+  if (!overridden && !otherAudioSilent()) {
     if (!waitingForSilence.has(requestId)) {
       waitingForSilence.add(requestId);
       recordAudioRuntime("fluidsynth-commit-waiting-for-silence", { requestId });
@@ -169,7 +180,10 @@ function commitStagedBank(node, context, requestId) {
     return;
   }
   waitingForSilence.delete(requestId);
-  recordAudioRuntime("fluidsynth-suspended-commit", { requestId, paused: heavyWorkSuspendsAudio() });
+  if (overridden) endSilenceOverride();
+  committingRequests.add(requestId);
+  recordAudioRuntime("fluidsynth-suspended-commit", { requestId, paused: heavyWorkSuspendsAudio(),
+    ...(overridden ? { loadNow: true } : {}) });
   let done;
   void withAudioSuspended(async () => {
     // FluidSynth may have been turned off or replaced while audio was being
@@ -179,7 +193,11 @@ function commitStagedBank(node, context, requestId) {
       COMMIT_RESULT_TYPES.includes(data.type), false, 60000);
     node.port.postMessage({ type: "commit-pending-soundfont", requestId });
     await done;
-  }, [context]).then(() => commitAttempts.delete(requestId), error => {
+  }, [context]).then(() => {
+    committingRequests.delete(requestId);
+    commitAttempts.delete(requestId);
+  }, error => {
+    committingRequests.delete(requestId);
     if (error?.name !== "AudioSuspendFailedError" || retiringNodes.has(node)) {
       commitAttempts.delete(requestId);
       return; // The load request reports its own failure.
@@ -823,9 +841,10 @@ export async function getFluidSynthEngine(canLoadColdBank, { signal, onWaitingFo
 }
 
 export async function waitForColdBankGap(canLoad, signal, onWaiting, onReady) {
-  if (!canLoad || canLoad()) return;
+  if (!canLoad || canLoad() || silenceWaitOverridden()) return;
   onWaiting?.();
   do {
+    if (silenceWaitOverridden()) break;
     signal?.throwIfAborted();
     await new Promise((resolve, reject) => {
       const abort = () => { clearTimeout(timer); reject(signal.reason); };
@@ -836,7 +855,7 @@ export async function waitForColdBankGap(canLoad, signal, onWaiting, onReady) {
       signal?.addEventListener("abort", abort, { once: true });
     });
     signal?.throwIfAborted();
-  } while (!canLoad());
+  } while (!canLoad() && !silenceWaitOverridden());
   onReady?.();
 }
 
@@ -939,11 +958,13 @@ async function loadBankIntoEngine(active, file, {
           if (data.type === "soundfont-waiting" && data.requestId === requestId) onWaitingForSilence?.();
         } });
       node.port.postMessage({ type: "make-soundfont-room", fileBytes, requestId, commitOnRequest: true });
+      stagedRequests.set(requestId, { node, context: active.context });
       try {
         const result = await room;
         if (result.type === "soundfont-switch-error") throw new Error(result.message || "The SoundFont could not be loaded.");
         if (!result.fits) throw new Error("SoundFont memory budget exceeded.");
       } finally {
+        stagedRequests.delete(requestId);
         if (signal?.aborted) node.port.postMessage({ type: "cancel-pending-soundfont", requestId });
       }
     };
@@ -979,6 +1000,7 @@ async function loadBankIntoEngine(active, file, {
         if (data?.type === "soundfont-waiting" && matchRequest(data)) onWaitingForSilence?.();
         if (data?.type === "soundfont-staged" && matchRequest(data)) {
           stage("transfer");
+          stagedRequests.set(requestId, { node, context: active.context });
           if (!prepareOnly) active.pendingSoundfont = { source, cacheKey, requestId, preferredPreset: requestedPreset };
         }
       },
@@ -999,6 +1021,7 @@ async function loadBankIntoEngine(active, file, {
       }
       throw error;
     } finally {
+      stagedRequests.delete(requestId);
       markSoundfontLoad(null);
       if (active.pendingSoundfont?.requestId === requestId) active.pendingSoundfont = null;
     }

@@ -10,7 +10,7 @@ import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, muteFluidSyn
   panicFluidSynth, peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { needsMobileBackgroundRecovery } from "./background-policy.js";
 import { serviceWorkerDiagnostics } from "./report-environment.js";
-import { audioSuspensionFor, onAudioResumeFailed, registerAudioContextProvider, registerSilenceCheck } from "./audio-suspension.js";
+import { audioSuspensionFor, isWebKitAudio, onAudioResumeFailed, registerAudioContextProvider, registerSilenceCheck } from "./audio-suspension.js";
 import { canLoadColdSoundfont } from "./fluidsynth/performance-banks.js";
 
 // Engine errors are full sentences; the status line adds its own full stop.
@@ -41,6 +41,26 @@ export function needsInitialAudioStart(synth, settings = {}, soundfontLookupComp
     output.audioBackend === "fluidsynth" && !ready("fluidsynth"));
 }
 
+// Automatic wake: a desktop browser other than WebKit lets a page that has
+// already been clicked resume or restart its audio without another gesture.
+// Mobile devices and WebKit keep asking for a tap.
+export function canWakeAudioWithoutGesture(device = globalThis.navigator) {
+  return !needsMobileBackgroundRecovery() && !isWebKitAudio(device) &&
+    device?.userActivation?.hasBeenActive !== false;
+}
+// After a reload the page has not been clicked, but the browser may still let
+// audio run: Chromium keeps a click across a reload of the same site, and a
+// site may be allowed to autoplay. Audio contexts that already run show it.
+// On desktop browsers other than WebKit, true means audio can start now;
+// false means it needs a gesture (or nothing to judge by yet).
+export function audioRunsWithoutGesture(contexts, device = globalThis.navigator) {
+  if (needsMobileBackgroundRecovery() || isWebKitAudio(device)) return false;
+  return contexts.length > 0 && contexts.every(context => context?.state === "running");
+}
+// An automatic wake shows its banner only if it takes longer than this. A
+// healthy context resumes and passes recovery's checks in about 300 ms.
+export const AUTO_WAKE_QUIET_MS = 500;
+
 export default function useAudioRecovery(synthRef, keysRef, settings = {}, initialiseRef, engineLifecycleRef) {
   const recorder = useRef(null);
   if (!recorder.current) recorder.current = createAudioRecovery();
@@ -60,12 +80,39 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
   lastReadiness.current = needsStartForBanner;
   const [, refreshReadiness] = useReducer(value => value + 1, 0);
   const [restoring, setRestoring] = useState(false);
+  // A quiet automatic wake is running and has not yet announced itself: the
+  // banner stays hidden, even though contexts read as needing a start.
+  const [waking, setWaking] = useState(false);
   const dismiss = useCallback(() => {
     recorder.current.record("alert-dismissed");
     setStatus("");
   }, [setStatus]);
   const busy = useRef(false);
   const retryRequested = useRef(false);
+  // restore() is defined below the watchdog effect that calls it.
+  const restoreRef = useRef(null);
+  // One automatic attempt per incident: after it fails, ask for a tap until
+  // audio is healthy again or the page returns to the foreground.
+  const autoWakeFailed = useRef(false);
+  // Audio stopped or stalled: restart it now if the browser allows that
+  // without a gesture, otherwise (or if that fails) ask for a tap.
+  const requestRestart = useCallback((reason) => {
+    if (busy.current) return;
+    if (autoWakeFailed.current || initialiseRef?.current?.needed?.() || !canWakeAudioWithoutGesture()) {
+      setStatus(TAP_TO_RESTART, "stopped");
+      return;
+    }
+    const startedAt = performance.now();
+    recorder.current.record("auto-wake-start", { reason });
+    void Promise.resolve(restoreRef.current?.({ quiet: true })).then(ok => {
+      recorder.current.record("auto-wake-result", { reason, ok: ok === true,
+        durationMs: Math.round(performance.now() - startedAt) });
+      if (ok !== true) {
+        autoWakeFailed.current = true;
+        setStatus(TAP_TO_RESTART, "stopped");
+      }
+    });
+  }, [setStatus, initialiseRef]);
   const startupFailed = useCallback((backend, error) => {
     const message = withoutFinalStop(String(error.message ?? error));
     recorder.current.record("engine-startup-failed", { backend, error: message });
@@ -142,16 +189,25 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       }
       else if (wasHidden || event.persisted) {
         wasHidden = false;
+        // A return to the foreground earns a fresh automatic attempt.
+        autoWakeFailed.current = false;
         if (needsMobileBackgroundRecovery() && log.snapshot(synthRef.current).length)
           setStatus(TAP_TO_RESTART, "stopped");
-        else if (log.snapshot(synthRef.current, log.playbackOutputs(synthRef.current)).some(output =>
-          ["suspended", "interrupted", "closed"].includes(
-            (output.audioContext ?? output.engine?.audioContext)?.state)))
-          setStatus(TAP_TO_RESTART, "stopped");
+        else if (playbackStopped()) requestRestart(event.type);
       }
-      if (!document.hidden && log.needsRestore(synthRef.current) && !busy.current)
-        setStatus(TAP_TO_RESTART, "stopped");
+      if (!document.hidden && log.needsRestore(synthRef.current)) requestRestart("muted");
     };
+    // Some contexts stop while the page stays visible (sleep, an output
+    // device change): check again whenever the window regains focus.
+    const playbackStopped = () =>
+      log.snapshot(synthRef.current, log.playbackOutputs(synthRef.current)).some(output =>
+        ["suspended", "interrupted", "closed"].includes(
+          (output.audioContext ?? output.engine?.audioContext)?.state));
+    const focus = () => {
+      if (document.hidden || busy.current || initialiseRef?.current?.needed?.()) return;
+      if (playbackStopped() || log.needsRestore(synthRef.current)) requestRestart("focus");
+    };
+    window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", lifecycle);
     window.addEventListener("pagehide", lifecycle);
     window.addEventListener("pageshow", lifecycle);
@@ -177,8 +233,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         reportedStartupErrors = startupErrors;
         startupFailed("Built-in audio", new Error(startupErrors));
       }
-      if (log.needsRestore(synthRef.current) && !busy.current)
-        setStatus(TAP_TO_RESTART, "stopped");
+      if (log.needsRestore(synthRef.current)) requestRestart("muted");
       const next = new Map();
       let allHealthy = outputs.length > 0;
       // The watchdog's block on a context lifts on that context's own clock
@@ -231,8 +286,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           if (contextFailed && liveContext) blockAudioAttacks(liveContext, "watchdog");
           // Before the first gesture, suspension is normal browser policy,
           // not an interruption requiring a recovery popup.
-          if (!busy.current && !initialiseRef?.current?.needed?.())
-            setStatus(TAP_TO_RESTART, "stopped");
+          if (!initialiseRef?.current?.needed?.()) requestRestart("watchdog");
           log.record("audio-needs-attention", {
             backend: output.backend,
             context,
@@ -248,6 +302,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           !engineLifecycleRef?.current?.loading && !startupErrors &&
           !initialiseRef?.current?.needed?.() &&
           !awaitingStart) {
+        autoWakeFailed.current = false;
         setStatus("");
       } else if (!children.length && !awaitingStart && !busy.current) {
         setNotice(previous => previous.status === TAP_TO_RESTART
@@ -264,15 +319,16 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       document.removeEventListener("visibilitychange", lifecycle);
       window.removeEventListener("pagehide", lifecycle);
       window.removeEventListener("pageshow", lifecycle);
+      window.removeEventListener("focus", focus);
     };
-  }, [setStatus, synthRef, initialiseRef, engineLifecycleRef, startupFailed, needsStart]);
+  }, [setStatus, synthRef, initialiseRef, engineLifecycleRef, startupFailed, needsStart, requestRestart]);
   // A context that did not resume after a SoundFont load needs a restart now,
   // not at the next watchdog sample. The loaded bank itself is kept.
   useEffect(() => onAudioResumeFailed(contexts => {
     for (const context of contexts) blockAudioAttacks(context, "watchdog");
     recorder.current.record("resume-after-load-failed", { contexts: contexts.map(context => context.state) });
-    if (!busy.current) setStatus(TAP_TO_RESTART, "stopped");
-  }), [setStatus]);
+    requestRestart("resume-after-load-failed");
+  }), [requestRestart]);
   // Heavy worklet work (SoundFont loads) suspends every engine's context.
   useEffect(() => registerAudioContextProvider(() => {
     const contexts = [];
@@ -286,7 +342,10 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
   // recent keys, no sounding sequence notes, no voices or tails on DSF,
   // samples or SuperSonic. FluidSynth's worklet checks its own output.
   useEffect(() => registerSilenceCheck(() => canLoadColdSoundfont(keysRef.current)), [keysRef]);
-  const restore = useCallback(async ({ forceRecreate = false, cycleOnStart = false } = {}) => {
+  // quiet: an automatic wake. Its banner appears only if it takes longer than
+  // AUTO_WAKE_QUIET_MS, and a failure returns false for the caller to ask for
+  // a tap instead of reporting it.
+  const restore = useCallback(async ({ forceRecreate = false, cycleOnStart = false, quiet = false } = {}) => {
     if (busy.current) {
       // Serialize retries: concurrent context/worklet replacements can orphan
       // voices. Repeated taps coalesce into one fresh attempt, not a no-op.
@@ -296,8 +355,19 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     }
     busy.current = true;
     const starting = !!initialiseRef?.current?.needed?.();
-    setRestoring(true);
-    setStatus(starting ? "Starting audio…" : "Restoring audio…", "starting");
+    const notice = starting ? "Starting audio…" : "Restoring audio…";
+    // restoring also makes the banner say "Starting audio…": a quiet attempt
+    // shows neither until it has taken AUTO_WAKE_QUIET_MS.
+    const announce = () => {
+      setWaking(false);
+      setRestoring(true);
+      setStatus(notice, "starting");
+    };
+    let noticeTimer;
+    if (quiet) {
+      setWaking(true);
+      noticeTimer = setTimeout(announce, AUTO_WAKE_QUIET_MS);
+    } else announce();
     try {
       keysRef.current?.recoverCanvas?.();
       let startupErrors = [];
@@ -343,15 +413,23 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           output.audioContext?.state === "running").map(output => output.backend)
         : results.filter(result => result.ok).map(result => result.backend);
       keysRef.current?.rejoinRecoveredAudio?.(recoveredBackends);
-      if (startupErrors.length)
+      const ok = !startupErrors.length && !failed.length;
+      clearTimeout(noticeTimer);
+      if (ok) {
+        autoWakeFailed.current = false;
+        setStatus("");
+      } else if (quiet) return false;
+      else if (startupErrors.length)
         setStatus(`Audio could not start: ${[...new Set(startupErrors.map(withoutFinalStop))].join("; ")}.`, "failed");
-      else if (failed.length) setStatus(`Couldn't restore ${failed.map((result) => result.backend).join(", ")}.`, "failed");
-      else setStatus("");
-      return !startupErrors.length && !failed.length;
+      else setStatus(`Couldn't restore ${failed.map((result) => result.backend).join(", ")}.`, "failed");
+      return ok;
     } catch (error) {
       recorder.current.record("recovery-error", { error: String(error.message ?? error) });
+      if (quiet) return false;
       setStatus(`Audio recovery failed: ${withoutFinalStop(error.message ?? error)}.`, "failed");
     } finally {
+      clearTimeout(noticeTimer);
+      setWaking(false);
       busy.current = false;
       setRestoring(false);
       if (retryRequested.current) {
@@ -360,6 +438,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       }
     }
   }, [setStatus, synthRef, keysRef, initialiseRef, needsStart]);
+  restoreRef.current = restore;
   const restartFluidSynthWorklet = useCallback(async () => {
     if (busy.current) throw new Error("Another audio recovery is already in progress");
     const outputs = synthRef.current?.childSynths?.() ?? [synthRef.current];
@@ -435,6 +514,6 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     report.serviceWorker = await serviceWorkerDiagnostics();
     saveAudioReport(report);
   }, [synthRef, keysRef, settings]);
-  return { status, kind, restoring, restore, restartFluidSynthWorklet, save, dismiss, startupFailed, needsStartForBanner,
+  return { status, kind, restoring, waking, restore, restartFluidSynthWorklet, save, dismiss, startupFailed, needsStartForBanner,
     needsStart };
 }

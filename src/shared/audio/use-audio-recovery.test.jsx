@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
-import useAudioRecovery, { needsInitialAudioStart } from "./use-audio-recovery.js";
+import useAudioRecovery, { audioRunsWithoutGesture, needsInitialAudioStart } from "./use-audio-recovery.js";
 import { withAudioSuspended } from "./audio-suspension.js";
 import { audioAttackAllowed } from "./attack-gate.js";
 import { setLatencyMeasurementEnabled } from "./runtime-diagnostics.js";
@@ -221,9 +221,84 @@ it.each([false, true])("only preemptively mutes mobile audio when hidden (mobile
       context.state = "suspended";
       hidden.mockReturnValue(false);
       act(() => document.dispatchEvent(new Event("visibilitychange")));
-      expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
+      // Desktop first tries to restart on its own; this context cannot be
+      // resumed, so only then does it ask for a tap.
+      expect(screen.getByTestId("status").textContent).toBe("");
+      await vi.waitFor(() =>
+        expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart."));
     }
   } finally { cleanup(); ua.mockRestore(); hidden.mockRestore(); }
+});
+
+// A context whose clock runs while it is running.
+const resumableContext = (state = "suspended") => {
+  let time = 1;
+  const context = { state, baseLatency: 0, outputLatency: 0,
+    suspend: vi.fn(async () => { context.state = "suspended"; }),
+    resume: vi.fn(async () => { context.state = "running"; }) };
+  Object.defineProperty(context, "currentTime", { get: () => (context.state === "running" ? (time += 0.01) : time) });
+  return context;
+};
+const wakeableSynth = (context) => ({ audioBackend: "supersonic", getAudioContext: () => context,
+  getDiagnostics: () => ({ audioContext: context }), muteForRecovery: vi.fn(), allSoundOff: vi.fn(),
+  fadeAfterRecovery: vi.fn(), ensureAwake: vi.fn(async () => {}) });
+
+it("restarts a desktop context on its own when the page returns, without asking for a tap", async () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const context = resumableContext("running");
+  const synth = wakeableSynth(context);
+  const statuses = [];
+  const wakings = [];
+  function Harness() {
+    const recovery = useAudioRecovery({ current: synth }, { current: null }, {});
+    statuses.push(recovery.status);
+    wakings.push(recovery.waking);
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  try {
+    render(<Harness />);
+    hidden.mockReturnValue(true);
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    context.state = "suspended";
+    hidden.mockReturnValue(false);
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await vi.waitFor(() => expect(context.state).toBe("running"));
+    await vi.waitFor(() => expect(synth.fadeAfterRecovery).toHaveBeenCalled());
+    expect(context.resume).toHaveBeenCalled();
+    expect(statuses).not.toContain("Audio stopped. Tap anywhere to restart.");
+    // Quiet: it reports a wake in progress (the app hides the banner) and
+    // does not announce itself within AUTO_WAKE_QUIET_MS.
+    expect(wakings).toContain(true);
+    expect(statuses).not.toContain("Restoring audio…");
+    await vi.waitFor(() => expect(wakings.at(-1)).toBe(false));
+    expect(screen.getByTestId("status").textContent).toBe("");
+  } finally { cleanup(); ua.mockRestore(); hidden.mockRestore(); }
+});
+
+it("asks for a tap at once when the page has never been clicked or on mobile", async () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  for (const [agent, activation] of [["Windows NT Chrome/131", { hasBeenActive: false }], ["iPhone", undefined]]) {
+    const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+    Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true });
+    const context = resumableContext("running");
+    const synth = wakeableSynth(context);
+    function Harness() {
+      const recovery = useAudioRecovery({ current: synth }, { current: null }, {});
+      return <span data-testid="status">{recovery.status}</span>;
+    }
+    try {
+      render(<Harness />);
+      hidden.mockReturnValue(true);
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      context.state = "suspended";
+      hidden.mockReturnValue(false);
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
+      expect(context.resume).not.toHaveBeenCalled();
+    } finally { cleanup(); ua.mockRestore(); delete navigator.userActivation; }
+  }
+  hidden.mockRestore();
 });
 
 it("prepares first startup without rebuilding the freshly initialised engines", async () => {
@@ -531,4 +606,17 @@ it("restarts only FluidSynth on its existing context without startup or context 
   await act(async () => { await expect(recovery.restartFluidSynthWorklet()).rejects.toThrow("Restart failed"); });
   expect(synth.forceAudioRebuild).toHaveBeenCalledTimes(2);
   expect(context.resume).not.toHaveBeenCalled();
+});
+
+it("starts audio after a reload only where its contexts already run, on desktop outside WebKit", () => {
+  const chrome = { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", maxTouchPoints: 0 };
+  const running = { state: "running" };
+  const suspended = { state: "suspended" };
+  expect(audioRunsWithoutGesture([running, running], chrome)).toBe(true);
+  expect(audioRunsWithoutGesture([running, suspended], chrome)).toBe(false);
+  expect(audioRunsWithoutGesture([], chrome)).toBe(false);
+  expect(audioRunsWithoutGesture([running], { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", maxTouchPoints: 0 })).toBe(false);
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+  try { expect(audioRunsWithoutGesture([running], { userAgent: "iPhone" })).toBe(false); }
+  finally { ua.mockRestore(); }
 });

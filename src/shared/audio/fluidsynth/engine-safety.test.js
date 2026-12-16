@@ -210,6 +210,46 @@ it("holds a bank switch until every other engine is silent, without pausing audi
   } finally { unregister(); }
 });
 
+it("Load Now commits a staged bank at once, while notes still sound, and only once", async () => {
+  const { nodes, fluid } = await setup();
+  const { registerSilenceCheck, overrideSilenceWait, silenceWaitOverridden, setAudioSuspensionPolicy } =
+    await import("../audio-suspension.js");
+  setAudioSuspensionPolicy(false);
+  const unregister = registerSilenceCheck(() => false);
+  try {
+    const engine = await fluid.getFluidSynthEngine();
+    const source = { name: "next.sf2", url: "https://example.com/next.sf2", arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) };
+    const load = fluid.loadFluidSynthSoundFont(source, {});
+    await vi.waitFor(() => expect(engine.pendingSoundfont).toBeTruthy());
+    const [request] = nodes[0].port.postMessage.mock.lastCall;
+    const sent = type => nodes[0].port.postMessage.mock.calls.map(([message]) => message).filter(message => message.type === type);
+    // The worklet has not reported its own silence, and other engines sound.
+    overrideSilenceWait();
+    await vi.waitFor(() => expect(sent("commit-pending-soundfont")).toEqual([
+      expect.objectContaining({ requestId: request.requestId })]));
+    // The commit ends the override; a late ready report does not commit twice.
+    expect(silenceWaitOverridden()).toBe(false);
+    nodes[0].emit({ type: "soundfont-commit-ready", requestId: request.requestId });
+    expect(sent("commit-pending-soundfont")).toHaveLength(1);
+    nodes[0].emit({ type: "soundfont-loaded", requestId: request.requestId, soundfontId: 1,
+      presets: [{ bank: 0, program: 0, name: "Piano" }] });
+    await load;
+  } finally { unregister(); setAudioSuspensionPolicy(null); }
+});
+
+it("Load Now ends the wait for a gap before a load", async () => {
+  const { fluid } = await setup();
+  const { overrideSilenceWait, endSilenceOverride } = await import("../audio-suspension.js");
+  const onReady = vi.fn();
+  const wait = fluid.waitForColdBankGap(() => false, undefined, vi.fn(), onReady);
+  await new Promise(resolve => setTimeout(resolve, 60));
+  expect(onReady).not.toHaveBeenCalled();
+  overrideSilenceWait();
+  await wait;
+  expect(onReady).toHaveBeenCalledOnce();
+  endSilenceOverride();
+});
+
 it("commits a bank without pausing other audio outside WebKit", async () => {
   const { context, nodes, fluid } = await setup();
   const { setAudioSuspensionPolicy, audioSuspendedForWork } = await import("../audio-suspension.js");

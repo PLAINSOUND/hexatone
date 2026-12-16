@@ -244,6 +244,20 @@ describe("built-in audio recovery", () => {
     expect(log.snapshot(synth)).toHaveLength(1);
     expect((await log.restore(synth))[0]).toMatchObject({ backend: "supersonic", ok: true });
   });
+  it("does not wait for a parked engine before returning the playing engine's result", async () => {
+    let finishParked;
+    const parked = backend("supersonic", vi.fn(() => new Promise(resolve => { finishParked = resolve; })));
+    const playing = backend("dsf");
+    const synth = { childSynths: () => [playing], getRecoveryOutputs: () => [playing, parked] };
+    const log = createAudioRecovery();
+    const results = await log.restore(synth);
+    expect(results.map(result => result.backend)).toEqual(["dsf"]);
+    expect(parked.forceAudioRebuild).toHaveBeenCalledOnce();
+    finishParked();
+    await vi.waitFor(() => expect(log.report(synth).events.some(event =>
+      event.name === "parked-recovery-result" && event.backend === "supersonic" && event.ok)).toBe(true));
+  });
+
   it("downloads a JSON report and releases its temporary URL", async () => {
     vi.useFakeTimers();
     const create = vi.fn(() => "blob:report");

@@ -8,6 +8,7 @@ import { useSoundRecallState } from "./use-sound-session.js";
 import { findSound, loadUserSounds, restoreSelection } from "../persistence/user-sounds.js";
 import { readySoundfontRecall } from "./fluidsynth/soundfont-source.js";
 import AudioRecoveryAlert from "./recovery-alert.jsx";
+import { overrideSilenceWait } from "./audio-suspension.js";
 
 export default function MissingSoundfontAlert({ enabled = true, deferMissing = false, startingAudio, waitingForRestore, lookupComplete, recall, onReleaseSustain, onLoadSoundfonts, onDisableFluidSynth, children }) {
   const state = useSoundRecallState(recall);
@@ -52,6 +53,8 @@ export default function MissingSoundfontAlert({ enabled = true, deferMissing = f
     onReleaseSustain={waiting ? onReleaseSustain : undefined}
     message={progress ?? (overBudget ? state.message : missingMessage)}
     onDismiss={() => manual ? recall.setManualLoadProgress(null) : recall.dismissBankNotice(revision)}>
+    {/* Load the waiting SoundFont now, although notes still sound. */}
+    {waiting && <button type="button" onClick={overrideSilenceWait}>Load Now</button>}
     {missing && !progress && onLoadSoundfonts && <button type="button" onClick={() => {
       recall.dismissBankNotice(revision);
       onLoadSoundfonts();

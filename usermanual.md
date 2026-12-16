@@ -492,7 +492,7 @@ Before a performance, load your banks and check `Memory` (used of the budget). `
 
 If a sound needs a SoundFont that this browser doesn't have, a notice offers `Load SoundFonts`, `Don't use FluidSynth`, or `Dismiss`. After `Don't use FluidSynth`, sounds still load with their other layers, and `Built-in & User Sounds` names the SoundFont each would use. Turning `Use FluidSynth Sounds` on again ends this.
 
-Selecting a sound chooses its bank automatically when available. With `Change patches immediately and rearticulate` off (the default), new notes use the new patch and held notes finish with their old timbre. Turn it on to retrigger held notes once the new sound is ready. If a bank still has to load, release the notes or use `Release Sustain` in the alert.
+Selecting a sound chooses its bank automatically when available. With `Change patches immediately and rearticulate` off (the default), new notes use the new patch and held notes finish with their old timbre. Turn it on to retrigger held notes once the new sound is ready. If a bank still has to load, release the notes or use `Release Sustain` in the alert, or use `Load Now` to load it while notes sound (other sounds may click or briefly stop).
 
 Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth`, left of the checkbox, frees its memory and hides the rest of the player until FluidSynth is turned on again. While FluidSynth is off and its section is collapsed, the bank library is hidden too; expand the section to reach it. On restart, the player reloads the previously resident banks from browser copies. Enable `Keep downloaded SoundFonts` to retain browser copies across reloads. When it is off, keep a file on your device if you need it later.
 
@@ -518,7 +518,7 @@ See the [Developer Quickstart](./DEVELOPER_QUICKSTART.md) for local setup, and [
 
 ### Audio Recovery
 
-If audio has not started or has stopped, for example after the device sleeps, the audio banner asks you to tap anywhere; the next tap or key press starts it. If an engine fails to start, the banner offers `Retry` and `Report`, which saves diagnostics. `Dismiss` hides the banner.
+If audio has not started or has stopped, for example after the device sleeps, the audio banner asks you to tap anywhere; the next tap or key press starts it. In a desktop browser other than Safari, audio that stops after you have used the page restarts on its own when you return to it, and the banner appears only if that fails. After a reload, audio and the remembered SoundFont start without a tap when the browser allows the site to play sound; otherwise the banner asks for one. If an engine fails to start, the banner offers `Retry` and `Report`, which saves diagnostics. `Dismiss` hides the banner.
 
 ### MIDI Setup
 

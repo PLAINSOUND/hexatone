@@ -221,3 +221,24 @@ describe("WebKit-only pause", () => {
     } finally { setAudioSuspensionPolicy(null); }
   });
 });
+
+describe("Load Now (silence wait override)", () => {
+  it("lasts for one load's waits, tells listeners, and can be ended", async () => {
+    vi.useFakeTimers();
+    const { overrideSilenceWait, silenceWaitOverridden, endSilenceOverride, onSilenceWaitOverride, SILENCE_OVERRIDE_MS } =
+      await import("./audio-suspension.js");
+    const listener = vi.fn();
+    const stop = onSilenceWaitOverride(listener);
+    try {
+      expect(silenceWaitOverridden()).toBe(false);
+      overrideSilenceWait();
+      expect(listener).toHaveBeenCalledOnce();
+      expect(silenceWaitOverridden()).toBe(true);
+      vi.advanceTimersByTime(SILENCE_OVERRIDE_MS + 1);
+      expect(silenceWaitOverridden()).toBe(false);
+      overrideSilenceWait();
+      endSilenceOverride();
+      expect(silenceWaitOverridden()).toBe(false);
+    } finally { stop(); vi.useRealTimers(); }
+  });
+});

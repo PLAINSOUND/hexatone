@@ -63,6 +63,20 @@ it("offers sustain release while waiting and removes the action when loading beg
   expect(screen.getByRole("status").textContent).toContain("Organ.sf2");
 });
 
+it("offers Load Now while waiting for notes to end, and not once loading begins", async () => {
+  const { silenceWaitOverridden, endSilenceOverride } = await import("./audio-suspension.js");
+  const recall = { state: { phase: "waiting", revision: 1 }, changes: new EventTarget() };
+  render(<MissingSoundfontAlert recall={recall} />);
+  fireEvent.click(screen.getByRole("button", { name: "Load Now" }));
+  expect(silenceWaitOverridden()).toBe(true);
+  endSilenceOverride();
+  act(() => {
+    recall.state = { ...recall.state, phase: "loading", name: "Organ.sf2" };
+    recall.changes.dispatchEvent(new Event("change"));
+  });
+  expect(screen.queryByRole("button", { name: "Load Now" })).toBeNull();
+});
+
 it("identifies a cold restore waiting on held notes during startup", () => {
   const recall = { state: null, changes: new EventTarget() };
   const release = vi.fn();

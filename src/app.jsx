@@ -67,7 +67,7 @@ import { parseExactInterval } from "./shared/tuning/interval.js";
 
 import useSynthWiring from "./shared/audio/use-synth-wiring.js";
 import { createTransportClock } from "./sequencer_tab/transport/transport-clock.js";
-import useAudioRecovery from "./shared/audio/use-audio-recovery.js";
+import useAudioRecovery, { audioRunsWithoutGesture } from "./shared/audio/use-audio-recovery.js";
 import { needsMobileBackgroundRecovery } from "./shared/audio/background-policy.js";
 import useScreenWakeLock from "./shared/ui/use-screen-wake-lock.js";
 import MissingSoundfontAlert from "./shared/audio/missing-soundfont-alert.jsx";
@@ -1362,6 +1362,32 @@ const App = () => {
       window.removeEventListener("keydown", wake, true);
     };
   }, [ready, userHasInteracted, usesSharedAudio, usesLocalSuperSonic, primeAudioFromUserInteraction]);
+  // After a reload the browser may already let audio run (see
+  // audioRunsWithoutGesture). Then start it, and restore the remembered
+  // SoundFont, as the first click would, instead of asking for a tap. Engines
+  // and the SoundFont lookup come up over the first seconds: look for 10 s.
+  const autoStartTriedRef = useRef(false);
+  useEffect(() => {
+    if (!ready || userHasInteracted || autoStartTriedRef.current) return undefined;
+    let timer;
+    let checks = 0;
+    const check = () => {
+      const contexts = [peekSharedAudioContext(),
+        ...(synthRef.current?.childSynths?.() ?? [synthRef.current]).map(output => {
+          try { return output?.getAudioContext?.(); } catch { return null; }
+        })].filter(Boolean);
+      if (audioRunsWithoutGesture([...new Set(contexts)]) && audioRecovery.needsStart()) {
+        autoStartTriedRef.current = true;
+        void primeAudioFromUserInteraction();
+        return;
+      }
+      if (++checks < 40) timer = setTimeout(check, 250);
+    };
+    check();
+    return () => clearTimeout(timer);
+    // audioRecovery.needsStart reads current settings through a ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, userHasInteracted, primeAudioFromUserInteraction]);
   initialiseAudioRef.current = async (signal) => {
     // Begin shared-context activation on the original Restore gesture.
     await primeAudioFromUserInteraction();
@@ -6037,7 +6063,8 @@ const App = () => {
   // Engines still loading or waking: say so instead of asking for Retry.
   const audioStarting = audioWaking || audioRecovery.restoring || enginesLoading > 0 ||
     restoringLocalSoundfont || audioSettling;
-  const audioBanner = audioBannerState({
+  // A quiet automatic wake (desktop) shows nothing unless it takes a while.
+  const audioBanner = audioRecovery.waking && !soundfontRecoveryChoice ? null : audioBannerState({
     choice: soundfontRecoveryChoice?.message,
     status: audioRecovery.status, kind: audioRecovery.kind,
     starting: audioStarting, startPrompt: safariStartPrompt, beforeGesture: !userHasInteracted,
