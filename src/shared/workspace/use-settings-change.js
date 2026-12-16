@@ -304,7 +304,16 @@ const useSettingsChange = (
       // Compute name before setSettings so we can pass it to onUserScaleEdit
       // synchronously — setSettings is async (batched), so we derive the name
       // from the current settings snapshot rather than waiting for the update.
-      const newScale = value;
+      // value: the new scale, or divideScale's result ({ scale, fundamental,
+      // heji_anchor_*, note_names }) which also keeps the chosen degree's frequency and
+      // spelling (see hexatone_tab/scale/divide-scale.js).
+      const divided = Array.isArray(value) ? { scale: value } : (value ?? {});
+      const newScale = divided.scale ?? [];
+      const anchorPatch = {};
+      if (Number.isFinite(divided.fundamental) && divided.fundamental > 0)
+        anchorPatch.fundamental = divided.fundamental;
+      for (const key of ["heji_anchor_ratio", "heji_anchor_label", "heji_anchor_root_label"])
+        if (typeof divided[key] === "string") anchorPatch[key] = divided[key];
       const equivSteps =
         Array.isArray(newScale) && newScale.length > 0 ? newScale.length : s.equivSteps || 1;
       const { rSteps, drSteps } = deriveImportedLayoutSteps(equivSteps);
@@ -319,11 +328,14 @@ const useSettingsChange = (
       const equaveForDesc = isOctave ? "Octave" : `${equaveValue} cents`;
       const newName = `${equivSteps}ed${equaveForName}`;
       const newDescription = `${equaveForDesc} divided into ${equivSteps} equal steps`;
-      const newNoteNames = newScale.map(
-        (_, i) => newScale[(i - 1 + newScale.length) % newScale.length],
-      );
+      // Derived HEJI spellings when divideScale gives them; else cents.
+      const newNoteNames =
+        Array.isArray(divided.note_names) && divided.note_names.length === newScale.length
+          ? [...divided.note_names]
+          : newScale.map((_, i) => newScale[(i - 1 + newScale.length) % newScale.length]);
       setSettings((prev) => ({
         ...prev,
+        ...anchorPatch,
         scale: newScale,
         equivSteps,
         name: newName,

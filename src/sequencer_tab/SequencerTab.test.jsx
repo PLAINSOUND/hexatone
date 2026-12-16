@@ -1293,8 +1293,9 @@ describe("Sequencer", () => {
     );
     globalThis.IntersectionObserver = originalIntersectionObserver;
 
-    expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(1);
     const stickySaveRow = document.querySelector(".sequencer-fieldset__save-row");
+    expect(stickySaveRow?.querySelector("button")?.textContent).toBe("Save User Sequence");
     expect(stickySaveRow?.querySelector(".sequencer-fieldset__save-status")?.textContent).toBe(
       "Edited",
     );

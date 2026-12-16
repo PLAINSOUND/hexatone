@@ -165,8 +165,10 @@ a:hover {
 
 /* Scroll clearance lets the last controls in every workspace move above the
    fixed OCT/SUSTAIN/MODULATION controls at the bottom of the screen. */
+/* Scroll room below every tab's last item, so it can scroll clear of the
+   floating Master Volume bar (3.75rem up, ~1.75rem tall) with a 1rem gap. */
 #sidebar-spacer {
-  height: 3.5em;
+  height: 6em;
 }
 
 /* Phone portrait: sidebar slides down from top */

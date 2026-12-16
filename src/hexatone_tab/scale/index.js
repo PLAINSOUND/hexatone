@@ -10,7 +10,7 @@ import Colors from "./colors.js";
 import KeyLabels from "./key-labels.js";
 import ScaleTable from "./scale-table/index.js";
 import ScalaImport from "./scala-import.js";
-import { settingsToAbletonScala, parseScalaInterval } from "../../shared/tuning/parse-scale.js";
+import { settingsToAbletonScala } from "../../shared/tuning/parse-scale.js";
 import FundamentalTuneCell from "./fundamental-tune-cell.js";
 import FrequencyInput from "../../shared/tuning/frequency-input.js";
 import { buildAutoSelectInputProps } from "../../shared/ui/input-selection.js";
@@ -26,6 +26,9 @@ import {
   setFundamentalPreview,
 } from "../../shared/tuning/tuning-preview-runtime.js";
 import { createScaleWorkspace } from "../../shared/tuning/workspace.js";
+import { DEFAULT_DIVIDE_ANCHOR, DIVIDE_ANCHORS, divideScale } from "./divide-scale.js";
+
+const DIVIDE_ANCHOR_KEY = "hexatone_divide_anchor";
 
 const Scale = (props) => {
   const { onChange } = props;
@@ -127,6 +130,35 @@ const Scale = (props) => {
     },
     [workspace, previewState, referenceDegree, onChange],
   );
+
+  // Divide Equave / Octave keeps one degree's frequency and spelling (or the
+  // best fit); remembered on this device.
+  const [divideAnchor, setDivideAnchor] = useState(() => {
+    try {
+      const saved = localStorage.getItem(DIVIDE_ANCHOR_KEY);
+      return DIVIDE_ANCHORS.includes(saved) ? saved : DEFAULT_DIVIDE_ANCHOR;
+    } catch {
+      return DEFAULT_DIVIDE_ANCHOR;
+    }
+  });
+  const chooseDivideAnchor = (value) => {
+    setDivideAnchor(value);
+    try { localStorage.setItem(DIVIDE_ANCHOR_KEY, value); } catch { /* Storage may be unavailable. */ }
+  };
+  const divide = (which) => {
+    props.onChange("scale_divide", divideScale(
+      { ...props.settings, scale: scale.length ? scale : props.settings.scale,
+        equivSteps: effectiveEquivSteps, reference_degree: referenceDegree, fundamental },
+      { divide: which, anchor: divideAnchor,
+        hejiAnchorLabel: props.heji_anchor_label_eff ?? props.settings.heji_anchor_label,
+        hejiAnchorRatio: props.heji_anchor_ratio_eff ?? props.settings.heji_anchor_ratio },
+    ));
+  };
+
+  const showTuningSave = !props.primaryTuningSaveVisible &&
+    props.tuningSaveActionState?.visible &&
+    typeof props.tuningSaveActionState.action === "function";
+  const showEditScala = !collapsed && !importing;
 
   return (
     <fieldset data-canvas-keyboard-controls class={hasMusicalSurface ? undefined : "settings-fieldset--blank-surface"}>
@@ -262,45 +294,29 @@ const Scale = (props) => {
         </>
       )}
       {!collapsed && effectiveEquivSteps > 1 && (
-        <div class="divide-btns">
-          <button
-            type="button"
-            class="preset-action-btn"
-            onClick={() => {
-              const n = effectiveEquivSteps;
-              const equaveStr =
-                props.settings.scale && props.settings.scale[n - 1]
-                  ? props.settings.scale[n - 1]
-                  : "2/1";
-
-              const { cents: parsed, valid } = parseScalaInterval(equaveStr, "interval");
-              const equaveCents = valid ? parsed : n * 100;
-
-              const step = equaveCents / n;
-              const newScale = [];
-              for (let i = 1; i <= n; i++) {
-                newScale.push(String((i * step).toFixed(1)));
-              }
-              props.onChange("scale_divide", newScale);
-            }}
-          >
-            Divide Equave into {effectiveEquivSteps} Equal Divisions
-          </button>
-          <button
-            type="button"
-            class="preset-action-btn"
-            onClick={() => {
-              const n = effectiveEquivSteps;
-              const step = 1200 / n;
-              const newScale = [];
-              for (let i = 1; i <= n; i++) {
-                newScale.push(String((i * step).toFixed(1)));
-              }
-              props.onChange("scale_divide", newScale);
-            }}
-          >
-            Divide Octave into {effectiveEquivSteps} Equal Divisions
-          </button>
+        <div class="scale-divide">
+          <label>
+            Preserve Frequency and Spelling
+            <select
+              class="sidebar-input"
+              aria-label="Preserve Frequency and Spelling"
+              value={divideAnchor}
+              onChange={(e) => chooseDivideAnchor(e.target.value)}
+            >
+              <option value="degree0">Degree 0</option>
+              <option value="center">Central Degree ({props.settings.center_degree ?? 0})</option>
+              <option value="reference">Reference Degree ({referenceDegree ?? 0})</option>
+              <option value="bestfit">Best Fit</option>
+            </select>
+          </label>
+          <div class="settings-form__action-group settings-form__action-group--wrap scale-divide__actions">
+            <button type="button" class="preset-action-btn" onClick={() => divide("equave")}>
+              Divide Equave into {effectiveEquivSteps} Equal Divisions
+            </button>
+            <button type="button" class="preset-action-btn" onClick={() => divide("octave")}>
+              Divide Octave into {effectiveEquivSteps} Equal Divisions
+            </button>
+          </div>
         </div>
       )}
       {!collapsed && (importing ? (
@@ -308,25 +324,21 @@ const Scale = (props) => {
           <ScalaImport {...props} exportAnchor={exportAnchor} onExportAnchor={setExportAnchor} onImport={doImport} onCancel={cancelImport} />
         </div>
       ) : (
-        <>
-          <div class="settings-form__action-group settings-form__section-top">
-            <button
-              type="button"
-              class="preset-action-btn"
-              onClick={() => props.onChange("equivSteps", effectiveEquivSteps + 1)}
-            >
-              Add Scale Degree
-            </button>
-            <button type="button" class="preset-action-btn" onClick={startImporting}>
-              Edit Scala File
-            </button>
-          </div>
-        </>
+        <div class="settings-form__action-group scale-fieldset__add-row">
+          <button
+            type="button"
+            class="preset-action-btn"
+            onClick={() => props.onChange("equivSteps", effectiveEquivSteps + 1)}
+          >
+            Add Scale Degree
+          </button>
+        </div>
       ))}
-      {!props.primaryTuningSaveVisible &&
-        props.tuningSaveActionState?.visible &&
-        typeof props.tuningSaveActionState.action === "function" && (
-          <div class="settings-form__action-row scale-fieldset__save-row">
+      {(showTuningSave || showEditScala) && (
+        // Bottom row: Save User Tuning on the left (floating while the
+        // primary save is out of view), Edit Scala File on the right.
+        <div class={`settings-form__action-row scale-fieldset__bottom-row${showTuningSave ? " scale-fieldset__save-row" : ""}`}>
+          {showTuningSave && (
             <span class="settings-form__action-group settings-form__action-group--wrap">
               <button
                 type="button"
@@ -337,8 +349,14 @@ const Scale = (props) => {
                 {props.tuningSaveActionState.label === "Save" ? "Save User Tuning" : props.tuningSaveActionState.label}
               </button>
             </span>
-          </div>
-        )}
+          )}
+          {showEditScala && (
+            <button type="button" class="preset-action-btn scale-fieldset__edit-scala" onClick={startImporting}>
+              Edit Scala File
+            </button>
+          )}
+        </div>
+      )}
     </fieldset>
   );
 };

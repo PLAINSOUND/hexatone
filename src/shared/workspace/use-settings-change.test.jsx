@@ -104,8 +104,26 @@ it.each(["manual", "auto"])("switches %s colours to Spectrum when generating equ
   act(() => handlers.onChange("scale_divide", ["600.0", "1200.0"]));
 
   const next = setSettings.mock.calls.at(-1)[0](settings);
-  expect(next).toMatchObject({ scale: ["600.0", "1200.0"],
+  expect(next).toMatchObject({ scale: ["600.0", "1200.0"], note_names: ["1200.0", "600.0"],
     key_colors_mode: "spectrum", auto_colors: false, spectrum_colors: true, degree_filters: [] });
+});
+
+it("applies the kept degree's reference frequency and HEJI anchor with an equal division", () => {
+  let handlers;
+  const settings = { scale: ["9/8", "2/1"], fundamental: 440, heji_anchor_ratio: "9/8",
+    heji_anchor_label: "nB", heji_anchor_root_label: "nA" };
+  const setSettings = vi.fn();
+  render(<HookHarness settings={settings} setSettings={setSettings}
+    capture={(next) => { handlers = next; }} />);
+
+  act(() => handlers.onChange("scale_divide", { scale: ["600.0", "1200.0"], fundamental: 452.5,
+    heji_anchor_ratio: "3.91", heji_anchor_label: "nB", heji_anchor_root_label: "", note_names: ["B", "F"], anchor: "center" }));
+
+  const next = setSettings.mock.calls.at(-1)[0](settings);
+  expect(next).toMatchObject({ scale: ["600.0", "1200.0"], equivSteps: 2, fundamental: 452.5,
+    heji_anchor_ratio: "3.91", heji_anchor_label: "nB", heji_anchor_root_label: "",
+    note_names: ["B", "F"] });
+  expect(next).not.toHaveProperty("anchor");
 });
 
 it("keeps Exquis tracking attached across mode settings and applies a pending change only after release", () => {

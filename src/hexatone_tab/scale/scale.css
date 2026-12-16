@@ -706,23 +706,34 @@ input.equiv-cell:disabled,
 /* → scale/index.js                                            */
 
 /* Divide Equave / Divide Octave button row */
-.divide-btns {
-  display: flex;
-  flex-wrap: wrap;
+/* Divide Equave / Octave: the anchor choice is an ordinary row; the two
+   buttons follow 4 px below, Equave on the left and Octave on the right,
+   wrapping on narrow screens. */
+.scale-divide__actions {
   justify-content: space-between;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  gap: 0.4em;
-  padding-top: 0.5rem;
-  margin-bottom: 1.25rem;
+  margin-top: 4px;
 }
 
-@media (max-width: 480px) {
-  .divide-btns button {
-    width: 100%;
-    text-align: center;
-  }
+/* Add Scale Degree: the ordinary 4 px row gap below the Divide buttons. */
+.scale-fieldset__add-row {
+  margin-top: 4px;
+}
+
+/* Edit Scala File sits at the right of the bottom row, beside Save User
+   Tuning or alone. */
+.scale-fieldset__edit-scala {
+  margin-left: auto;
+}
+
+/* The bottom row is set 1em apart from the scale-generating buttons above
+   (Divide, Add Scale Degree). When it floats (sequencer.css) its 0.38em top
+   padding holds the fade, so the margin gives that much back. */
+.scale-fieldset__bottom-row {
+  margin-top: 1em;
+}
+
+.scale-fieldset__bottom-row.scale-fieldset__save-row {
+  margin-top: calc(1em - 0.38em);
 }
 
 /* ── 6. Key Labels / HEJI panel ───────────────────────────── */

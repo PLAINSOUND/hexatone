@@ -3655,7 +3655,8 @@ const Sequencer = ({
                   class="preset-action-btn"
                   onClick={sequenceSaveActionState.action}
                 >
-                  {sequenceSaveActionState.label}
+                  {/* Away from the library fieldset, say what is saved. */}
+                  {sequenceSaveActionState.label === "Save" ? "Save User Sequence" : sequenceSaveActionState.label}
                 </button>
                 {sequenceSaveActionState.status && (
                   <span class="sequencer-copy-block__summary sequencer-fieldset__save-status">

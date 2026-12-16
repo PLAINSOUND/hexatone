@@ -90,13 +90,37 @@ describe("Scale panel — default state", () => {
     expect(!!(heading.compareDocumentPosition(document.querySelector("table")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
+  it("divides with the chosen degree kept, and remembers the choice", () => {
+    localStorage.removeItem("hexatone_divide_anchor");
+    const onChange = vi.fn();
+    const settings = { ...minimalSettings, equivSteps: 12, reference_degree: 9, center_degree: 4 };
+    const view = render(<Scale settings={settings} onChange={onChange} onImport={() => {}}
+      heji_anchor_label_eff="nA" heji_anchor_ratio_eff="900.0" />);
+    const choice = screen.getByLabelText("Preserve Frequency and Spelling");
+    expect(choice.value).toBe("reference");
+    expect([...choice.options].map(option => option.textContent)).toEqual(
+      ["Degree 0", "Central Degree (4)", "Reference Degree (9)", "Best Fit"]);
+    fireEvent.change(choice, { target: { value: "center" } });
+    fireEvent.click(screen.getByRole("button", { name: /Divide Octave/ }));
+    expect(onChange).toHaveBeenCalledWith("scale_divide", expect.objectContaining({
+      anchor: "center", heji_anchor_label: "nA", scale: expect.any(Array), fundamental: expect.any(Number) }));
+    expect(localStorage.getItem("hexatone_divide_anchor")).toBe("center");
+    view.unmount();
+    render(<Scale settings={settings} onChange={onChange} onImport={() => {}} />);
+    expect(screen.getByLabelText("Preserve Frequency and Spelling").value).toBe("center");
+    localStorage.removeItem("hexatone_divide_anchor");
+  });
+
   it("places the Divide buttons between the scale table and Add Scale Degree", () => {
     render(<Scale settings={{ ...minimalSettings, equivSteps: 12 }} onChange={() => {}} onImport={() => {}} />);
     const table = document.querySelector("table");
+    const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const choice = screen.getByLabelText("Preserve Frequency and Spelling");
     const divide = screen.getByRole("button", { name: /Divide Equave/ });
+    expect(follows(table, choice)).toBe(true);
+    expect(follows(choice, divide)).toBe(true);
     const octave = screen.getByRole("button", { name: /Divide Octave/ });
     const add = screen.getByRole("button", { name: /Add Scale Degree/ });
-    const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(table, divide)).toBe(true);
     expect(follows(divide, octave)).toBe(true);
     expect(follows(octave, add)).toBe(true);
@@ -171,13 +195,21 @@ describe("Scale panel — default state", () => {
       />,
     );
 
-    const scaleActions = screen
-      .getByRole("button", { name: /edit scala file/i })
+    const addRow = screen
+      .getByRole("button", { name: /add scale degree/i })
       .closest(".settings-form__action-group");
     const stickySave = screen.getByRole("button", { name: "Save User Tuning" });
+    const editScala = screen.getByRole("button", { name: /edit scala file/i });
 
     expect(
-      scaleActions.compareDocumentPosition(stickySave) & Node.DOCUMENT_POSITION_FOLLOWING,
+      addRow.compareDocumentPosition(stickySave) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Bottom row: Save User Tuning, then Edit Scala File on the right.
+    const bottomRow = stickySave.closest(".scale-fieldset__bottom-row");
+    expect(bottomRow.classList.contains("scale-fieldset__save-row")).toBe(true);
+    expect(editScala.closest(".scale-fieldset__bottom-row")).toBe(bottomRow);
+    expect(
+      stickySave.compareDocumentPosition(editScala) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(stickySave);
     expect(save).toHaveBeenCalledTimes(1);
@@ -199,6 +231,12 @@ describe("Scale panel — default state", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Save User Tuning" })).toBeNull();
+    // Edit Scala File keeps the bottom row, which does not float on its own.
+    const bottomRow = screen
+      .getByRole("button", { name: /edit scala file/i })
+      .closest(".scale-fieldset__bottom-row");
+    expect(bottomRow).not.toBeNull();
+    expect(bottomRow.classList.contains("scale-fieldset__save-row")).toBe(false);
   });
 
   it("does not show the scala import textarea initially", () => {
