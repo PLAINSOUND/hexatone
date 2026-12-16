@@ -1,6 +1,8 @@
 /** Render real WASM bends, independent of browser/MIDI mocks.
- * Usage: node tools/fluidsynth/pitch-smoke.mjs [bank.sf2] [program]
+ * Usage: node tools/fluidsynth/pitch-smoke.mjs [bank.sf2] [program] [sampleRate]
  * With no bank, uses a generated pure sine; external recordings allow 2 cents.
+ * The sample rate defaults to 48000; above 96000 the processor renders at a
+ * lower rate and upsamples, and this checks the pitch survives that.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,8 +11,9 @@ import { createInternalVoiceSynth } from "../../src/shared/audio/fluidsynth/voic
 import { sineSoundfont } from "./sine-soundfont.mjs";
 
 const root = new URL("../../", import.meta.url);
+const RATE = Number(process.argv[4] ?? 48000);
 let Processor;
-const scope = createContext({ console, TextDecoder, TextEncoder, sampleRate: 48000, currentFrame: 0,
+const scope = createContext({ console, TextDecoder, TextEncoder, sampleRate: RATE, currentFrame: 0,
   AudioWorkletProcessor: class {}, registerProcessor: (_, type) => { Processor = type; } });
 runInContext(readFileSync(new URL("vendor/fluidsynth/processor.js", root), "utf8").replace(/^import[^\n]*\n/, ""), scope);
 runInContext(readFileSync(new URL("vendor/fluidsynth/fluidsynth.js", root), "utf8")
@@ -19,7 +22,8 @@ runInContext(readFileSync(new URL("vendor/fluidsynth/fluidsynth.js", root), "utf
 const module = await scope.createFluidSynth({ wasmBinary: readFileSync(new URL("vendor/fluidsynth/fluidsynth.wasm", root)), locateFile: () => "" });
 const processor = Object.create(Processor.prototype);
 const errors = [];
-Object.assign(processor, { module, synth: module._ps_create(48000), blockSize: 128,
+Object.assign(processor, { module, renderFactor: scope.renderFactorFor(RATE),
+  synth: module._ps_create(RATE / scope.renderFactorFor(RATE)), blockSize: 128,
   leftPointer: module._malloc(512), rightPointer: module._malloc(512), sysexPointer: module._malloc(8192),
   handledPointer: module._malloc(4), midiQueue: [], midiSequence: 0,
   port: { postMessage: message => { if (message.type === "error") errors.push(message); } } });
@@ -46,7 +50,7 @@ function frequency(audio, expected) {
   let best = -Infinity, bestLag = 0, peak = 0;
   for (const value of audio) peak = Math.max(peak, Math.abs(value));
   assert.ok(peak > 1e-5, "Pitch measurement must contain audible signal");
-  for (let lag = Math.max(2, Math.floor(48000 / expected * 0.65)); lag <= Math.ceil(48000 / expected * 1.5); lag++) {
+  for (let lag = Math.max(2, Math.floor(RATE / expected * 0.65)); lag <= Math.ceil(RATE / expected * 1.5); lag++) {
     let sum = 0, left = 0, right = 0;
     for (let i = 0; i < audio.length - lag; i++) {
       sum += audio[i] * audio[i + lag];
@@ -59,7 +63,7 @@ function frequency(audio, expected) {
   assert.ok(best > 0.9, "Pitch measurement needs a periodic signal");
   const a = correlations[bestLag - 1], b = correlations[bestLag], c = correlations[bestLag + 1];
   const offset = Number.isFinite(a) && Number.isFinite(c) ? 0.5 * (a - c) / (a - 2 * b + c) : 0;
-  return 48000 / (bestLag + offset);
+  return RATE / (bestLag + offset);
 }
 
 const results = [];
@@ -93,5 +97,5 @@ for (const pitchBendRange of [48, 96]) {
 }
 assert.deepEqual(errors, []);
 module._ps_destroy(processor.synth);
-console.log(JSON.stringify({ fixture: process.argv[2] ?? "generated sine", measurements: results.length,
+console.log(JSON.stringify({ sampleRate: RATE, fixture: process.argv[2] || "generated sine", measurements: results.length,
   maximumErrorCents: Math.max(...results.map(result => Math.abs(result.errorCents))) }));

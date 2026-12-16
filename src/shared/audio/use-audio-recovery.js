@@ -180,9 +180,10 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         setStatus(TAP_TO_RESTART, "stopped");
       const next = new Map();
       let allHealthy = outputs.length > 0;
-      // Each context's own health decides when the watchdog's block on it
-      // lifts: one engine that is off or failing must not silence another.
-      const contextHealthy = new Map();
+      // The watchdog's block on a context lifts on that context's own clock
+      // progress. Recovery mutes and other engines do not hold it: recovery
+      // keeps its own block, and a failed engine cannot sound anyway.
+      const contextProgress = new Map();
       for (const [index, output] of outputs.entries()) {
         const context = output.audioContext ?? output.engine?.audioContext;
         if (!context) { allHealthy = false; continue; }
@@ -207,23 +208,26 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
             (Number.isFinite(processCount) && !(processCount > last.processCount)));
         if (!outputHealthy) allHealthy = false;
         const liveContext = children[index].getAudioContext?.();
-        if (liveContext) contextHealthy.set(liveContext, (contextHealthy.get(liveContext) ?? true) && outputHealthy);
+        const clockProgress = context.state === "running" && last?.state === "running" &&
+          Number.isFinite(context.currentTime) && context.currentTime > last.currentTime;
+        if (liveContext) contextProgress.set(liveContext, (contextProgress.get(liveContext) ?? true) && clockProgress);
+        // The context itself stopped: no engine on it can sound. Block it.
+        const contextFailed = stalled || ["interrupted", "closed"].includes(context.state) ||
+          (context.state === "suspended" && (last?.state === "running" || suspension?.resumeFailed));
         if (!suspension?.pending)
           next.set(`${output.backend}:${output.contextId}`, { ...context, processCount, suspension });
         if (
-          stalled ||
+          contextFailed ||
+          // One engine failed while its context runs: warn, but do not block
+          // the context, which DSF, samples and FluidSynth share. A closed
+          // SuperSonic transport drops notes although the context runs.
           rendererStalled ||
           output.processorFailed ||
-          // SuperSonic closed its transport after a failed purge: notes are
-          // dropped although the context runs.
-          output.engine?.transport?.closed ||
-          ["interrupted", "closed"].includes(context.state) ||
-          (context.state === "suspended" && (last?.state === "running" || suspension?.resumeFailed))
+          output.engine?.transport?.closed
         ) {
-          const failedContext = children[index].getAudioContext?.();
           // The gate records the watchdog as this block's owner, so a re-run
           // of this effect cannot lose track of it.
-          if (failedContext) blockAudioAttacks(failedContext, "watchdog");
+          if (contextFailed && liveContext) blockAudioAttacks(liveContext, "watchdog");
           // Before the first gesture, suspension is normal browser policy,
           // not an interruption requiring a recovery popup.
           if (!busy.current && !initialiseRef?.current?.needed?.())
@@ -236,10 +240,8 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           });
         }
       }
-      if (!busy.current && !log.needsRestore(synthRef.current)) {
-        for (const [context, healthy] of contextHealthy) {
-          if (healthy) allowAudioAttacks(context, "watchdog");
-        }
+      for (const [context, progressing] of contextProgress) {
+        if (progressing) allowAudioAttacks(context, "watchdog");
       }
       if (allHealthy && !busy.current && !log.needsRestore(synthRef.current) &&
           !engineLifecycleRef?.current?.loading && !startupErrors &&

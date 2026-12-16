@@ -49,7 +49,6 @@ it("asks for a restart when SuperSonic's transport closes while its clock runs",
   clock.currentTime = 5;
   await tick();
   expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
-  expect(audioAttackAllowed(clock)).toBe(false);
 });
 
 it("offers activation for a remembered SoundFont before its engine joins", () => {
@@ -405,6 +404,69 @@ it("admits attacks on a recovered engine while another engine still fails", asyn
   expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
   expect(audioAttackAllowed(sharedClock)).toBe(true);
   expect(audioAttackAllowed(sonicClock)).toBe(false);
+});
+
+it("admits notes on a recovered SuperSonic while a failed FluidSynth recovery keeps it muted", async () => {
+  vi.useFakeTimers();
+  const sharedClock = { state: "running", currentTime: 1 };
+  // SuperSonic's clock follows real (fake-timer) time while it runs.
+  const sonicClock = { state: "running", get currentTime() { return Date.now() / 1000; },
+    suspend: async () => { sonicClock.state = "suspended"; }, resume: async () => { sonicClock.state = "running"; } };
+  const fluid = { audioBackend: "fluidsynth", getAudioContext: () => sharedClock,
+    getDiagnostics: () => ({ audioContext: { ...sharedClock } }), muteForRecovery: vi.fn(() => ({})),
+    forceAudioRebuild: vi.fn(async () => { throw new Error("worklet failed"); }) };
+  const sonic = { audioBackend: "supersonic", getAudioContext: () => sonicClock,
+    getDiagnostics: () => ({ audioContext: { ...sonicClock } }), forceAudioRebuild: vi.fn(async () => {}) };
+  const synthRef = { current: { childSynths: () => [fluid, sonic] } };
+  let recovery;
+  function Harness() {
+    recovery = useAudioRecovery(synthRef, { current: null }, {}, undefined, { current: { loading: false } });
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  render(<Harness />);
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  // Leaving the page mutes every engine for recovery; the restore that
+  // follows fails for FluidSynth, which stays muted.
+  await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+  await act(async () => {
+    const restoring = recovery.restore({ forceRecreate: false });
+    await vi.advanceTimersByTimeAsync(5000);
+    await restoring;
+  });
+  expect(fluid.forceAudioRebuild).toHaveBeenCalled();
+  // Then SuperSonic alone is interrupted, and the watchdog blocks it.
+  sonicClock.state = "interrupted";
+  await tick();
+  expect(audioAttackAllowed(sonicClock)).toBe(false);
+  sonicClock.state = "running";
+  sharedClock.currentTime = 10;
+  await tick();
+  sharedClock.currentTime = 12;
+  await tick();
+  expect(audioAttackAllowed(sonicClock)).toBe(true);
+});
+
+it("does not block the shared context when only FluidSynth's worklet fails", async () => {
+  vi.useFakeTimers();
+  const shared = { state: "running", currentTime: 1 };
+  let failed = false;
+  const fluid = { audioBackend: "fluidsynth", getAudioContext: () => shared,
+    getDiagnostics: () => ({ audioContext: { ...shared }, processorFailed: failed }) };
+  const samples = { family: "sample", getAudioContext: () => shared,
+    getDiagnostics: () => ({ audioContext: { ...shared } }) };
+  function Harness() {
+    const recovery = useAudioRecovery({ current: { childSynths: () => [fluid, samples] } }, { current: null }, {},
+      undefined, { current: { loading: false } });
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  render(<Harness />);
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  await tick();
+  failed = true;
+  shared.currentTime = 3;
+  await tick();
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
+  expect(audioAttackAllowed(shared)).toBe(true);
 });
 
 it("retains the warning until all renderers progress and startup finishes", async () => {

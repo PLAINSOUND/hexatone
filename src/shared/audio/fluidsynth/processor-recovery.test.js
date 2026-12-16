@@ -362,3 +362,73 @@ it("reports a failed native note-on, at most once per 100 ms", () => {
   processor.dispatchCommand({ channel: 0, op: "on", a: 62, b: 90 });
   expect(processor.port.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ count: 3 }));
 });
+
+it("reports a resident bank whose preset cannot be selected, without throwing", () => {
+  const { processor } = attackProcessor();
+  processor.module._ps_select_program.mockReturnValue(-1);
+  expect(() => processor.dispatchCommand({ channel: 2, op: "on", a: 64, b: 90 })).not.toThrow();
+  expect(processor.module._ps_note_on).not.toHaveBeenCalled();
+  expect(processor.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "attack-rejected",
+    reason: "preset-selection-failed", requestedSoundfontId: 2, bank: 0, program: 5, channel: 2, nativeResult: -1 }));
+  expect(processor.port.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+});
+
+it("keeps a staged bank when its commit is deferred, and fails the load when the main thread gives up", () => {
+  const { processor, scope } = attackProcessor();
+  processor.notifySoundfontCache = vi.fn();
+  processor.pendingSoundfont = { requestId: 7, commitOnRequest: true, commitRequested: true };
+  processor.handleMessage({ type: "defer-pending-soundfont", requestId: 7, retryAfterMs: 1000 });
+  expect(processor.pendingSoundfont).toMatchObject({ commitRequested: false, nextCommitFrame: 48000 });
+  scope.currentFrame = 100;
+  processor.handleMessage({ type: "defer-pending-soundfont", requestId: 7, giveUp: true, reason: "Audio could not be paused" });
+  expect(processor.pendingSoundfont).toBeNull();
+  expect(processor.port.postMessage).toHaveBeenCalledWith({ type: "soundfont-switch-error", requestId: 7,
+    message: "Audio could not be paused" });
+});
+
+it("creates the synth at a rate FluidSynth accepts, and upsamples to a faster context", async () => {
+  // FluidSynth rejects synth.sample-rate above 96 kHz and keeps its default,
+  // which detuned every note on a 192 kHz device.
+  const load = sampleRate => {
+    let Processor;
+    const scope = { sampleRate, currentFrame: 0, AudioWorkletProcessor: class {},
+      registerProcessor: (_, processor) => { Processor = processor; } };
+    runInNewContext(readFileSync("vendor/fluidsynth/processor.js", "utf8").replace(/^import[^\n]*\n/, ""), scope);
+    return { Processor, scope };
+  };
+  const created = [];
+  const module = { _ps_create: rate => { created.push(rate); return 1; }, _ps_activate_tuning: () => 0, _malloc: () => 8 };
+  for (const [rate, synthRate, factor] of [[48000, 48000, 1], [96000, 96000, 1], [176400, 88200, 2],
+    [192000, 96000, 2], [384000, 96000, 4], [768000, 96000, 8]]) {
+    const { Processor, scope } = load(rate);
+    scope.createFluidSynth = async () => module;
+    const processor = Object.create(Processor.prototype);
+    Object.assign(processor, { blockSize: 128, port: { postMessage: vi.fn() } });
+    await processor.initialize(new ArrayBuffer(0));
+    expect(processor.port.postMessage).toHaveBeenCalledWith({ type: "ready" });
+    expect(created.at(-1)).toBe(synthRate);
+    expect(processor.renderFactor).toBe(factor);
+  }
+
+  const { Processor } = load(192000);
+  const heap = new Float32Array(256);
+  let next = 0;
+  const processor = Object.create(Processor.prototype);
+  Object.assign(processor, { synth: 1, blockSize: 128, renderFactor: 2, leftPointer: 0, rightPointer: 512,
+    midiQueue: [], port: { postMessage: vi.fn() },
+    module: { HEAPF32: heap, _ps_render: vi.fn((_synth, _left, _right, frames) => {
+      for (let i = 0; i < frames; i++) { heap[i] = next; heap[128 + i] = -next; next += 2; }
+      return 0;
+    }) } });
+  const blocks = [];
+  for (let block = 0; block < 2; block++) {
+    const output = [new Float32Array(128), new Float32Array(128)];
+    processor.process([], [output]);
+    blocks.push(output);
+  }
+  expect(processor.module._ps_render.mock.calls.map(call => call[3])).toEqual([64, 64]);
+  // A ramp rising 2 per synth frame rises 1 per output frame, across blocks.
+  const left = [...blocks[0][0], ...blocks[1][0]];
+  expect(left.slice(1)).toEqual(left.slice(1).map((_, i) => i));
+  expect(blocks[1][1][0]).toBe(-127);
+});

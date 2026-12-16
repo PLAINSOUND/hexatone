@@ -10,9 +10,27 @@ const providers = new Set();
 const lastSuspension = new WeakMap();
 const resumeFailureListeners = new Set();
 let session = null;
-// A resume that neither resolves nor rejects (a WebKit interruption can do
-// this) must not hold the work's caller, or engines waiting to start, forever.
+// A suspend or resume that neither resolves nor rejects (a WebKit
+// interruption can do this) must not hold the work's caller, or engines
+// waiting to start, forever.
 export const RESUME_TIMEOUT_MS = 3000;
+export const SUSPEND_TIMEOUT_MS = 2000;
+
+// The work did not run: a context that was playing could not be paused.
+export class AudioSuspendFailedError extends Error {
+  constructor(contexts) {
+    super("Audio could not be paused for the SoundFont load");
+    this.name = "AudioSuspendFailedError";
+    this.contexts = contexts;
+  }
+}
+
+const settleWithin = (promise, ms, message) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  })]).finally(() => clearTimeout(timer));
+};
 
 // Called with the contexts that did not run again after heavy work, as soon
 // as that is known. The work itself still succeeds: a loaded bank stays
@@ -47,14 +65,14 @@ export function isSuspendedForWork(context) {
 export function audioSuspensionFor(context) {
   return lastSuspension.get(context);
 }
-// True while any such suspension is in progress.
+// True while any such suspension is in progress, including its resume phase.
 export function audioSuspendedForWork() {
   return session !== null;
 }
 
 // A new engine can itself start rendering as soon as its context is created.
-// Resolves after every held context has resumed or failed to, with
-// { failed: [contexts] }.
+// Present from the first suspend until every held context has resumed or
+// failed to; resolves then with { failed: [contexts] }.
 export function pendingAudioSuspension() {
   return session?.released;
 }
@@ -84,7 +102,12 @@ function hold(context) {
   const suspension = { pending: true, resumeFailed: false };
   lastSuspension.set(context, suspension);
   return {
-    suspended: running ? context.suspend().catch(() => {}) : Promise.resolve(),
+    running,
+    // Settles in bounded time; whether the context paused is judged by its
+    // state afterwards, not by the promise.
+    suspended: running
+      ? settleWithin(Promise.resolve().then(() => context.suspend()), SUSPEND_TIMEOUT_MS, "suspend timed out").catch(() => {})
+      : Promise.resolve(),
     async restore() {
       if (own) Object.defineProperty(context, "resume", own);
       else delete context.resume;
@@ -94,17 +117,14 @@ function hold(context) {
         wake?.resolve();
         return;
       }
-      let timer;
       try {
-        await Promise.race([original.call(context), new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`Audio did not resume (${context.state})`)), RESUME_TIMEOUT_MS);
-        })]);
+        await settleWithin(Promise.resolve().then(() => original.call(context)), RESUME_TIMEOUT_MS,
+          `Audio did not resume (${context.state})`);
         wake?.resolve();
       } catch (error) {
         suspension.resumeFailed = true;
         wake?.reject(error);
       } finally {
-        clearTimeout(timer);
         suspension.pending = false;
       }
     },
@@ -112,10 +132,13 @@ function hold(context) {
 }
 
 export async function withAudioSuspended(work, extraContexts = []) {
+  // A session that is already resuming cannot take new work: wait for it to
+  // finish, then start a fresh suspension.
+  while (session?.resuming) await session.released;
   if (!session) {
     let release;
     const released = new Promise(resolve => { release = resolve; });
-    session = { depth: 0, holds: new Map(), release, released };
+    session = { depth: 0, holds: new Map(), release, released, resuming: false };
   }
   const current = session;
   current.depth++;
@@ -124,10 +147,15 @@ export async function withAudioSuspended(work, extraContexts = []) {
       if (!current.holds.has(context)) current.holds.set(context, hold(context));
     }
     await Promise.all([...current.holds.values()].map(entry => entry.suspended));
+    // Every context that was playing must have stopped before heavy work.
+    const stillRunning = [...current.holds].filter(([context, entry]) =>
+      entry.running && context.state === "running").map(([context]) => context);
+    if (stillRunning.length) throw new AudioSuspendFailedError(stillRunning);
     return await work();
   } finally {
     if (--current.depth === 0) {
-      session = null;
+      // Stays visible to new arrivals until every context has settled.
+      current.resuming = true;
       const failed = [];
       await Promise.all([...current.holds].map(async ([context, entry]) => {
         try { await entry.restore(); }
@@ -138,6 +166,7 @@ export async function withAudioSuspended(work, extraContexts = []) {
         else if (lastSuspension.get(context)?.resumeFailed) failed.push(context);
       }));
       // Waiters learn the final outcome, not a resume still in flight.
+      if (session === current) session = null;
       current.release({ failed });
       if (failed.length) {
         for (const listener of resumeFailureListeners) {

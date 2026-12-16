@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RESUME_TIMEOUT_MS, audioSuspendedForWork, isSuspendedForWork, onAudioResumeFailed,
+import { RESUME_TIMEOUT_MS, SUSPEND_TIMEOUT_MS, audioSuspendedForWork, isSuspendedForWork, onAudioResumeFailed,
   pendingAudioSuspension, registerAudioContextProvider, withAudioSuspended } from "./audio-suspension.js";
 import { allowAudioAttacks, audioAttackAllowed } from "./attack-gate.js";
 
@@ -142,5 +142,55 @@ describe("withAudioSuspended", () => {
     await work;
     expect(outcome).toEqual({ failed: [] });
     expect(slow.state).toBe("running");
+  });
+  it("keeps the suspension visible while a resume is pending, and queues new work behind it", async () => {
+    const context = fakeContext();
+    let finishResume;
+    context.resume = vi.fn(() => new Promise(resolve => {
+      finishResume = () => { context.state = "running"; context.log.push("resume"); resolve(); };
+    }));
+    const first = withAudioSuspended(() => "first", [context]);
+    await vi.waitFor(() => expect(finishResume).toBeTypeOf("function"));
+    // An engine arriving now must still see the barrier.
+    expect(pendingAudioSuspension()).toBeInstanceOf(Promise);
+    expect(audioSuspendedForWork()).toBe(true);
+    const secondRan = vi.fn(() => context.state);
+    const second = withAudioSuspended(secondRan, [context]);
+    await Promise.resolve();
+    expect(secondRan).not.toHaveBeenCalled();
+    context.resume = vi.fn(async () => { context.log.push("resume"); context.state = "running"; });
+    finishResume();
+    await expect(first).resolves.toBe("first");
+    await expect(second).resolves.toBe("suspended");
+    expect(context.log).toEqual(["suspend", "resume", "suspend", "resume"]);
+    expect(pendingAudioSuspension()).toBeUndefined();
+  });
+
+  it("does not run the work when a playing context cannot be paused, and resumes the others", async () => {
+    const paused = fakeContext();
+    const stubborn = fakeContext();
+    stubborn.suspend = vi.fn(async () => { throw new Error("cannot suspend"); });
+    const work = vi.fn();
+    await expect(withAudioSuspended(work, [paused, stubborn])).rejects.toMatchObject({
+      name: "AudioSuspendFailedError", contexts: [stubborn] });
+    expect(work).not.toHaveBeenCalled();
+    expect(paused.state).toBe("running");
+    expect(paused.log).toEqual(["suspend", "resume"]);
+    expect(audioSuspendedForWork()).toBe(false);
+  });
+
+  it("gives up on a suspend that never settles", async () => {
+    vi.useFakeTimers();
+    try {
+      const context = fakeContext();
+      context.suspend = vi.fn(() => new Promise(() => {}));
+      const work = vi.fn();
+      const result = withAudioSuspended(work, [context]);
+      const check = expect(result).rejects.toMatchObject({ name: "AudioSuspendFailedError" });
+      await vi.advanceTimersByTimeAsync(SUSPEND_TIMEOUT_MS);
+      await check;
+      expect(work).not.toHaveBeenCalled();
+      expect(audioSuspendedForWork()).toBe(false);
+    } finally { vi.useRealTimers(); }
   });
 });

@@ -97,3 +97,26 @@ it("fetches the WASM again after a failed download instead of repeating the fail
   expect(engine.node).toBeTruthy();
   expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
+
+it("defers a bank commit while audio cannot be paused, then gives up after five attempts", async () => {
+  const { context, nodes, fluid } = await setup();
+  const engine = await fluid.getFluidSynthEngine();
+  context.suspend = vi.fn(async () => { throw new Error("cannot suspend"); });
+  const source = { name: "large.sf2", url: "https://example.com/large.sf2", arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) };
+  const load = fluid.loadFluidSynthSoundFont(source, {});
+  const failure = expect(load).rejects.toThrow("Audio could not be paused for the SoundFont load");
+  await vi.waitFor(() => expect(engine.pendingSoundfont).toBeTruthy());
+  const [request] = nodes[0].port.postMessage.mock.lastCall;
+  const sent = type => nodes[0].port.postMessage.mock.calls.map(([message]) => message).filter(message => message.type === type);
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    nodes[0].emit({ type: "soundfont-commit-ready", requestId: request.requestId });
+    await vi.waitFor(() => expect(sent("defer-pending-soundfont")).toHaveLength(attempt));
+  }
+  expect(sent("commit-pending-soundfont")).toEqual([]);
+  expect(sent("defer-pending-soundfont").map(message => message.giveUp)).toEqual([false, false, false, false, true]);
+  expect(context.state).toBe("running");
+  // The worklet answers a give-up with a switch error, which fails the load.
+  const last = sent("defer-pending-soundfont").at(-1);
+  nodes[0].emit({ type: "soundfont-switch-error", requestId: request.requestId, message: last.reason });
+  await failure;
+});

@@ -2,6 +2,15 @@ import createFluidSynth from "./fluidsynth.js";
 
 const SOUNDFONT_CACHE_BUDGET = 2048 * 1024 * 1024; // Estimated file + native sample bytes.
 const MIDI_CHANNELS = 256;
+// FluidSynth rejects synth.sample-rate above 96 kHz and then keeps its default
+// rate, which detunes every note. Above that, render at the context rate
+// divided by a power of two and upsample to the context rate.
+const MAX_SYNTH_RATE = 96000;
+function renderFactorFor(rate) {
+  let factor = 1;
+  while (rate / factor > MAX_SYNTH_RATE && factor < 128) factor *= 2;
+  return factor;
+}
 const isAttack = event => event.command
   ? event.command.op === "on" && event.command.b > 0
   : event.data?.[0] >> 4 === 9 && event.data?.[2] > 0;
@@ -37,7 +46,8 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       const module = await createFluidSynth({ wasmBinary: wasmBytes, locateFile: () => "" });
       if (this.disposed) return;
       this.module = module;
-      this.synth = this.module._ps_create(sampleRate);
+      this.renderFactor = renderFactorFor(sampleRate);
+      this.synth = this.module._ps_create(sampleRate / this.renderFactor);
       if (!this.synth) throw new Error("FluidSynth instance creation failed");
       this.initializeChannelTunings();
 
@@ -182,6 +192,22 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
         if (this.pendingSoundfont && (message.requestId == null ||
             this.pendingSoundfont.requestId === message.requestId)) this.commitPendingBank();
         else this.port.postMessage({ type: "soundfont-commit-skipped", requestId: message.requestId });
+        return;
+      }
+      // Audio could not be paused for the commit: keep the staged bank and
+      // offer it again after a delay.
+      if (message.type === "defer-pending-soundfont") {
+        const pending = this.pendingSoundfont;
+        if (!pending || (message.requestId != null && pending.requestId !== message.requestId)) return;
+        if (message.giveUp) {
+          this.pendingSoundfont = null;
+          this.notifySoundfontCache();
+          this.port.postMessage({ type: "soundfont-switch-error", requestId: pending.requestId,
+            message: message.reason || "The SoundFont could not be loaded." });
+          return;
+        }
+        pending.commitRequested = false;
+        pending.nextCommitFrame = currentFrame + Math.ceil(sampleRate * Math.max(0, message.retryAfterMs ?? 1000) / 1000);
         return;
       }
       if (message.type === "cancel-pending-soundfont") {
@@ -560,7 +586,11 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
         const current = this.channelPrograms[channel];
         if (current?.soundfontId !== program.soundfontId || current.bank !== program.bank || current.program !== program.program) {
           const result = this.module._ps_select_program(this.synth, channel, program.soundfontId, program.bank, program.program);
-          if (result !== 0) throw new Error(`Selecting SoundFont preset failed: ${result}`);
+          if (result !== 0) {
+            // The bank is resident but the preset could not be selected.
+            this.reportRejectedAttack("preset-selection-failed", { channel, key: a, program, result });
+            return;
+          }
           this.channelPrograms[channel] = program;
         }
       }
@@ -591,6 +621,19 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     this.port.postMessage({ type: "attack-rejected", reason, channel, key,
       requestedSoundfontId: program?.soundfontId ?? null, bank: program?.bank ?? null, program: program?.program ?? null,
       currentSoundfontId: this.soundfontId ?? null, nativeResult: result, count: this.rejectedAttacks });
+  }
+
+  // Linear interpolation from the synth rate to the context rate, continuous
+  // across blocks. The images it leaves start above 44 kHz, beyond hearing.
+  upsample(source, target, factor, side) {
+    let previous = this.upsampled[side];
+    for (let i = 0, k = 0; i < source.length; i++) {
+      const next = source[i];
+      const step = (next - previous) / factor;
+      for (let j = 1; j <= factor; j++) target[k++] = previous + step * j;
+      previous = next;
+    }
+    this.upsampled[side] = previous;
   }
 
   process(_inputs, outputs) {
@@ -631,7 +674,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     if (pending && !attackDue && !this.lastOutputSounding &&
         this.module._ps_active_voice_count(this.synth) === 0) {
       if (!pending.commitOnRequest) this.commitPendingBank();
-      else if (!pending.commitRequested) {
+      else if (!pending.commitRequested && currentFrame >= (pending.nextCommitFrame ?? 0)) {
         pending.commitRequested = true;
         this.port.postMessage({ type: "soundfont-commit-ready", requestId: pending.requestId });
       }
@@ -670,7 +713,9 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
         }
       }
     }
-    const result = this.module._ps_render(this.synth, this.leftPointer, this.rightPointer, frames);
+    const factor = this.renderFactor ?? 1;
+    const synthFrames = frames / factor;
+    const result = this.module._ps_render(this.synth, this.leftPointer, this.rightPointer, synthFrames);
     if (result !== 0) {
       channels.forEach((channel) => channel.fill(0));
       return true;
@@ -679,16 +724,22 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     catch (error) { this.port.postMessage({ type: "error", message: String(error) }); }
     // Reuse the heap views; WASM memory growth replaces the buffer.
     const heap = this.module.HEAPF32;
-    if (this.outputViewBuffer !== heap.buffer || this.outputViewFrames !== frames) {
+    if (this.outputViewBuffer !== heap.buffer || this.outputViewFrames !== synthFrames) {
       const left = this.leftPointer >>> 2;
       const right = this.rightPointer >>> 2;
-      this.leftView = heap.subarray(left, left + frames);
-      this.rightView = heap.subarray(right, right + frames);
+      this.leftView = heap.subarray(left, left + synthFrames);
+      this.rightView = heap.subarray(right, right + synthFrames);
       this.outputViewBuffer = heap.buffer;
-      this.outputViewFrames = frames;
+      this.outputViewFrames = synthFrames;
     }
-    channels[0].set(this.leftView);
-    if (channels[1]) channels[1].set(this.rightView);
+    if (factor === 1) {
+      channels[0].set(this.leftView);
+      if (channels[1]) channels[1].set(this.rightView);
+    } else {
+      this.upsampled ??= [0, 0];
+      this.upsample(this.leftView, channels[0], factor, 0);
+      if (channels[1]) this.upsample(this.rightView, channels[1], factor, 1);
+    }
     // Voice count excludes reverb tails. Cold loading and cache eviction must
     // also wait for the audible output to settle.
     this.lastOutputSounding = false;

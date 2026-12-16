@@ -142,14 +142,33 @@ try {
 // Safari quits, so every load runs with all audio contexts suspended.
 const COMMIT_RESULT_TYPES = ["soundfont-loaded", "soundfont-switch-error", "soundfont-room-result",
   "soundfont-commit-skipped"];
+// If audio cannot be paused, the commit does not run: the staged bank stays in
+// the worklet and is offered again after COMMIT_RETRY_MS, up to
+// COMMIT_ATTEMPTS times; then the load fails with that reason.
+const COMMIT_RETRY_MS = 1000;
+const COMMIT_ATTEMPTS = 5;
+const commitAttempts = new Map();
 function commitStagedBank(node, context, requestId) {
-  const done = waitForMessage(node, data => data?.requestId === requestId &&
-    COMMIT_RESULT_TYPES.includes(data.type), false, 60000);
   recordAudioRuntime("fluidsynth-suspended-commit", { requestId });
+  let done;
   void withAudioSuspended(async () => {
+    done = waitForMessage(node, data => data?.requestId === requestId &&
+      COMMIT_RESULT_TYPES.includes(data.type), false, 60000);
     node.port.postMessage({ type: "commit-pending-soundfont", requestId });
     await done;
-  }, [context]).catch(() => { /* The load request reports its own failure. */ });
+  }, [context]).then(() => commitAttempts.delete(requestId), error => {
+    if (error?.name !== "AudioSuspendFailedError") {
+      commitAttempts.delete(requestId);
+      return; // The load request reports its own failure.
+    }
+    const attempts = (commitAttempts.get(requestId) ?? 0) + 1;
+    const giveUp = attempts >= COMMIT_ATTEMPTS;
+    if (giveUp) commitAttempts.delete(requestId);
+    else commitAttempts.set(requestId, attempts);
+    recordAudioRuntime("fluidsynth-commit-deferred", { requestId, attempts, giveUp });
+    node.port.postMessage({ type: "defer-pending-soundfont", requestId, retryAfterMs: COMMIT_RETRY_MS,
+      giveUp, reason: giveUp ? error.message : undefined });
+  });
 }
 
 // Waits on each worklet, ended when the main thread retires it. A frozen or
