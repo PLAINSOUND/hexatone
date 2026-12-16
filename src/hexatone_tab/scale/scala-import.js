@@ -14,6 +14,7 @@ import {
   settingsToKbm,
   hasNegativeScalaExportValues,
 } from "../../shared/tuning/parse-scale.js";
+import { placeBelowWorkspaceTabs } from "../../shared/ui/place-below-tabs.js";
 
 // Trigger a file download in the browser
 const downloadFile = (content, filename, mimeType = "text/plain") => {
@@ -77,10 +78,18 @@ const ScalaImport = (props) => {
 
   const name = safeName(props.settings);
 
+  // Opening the panel (Edit Scala File) brings the Scala File fieldset to the
+  // top of the sidebar, just below the tabs, with its ✕ in view.
+  const importFieldsetRef = useRef(null);
+  useEffect(() => placeBelowWorkspaceTabs(importFieldsetRef.current, {
+    topOf: (fieldset) => Math.min(fieldset.getBoundingClientRect().top,
+      fieldset.querySelector(".settings-panel__close")?.getBoundingClientRect().top ?? Infinity),
+  }), []);
+
   return (
     <div class="settings-form__stack settings-form__stack--import">
       {/* ── Import section ─────────────────────────────────────────────── */}
-      <fieldset class="settings-panel">
+      <fieldset class="settings-panel" ref={importFieldsetRef}>
         <legend>
           <b>Scala File</b>
         </legend>

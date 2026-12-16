@@ -325,6 +325,20 @@ describe("TuningLibrary", () => {
     expect(onClearSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the placeholder for a generated tuning that is not saved", () => {
+    localStorage.setItem(USER_TUNINGS_STORAGE_KEY,
+      JSON.stringify([{ name: "Alpha", scale: ["100.", "1200."] }]));
+    // After Divide: the user source with the generated name, not yet saved.
+    render(<TuningLibraryHarness initialSettings={{ name: "12ed2", scale: ["100.0", "1200.0"] }}
+      initialSource="user" initialPresetName="12ed2" />);
+
+    const menu = screen.getByLabelText("User tunings");
+    expect(menu.value).toBe("");
+    expect(menu.selectedOptions[0].textContent).toBe("Choose a user tuning:");
+    expect(screen.queryByText("Delete")).toBeNull();
+    expect(screen.queryByText("⟳")).toBeNull();
+  });
+
   it("hides Delete when no user tuning is selected", () => {
     render(
       <TuningLibraryHarness

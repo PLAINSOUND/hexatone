@@ -204,13 +204,12 @@ describe("Scale panel — default state", () => {
     expect(
       addRow.compareDocumentPosition(stickySave) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    // Bottom row: Save User Tuning, then Edit Scala File on the right.
-    const bottomRow = stickySave.closest(".scale-fieldset__bottom-row");
-    expect(bottomRow.classList.contains("scale-fieldset__save-row")).toBe(true);
-    expect(editScala.closest(".scale-fieldset__bottom-row")).toBe(bottomRow);
-    expect(
-      stickySave.compareDocumentPosition(editScala) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    // Bottom line: Edit Scala File stays in place (not in the floating row);
+    // Save User Tuning floats and shares the line with it.
+    const saveRow = stickySave.closest(".scale-fieldset__save-row");
+    expect(saveRow.classList.contains("scale-fieldset__save-row--beside-edit")).toBe(true);
+    expect(editScala.closest(".scale-fieldset__save-row")).toBeNull();
+    expect(editScala.closest(".scale-fieldset__edit-row--beside-save")).not.toBeNull();
     fireEvent.click(stickySave);
     expect(save).toHaveBeenCalledTimes(1);
   });
@@ -231,12 +230,12 @@ describe("Scale panel — default state", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Save User Tuning" })).toBeNull();
-    // Edit Scala File keeps the bottom row, which does not float on its own.
-    const bottomRow = screen
+    // Edit Scala File keeps its own row, which takes its full height.
+    const editRow = screen
       .getByRole("button", { name: /edit scala file/i })
-      .closest(".scale-fieldset__bottom-row");
-    expect(bottomRow).not.toBeNull();
-    expect(bottomRow.classList.contains("scale-fieldset__save-row")).toBe(false);
+      .closest(".scale-fieldset__edit-row");
+    expect(editRow).not.toBeNull();
+    expect(editRow.classList.contains("scale-fieldset__edit-row--beside-save")).toBe(false);
   });
 
   it("does not show the scala import textarea initially", () => {

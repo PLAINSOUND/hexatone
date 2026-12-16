@@ -334,27 +334,28 @@ const Scale = (props) => {
           </button>
         </div>
       ))}
-      {(showTuningSave || showEditScala) && (
-        // Bottom row: Save User Tuning on the left (floating while the
-        // primary save is out of view), Edit Scala File on the right.
-        <div class={`settings-form__action-row scale-fieldset__bottom-row${showTuningSave ? " scale-fieldset__save-row" : ""}`}>
-          {showTuningSave && (
-            <span class="settings-form__action-group settings-form__action-group--wrap">
-              <button
-                type="button"
-                class="preset-action-btn"
-                onClick={props.tuningSaveActionState.action}
-              >
-                {/* Away from the User Tunings fieldset, say what is saved. */}
-                {props.tuningSaveActionState.label === "Save" ? "Save User Tuning" : props.tuningSaveActionState.label}
-              </button>
-            </span>
-          )}
-          {showEditScala && (
-            <button type="button" class="preset-action-btn scale-fieldset__edit-scala" onClick={startImporting}>
-              Edit Scala File
+      {showEditScala && (
+        // Edit Scala File stays in place at the right of the bottom line.
+        <div class={`settings-form__action-group scale-fieldset__edit-row${showTuningSave ? " scale-fieldset__edit-row--beside-save" : ""}`}>
+          <button type="button" class="preset-action-btn" onClick={startImporting}>
+            Edit Scala File
+          </button>
+        </div>
+      )}
+      {showTuningSave && (
+        // Save User Tuning floats (sticky) while the primary save is out of
+        // view; at rest it shares the bottom line with Edit Scala File.
+        <div class={`settings-form__action-row scale-fieldset__save-row${showEditScala ? " scale-fieldset__save-row--beside-edit" : ""}`}>
+          <span class="settings-form__action-group settings-form__action-group--wrap">
+            <button
+              type="button"
+              class="preset-action-btn"
+              onClick={props.tuningSaveActionState.action}
+            >
+              {/* Away from the User Tunings fieldset, say what is saved. */}
+              {props.tuningSaveActionState.label === "Save" ? "Save User Tuning" : props.tuningSaveActionState.label}
             </button>
-          )}
+          </span>
         </div>
       )}
     </fieldset>

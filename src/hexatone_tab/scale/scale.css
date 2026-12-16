@@ -719,21 +719,35 @@ input.equiv-cell:disabled,
   margin-top: 4px;
 }
 
-/* Edit Scala File sits at the right of the bottom row, beside Save User
-   Tuning or alone. */
-.scale-fieldset__edit-scala {
-  margin-left: auto;
-}
-
-/* The bottom row is set 1em apart from the scale-generating buttons above
-   (Divide, Add Scale Degree). When it floats (sequencer.css) its 0.38em top
-   padding holds the fade, so the margin gives that much back. */
-.scale-fieldset__bottom-row {
+/* Bottom line, 1em below the scale-generating buttons (Divide, Add Scale
+   Degree): Edit Scala File on the right, in place; Save User Tuning on the
+   left, floating (sequencer.css) while the primary save is out of view. */
+.scale-fieldset__edit-row {
+  justify-content: flex-end;
   margin-top: 1em;
 }
 
-.scale-fieldset__bottom-row.scale-fieldset__save-row {
+/* Beside the Save row, Edit Scala File takes no height of its own: the Save
+   row follows straight after and sits on the same line. Edit Scala File is
+   drawn above the Save row's fade. */
+.scale-fieldset__edit-row--beside-save {
+  position: relative;
+  z-index: 8;
+  align-items: flex-start;
+  height: 0;
+  overflow: visible;
+}
+
+/* The Save row's 0.38em top padding holds its fade: the margin gives it
+   back, so its button lines up with Edit Scala File, or sits 1em below the
+   buttons above when it is alone. */
+.settings-form__action-row.scale-fieldset__save-row {
+  justify-content: flex-start;
   margin-top: calc(1em - 0.38em);
+}
+
+.settings-form__action-row.scale-fieldset__save-row--beside-edit {
+  margin-top: -0.38em;
 }
 
 /* ── 6. Key Labels / HEJI panel ───────────────────────────── */

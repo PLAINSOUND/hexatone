@@ -66,7 +66,6 @@ const TuningLibrary = ({
   const activeUserName = activeSource === "user" ? activePresetName : "";
 
   const builtInValue = activeBuiltInName || "";
-  const userValue = activeUserName || "";
   const [orderMode] = useLibraryOrder("tunings");
   const orderedUserTunings = useMemo(() => orderLibrary(userTunings, orderMode), [userTunings, orderMode]);
   const workspaceRecord = useMemo(
@@ -87,6 +86,9 @@ const TuningLibrary = ({
         : null,
     [activePresetName, activeSource, userTunings],
   );
+  // A generated tuning (e.g. after Divide) is not a saved one yet: the menu
+  // then shows its placeholder, and Delete and ⟳ have nothing to act on.
+  const userValue = attachedUserTuning ? activeUserName : "";
   const showWorkspaceActions = !!activeSource || (hasWorkspace && !!tuningName);
   const saveLabel =
     activeSource === "builtin"
@@ -440,14 +442,14 @@ const TuningLibrary = ({
               <option value="">Choose a user tuning:</option>
               {orderedUserTunings.map(entry => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
             </select>
-            {activeSource === "user" && onRevertUser && (
+            {attachedUserTuning && onRevertUser && (
               <button type="button" class="preset-refresh-btn" onClick={onRevertUser}>
                 <span class="preset-refresh-glyph">⟳</span>
               </button>
             )}
             <LibraryOrderControls id="tunings" label="User tunings" records={userTunings}
               selectedName={activeUserName} onReorder={(next) => setUserTunings(saveUserTunings(next))} />
-            {activeUserName && (
+            {attachedUserTuning && (
               <button
                 type="button"
                 class="delete-btn preset-utility-btn preset-actions__clear-trigger"

@@ -31,6 +31,7 @@ import {
 import { isLargeHostedSoundfont, matchSoundfontVariant, soundfontVariantsFor, BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, legacyLocalSoundfontKey, readRememberedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
 import { canLoadColdSoundfont, forgetPerformanceBank, performanceBankRemovals, readPerformanceBanks, rememberExtractedSoundfontOrigin, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
 import MixerFader from "../mixer-fader.jsx";
+import { placeBelowWorkspaceTabs } from "../../shared/ui/place-below-tabs.js";
 import { FLUID_VOLUME_KEY } from "../../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../../shared/audio/fluidsynth/reverb.js";
 import { SMOOTHING_KEY, normalizeFluidSynthSmoothing, readFluidSynthSmoothing, soundfontSmoothing } from "../../shared/audio/fluidsynth/smoothing.js";
@@ -47,31 +48,16 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
   const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem("hexatone_fluidsynth_collapsed") !== "false");
   const fieldsetRef = useRef(null);
   const placeFrame = useRef(null);
-  useEffect(() => () => cancelAnimationFrame(placeFrame.current), []);
+  useEffect(() => () => placeFrame.current?.(), []);
   useEffect(() => {
     if (!showLoader) return;
     setCollapsed(false);
     sessionStorage.setItem("hexatone_fluidsynth_collapsed", "false");
     setShowLoader(false);
     // Put the fieldset just below the sticky workspace tabs, so its first
-    // rows (Import Local SoundFont(s), Load SoundFonts) are visible. The tab
-    // and fieldset are still expanding, so place it again for a few frames.
-    let frames = 0;
-    const place = () => {
-      const fieldset = fieldsetRef.current;
-      const sidebar = fieldset?.closest("#sidebar");
-      if (!fieldset) return;
-      if (!sidebar) { fieldset.scrollIntoView?.({ block: "start" }); return; }
-      const tabs = sidebar.querySelector(".workspace-tabs");
-      const deadzone = sidebar.querySelector(".workspace-tabs-deadzone")?.getBoundingClientRect().height ?? 0;
-      const top = sidebar.getBoundingClientRect().top;
-      const inset = tabs ? Math.max(0, tabs.getBoundingClientRect().bottom - top) + deadzone : 0;
-      const delta = fieldset.getBoundingClientRect().top - top - inset;
-      if (Math.abs(delta) > 1) sidebar.scrollTop += delta;
-      if (++frames < 15) placeFrame.current = requestAnimationFrame(place);
-    };
-    cancelAnimationFrame(placeFrame.current);
-    placeFrame.current = requestAnimationFrame(place);
+    // rows (Import Local SoundFont(s), Load SoundFonts) are visible.
+    placeFrame.current?.();
+    placeFrame.current = placeBelowWorkspaceTabs(fieldsetRef.current);
   }, [showLoader, setShowLoader]);
   const [presets, setPresets] = useState(() => peekFluidSynthEngine()?.presets ?? []);
   const [cache, setCache] = useState(() => peekFluidSynthEngine()?.soundfontCache);
