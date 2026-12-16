@@ -10,7 +10,8 @@ import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, muteFluidSyn
   panicFluidSynth, peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { needsMobileBackgroundRecovery } from "./background-policy.js";
 import { serviceWorkerDiagnostics } from "./report-environment.js";
-import { audioSuspensionFor, onAudioResumeFailed, registerAudioContextProvider } from "./audio-suspension.js";
+import { audioSuspensionFor, onAudioResumeFailed, registerAudioContextProvider, registerSilenceCheck } from "./audio-suspension.js";
+import { canLoadColdSoundfont } from "./fluidsynth/performance-banks.js";
 
 // Engine errors are full sentences; the status line adds its own full stop.
 const withoutFinalStop = text => String(text).replace(/\.+\s*$/, "");
@@ -281,6 +282,10 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     }
     return contexts.filter(Boolean);
   }), [synthRef]);
+  // A staged SoundFont commits only when every engine is silent: no held or
+  // recent keys, no sounding sequence notes, no voices or tails on DSF,
+  // samples or SuperSonic. FluidSynth's worklet checks its own output.
+  useEffect(() => registerSilenceCheck(() => canLoadColdSoundfont(keysRef.current)), [keysRef]);
   const restore = useCallback(async ({ forceRecreate = false, cycleOnStart = false } = {}) => {
     if (busy.current) {
       // Serialize retries: concurrent context/worklet replacements can orphan

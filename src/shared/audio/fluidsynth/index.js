@@ -21,7 +21,7 @@ import { readRecoverySoundfont } from "./recovery-source.js";
 import { soundfontAdmission, soundfontCacheBudget } from "./cache-budget.js";
 import { recordAudioRuntime, recordSoundfontLoad, registerFluidSynthLifecycleDiagnostics,
   startEngineTiming } from "../runtime-diagnostics.js";
-import { withAudioSuspended } from "../audio-suspension.js";
+import { heavyWorkSuspendsAudio, otherAudioSilent, withAudioSuspended } from "../audio-suspension.js";
 import { waitForAudioTime } from "../audio-readiness.js";
 import { getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "../runtime-diagnostics.js";
 
@@ -140,7 +140,11 @@ try {
 
 // A native SoundFont load blocks the worklet thread for up to seconds. On
 // WebKit, doing that while audio renders adds output delay that persists until
-// Safari quits, so every load runs with all audio contexts suspended.
+// Safari quits, so there every load runs with all audio contexts suspended
+// (WEBKIT-ONLY PAUSE, see audio-suspension.js). Elsewhere it blocks the render
+// thread FluidSynth shares with DSF and samples. On every browser a staged
+// bank therefore commits only when every engine is silent, not just
+// FluidSynth: the worklet checks its own output, the main thread the rest.
 const COMMIT_RESULT_TYPES = ["soundfont-loaded", "soundfont-switch-error", "soundfont-room-result",
   "soundfont-commit-skipped"];
 // If audio cannot be paused, the commit does not run: the staged bank stays in
@@ -148,11 +152,25 @@ const COMMIT_RESULT_TYPES = ["soundfont-loaded", "soundfont-switch-error", "soun
 // COMMIT_ATTEMPTS times; then the load fails with that reason.
 const COMMIT_RETRY_MS = 1000;
 const COMMIT_ATTEMPTS = 5;
+// While another engine sounds, the commit is offered again this often. There
+// is no limit: a bank switch waits for a gap, as it does for FluidSynth.
+const SILENCE_RETRY_MS = 50;
 const commitAttempts = new Map();
+const waitingForSilence = new Set();
 function commitStagedBank(node, context, requestId) {
-  recordAudioRuntime("fluidsynth-suspended-commit", { requestId });
-  let done;
   if (retiringNodes.has(node)) return;
+  if (!otherAudioSilent()) {
+    if (!waitingForSilence.has(requestId)) {
+      waitingForSilence.add(requestId);
+      recordAudioRuntime("fluidsynth-commit-waiting-for-silence", { requestId });
+    }
+    node.port.postMessage({ type: "defer-pending-soundfont", requestId, retryAfterMs: SILENCE_RETRY_MS,
+      giveUp: false, waiting: true });
+    return;
+  }
+  waitingForSilence.delete(requestId);
+  recordAudioRuntime("fluidsynth-suspended-commit", { requestId, paused: heavyWorkSuspendsAudio() });
+  let done;
   void withAudioSuspended(async () => {
     // FluidSynth may have been turned off or replaced while audio was being
     // paused. A retired worklet never answers: resume everything at once.
@@ -428,7 +446,28 @@ async function installSoundFont(active, source, preset = null, { notify = true }
   return result;
 }
 
+// One rebind at a time. A second request for the same context joins the one
+// in flight, which already installs a fresh worklet: superseding it would
+// fail the first caller (often Retry) although FluidSynth recovers. A request
+// for another context waits for it, then rebinds again.
+let rebindInFlight = null;
 async function rebindEngineToContext(context, signal) {
+  while (rebindInFlight) {
+    const current = rebindInFlight;
+    if (current.context === context) return current.promise;
+    await current.promise.catch(() => {});
+    signal?.throwIfAborted();
+  }
+  if (!engine) throw new DOMException("FluidSynth was turned off", "AbortError");
+  const entry = { context };
+  entry.promise = rebindEngineNow(context, signal).finally(() => {
+    if (rebindInFlight === entry) rebindInFlight = null;
+  });
+  rebindInFlight = entry;
+  return entry.promise;
+}
+
+async function rebindEngineNow(context, signal) {
   const generation = ++rebindGeneration;
   const oldNode = engine.node;
   // Recovery is already silent. Retire the old synth before loading a second

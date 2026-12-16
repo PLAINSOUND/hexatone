@@ -5,6 +5,43 @@ import { allowAudioAttacks } from "./attack-gate.js";
 // clears. The same block with every context suspended leaves none, and Safari
 // stalls all of a page's contexts together. Heavy worklet work therefore runs
 // inside withAudioSuspended, which suspends every app context first.
+//
+// WEBKIT-ONLY PAUSE: only WebKit (Safari, and every browser on iOS/iPadOS)
+// suspends the contexts. Elsewhere withAudioSuspended runs the work at once,
+// without pausing other engines. Either way, a staged SoundFont commits only
+// once every engine is silent (see otherAudioSilent and commitStagedBank in
+// fluidsynth/index.js), so a pause or a blocked render thread cuts no sound.
+
+// WebKit, as opposed to Blink or Gecko. Blink also advertises AppleWebKit;
+// every iOS/iPadOS browser (including CriOS and FxiOS) is WebKit.
+export function isWebKitAudio(device = globalThis.navigator) {
+  const ua = device?.userAgent ?? "";
+  const iOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (device?.maxTouchPoints ?? 0) > 1);
+  return iOS || (/AppleWebKit\//.test(ua) && !/(?:Chrome|Chromium|Edg|OPR|Android)\//.test(ua) && !/Android/.test(ua));
+}
+let suspensionPolicy = null;
+// Tests can force the policy; null restores browser detection.
+export function setAudioSuspensionPolicy(enabled) {
+  suspensionPolicy = enabled == null ? null : !!enabled;
+}
+export function heavyWorkSuspendsAudio() {
+  return suspensionPolicy ?? isWebKitAudio();
+}
+
+// Silence of every engine, as the app reports it: each check returns true
+// when its engines are silent. A staged SoundFont commits only then.
+const silenceChecks = new Set();
+export function registerSilenceCheck(check) {
+  silenceChecks.add(check);
+  return () => silenceChecks.delete(check);
+}
+export function otherAudioSilent() {
+  for (const check of silenceChecks) {
+    try { if (check() === false) return false; }
+    catch { /* A failed check cannot hold a bank switch forever. */ }
+  }
+  return true;
+}
 
 const providers = new Set();
 const lastSuspension = new WeakMap();
@@ -132,6 +169,8 @@ function hold(context) {
 }
 
 export async function withAudioSuspended(work, extraContexts = []) {
+  // WEBKIT-ONLY PAUSE (see the top of this file).
+  if (!heavyWorkSuspendsAudio()) return work();
   // A session that is already resuming cannot take new work: wait for it to
   // finish, then start a fresh suspension.
   while (session?.resuming) await session.released;

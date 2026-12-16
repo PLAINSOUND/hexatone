@@ -1,5 +1,6 @@
 // Session-only, bounded diagnostics. Never include audio assets or MIDI traffic.
 import { restartAudioContext, verifyAudioClock } from "./restart-context.js";
+import { audioSuspendedForWork, isSuspendedForWork } from "./audio-suspension.js";
 import { audioRuntimeReport } from "./runtime-diagnostics.js";
 import { blockAudioAttacks, allowAudioAttacks } from "./attack-gate.js";
 import { buildDiagnostics, playbackClockDiagnostics } from "./report-environment.js";
@@ -273,10 +274,15 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       pending = Promise.all([sampleWork, Promise.all(otherWork), dependentWork])
         .then((groups) => {
           const results = groups.flat();
+          // A context opens again once any engine on it recovered: that
+          // engine verified its clock. DSF, samples and FluidSynth share one
+          // context, and one failed engine must not silence the others. A
+          // failed engine stays muted by its own gate (no fade-in above), and
+          // its warning stays up until it is restored.
           for (const child of children) {
             const context = child.getAudioContext?.();
             const siblings = children.filter(s => s.getAudioContext?.() === context);
-            if (siblings.every(s => results.some(result =>
+            if (siblings.some(s => results.some(result =>
               result.backend === (s.audioBackend ?? "samples") && result.ok)))
               allowAudioAttacks(context);
           }
@@ -315,11 +321,22 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
 
 export async function verifyEngineProgress(synth, timeoutMs = 1200) {
   const count = () => synth.getDiagnostics?.()?.engine?.metrics?.engineProcessCount;
-  const initial = count();
+  let initial = count();
   if (!Number.isFinite(initial)) return;
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
+  const context = synth.getAudioContext?.();
+  // A deliberate pause for work (a SoundFont load) stops processing too:
+  // wait it out, and measure progress from its end.
+  let elapsed = 0;
+  let paused = false;
+  let last = Date.now();
+  while (elapsed < timeoutMs) {
     await new Promise(resolve => setTimeout(resolve, 50));
+    const now = Date.now();
+    const step = now - last;
+    last = now;
+    if (isSuspendedForWork(context) || audioSuspendedForWork()) { paused = true; continue; }
+    if (paused) { paused = false; initial = count(); continue; }
+    elapsed += step;
     if (count() > initial) return;
   }
   throw new Error("Audio engine processing did not advance despite its context clock");

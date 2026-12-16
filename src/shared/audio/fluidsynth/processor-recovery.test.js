@@ -432,3 +432,18 @@ it("creates the synth at a rate FluidSynth accepts, and upsamples to a faster co
   expect(left.slice(1)).toEqual(left.slice(1).map((_, i) => i));
   expect(blocks[1][1][0]).toBe(-127);
 });
+
+it("tells the requester once that a staged bank waits for other engines to fall silent", () => {
+  let Processor;
+  runInNewContext(readFileSync("vendor/fluidsynth/processor.js", "utf8").replace(/^import[^\n]*\n/, ""), {
+    currentFrame: 1000, sampleRate: 48000, AudioWorkletProcessor: class {},
+    registerProcessor: (_, processor) => { Processor = processor; },
+  });
+  const processor = Object.create(Processor.prototype);
+  Object.assign(processor, { synth: 1, module: {}, port: { postMessage: vi.fn() },
+    pendingSoundfont: { requestId: 4, commitOnRequest: true, commitRequested: true } });
+  for (let i = 0; i < 3; i++)
+    processor.handleMessage({ type: "defer-pending-soundfont", requestId: 4, retryAfterMs: 50, waiting: true });
+  expect(processor.port.postMessage.mock.calls).toEqual([[{ type: "soundfont-waiting", requestId: 4 }]]);
+  expect(processor.pendingSoundfont).toMatchObject({ commitRequested: false, nextCommitFrame: 1000 + 2400 });
+});

@@ -207,6 +207,11 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
           return;
         }
         pending.commitRequested = false;
+        // Waiting for other engines to fall silent: tell the requester once.
+        if (message.waiting && !pending.waitReported) {
+          pending.waitReported = true;
+          this.port.postMessage({ type: "soundfont-waiting", requestId: pending.requestId });
+        }
         pending.nextCommitFrame = currentFrame + Math.ceil(sampleRate * Math.max(0, message.retryAfterMs ?? 1000) / 1000);
         return;
       }

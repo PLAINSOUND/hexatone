@@ -173,3 +173,65 @@ it.each(["clock", "cleanup"])("diagnostic cycling reports %s failure without reb
   expect(synth.ensureAwake).not.toHaveBeenCalled();
   expect(synth.fadeAfterRecovery).not.toHaveBeenCalled();
 });
+
+// A running context whose clock follows the (fake) wall clock and freezes
+// while suspended.
+const pausableContext = () => {
+  let frozenAt = 0;
+  let offset = 0;
+  let suspendedAt = 0;
+  const context = {
+    state: "running",
+    get currentTime() { return context.state === "running" ? Date.now() / 1000 - offset : frozenAt; },
+    suspend: vi.fn(async () => {
+      frozenAt = context.currentTime;
+      suspendedAt = Date.now() / 1000;
+      context.state = "suspended";
+    }),
+    resume: vi.fn(async () => {
+      if (context.state === "suspended") offset += Date.now() / 1000 - suspendedAt;
+      context.state = "running";
+    }),
+  };
+  return context;
+};
+
+it("does not fail another engine's clock check while a SoundFont load pauses audio", async () => {
+  vi.useFakeTimers();
+  const { registerAudioContextProvider, withAudioSuspended } = await import("./audio-suspension.js");
+  const sonic = pausableContext();
+  const unregister = registerAudioContextProvider(() => [sonic]);
+  try {
+    const check = verifyAudioClock(sonic).then(() => "ok", error => error.message);
+    // FluidSynth's recovery reinstalls its bank with every context paused.
+    const load = withAudioSuspended(() => new Promise(resolve => setTimeout(resolve, 2000)));
+    await vi.advanceTimersByTimeAsync(5000);
+    await load;
+    expect(await check).toBe("ok");
+    expect(sonic.state).toBe("running");
+  } finally { unregister(); }
+});
+
+it("does not time out a context restart that waits for a SoundFont load to finish", async () => {
+  vi.useFakeTimers();
+  const { registerAudioContextProvider, withAudioSuspended } = await import("./audio-suspension.js");
+  const sonic = pausableContext();
+  const unregister = registerAudioContextProvider(() => [sonic]);
+  try {
+    const load = withAudioSuspended(() => new Promise(resolve => setTimeout(resolve, 4000)));
+    await vi.advanceTimersByTimeAsync(10);
+    // Retry during the load: resume() waits for the load's pause to end.
+    const restart = restartAudioContext(sonic).then(() => "ok", error => error.message);
+    await vi.advanceTimersByTimeAsync(8000);
+    await load;
+    expect(await restart).toBe("ok");
+  } finally { unregister(); }
+});
+
+it("still fails a clock that does not advance once the pause is over", async () => {
+  vi.useFakeTimers();
+  const frozen = { state: "running", currentTime: 3, suspend: vi.fn(), resume: vi.fn() };
+  const check = verifyAudioClock(frozen).then(() => "ok", error => error.message);
+  await vi.advanceTimersByTimeAsync(1300);
+  expect(await check).toMatch("Audio clock did not advance");
+});

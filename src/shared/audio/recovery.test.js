@@ -261,4 +261,40 @@ describe("built-in audio recovery", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("opens a shared context for samples although FluidSynth failed to recover", async () => {
+    vi.useFakeTimers();
+    const { audioAttackAllowed, audioAttackBlocks } = await import("./attack-gate.js");
+    const context = {
+      state: "running", get currentTime() { return Date.now() / 1000; },
+      suspend: vi.fn(async () => {}), resume: vi.fn(async () => {}),
+    };
+    const samples = { ...backend("samples"), getAudioContext: () => context };
+    const fluid = { ...backend("fluidsynth", vi.fn(async () => { throw new Error("rebuild failed"); })),
+      getAudioContext: () => context, muteForRecovery: vi.fn(), fadeAfterRecovery: vi.fn(),
+      resumeAfterAudioRestart: vi.fn(async () => { throw new Error("worklet dead"); }) };
+    const log = createAudioRecovery();
+    const work = log.restore(graph(samples, fluid));
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await work).toEqual([{ backend: "samples", ok: true },
+      { backend: "fluidsynth", ok: false, error: "rebuild failed" }]);
+    // Samples and DSF on the shared context play again; FluidSynth stays
+    // muted by its own gate (never faded in), and Retry reports it failed.
+    expect(audioAttackBlocks(context)).toEqual([]);
+    expect(audioAttackAllowed(context)).toBe(true);
+    expect(fluid.muteForRecovery).toHaveBeenCalled();
+    expect(fluid.fadeAfterRecovery).not.toHaveBeenCalled();
+  });
+
+  it("keeps a context blocked when no engine on it recovered", async () => {
+    vi.useFakeTimers();
+    const { audioAttackBlocks } = await import("./attack-gate.js");
+    const context = { state: "running", currentTime: 5, suspend: vi.fn(async () => {}), resume: vi.fn(async () => {}) };
+    const fail = vi.fn(async () => { throw new Error("dead"); });
+    const fluid = { ...backend("fluidsynth", fail), getAudioContext: () => context };
+    const work = createAudioRecovery().restore(graph(fluid));
+    await vi.advanceTimersByTimeAsync(10000);
+    expect((await work)[0].ok).toBe(false);
+    expect(audioAttackBlocks(context)).toEqual(["recovery"]);
+  });
 });

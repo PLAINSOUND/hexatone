@@ -194,3 +194,30 @@ describe("withAudioSuspended", () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe("WebKit-only pause", () => {
+  it("pauses audio for heavy work on WebKit only", async () => {
+    const { isWebKitAudio } = await import("./audio-suspension.js");
+    const ua = userAgent => ({ userAgent, maxTouchPoints: 0 });
+    expect(isWebKitAudio(ua("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"))).toBe(true);
+    expect(isWebKitAudio(ua("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0 Mobile/15E148 Safari/604.1"))).toBe(true);
+    expect(isWebKitAudio({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", maxTouchPoints: 5 })).toBe(true);
+    expect(isWebKitAudio(ua("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"))).toBe(false);
+    expect(isWebKitAudio(ua("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"))).toBe(false);
+    expect(isWebKitAudio(ua("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"))).toBe(false);
+    expect(isWebKitAudio(ua("Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:133.0) Gecko/20100101 Firefox/133.0"))).toBe(false);
+  });
+
+  it("runs the work at once, without suspending, when the policy is off", async () => {
+    const { withAudioSuspended, setAudioSuspensionPolicy, audioSuspendedForWork } = await import("./audio-suspension.js");
+    const context = { state: "running", suspend: vi.fn(async () => {}), resume: vi.fn(async () => {}) };
+    setAudioSuspensionPolicy(false);
+    try {
+      expect(await withAudioSuspended(() => {
+        expect(audioSuspendedForWork()).toBe(false);
+        return 7;
+      }, [context])).toBe(7);
+      expect(context.suspend).not.toHaveBeenCalled();
+    } finally { setAudioSuspensionPolicy(null); }
+  });
+});
