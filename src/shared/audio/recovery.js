@@ -5,8 +5,16 @@ import { audioRuntimeReport } from "./runtime-diagnostics.js";
 import { blockAudioAttacks, allowAudioAttacks } from "./attack-gate.js";
 import { buildDiagnostics, playbackClockDiagnostics } from "./report-environment.js";
 import { recoverSharedAudioContext } from "./sample/prime-shared-audio.js";
+import { isWebKitAudio } from "./audio-suspension.js";
+import { needsMobileBackgroundRecovery } from "./background-policy.js";
+// On mobile and WebKit the sample engine may replace the shared context while
+// it wakes (iOS marks it stale), so engines sharing it wait for the samples.
+// Elsewhere a successful restart of the shared context is enough.
+export const sharedEnginesCanRecoverInParallel = () =>
+  !needsMobileBackgroundRecovery() && !isWebKitAudio();
 export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
-  recoverSharedContext = recoverSharedAudioContext } = {}) {
+  recoverSharedContext = recoverSharedAudioContext,
+  parallelSharedEngines = sharedEnginesCanRecoverInParallel } = {}) {
   const startedAt = new Date().toISOString();
   const history = [];
   let pending = null;
@@ -15,6 +23,9 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
   let hideTimer;
   const mutedOutputs = new Set();
   const contextIds = new WeakMap();
+  // Each context's state just before its restart: a context the browser or
+  // system had suspended was not rendering, so it holds no stale audio.
+  const stateBeforeRestart = new WeakMap();
   let nextContextId = 0;
   const record = (name, detail = {}) => {
     history.push({ at: new Date().toISOString(), name, ...detail });
@@ -51,6 +62,7 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       // Invoke before awaiting: independent engines receive the original gesture.
       const work = (async () => {
         let reused = false;
+        let cleanResume = false;
         let cleared;
         if (restart) {
           try {
@@ -70,6 +82,9 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
             cleared = await s.clearRecoveryEvents?.();
             record("existing-context-recovered", { backend });
             reused = true;
+            const before = stateBeforeRestart.get(restarted);
+            cleanResume = !restartOnly && s.getAudioContext?.() === restarted &&
+              (before === "suspended" || before === "interrupted");
           } catch (error) {
             record("existing-context-restart-failed", {
               backend,
@@ -91,7 +106,13 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
           droppedEvents: cleared?.droppedEvents ?? null,
         });
         const context = s.getAudioContext?.();
-        if (context) {
+        // The drain lets audio buffered by a frozen but running context pass
+        // while the output is still disconnected. After a clean pause nothing
+        // was rendering, and the checks above already saw the clock move and
+        // the engine process and clear: reconnect at once (still faded in).
+        if (context && cleanResume) {
+          record("recovery-drain-skipped", { backend, reason: "context-was-suspended" });
+        } else if (context) {
           const drainMs = Math.max(120, Math.ceil(((context.baseLatency ?? 0) + (context.outputLatency ?? 0)) * 1000));
           await new Promise((resolve) => setTimeout(resolve, drainMs));
           await verifyAudioClock(context);
@@ -215,6 +236,7 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
         const context = s.getAudioContext?.();
         if (!context) return null;
         if (!restarts.has(context)) {
+          stateBeforeRestart.set(context, context.state);
           const restart = restartAudioContext(context);
           // Shared FluidSynth processing may be reached after sample recovery.
           // Handle rejection now, while retaining it for that backend's result.
@@ -277,21 +299,25 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       const otherWork = independent.map((s) =>
         run(s, rebuild(s), restartBySynth.get(s), { restartOnly }),
       );
-      // Automatic recovery retains the existing sample-first handoff. Explicit
-      // replacement lets every engine rebind independently to the same context.
-      const dependentWork = (sharedContextWork ? Promise.resolve() : sampleWork).then(() =>
-        Promise.all(
-          dependents.map((s) =>
-            sharedContextWork ? recoverSharedEngine(s) : run(s, rebuild(s), restartBySynth.get(s), { restartOnly }),
-          ),
-        ),
-      );
-      // Parked engines: the same steps, in the background. A parked engine
-      // on the shared context follows the sample handoff like the others.
+      // Engines on the shared context wait for the samples' handoff, unless
+      // they may run alongside: then they wait only for the shared restart,
+      // and for the samples again if it failed (a sample rebuild may then
+      // create a new context). Explicit replacement needs neither.
+      const parallel = !sharedContextWork && parallelSharedEngines();
+      const sampleRestart = samples.map(s => restartBySynth.get(s)).find(Boolean);
+      const afterSamples = s => {
+        if (!s.usesSharedAudioContext || s.family === "sample") return Promise.resolve();
+        if (!parallel || !sampleRestart || restartBySynth.get(s) !== sampleRestart) return sampleWork;
+        return sampleRestart.then(() => {}, () => sampleWork);
+      };
+      if (parallel && sampleRestart && dependents.length) record("shared-engines-parallel");
+      const dependentWork = Promise.all(dependents.map(s => sharedContextWork
+        ? recoverSharedEngine(s)
+        : afterSamples(s).then(() => run(s, rebuild(s), restartBySynth.get(s), { restartOnly }))));
+      // Parked engines: the same steps, in the background, under the same rule.
       for (const s of background) {
         parkedRecovering.add(s);
-        const after = s.usesSharedAudioContext && s.family !== "sample" ? sampleWork : Promise.resolve();
-        void after.then(() => run(s, rebuild(s), restartBySynth.get(s))).then(result => {
+        void afterSamples(s).then(() => run(s, rebuild(s), restartBySynth.get(s))).then(result => {
           record("parked-recovery-result", result);
           // Open the parked engine's context only if no current engine shares
           // it: those contexts open with the current engines' results.

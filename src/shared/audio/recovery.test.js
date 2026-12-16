@@ -117,6 +117,99 @@ describe("built-in audio recovery", () => {
     expect(dsf.forceAudioRebuild).toHaveBeenCalled();
     expect(external.forceAudioRebuild).not.toHaveBeenCalled();
   });
+  describe("engines sharing the samples' context", () => {
+    const setup = ({ restartFails = false } = {}) => {
+      const context = {
+        state: "running", get currentTime() { return Date.now() / 1000; },
+        suspend: vi.fn(async () => { if (restartFails) throw new Error("suspend failed"); }),
+        resume: vi.fn(async () => {}),
+      };
+      let wakeSamples;
+      const samples = backend("samples", vi.fn(async () => {}));
+      samples.ensureAwake = vi.fn(() => new Promise(resolve => { wakeSamples = resolve; }));
+      const fluid = backend("fluidsynth");
+      fluid.resumeAfterAudioRestart = vi.fn(async () => {});
+      for (const s of [samples, fluid]) s.getAudioContext = () => context;
+      return { samples, fluid, wake: () => wakeSamples?.(), synth: graph(samples, fluid) };
+    };
+    it("recover alongside the samples once the shared restart succeeds", async () => {
+      vi.useFakeTimers();
+      const { samples, fluid, wake, synth } = setup();
+      const log = createAudioRecovery({ parallelSharedEngines: () => true });
+      const work = log.restore(synth);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(samples.ensureAwake).toHaveBeenCalledOnce();
+      expect(fluid.resumeAfterAudioRestart).toHaveBeenCalledOnce();
+      wake();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await work).every(result => result.ok)).toBe(true);
+      expect(log.report(synth).events.some(event => event.name === "shared-engines-parallel")).toBe(true);
+    });
+    it("wait for the samples on mobile and WebKit", async () => {
+      vi.useFakeTimers();
+      const { fluid, wake, synth } = setup();
+      const work = createAudioRecovery({ parallelSharedEngines: () => false }).restore(synth);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(fluid.resumeAfterAudioRestart).not.toHaveBeenCalled();
+      wake();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await work).every(result => result.ok)).toBe(true);
+      expect(fluid.resumeAfterAudioRestart).toHaveBeenCalledOnce();
+    });
+    it("wait for the samples' rebuild when the shared restart failed", async () => {
+      vi.useFakeTimers();
+      let finishRebuild;
+      const { samples, fluid, synth } = setup({ restartFails: true });
+      samples.forceAudioRebuild = vi.fn(() => new Promise(resolve => { finishRebuild = resolve; }));
+      const work = createAudioRecovery({ parallelSharedEngines: () => true }).restore(synth);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(samples.forceAudioRebuild).toHaveBeenCalledOnce();
+      expect(fluid.forceAudioRebuild).not.toHaveBeenCalled();
+      finishRebuild();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect((await work).every(result => result.ok)).toBe(true);
+      expect(fluid.forceAudioRebuild).toHaveBeenCalledOnce();
+    });
+  });
+  describe("the silent drain", () => {
+    const engine = (state, { replaceContext = false } = {}) => {
+      const make = (initial = state) => ({
+        state: initial, get currentTime() { return Date.now() / 1000; },
+        suspend: vi.fn(async function () { this.state = "suspended"; }),
+        resume: vi.fn(async function () { this.state = "running"; }),
+      });
+      let context = make();
+      const synth = backend("dsf");
+      synth.getAudioContext = () => context;
+      synth.resumeAfterAudioRestart = vi.fn(async () => { if (replaceContext) context = make("running"); });
+      return synth;
+    };
+    const drainEvents = async (synth, log = createAudioRecovery()) => {
+      vi.useFakeTimers();
+      const work = log.restore(synth);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await work).toEqual([{ backend: "dsf", ok: true }]);
+      return log.report(synth).events.filter(event => /drain/.test(event.name)).map(event => event.name);
+    };
+    it("is skipped after a clean pause", async () => {
+      expect(await drainEvents(engine("suspended"))).toEqual(["recovery-drain-skipped"]);
+      expect(await drainEvents(engine("interrupted"))).toEqual(["recovery-drain-skipped"]);
+    });
+    it("stays when the context was running, as in a stall", async () => {
+      expect(await drainEvents(engine("running"))).toEqual(["recovery-silent-drain"]);
+    });
+    it("stays when the engine moved to another context", async () => {
+      expect(await drainEvents(engine("suspended", { replaceContext: true }))).toEqual(["recovery-silent-drain"]);
+    });
+    it("stays when the restart failed and the engine was rebuilt", async () => {
+      const synth = engine("suspended");
+      const context = synth.getAudioContext();
+      context.suspend = vi.fn(async () => { throw new Error("suspend failed"); });
+      synth.forceAudioRebuild = vi.fn(async () => { context.state = "running"; });
+      expect(await drainEvents(synth)).toEqual(["recovery-silent-drain"]);
+      expect(synth.forceAudioRebuild).toHaveBeenCalledOnce();
+    });
+  });
   it("bounds hanging work, continues other engines, and allows another attempt", async () => {
     vi.useFakeTimers();
     const stuck = backend(
