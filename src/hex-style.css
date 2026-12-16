@@ -346,8 +346,11 @@ label.dsf-pressure-off {
   background: #f0e9e9;
 }
 
+/* Error text can carry long URLs and paths: break them inside the card. */
 .audio-recovery-alert span {
   flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 0.9em;
   color: var(--color-accent);
 }
