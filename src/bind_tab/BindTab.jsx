@@ -118,14 +118,17 @@ export default function BindTab({ manager, midi }) {
       return rows.length > 0 && <Fragment key={tab}><h4 class="keybinding-tab-heading">{tab}</h4>
       {rows.map(binding => {
       const { target, source, mode, low, high } = binding;
-      return <div class="keybinding-list-row" key={JSON.stringify([target.id, source])}>
-      <span>{bindingLabel(target)}</span>
+      const label = bindingLabel(target);
+      const edit = () => manager.open(target, "edit", undefined, binding);
+      // The whole row opens Edit; × removes. Keeps width for the names.
+      return <div class="keybinding-list-row" key={JSON.stringify([target.id, source])} role="button" tabIndex={0}
+        aria-label={`Edit ${label}`} title="Edit this keybinding" onClick={edit}
+        onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); edit(); } }}>
+      <span>{label}</span>
       <div>{describeSource(source)}{source.port && !midi?.inputs?.has(source.port) ? " (disconnected)" : ""}</div>
       <div>{mode === "recall" ? "Trigger" : isSwitchBinding(target.id) ? "Off ↔ On" : `${mode} · ${low} → ${high}`}</div>
-      <div class="keybinding-list-actions">
-        <button type="button" onClick={() => manager.open(target, "edit", undefined, binding)}>Edit</button>
-        <button type="button" onClick={() => manager.remove(binding)}>Remove</button>
-      </div>
+      <button type="button" class="keybinding-list-remove" aria-label={`Remove ${label}`} title="Remove this keybinding"
+        onClick={e => { e.stopPropagation(); manager.remove(binding); }}>×</button>
     </div>; })}</Fragment>; })}
   </fieldset></>;
 }

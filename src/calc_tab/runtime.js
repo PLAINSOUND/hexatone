@@ -446,13 +446,15 @@ function nearbyRationalValues(targetCents, options = {}) {
     : candidates;
 }
 
+// A rational pitch is fully spelled by its HEJI accidentals, so its cents
+// deviation is optional: shown only with Always include cents. Tempered
+// spellings (tempered accidentals) keep their cents.
 function formatRationalHejiCentsSuffix(label, alwaysIncludeCents) {
   const value = String(label ?? "");
   if (!value || /[\uE2F1-\uE2F3]/u.test(value)) return value;
   const trailingDeviation = /[+\u2212-]\d+(?:\.\d+)?(?:¢)?$/u;
-  const trailingZeroDeviation = /[+\u2212-]0(?:\.0+)?(?:¢)?$/u;
   if (alwaysIncludeCents) return trailingDeviation.test(value) ? value : `${value}+0`;
-  return value.replace(trailingZeroDeviation, "");
+  return value.replace(trailingDeviation, "");
 }
 
 export function calculatePitchLookup(input = {}) {

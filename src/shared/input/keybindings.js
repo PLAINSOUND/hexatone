@@ -31,13 +31,22 @@ export function midiBindingInput(port, data) {
     type, ...(numbered ? { number: a } : {}) }, value };
 }
 
+// Port names are long and repetitive ("LCXL3 DAW Out", "Launch Control XL 3
+// MIDI"). Keep the part that tells devices and modes apart.
+export function shortDeviceName(name) {
+  return String(name ?? "")
+    .replace(/^Novation\s+/i, "")
+    .replace(/\b(?:LCXL\s?3|Launch\s?Control\s?XL\s?3)\b/i, "XL3")
+    .replace(/\s+(?:Out|In|Output|Input|Port)(?:\s+\d+)?$/i, "")
+    .trim() || String(name ?? "");
+}
+
 export function describeSource(source) {
   if (!source) return "";
   if (source.type === "Key") return source.code;
-  if (source.type === "Exquis button") return [source.device, exquisPanelButtons.get(source.number)].join(" · ");
-  if (source.controller === "xl3-daw")
-    return `XL3 - Ch ${source.channel} - ${source.type}${source.number == null ? "" : ` ${source.number}`}`;
-  return [source.device, `Ch ${source.channel}`, [source.type, source.number].filter(v => v != null).join(" ")].join(" · ");
+  if (source.type === "Exquis button") return [shortDeviceName(source.device), exquisPanelButtons.get(source.number)].join(" · ");
+  const device = source.controller === "xl3-daw" ? "XL3" : shortDeviceName(source.device);
+  return [device, `Ch ${source.channel}`, [source.type, source.number].filter(v => v != null).join(" ")].join(" · ");
 }
 
 function validSource(source) {
@@ -86,7 +95,7 @@ export const builtinKeybindings = [
     "In App Mode, Exquis follows Hexatone Layout. The single-dot button toggles Pitch Bend Bypass: green is active, red means bypassed. The round-arrows button is a momentary sustain. The four-circle button sets the last played key as the anchor. Held notes keep sounding. Play pauses/resumes timed playback. Back and Forward step through cues.",
     "Additionally, the uppermost encoder (CC41) controls master volume, a press (CC21) toggles mute state, and the bottom encoder (CC44) controls SuperSonic brightness. F1–F4 toggle the four built-in engines.",
   ].join("\n"),
-    bindings: [[5, "timed-play", transportButtons["timed-play"]], [8, "marker-back", "Previous cue"], [9, "marker-forward", "Next cue"]]
+    bindings: [[5, "timed-play", transportButtons["timed-play"]], [8, "marker-back", "Previous Cue"], [9, "marker-forward", "Next Cue"]]
       .map(([number, action, label]) => ({
         target: { id: "recall:transport:" + action, label, min: 0, max: 1, step: 1 },
         source: { type: "Exquis button", device: "Exquis", number }, low: 0, high: 1, mode: "recall",

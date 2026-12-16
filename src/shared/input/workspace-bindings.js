@@ -4,32 +4,32 @@ export const snapBinding = {
 };
 
 export const canvasControls = {
-  "octave-down": "Octave down",
-  "octave-state": "Toggle immediate octave transposition",
-  "octave-up": "Octave up",
-  sustain: "Toggle sustain",
+  "octave-down": "Octave Down",
+  "octave-state": "Toggle Immediate Octave Transposition",
+  "octave-up": "Octave Up",
+  sustain: "Toggle Sustain",
   mod: "Arm Modulation",
   panic: "Panic",
-  snapshot: "Take snapshot",
+  snapshot: "Take Snapshot",
 };
 
 export const transportButtons = {
   "snap-off": "Snap to Current Tuning: Off",
   "snap-on": "Snap to Current Tuning: On",
-  "step-back": "previous sequence step",
-  "step-forward": "next sequence step",
-  "marker-back": "previous sequence marker",
-  "marker-forward": "next sequence marker",
-  start: "move sequence playhead to start",
-  play: "play current sequence position",
-  "play-snapshot": "Play current snapshot",
-  stop: "stop sequence playback",
-  end: "move sequence playhead to end",
-  "timed-start": "move timed transport to start",
+  "step-back": "Previous Sequence Step",
+  "step-forward": "Next Sequence Step",
+  "marker-back": "Previous Sequence Marker",
+  "marker-forward": "Next Sequence Marker",
+  start: "Move Sequence Playhead to Start",
+  play: "Play Current Sequence Position",
+  "play-snapshot": "Play Current Snapshot",
+  stop: "Stop Sequence Playback",
+  end: "Move Sequence Playhead to End",
+  "timed-start": "Move Timed Transport to Start",
   "timed-play": "Timed Playback: Play/Pause",
-  "stop-playback": "Pause playback / Return to start or handoff",
-  "timed-stop": "stop timed transport",
-  "timed-end": "move timed transport to end",
+  "stop-playback": "Pause Playback / Return to Start or Handoff",
+  "timed-stop": "Stop Timed Transport",
+  "timed-end": "Move Timed Transport to End",
 };
 
 export const bindingMenuNames = {
@@ -86,7 +86,7 @@ export function adjacentRecord(records, currentIndex, direction) {
 
 export function bindingLabel(target) {
   const [kind, action, group, ...name] = target.id.split(":");
-  if (target.id === "recall:transport:timed-play") return transportButtons["timed-play"];
+  if (kind === "recall" && action === "transport") return transportButtons[group] ?? target.label;
   if (kind === "recall" && action === "canvas") return canvasControls[group] ?? target.label;
   if (kind === "recall" && action === "tuning" && ["builtin", "user"].includes(group))
     return tuningRecallLabel(group, name.join(":"));

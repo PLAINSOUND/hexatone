@@ -109,7 +109,7 @@
 }
 
 @media (max-width: 480px) {
-  #sidebar .calculator-results > label:not(.settings-form__checkbox-row) {
+  #sidebar .calculator-results > label:not(.settings-form__checkbox-row, .calculator-results__normalize) {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: center;

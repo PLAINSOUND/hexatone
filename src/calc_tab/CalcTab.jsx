@@ -281,6 +281,9 @@ const CalculatorTab = ({
   const [useTraditionalAccidentals, setUseTraditionalAccidentals] = useState(
     restoredWorkspace?.useTraditionalAccidentals ?? false,
   );
+  // Traditional accidentals apply only while tempered accidentals are shown
+  // in Deviation; otherwise the option is disabled and has no effect.
+  const traditionalAccidentals = includeTemperedAccidentalsInDeviation && useTraditionalAccidentals;
   const [paletteWorkspaceState, setPaletteWorkspaceState] = useState(
     restoredWorkspace?.palette ?? null,
   );
@@ -633,6 +636,173 @@ const CalculatorTab = ({
         {!analysis.valid ? <p class="settings-form__warning-copy">{analysis.error}</p> : null}
       </fieldset>
 
+      <fieldset class="calculator-results">
+        <legend>Calculated Data</legend>
+        {/* A setting: label left, checkbox right. */}
+        <label class="calculator-results__normalize">
+          Normalise into one octave above the HEJI Anchor
+          <input
+            type="checkbox"
+            aria-label="Calculator normalise results"
+            checked={normalizeResults}
+            onChange={(event) => setNormalizeResults(event.target.checked)}
+          />
+        </label>
+        <label>
+          Spelling
+          <SelectableOutput ariaLabel="Calculator spelling output">
+            {analysis.hejiLabel || "—"}
+          </SelectableOutput>
+        </label>
+        {/* An option of the Spelling row: left checkbox, close under it. */}
+        <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+          <input
+            type="checkbox"
+            aria-label="Calculator always include cents in spelling"
+            checked={alwaysIncludeCentsInSpelling}
+            onChange={(event) => setAlwaysIncludeCentsInSpelling(event.target.checked)}
+          />
+          Always include cents in spelling
+        </label>
+        <label>
+          Ratio | Cents from Offset
+          <IntervalPairOutput
+            ariaLabel="Calculator interval from offset"
+            valid={analysis.valid}
+            ratioText={analysis.ratioFromOffsetText}
+            cents={analysis.centsFromOffset}
+            decimals={decimalPlaces}
+          />
+        </label>
+        <label>
+          Ratio | Cents from HEJI Anchor
+          <IntervalPairOutput
+            ariaLabel="Calculator interval from HEJI anchor"
+            valid={analysis.valid}
+            ratioText={analysis.ratioFromAnchorText}
+            cents={analysis.displayedCentsFromAnchor}
+            decimals={decimalPlaces}
+          />
+        </label>
+        <label>
+          Ratio | Cents from Reference
+          <IntervalPairOutput
+            ariaLabel="Calculator interval from reference"
+            valid={analysis.valid}
+            ratioText={analysis.ratioFromReferenceText}
+            cents={analysis.centsFromReference}
+            decimals={decimalPlaces}
+          />
+        </label>
+        <label>
+          Ratio | Cents from 1/1
+          <IntervalPairOutput
+            ariaLabel="Calculator interval from 1/1"
+            valid={analysis.valid}
+            ratioText={analysis.ratioText}
+            cents={analysis.centsFromDegree0}
+            decimals={decimalPlaces}
+          />
+        </label>
+        <label>
+          Frequency (Hz)
+          <SelectableOutput ariaLabel="Calculator frequency output">
+            {analysis.valid ? formatFrequencyHz(analysis.frequencyHz) : "—"}
+          </SelectableOutput>
+        </label>
+        <label>
+          Nearest MIDI Note
+          <output
+            class="calculator-output calculator-output--tokens"
+            aria-label="Calculator nearest MIDI note"
+            tabIndex={0}
+            onClick={selectNearestIntervalToken}
+          >
+            {analysis.midi ? (
+              <>
+                {analysis.midi.noteNames.map((noteName, index) => (
+                  <span key={noteName}>
+                    {index > 0 ? <span aria-hidden="true"> | </span> : null}
+                    <span
+                      class="calculator-output__token calculator-output--midi"
+                      onClick={selectMidiOutputToken}
+                    >
+                      {midiNoteName(noteName, { useTraditionalAccidentals: traditionalAccidentals })}
+                    </span>
+                  </span>
+                ))}
+                <span aria-hidden="true"> | </span>
+                <span class="calculator-output__token" onClick={selectMidiOutputToken}>
+                  {analysis.midi.midiNote}
+                </span>
+              </>
+            ) : (
+              "—"
+            )}
+          </output>
+        </label>
+        <label>
+          Deviation (±50)
+          <output
+            class={`calculator-output${
+              includeTemperedAccidentalsInDeviation
+                ? " calculator-output--tokens calculator-output--midi"
+                : ""
+            }`}
+            aria-label="Calculator MIDI deviation"
+            tabIndex={0}
+            onClick={selectNearestIntervalToken}
+          >
+            {analysis.notationMeter
+              ? includeTemperedAccidentalsInDeviation
+                ? analysis.notationMeter.noteNames.map((noteName, index) => {
+                    const deviation = formatSigned(
+                      analysis.notationMeter.deviationCents,
+                      decimalPlaces,
+                      { includeUnit: false },
+                    );
+                    return (
+                      <span key={noteName}>
+                        {index > 0 ? <span aria-hidden="true"> | </span> : null}
+                        <span class="calculator-output__token" onClick={selectMidiOutputToken}>
+                          {midiNoteName(noteName, {
+                            includeNatural: true,
+                            includeOctave: false,
+                            useTraditionalAccidentals: traditionalAccidentals,
+                          })}
+                          {deviation}
+                        </span>
+                      </span>
+                    );
+                  })
+                : formatSigned(analysis.notationMeter.deviationCents, decimalPlaces, {
+                    includeUnit: false,
+                  })
+              : "—"}
+          </output>
+        </label>
+        <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+          <input
+            type="checkbox"
+            aria-label="Calculator include tempered accidentals in deviation"
+            checked={includeTemperedAccidentalsInDeviation}
+            onChange={(event) => setIncludeTemperedAccidentalsInDeviation(event.target.checked)}
+          />
+          Include tempered accidentals in Deviation
+        </label>
+        <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+          {/* Only meaningful with tempered accidentals in Deviation. */}
+          <input
+            type="checkbox"
+            aria-label="Calculator use traditional accidentals"
+            checked={useTraditionalAccidentals}
+            disabled={!includeTemperedAccidentalsInDeviation}
+            onChange={(event) => setUseTraditionalAccidentals(event.target.checked)}
+          />
+          Use traditional accidentals
+        </label>
+      </fieldset>
+
       <fieldset class="calculator-rationalisation">
         <legend>
           <b>Rationalisation Search</b>
@@ -785,169 +955,6 @@ const CalculatorTab = ({
             </div>
           </div>
         ) : null}
-      </fieldset>
-
-      <fieldset class="calculator-results">
-        <legend>Calculated Data</legend>
-        <label class="settings-form__checkbox-row calculator-results__normalize">
-          <input
-            type="checkbox"
-            aria-label="Calculator normalise results"
-            checked={normalizeResults}
-            onChange={(event) => setNormalizeResults(event.target.checked)}
-          />
-          Normalise into one octave above the HEJI Anchor
-        </label>
-        <label class="settings-form__checkbox-row calculator-results__normalize">
-          <input
-            type="checkbox"
-            aria-label="Calculator always include cents in spelling"
-            checked={alwaysIncludeCentsInSpelling}
-            onChange={(event) => setAlwaysIncludeCentsInSpelling(event.target.checked)}
-          />
-          Always include cents in spelling
-        </label>
-        <label>
-          Spelling
-          <SelectableOutput ariaLabel="Calculator spelling output">
-            {analysis.hejiLabel || "—"}
-          </SelectableOutput>
-        </label>
-        <label>
-          Ratio | Cents from Offset
-          <IntervalPairOutput
-            ariaLabel="Calculator interval from offset"
-            valid={analysis.valid}
-            ratioText={analysis.ratioFromOffsetText}
-            cents={analysis.centsFromOffset}
-            decimals={decimalPlaces}
-          />
-        </label>
-        <label>
-          Ratio | Cents from HEJI Anchor
-          <IntervalPairOutput
-            ariaLabel="Calculator interval from HEJI anchor"
-            valid={analysis.valid}
-            ratioText={analysis.ratioFromAnchorText}
-            cents={analysis.displayedCentsFromAnchor}
-            decimals={decimalPlaces}
-          />
-        </label>
-        <label>
-          Ratio | Cents from Reference
-          <IntervalPairOutput
-            ariaLabel="Calculator interval from reference"
-            valid={analysis.valid}
-            ratioText={analysis.ratioFromReferenceText}
-            cents={analysis.centsFromReference}
-            decimals={decimalPlaces}
-          />
-        </label>
-        <label>
-          Ratio | Cents from 1/1
-          <IntervalPairOutput
-            ariaLabel="Calculator interval from 1/1"
-            valid={analysis.valid}
-            ratioText={analysis.ratioText}
-            cents={analysis.centsFromDegree0}
-            decimals={decimalPlaces}
-          />
-        </label>
-        <label>
-          Frequency (Hz)
-          <SelectableOutput ariaLabel="Calculator frequency output">
-            {analysis.valid ? formatFrequencyHz(analysis.frequencyHz) : "—"}
-          </SelectableOutput>
-        </label>
-        <label>
-          Nearest MIDI Note
-          <output
-            class="calculator-output calculator-output--tokens"
-            aria-label="Calculator nearest MIDI note"
-            tabIndex={0}
-            onClick={selectNearestIntervalToken}
-          >
-            {analysis.midi ? (
-              <>
-                {analysis.midi.noteNames.map((noteName, index) => (
-                  <span key={noteName}>
-                    {index > 0 ? <span aria-hidden="true"> | </span> : null}
-                    <span
-                      class="calculator-output__token calculator-output--midi"
-                      onClick={selectMidiOutputToken}
-                    >
-                      {midiNoteName(noteName, { useTraditionalAccidentals })}
-                    </span>
-                  </span>
-                ))}
-                <span aria-hidden="true"> | </span>
-                <span class="calculator-output__token" onClick={selectMidiOutputToken}>
-                  {analysis.midi.midiNote}
-                </span>
-              </>
-            ) : (
-              "—"
-            )}
-          </output>
-        </label>
-        <label>
-          Deviation (±50)
-          <output
-            class={`calculator-output${
-              includeTemperedAccidentalsInDeviation
-                ? " calculator-output--tokens calculator-output--midi"
-                : ""
-            }`}
-            aria-label="Calculator MIDI deviation"
-            tabIndex={0}
-            onClick={selectNearestIntervalToken}
-          >
-            {analysis.notationMeter
-              ? includeTemperedAccidentalsInDeviation
-                ? analysis.notationMeter.noteNames.map((noteName, index) => {
-                    const deviation = formatSigned(
-                      analysis.notationMeter.deviationCents,
-                      decimalPlaces,
-                      { includeUnit: false },
-                    );
-                    return (
-                      <span key={noteName}>
-                        {index > 0 ? <span aria-hidden="true"> | </span> : null}
-                        <span class="calculator-output__token" onClick={selectMidiOutputToken}>
-                          {midiNoteName(noteName, {
-                            includeNatural: true,
-                            includeOctave: false,
-                            useTraditionalAccidentals,
-                          })}
-                          {deviation}
-                        </span>
-                      </span>
-                    );
-                  })
-                : formatSigned(analysis.notationMeter.deviationCents, decimalPlaces, {
-                    includeUnit: false,
-                  })
-              : "—"}
-          </output>
-        </label>
-        <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
-          <input
-            type="checkbox"
-            aria-label="Calculator include tempered accidentals in deviation"
-            checked={includeTemperedAccidentalsInDeviation}
-            onChange={(event) => setIncludeTemperedAccidentalsInDeviation(event.target.checked)}
-          />
-          Include tempered accidentals in Deviation
-        </label>
-        <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
-          <input
-            type="checkbox"
-            aria-label="Calculator use traditional accidentals"
-            checked={useTraditionalAccidentals}
-            onChange={(event) => setUseTraditionalAccidentals(event.target.checked)}
-          />
-          Use traditional accidentals
-        </label>
       </fieldset>
 
       <fieldset class="calculator-rational-candidates">

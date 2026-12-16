@@ -54,16 +54,64 @@
 
 .keybinding-list-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.35em;
   overflow-wrap: anywhere;
   margin-block: 0.3em;
 }
 
-.keybinding-list-actions {
-  display: flex;
-  gap: 0.2em;
+/* A row opens Edit when clicked; × at its end removes the binding. */
+.keybinding-list-row[role="button"] {
+  cursor: pointer;
+  border-radius: var(--btn-radius-square);
+}
+
+.keybinding-list-row[role="button"]:hover {
+  background: var(--color-bg-btn-alt-hover);
+}
+
+.keybinding-list-row[role="button"]:focus-visible {
+  outline: 1px solid var(--color-border-ui);
+  outline-offset: 1px;
+}
+
+.keybinding-list-remove {
+  appearance: none;
+  border: none;
+  background: none;
+  padding: 0 0.35em;
+  font: inherit;
+  line-height: 1.5em;
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+
+.keybinding-list-remove:hover {
+  color: var(--color-accent-dark);
+}
+
+/* Phones: the binding name gets the full line; source and range follow on a
+   second, smaller line. */
+@media (max-width: 480px) {
+  .keybinding-list-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name remove"
+      "source mode remove";
+    row-gap: 0;
+  }
+
+  .keybinding-list-row > span:first-child { grid-area: name; }
+  .keybinding-list-row > div:nth-child(2) { grid-area: source; }
+  .keybinding-list-row > div:nth-child(3) { grid-area: mode; }
+  .keybinding-list-row > .keybinding-list-remove { grid-area: remove; }
+
+  .keybinding-list-row > div:nth-child(2),
+  .keybinding-list-row > div:nth-child(3) {
+    font-size: 0.9em;
+    color: var(--color-text-status);
+  }
 }
 
 .keybinding-dialog .delete-btn {

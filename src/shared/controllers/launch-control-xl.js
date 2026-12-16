@@ -1,7 +1,7 @@
 import { exquisOctaveButtonRgb } from "../input/exquis-control-bindings.js";
 import { layerSwitches } from "../audio/layer-switches.js";
 import { masterVolume, masterFloor, masterMute } from "../audio/master-output.js";
-import { canvasControls, transportButtons } from "../input/workspace-bindings.js";
+import { bindingLabel, canvasControls, transportButtons } from "../input/workspace-bindings.js";
 import { debugLog } from "../../debug/logging.js";
 
 const mixer = [
@@ -55,7 +55,7 @@ export function launchControlPreset(daw) {
     device: "Launch Control XL 3 " + (daw ? "DAW" : "MIDI"), type: "CC", channel, number });
   const layers = ["Pluck", "Buzz", "Formant", "Saw"];
   const switches = [["output_dsf", "DSF Oscillator"], ["output_sample", "Internal Samples"], ["output_fluidsynth", "FluidSynth"],
-    ...layerSwitches.map((id, i) => [id, "SuperSonic " + layers[i] + " enabled"]), [masterMute, "Master Mute"]];
+    ...layerSwitches.map((id, i) => [id, "SuperSonic " + layers[i] + " Enabled"]), [masterMute, "Master Mute"]];
   return { name, menuLabel: daw ? "Novation XL3 HEXATONE DAW" : "Novation XL3 HEXATONE Standalone", description: [
       ...(daw ? ["Page up/down — octave up/down; Track left/right — Snap to Current Tuning off/on",
         "Play — hold current snapshot, release on lift; Record — take snapshot",
@@ -145,7 +145,7 @@ export function openXlDaw(input, output, running, sysexEnabled, switchMask = 0, 
     buttonLabels = new Map();
     for (const { source, target } of bindings) {
       if (!isXlDawSource(source, input) || source.type !== "CC") continue;
-      const displayLabel = oledLabels.get(target.label) ?? target.label;
+      const displayLabel = (target.id && oledLabels.get(bindingLabel(target))) || oledLabels.get(target.label) || target.label;
       const name = displayLabel.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
         .replace(/[^ -~]/g, " ").trim();
       if (source.channel === 16 && source.number >= 5 && source.number <= 36) next.set(source.number, name);

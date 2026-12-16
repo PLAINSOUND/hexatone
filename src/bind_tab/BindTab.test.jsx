@@ -52,13 +52,13 @@ it("assigns from the fader, drives it with the sidebar closed, and edits in MIDI
     send(0);
     expect(apply).toHaveBeenLastCalledWith("dsf_timbre", 0.5);
     view.rerender(<Harness panel="midi" />);
-    fireEvent.click(screen.getByText("Edit"));
+    fireEvent.click(screen.getByText("Controller · Ch 1 · CC 74"));
     fireEvent.click(screen.getByText("Listen again"));
     fireEvent.keyDown(window, { key: "t", code: "KeyT" });
     fireEvent.keyUp(window, { key: "t", code: "KeyT" });
     fireEvent.click(screen.getByText("Cancel"));
     expect(screen.getByText("Controller · Ch 1 · CC 74")).toBeTruthy();
-    fireEvent.click(screen.getByText("Edit"));
+    fireEvent.click(screen.getByText("Controller · Ch 1 · CC 74"));
     fireEvent.click(screen.getByText("Delete"));
     expect(screen.queryByText("Controller · Ch 1 · CC 74")).toBeNull();
   } finally {

@@ -93,6 +93,24 @@ describe("calculator runtime", () => {
     ).toMatch(/\+12$/u);
   });
 
+  it("spells a rational pitch with JI accidentals alone unless cents are asked for", () => {
+    // 32/81 below A is a Pythagorean F, about 8 cents below the tempered F.
+    const pythagoreanF = {
+      referenceFrequency: 440,
+      referenceInterval: "1/1",
+      anchorInterval: "1/1",
+      anchorLabel: "*nA",
+      offsetFromAnchorInterval: "1/1",
+      pitchFromOffsetInterval: "32/81",
+      targetInterval: "32/81",
+    };
+    const plain = calculatePitchLookup(pythagoreanF).hejiLabel;
+    expect(plain).toMatch(/F$/u);
+    expect(
+      calculatePitchLookup({ ...pythagoreanF, alwaysIncludeCentsInSpelling: true }).hejiLabel,
+    ).toMatch(/F[+\u2212-]8$/u);
+  });
+
   it("measures tuning-meter deviation from the notation anchor rather than A440", () => {
     const result = calculatePitchLookup({
       referenceFrequency: 442,

@@ -1,6 +1,6 @@
 # User Manual
 
-Updated: 2026-12-15
+Updated: 2026-12-16
 
 ## About
 
@@ -114,8 +114,8 @@ For key labels and colours, see [Key Labels](#manual-key-labels) and [Key Colour
   - HEJI Spelling
   - Palette Input
   - Ratio/Cents Input
-  - Rationalisation Search
   - Calculated Data
+  - Rationalisation Search
   - Nearby Rational Pitches
 - MANUAL
   - User guide and table of contents
@@ -674,7 +674,7 @@ In both Novation Launch Control XL 3 setups, button 14 is bound to `Pause playba
 
 `Built-in & User Keybindings` selects a setup. `No bindings` starts empty. `Engine switches` assigns F1–F4 to the DSF, sample, SoundFont, and SuperCollider engines, in that order. Name your setup in `Name and Description`, then choose `Save` or `Save as copy`; use Save as copy to keep a variation of a built-in setup. A star marks unsaved edits, and ⟳ recalls the saved version. The working setup persists on reload. `Export .json` and `Open File(s)…` move setups between browsers.
 
-The `Keybindings` list groups assignments by destination tab, in fieldset order. Each row shows the destination, source, range or action, and editing buttons. If a MIDI device is disconnected or replaced, choose `Edit → Listen again`, move the replacement control, and confirm. `Remove` in the list or `Delete` in the binding editor clears an assignment.
+The `Keybindings` list groups assignments by destination tab, in fieldset order. Each row shows the destination, source, and range or action; click a row to edit it. If a MIDI device is disconnected or replaced, click its row, choose `Listen again`, move the replacement control, and confirm. `×` at the end of a row, or `Delete` in the binding editor, clears an assignment.
 
 ## CALC tab
 

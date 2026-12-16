@@ -64,6 +64,8 @@
   --color-text-soft: #6b5a5a; /* secondary labels, captions, grid headings */
   --color-text-status: #996666; /* status lines: the app's current state */
   --color-text-muted: #999999; /* disabled, inactive or derived values */
+  --color-text-disabled: var(--color-text-muted); /* label of a disabled control */
+  --opacity-disabled: 0.45; /* disabled buttons, checkboxes, sliders, inputs */
   --color-accent: #990000; /* links, active states, destructive */
   --color-accent-dark: #660000; /* hover and pressed on accent controls */
   --color-accent-hot: #ff0000; /* hover on links */
@@ -440,7 +442,7 @@ label.dsf-pressure-off {
 
 .master-output-bar--muted .master-output-bar__fader,
 .master-output-bar--muted .master-output-bar__value {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
 }
 
 .master-output-bar__value {
@@ -1024,7 +1026,7 @@ label.dsf-pressure-off {
 }
 
 .snapshot-play-btn:disabled {
-  opacity: 0.42;
+  opacity: var(--opacity-disabled);
   cursor: default;
   box-shadow: none;
 }
@@ -1259,7 +1261,7 @@ label.dsf-pressure-off {
 }
 
 .modulation-palette-step:disabled {
-  opacity: 0.42;
+  opacity: var(--opacity-disabled);
 }
 
 .modulation-palette-step:disabled::before {

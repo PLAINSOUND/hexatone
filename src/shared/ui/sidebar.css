@@ -325,8 +325,14 @@
   margin: 0;
 }
 
+/* A disabled checkbox and its label are greyed out, like disabled buttons. */
 #sidebar input[type="checkbox"]:disabled {
   cursor: default;
+  opacity: var(--opacity-disabled);
+}
+
+#sidebar label:has(> input[type="checkbox"]:disabled) {
+  color: var(--color-text-disabled);
 }
 
 #sidebar input[type="checkbox"]:checked {
@@ -529,7 +535,7 @@
 
 .color-swatch--disabled {
   cursor: default;
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
 }
 
 .color-swatch--disabled:hover {
@@ -564,7 +570,7 @@
 }
 
 .color-input:disabled {
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -1381,7 +1387,7 @@ td.scale-color-col .color-input {
 }
 
 .settings-range-slider--disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
@@ -1527,7 +1533,7 @@ td.scale-color-col .color-input {
 
 .preset-action-btn:disabled,
 .preset-utility-btn:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 

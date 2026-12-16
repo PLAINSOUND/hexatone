@@ -1674,7 +1674,7 @@
 }
 
 #sidebar .sequencer-arrow-btn:disabled {
-  opacity: 0.42;
+  opacity: var(--opacity-disabled);
   cursor: default;
 }
 
@@ -2850,7 +2850,7 @@
 /* Outrank the event-input `all: unset` reset above. Disabled inputs must not
    intercept clicks intended for their keyboard-accessible SNAP prompt cell. */
 #sidebar .sequencer-events-grid .sequencer-event__cell[data-snap-locked] input.sequencer-event__input {
-  opacity: 0.5;
+  opacity: var(--opacity-disabled);
   filter: grayscale(1);
   pointer-events: none;
 }

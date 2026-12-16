@@ -1,6 +1,6 @@
 import { exquisButtonInput } from "./exquis-control-bindings.js";
 import { expect, it, vi } from "vitest";
-import { BINDINGS_LIBRARY, builtinKeybindings, createKeybindings, describeSource, midiBindingInput, normalizeBindingPreset, resetKeybindingSelection } from "./keybindings.js";
+import { BINDINGS_LIBRARY, builtinKeybindings, createKeybindings, describeSource, midiBindingInput, normalizeBindingPreset, resetKeybindingSelection, shortDeviceName } from "./keybindings.js";
 import { addToLibrary } from "../persistence/library-io.js";
 import { launchControlPreset } from "../controllers/launch-control-xl.js";
 
@@ -15,14 +15,23 @@ function setup() {
   return { manager: make(), apply, make };
 }
 
+it("shortens MIDI port names to what tells devices apart", () => {
+  expect(shortDeviceName("LCXL3 DAW Out")).toBe("XL3 DAW");
+  expect(shortDeviceName("LCXL3 1 MIDI Out")).toBe("XL3 1 MIDI");
+  expect(shortDeviceName("Novation Launch Control XL 3 MIDI")).toBe("XL3 MIDI");
+  expect(shortDeviceName("IAC Driver Bus 1")).toBe("IAC Driver Bus 1");
+  expect(shortDeviceName("Exquis")).toBe("Exquis");
+  expect(shortDeviceName("Out")).toBe("Out");
+});
+
 it("uses compact XL3 labels for the DAW keybinding preset", () => {
   const preset = launchControlPreset(true);
   const button = preset.bindings.find(binding => binding.source.number === 107);
   const encoder = preset.bindings.find(binding => binding.source.number === 13);
-  expect(describeSource(button.source)).toBe("XL3 - Ch 1 - CC 107");
-  expect(describeSource(encoder.source)).toBe("XL3 - Ch 16 - CC 13");
+  expect(describeSource(button.source)).toBe("XL3 · Ch 1 · CC 107");
+  expect(describeSource(encoder.source)).toBe("XL3 · Ch 16 · CC 13");
   const standaloneFader = launchControlPreset(false).bindings.find(binding => binding.source.number === 5);
-  expect(describeSource(standaloneFader.source)).toBe("Launch Control XL 3 MIDI · Ch 1 · CC 5");
+  expect(describeSource(standaloneFader.source)).toBe("XL3 MIDI · Ch 1 · CC 5");
 });
 
 it("learns without applying, maps only matching MIDI input, and restores edits on reopen", () => {

@@ -21,6 +21,14 @@ describe("CalculatorTab", () => {
     sessionStorage.removeItem(CALCULATOR_WORKSPACE_STORAGE_KEY);
   });
 
+  it("enables traditional accidentals only with tempered accidentals in Deviation", () => {
+    render(<CalculatorTab settings={{ scale: null }} />);
+    const traditional = screen.getByLabelText("Calculator use traditional accidentals");
+    expect(traditional.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Calculator include tempered accidentals in deviation"));
+    expect(traditional.disabled).toBe(false);
+  });
+
   it("starts at A 440 and 1/1 before a Hexatone scale is loaded", () => {
     render(<CalculatorTab settings={{ scale: null }} />);
 
