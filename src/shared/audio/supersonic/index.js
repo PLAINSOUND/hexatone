@@ -305,6 +305,9 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
     const synth = await create_osc_synth(...args);
     synth.audioBackend = "supersonic";
     synth.getAudioContext = () => context;
+    // A failed purge closes the transport and every later note is dropped:
+    // such an engine is not ready, whatever its context state.
+    synth.transportClosed = () => currentTransport.isClosed?.() ?? false;
     synth.getDiagnosticOutput = () => recoveryGate?.node;
     synth.muteForRecovery = (durationMs) => { recoveryMuted = true; return recoveryGate?.mute(durationMs); };
     synth.fadeAfterRecovery = () => {

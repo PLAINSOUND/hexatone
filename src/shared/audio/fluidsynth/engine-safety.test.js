@@ -1,0 +1,99 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.doUnmock("../sample/prime-shared-audio.js");
+  vi.resetModules();
+});
+
+// A frozen worklet: it stages loads and answers nothing else, not even "dispose".
+async function setup({ fetchImpl } = {}) {
+  vi.resetModules();
+  const context = {
+    state: "running",
+    currentTime: 1,
+    sampleRate: 48000,
+    destination: {},
+    createGain: () => ({
+      gain: { value: 1, cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    }),
+    audioWorklet: { addModule: vi.fn(async () => {}) },
+    suspend: vi.fn(async () => { context.state = "suspended"; }),
+    resume: vi.fn(async () => { context.state = "running"; }),
+  };
+  vi.doMock("../sample/prime-shared-audio.js", () => ({
+    primeSharedSampleAudio: () => Promise.resolve(context),
+    recoverSharedAudioContext: () => Promise.resolve(context),
+    peekSharedAudioContextNow: () => context,
+  }));
+  vi.stubGlobal("fetch", fetchImpl ?? vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
+  const nodes = [];
+  class Node {
+    constructor() {
+      nodes.push(this);
+      const listeners = new Set();
+      this.emit = data => listeners.forEach(listener => listener({ data }));
+      this.port = {
+        addEventListener: (_, listener) => listeners.add(listener),
+        removeEventListener: (_, listener) => listeners.delete(listener),
+        start: vi.fn(),
+        close: vi.fn(),
+        postMessage: vi.fn(message => {
+          if (["load-soundfont", "replace-soundfont"].includes(message.type))
+            queueMicrotask(() => this.emit({ type: "soundfont-staged", requestId: message.requestId, deferred: true }));
+        }),
+      };
+      queueMicrotask(() => this.emit({ type: "ready" }));
+      this.connect = vi.fn();
+      this.disconnect = vi.fn();
+    }
+  }
+  vi.stubGlobal("AudioWorkletNode", Node);
+  return { context, nodes, fluid: await import("./index.js") };
+}
+
+it("turning FluidSynth off during a staged bank commit resumes every engine at once", async () => {
+  const { context, nodes, fluid } = await setup();
+  const { audioSuspendedForWork } = await import("../audio-suspension.js");
+  const engine = await fluid.getFluidSynthEngine();
+  const source = { name: "large.sf2", url: "https://example.com/large.sf2", arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) };
+  const load = fluid.loadFluidSynthSoundFont(source, {});
+  await vi.waitFor(() => expect(engine.pendingSoundfont).toBeTruthy());
+  const [request] = nodes[0].port.postMessage.mock.lastCall;
+  nodes[0].emit({ type: "soundfont-commit-ready", requestId: request.requestId });
+  await vi.waitFor(() => expect(context.state).toBe("suspended"));
+  expect(audioSuspendedForWork()).toBe(true);
+  await fluid.stopFluidSynthEngine();
+  await expect(load).rejects.toMatchObject({ name: "AbortError" });
+  await vi.waitFor(() => expect(audioSuspendedForWork()).toBe(false));
+  expect(context.state).toBe("running");
+});
+
+it("points new notes at the current bank after the worklet reports a stale patch", async () => {
+  const { nodes, fluid } = await setup();
+  const engine = await fluid.getFluidSynthEngine();
+  engine.soundfontId = 4;
+  engine.selectedPreset = { bank: 0, program: 9 };
+  engine.output.attackProgram = { soundfontId: 3, bank: 0, program: 2 };
+  nodes[0].emit({ type: "attack-rejected", reason: "stale-soundfont", requestedSoundfontId: 3,
+    currentSoundfontId: 4, channel: 0, key: 60 });
+  expect(engine.output.attackProgram).toEqual({ soundfontId: 4, bank: 0, program: 9 });
+  expect(fluid.getFluidSynthAudioDiagnostics().lastRejectedAttack)
+    .toMatchObject({ reason: "stale-soundfont", requestedSoundfontId: 3 });
+});
+
+it("fetches the WASM again after a failed download instead of repeating the failure", async () => {
+  let calls = 0;
+  const fetchImpl = vi.fn(async () => {
+    calls++;
+    if (calls === 1) throw new TypeError("network down");
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) };
+  });
+  const { fluid } = await setup({ fetchImpl });
+  await expect(fluid.getFluidSynthEngine()).rejects.toThrow("network down");
+  const engine = await fluid.getFluidSynthEngine();
+  expect(engine.node).toBeTruthy();
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+});

@@ -134,6 +134,8 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
     // Includes scheduled attacks immediately; /n_end removes only its own id.
     hasNode(id) { return !closed && nodes.has(id); },
     hasVoices: () => !closed && nodes.size > 0,
+    // Cheap readiness check: a closed transport drops every later message.
+    isClosed: () => closed,
     // Teardown must let an in-flight upstream purge release its port listener.
     // SuperSonic bounds this acknowledgement even when its worklet is gone.
     pendingPurge: () => purgePromise,

@@ -10,7 +10,7 @@ import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, muteFluidSyn
   panicFluidSynth, peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { needsMobileBackgroundRecovery } from "./background-policy.js";
 import { serviceWorkerDiagnostics } from "./report-environment.js";
-import { audioSuspensionFor, registerAudioContextProvider } from "./audio-suspension.js";
+import { audioSuspensionFor, onAudioResumeFailed, registerAudioContextProvider } from "./audio-suspension.js";
 
 // Engine errors are full sentences; the status line adds its own full stop.
 const withoutFinalStop = text => String(text).replace(/\.+\s*$/, "");
@@ -20,6 +20,7 @@ export function needsInitialAudioStart(synth, settings = {}, soundfontLookupComp
   const ready = backend => outputs.some(output => {
     if ((output.audioBackend ?? (output.family === "sample" ? "samples" : null)) !== backend) return false;
     try {
+      if (output.transportClosed?.()) return false;
       const state = output.getAudioContext?.()?.state ?? output.getDiagnostics?.()?.audioContext?.state;
       return state === "running";
     } catch { return false; }
@@ -124,7 +125,6 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
     updateLatency();
     const unsubscribeLatency = subscribeLatencyMeasurement(updateLatency);
     let previous = new Map();
-    const watchdogBlocks = new WeakSet();
     let wasHidden = false;
     let reportedStartupErrors = "";
     const lifecycle = (event) => {
@@ -180,6 +180,9 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         setStatus(TAP_TO_RESTART, "stopped");
       const next = new Map();
       let allHealthy = outputs.length > 0;
+      // Each context's own health decides when the watchdog's block on it
+      // lifts: one engine that is off or failing must not silence another.
+      const contextHealthy = new Map();
       for (const [index, output] of outputs.entries()) {
         const context = output.audioContext ?? output.engine?.audioContext;
         if (!context) { allHealthy = false; continue; }
@@ -197,26 +200,30 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           last?.processCount === processCount;
         // A canvas gesture can resume or replace engines without using Retry.
         // Require observed progress from every output before clearing its warning.
-        if (output.error || output.processorFailed || output.engine?.metricsError ||
+        const outputHealthy = !(output.error || output.processorFailed || output.engine?.metricsError ||
             output.engine?.transport?.closed || context.state !== "running" ||
             last?.state !== "running" || !Number.isFinite(context.currentTime) ||
             !(context.currentTime > last.currentTime) ||
-            (Number.isFinite(processCount) && !(processCount > last.processCount)))
-          allHealthy = false;
+            (Number.isFinite(processCount) && !(processCount > last.processCount)));
+        if (!outputHealthy) allHealthy = false;
+        const liveContext = children[index].getAudioContext?.();
+        if (liveContext) contextHealthy.set(liveContext, (contextHealthy.get(liveContext) ?? true) && outputHealthy);
         if (!suspension?.pending)
           next.set(`${output.backend}:${output.contextId}`, { ...context, processCount, suspension });
         if (
           stalled ||
           rendererStalled ||
           output.processorFailed ||
+          // SuperSonic closed its transport after a failed purge: notes are
+          // dropped although the context runs.
+          output.engine?.transport?.closed ||
           ["interrupted", "closed"].includes(context.state) ||
           (context.state === "suspended" && (last?.state === "running" || suspension?.resumeFailed))
         ) {
           const failedContext = children[index].getAudioContext?.();
-          if (failedContext) {
-            watchdogBlocks.add(failedContext);
-            blockAudioAttacks(failedContext);
-          }
+          // The gate records the watchdog as this block's owner, so a re-run
+          // of this effect cannot lose track of it.
+          if (failedContext) blockAudioAttacks(failedContext, "watchdog");
           // Before the first gesture, suspension is normal browser policy,
           // not an interruption requiring a recovery popup.
           if (!busy.current && !initialiseRef?.current?.needed?.())
@@ -229,14 +236,15 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
           });
         }
       }
+      if (!busy.current && !log.needsRestore(synthRef.current)) {
+        for (const [context, healthy] of contextHealthy) {
+          if (healthy) allowAudioAttacks(context, "watchdog");
+        }
+      }
       if (allHealthy && !busy.current && !log.needsRestore(synthRef.current) &&
           !engineLifecycleRef?.current?.loading && !startupErrors &&
           !initialiseRef?.current?.needed?.() &&
           !awaitingStart) {
-        for (const child of children) {
-          const context = child.getAudioContext?.();
-          if (context && watchdogBlocks.delete(context)) allowAudioAttacks(context);
-        }
         setStatus("");
       } else if (!children.length && !awaitingStart && !busy.current) {
         setNotice(previous => previous.status === TAP_TO_RESTART
@@ -255,6 +263,13 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       window.removeEventListener("pageshow", lifecycle);
     };
   }, [setStatus, synthRef, initialiseRef, engineLifecycleRef, startupFailed, needsStart]);
+  // A context that did not resume after a SoundFont load needs a restart now,
+  // not at the next watchdog sample. The loaded bank itself is kept.
+  useEffect(() => onAudioResumeFailed(contexts => {
+    for (const context of contexts) blockAudioAttacks(context, "watchdog");
+    recorder.current.record("resume-after-load-failed", { contexts: contexts.map(context => context.state) });
+    if (!busy.current) setStatus(TAP_TO_RESTART, "stopped");
+  }), [setStatus]);
   // Heavy worklet work (SoundFont loads) suspends every engine's context.
   useEffect(() => registerAudioContextProvider(() => {
     const contexts = [];

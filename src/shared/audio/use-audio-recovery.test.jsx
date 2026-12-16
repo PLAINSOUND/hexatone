@@ -21,6 +21,37 @@ it("checks enabled engine readiness rather than whether a gesture occurred", () 
 
 afterEach(() => { cleanup(); setLatencyMeasurementEnabled(false); vi.useRealTimers(); });
 
+it("does not count a SuperSonic engine with a closed transport as ready", () => {
+  const sonic = { audioBackend: "supersonic", getAudioContext: () => ({ state: "running" }), transportClosed: () => true };
+  const settings = { output_osc: true, osc_local: true };
+  expect(needsInitialAudioStart({ childSynths: () => [sonic] }, settings)).toBe(true);
+  sonic.transportClosed = () => false;
+  expect(needsInitialAudioStart({ childSynths: () => [sonic] }, settings)).toBe(false);
+});
+
+it("asks for a restart when SuperSonic's transport closes while its clock runs", async () => {
+  vi.useFakeTimers();
+  const clock = { state: "running", currentTime: 1 };
+  let closed = false;
+  const sonic = { audioBackend: "supersonic", getAudioContext: () => clock,
+    getDiagnostics: () => ({ audioContext: { ...clock }, engine: { transport: { closed } } }) };
+  function Harness() {
+    const recovery = useAudioRecovery({ current: sonic }, { current: null }, {}, undefined, { current: { loading: false } });
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  render(<Harness />);
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  await tick();
+  clock.currentTime = 3;
+  await tick();
+  expect(screen.getByTestId("status").textContent).toBe("");
+  closed = true;
+  clock.currentTime = 5;
+  await tick();
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
+  expect(audioAttackAllowed(clock)).toBe(false);
+});
+
 it("offers activation for a remembered SoundFont before its engine joins", () => {
   const key = "fluidsynth_last_soundfont_source";
   localStorage.setItem(key, JSON.stringify({ name: "Organ.sf2", url: "" }));
@@ -254,6 +285,21 @@ it("starts a fresh clock comparison after a SoundFont load, including an asynchr
   expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
 });
 
+it("asks for a restart as soon as a context fails to resume after a SoundFont load", async () => {
+  const test = harness();
+  const context = test.audio();
+  context.state = "running";
+  context.currentTime = 1;
+  context.suspend = async () => { context.state = "suspended"; };
+  context.resume = async () => { throw new Error("not allowed"); };
+  await test.tick();
+  let result;
+  await act(async () => { result = await withAudioSuspended(() => "loaded", [context]); });
+  expect(result).toBe("loaded");
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
+  expect(audioAttackAllowed(context)).toBe(false);
+});
+
 it("checks installed engines for interruption while another engine loads", async () => {
   const test = harness();
   test.lifecycle.current.loading = true;
@@ -331,6 +377,34 @@ it("clears the watchdog alert and admits attacks after a gesture while an unused
   await tick();
   expect(screen.getByTestId("status").textContent).toBe("");
   expect(audioAttackAllowed(activeClock)).toBe(true);
+});
+
+it("admits attacks on a recovered engine while another engine still fails", async () => {
+  vi.useFakeTimers();
+  const sharedClock = { state: "interrupted", currentTime: 0 };
+  const sonicClock = { state: "interrupted", currentTime: 0 };
+  const output = (backend, clock) => ({ audioBackend: backend, getAudioContext: () => clock,
+    getDiagnostics: () => ({ audioContext: { ...clock } }) });
+  const fluid = output("fluidsynth", sharedClock);
+  const sonic = output("supersonic", sonicClock);
+  const synthRef = { current: { childSynths: () => [fluid, sonic] } };
+  function Harness() {
+    const recovery = useAudioRecovery(synthRef, { current: null }, {}, undefined, { current: { loading: false } });
+    return <span data-testid="status">{recovery.status}</span>;
+  }
+  render(<Harness />);
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  await tick();
+  expect(audioAttackAllowed(sharedClock)).toBe(false);
+  sharedClock.state = "running";
+  sharedClock.currentTime = 1;
+  await tick();
+  sharedClock.currentTime = 3;
+  await tick();
+  // SuperSonic is still interrupted: its warning stays, FluidSynth plays.
+  expect(screen.getByTestId("status").textContent).toBe("Audio stopped. Tap anywhere to restart.");
+  expect(audioAttackAllowed(sharedClock)).toBe(true);
+  expect(audioAttackAllowed(sonicClock)).toBe(false);
 });
 
 it("retains the warning until all renderers progress and startup finishes", async () => {

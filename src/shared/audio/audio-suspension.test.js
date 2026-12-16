@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { audioSuspendedForWork, isSuspendedForWork, registerAudioContextProvider,
-  withAudioSuspended } from "./audio-suspension.js";
+import { RESUME_TIMEOUT_MS, audioSuspendedForWork, isSuspendedForWork, onAudioResumeFailed,
+  pendingAudioSuspension, registerAudioContextProvider, withAudioSuspended } from "./audio-suspension.js";
 import { allowAudioAttacks, audioAttackAllowed } from "./attack-gate.js";
 
 function fakeContext(state = "running") {
@@ -90,5 +90,57 @@ describe("withAudioSuspended", () => {
     expect(context.state).toBe("running");
     expect(audioAttackAllowed(context)).toBe(true);
     allowAudioAttacks(context);
+  });
+
+  it("keeps a successful load but reports a context that failed to resume", async () => {
+    const shared = fakeContext();
+    const supersonic = fakeContext();
+    supersonic.resume = vi.fn(async () => { throw new Error("not allowed"); });
+    const reported = [];
+    const stop = onAudioResumeFailed(contexts => reported.push(...contexts));
+    try {
+      const result = await withAudioSuspended(() => "loaded", [shared, supersonic]);
+      expect(result).toBe("loaded");
+      expect(shared.state).toBe("running");
+      expect(supersonic.state).toBe("suspended");
+      expect(reported).toEqual([supersonic]);
+    } finally { stop(); }
+  });
+
+  it("gives up on a resume that never settles", async () => {
+    vi.useFakeTimers();
+    try {
+      const context = fakeContext();
+      context.resume = vi.fn(() => new Promise(() => {}));
+      const reported = [];
+      const stop = onAudioResumeFailed(contexts => reported.push(...contexts));
+      const work = withAudioSuspended(() => "loaded", [context]);
+      await vi.advanceTimersByTimeAsync(RESUME_TIMEOUT_MS);
+      await expect(work).resolves.toBe("loaded");
+      expect(reported).toEqual([context]);
+      stop();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("releases waiting engines only after every resume has settled, with the outcome", async () => {
+    const fast = fakeContext();
+    const slow = fakeContext();
+    let finishSlow;
+    slow.resume = vi.fn(() => new Promise(resolve => {
+      finishSlow = () => { slow.state = "running"; resolve(); };
+    }));
+    let finishWork;
+    const work = withAudioSuspended(() => new Promise(resolve => { finishWork = resolve; }), [fast, slow]);
+    await vi.waitFor(() => expect(finishWork).toBeTypeOf("function"));
+    let outcome;
+    void pendingAudioSuspension().then(value => { outcome = value; });
+    finishWork();
+    await vi.waitFor(() => expect(finishSlow).toBeTypeOf("function"));
+    await Promise.resolve();
+    expect(outcome).toBeUndefined();
+    finishSlow();
+    await work;
+    expect(outcome).toEqual({ failed: [] });
+    expect(slow.state).toBe("running");
   });
 });

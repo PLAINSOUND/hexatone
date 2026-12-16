@@ -320,3 +320,45 @@ it("retires old bank memory only after all voices and release tails have ended",
   expect(processor.soundfontFileBytes).toBe(20);
   expect(processor.soundfontId).toBe(2);
 });
+
+function attackProcessor() {
+  let Processor;
+  const scope = { currentFrame: 0, sampleRate: 48000, AudioWorkletProcessor: class {},
+    registerProcessor: (_, processor) => { Processor = processor; } };
+  runInNewContext(readFileSync("vendor/fluidsynth/processor.js", "utf8").replace(/^import[^\n]*\n/, ""), scope);
+  const processor = Object.create(Processor.prototype);
+  Object.assign(processor, { synth: 1, soundfontId: 2, selectedProgram: { bank: 0, program: 5 },
+    soundfontFiles: new Map([[2, "current.sf2"]]), port: { postMessage: vi.fn() },
+    module: { _ps_select_program: vi.fn(() => 0), _ps_note_on: vi.fn(() => 0) } });
+  return { processor, scope };
+}
+
+it("plays a note whose bank was evicted on the current bank and reports it", () => {
+  const { processor } = attackProcessor();
+  processor.dispatchCommand({ channel: 3, op: "on", a: 60, b: 90, patchProgram: { soundfontId: 1, bank: 0, program: 7 } });
+  expect(processor.module._ps_select_program).toHaveBeenCalledWith(1, 3, 2, 0, 5);
+  expect(processor.module._ps_note_on).toHaveBeenCalledWith(1, 3, 60, 90);
+  expect(processor.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "attack-rejected",
+    reason: "stale-soundfont", requestedSoundfontId: 1, currentSoundfontId: 2, channel: 3, key: 60 }));
+});
+
+it("reports a note that cannot sound because no bank is resident", () => {
+  const { processor } = attackProcessor();
+  processor.soundfontFiles = new Map();
+  processor.dispatchCommand({ channel: 0, op: "on", a: 62, b: 90 });
+  expect(processor.module._ps_note_on).not.toHaveBeenCalled();
+  expect(processor.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "attack-rejected", reason: "no-soundfont" }));
+});
+
+it("reports a failed native note-on, at most once per 100 ms", () => {
+  const { processor, scope } = attackProcessor();
+  processor.module._ps_note_on.mockReturnValue(-1);
+  processor.dispatchCommand({ channel: 0, op: "on", a: 60, b: 90 });
+  processor.dispatchCommand({ channel: 0, op: "on", a: 61, b: 90 });
+  expect(processor.port.postMessage).toHaveBeenCalledTimes(1);
+  expect(processor.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "attack-rejected",
+    reason: "note-on-failed", nativeResult: -1, count: 1 }));
+  scope.currentFrame = 48000;
+  processor.dispatchCommand({ channel: 0, op: "on", a: 62, b: 90 });
+  expect(processor.port.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ count: 3 }));
+});

@@ -19,6 +19,15 @@ function setup() {
     started: id => incoming(["/n_go", id]) };
 }
 describe("local OSC transport", () => {
+  it("reports itself closed after a failed purge, so readiness checks can see it", async () => {
+    const { sonic, transport, dispose } = setup();
+    expect(transport.isClosed()).toBe(false);
+    sonic.purge.mockImplementation(async () => { throw new Error("worklet gone"); });
+    await transport.cancelScheduled();
+    expect(transport.isClosed()).toBe(true);
+    expect(dispose).toHaveBeenCalled();
+  });
+
   it("keeps all layers on one OSC timetag even if cue dispatch crosses its deadline", () => {
     const { sonic, transport, encode } = setup();
     sonic.audioContext.sampleRate = 48000;

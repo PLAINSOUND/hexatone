@@ -96,6 +96,7 @@ export async function stopFluidSynthEngine({ naturalRelease = false, rememberBan
     recoveryGates.get(previous.node)?.disconnect();
     previous.node.disconnect();
     previous.node.port.postMessage({ type: "dispose" });
+    retireFluidNode(previous.node);
     previous.node = null;
   }
   try {
@@ -151,11 +152,29 @@ function commitStagedBank(node, context, requestId) {
   }, [context]).catch(() => { /* The load request reports its own failure. */ });
 }
 
+// Waits on each worklet, ended when the main thread retires it. A frozen or
+// dead worklet cannot send "processor-disposed", and a wait held open on it
+// would keep every engine suspended until its timeout.
+const nodeWaits = new WeakMap();
+function retireFluidNode(node) {
+  const waits = node && nodeWaits.get(node);
+  if (!waits) return;
+  nodeWaits.delete(node);
+  for (const end of waits) end();
+}
+
 const waitForMessage = (node, predicate, failOnError = false, timeoutMs = 30000,
   { signal, observe } = {}) =>
   new Promise((resolve, reject) => {
     let timeout;
+    const onRetired = () => {
+      cleanUp();
+      reject(new DOMException("FluidSynth was turned off", "AbortError"));
+    };
+    if (!nodeWaits.has(node)) nodeWaits.set(node, new Set());
+    nodeWaits.get(node).add(onRetired);
     const cleanUp = () => {
+      nodeWaits.get(node)?.delete(onRetired);
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onAbort);
       node.port.removeEventListener("message", onMessage);
@@ -232,7 +251,11 @@ async function createWorkletNode(context) {
       throw new Error(`FluidSynth WASM request failed (${response.status}): ${wasmUrl}`);
     }
     return response.arrayBuffer();
-  })();
+  })().catch(error => {
+    // Keep a successful download, never a failed one: Retry fetches again.
+    wasmBytesPromise = null;
+    throw error;
+  });
   const wasmBytes = await wasmBytesPromise;
   const processorUrl = `${baseUrl}fluidsynth/processor.js`;
   try {
@@ -257,6 +280,19 @@ async function createWorkletNode(context) {
   node.port.addEventListener("message", ({ data }) => {
     if (data?.type === "soundfont-commit-ready") commitStagedBank(node, context, data.requestId);
     const active = engine?.node === node ? engine : null;
+    if (data?.type === "attack-rejected") {
+      // Recorded even with latency measurement off: the last note that could
+      // not sound, and why. Never replayed later, which could sound mid-piece.
+      const { type: _type, ...detail } = data;
+      recordAudioRuntime("fluidsynth-attack-rejected", detail);
+      if (active) {
+        active.lastRejectedAttack = { ...detail, at: new Date().toISOString() };
+        // A stale patch would reject every later note: point new attacks at
+        // the current bank and preset.
+        if (data.reason === "stale-soundfont" && active.soundfontId != null && active.selectedPreset)
+          active.output.attackProgram = { soundfontId: active.soundfontId, ...active.selectedPreset };
+      }
+    }
     if (data?.type === "soundfont-unloaded" && active?.soundfontId === data.soundfontId) {
       // The worklet sends the full cache report after this notification.
       // Do not offer the just-unloaded bank as a resident replacement.
@@ -367,6 +403,7 @@ async function rebindEngineToContext(context, signal) {
     try { await disposed; acknowledged = true; } catch { /* A frozen worklet cannot acknowledge. */ }
     recoveryGates.get(oldNode)?.disconnect();
     oldNode.disconnect?.();
+    retireFluidNode(oldNode);
     recordAudioRuntime("fluidsynth-recovery-retired-old-processor", { acknowledged });
   }
   const nextNode = await createWorkletNode(context);
@@ -528,6 +565,7 @@ export function getFluidSynthAudioDiagnostics() {
   selectedPreset: engine?.selectedPreset ?? null, volume: engine?.volume ?? null,
   soundfontCache: engine?.soundfontCache ?? null,
   pendingSoundfont: engine?.pendingSoundfont?.source.name ?? null,
+  lastRejectedAttack: engine?.lastRejectedAttack ?? null,
   processorFailed: engine?.node ? failedNodes.has(engine.node) : false };
 }
 

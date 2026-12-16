@@ -8,7 +8,19 @@ import { allowAudioAttacks } from "./attack-gate.js";
 
 const providers = new Set();
 const lastSuspension = new WeakMap();
+const resumeFailureListeners = new Set();
 let session = null;
+// A resume that neither resolves nor rejects (a WebKit interruption can do
+// this) must not hold the work's caller, or engines waiting to start, forever.
+export const RESUME_TIMEOUT_MS = 3000;
+
+// Called with the contexts that did not run again after heavy work, as soon
+// as that is known. The work itself still succeeds: a loaded bank stays
+// loaded, and recovery needs only these contexts. Returns an unsubscribe.
+export function onAudioResumeFailed(listener) {
+  resumeFailureListeners.add(listener);
+  return () => resumeFailureListeners.delete(listener);
+}
 
 // The app registers its engines' contexts. Returns an unregister function.
 export function registerAudioContextProvider(provider) {
@@ -41,6 +53,8 @@ export function audioSuspendedForWork() {
 }
 
 // A new engine can itself start rendering as soon as its context is created.
+// Resolves after every held context has resumed or failed to, with
+// { failed: [contexts] }.
 export function pendingAudioSuspension() {
   return session?.released;
 }
@@ -80,13 +94,17 @@ function hold(context) {
         wake?.resolve();
         return;
       }
+      let timer;
       try {
-        await original.call(context);
+        await Promise.race([original.call(context), new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`Audio did not resume (${context.state})`)), RESUME_TIMEOUT_MS);
+        })]);
         wake?.resolve();
       } catch (error) {
         suspension.resumeFailed = true;
         wake?.reject(error);
       } finally {
+        clearTimeout(timer);
         suspension.pending = false;
       }
     },
@@ -110,14 +128,23 @@ export async function withAudioSuspended(work, extraContexts = []) {
   } finally {
     if (--current.depth === 0) {
       session = null;
-      const resumes = [];
-      for (const [context, entry] of current.holds) {
-        resumes.push(Promise.resolve(entry.restore()).then(() => {
-          if (context.state === "running") allowAudioAttacks(context);
-        }).catch(() => {}));
+      const failed = [];
+      await Promise.all([...current.holds].map(async ([context, entry]) => {
+        try { await entry.restore(); }
+        catch { /* Judged by the context's state below. */ }
+        // Notes met this deliberate suspension; recovery and watchdog blocks
+        // stay with their owners.
+        if (context.state === "running") allowAudioAttacks(context, "interruption");
+        else if (lastSuspension.get(context)?.resumeFailed) failed.push(context);
+      }));
+      // Waiters learn the final outcome, not a resume still in flight.
+      current.release({ failed });
+      if (failed.length) {
+        for (const listener of resumeFailureListeners) {
+          try { listener(failed); }
+          catch { /* One listener cannot stop the others. */ }
+        }
       }
-      current.release();
-      await Promise.all(resumes);
     }
   }
 }

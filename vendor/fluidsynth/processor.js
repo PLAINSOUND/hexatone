@@ -544,9 +544,18 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       this.channelVolumes[channel] = b;
     }
     if (op === "on" && b > 0) {
-      const program = patchProgram ?? (this.selectedProgram && { soundfontId: this.soundfontId, ...this.selectedProgram });
+      let program = patchProgram ?? (this.selectedProgram && { soundfontId: this.soundfontId, ...this.selectedProgram });
+      if (program && !this.soundfontFiles?.has(program.soundfontId)) {
+        // The note asked for a bank that is no longer resident (a deferred
+        // patch whose bank was since evicted). Play it on the current bank
+        // rather than drop it, and tell the main thread to update its patch.
+        const current = this.selectedProgram && this.soundfontFiles?.has(this.soundfontId)
+          ? { soundfontId: this.soundfontId, ...this.selectedProgram } : null;
+        this.reportRejectedAttack(current ? "stale-soundfont" : "no-soundfont", { channel, key: a, program });
+        if (!current) return;
+        program = current;
+      }
       if (program) {
-        if (!this.soundfontFiles?.has(program.soundfontId)) return;
         this.channelPrograms ??= [];
         const current = this.channelPrograms[channel];
         if (current?.soundfontId !== program.soundfontId || current.bank !== program.bank || current.program !== program.program) {
@@ -565,7 +574,23 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     const functions = { on: "_ps_note_on", off: "_ps_note_off", cc: "_ps_cc",
       bend: "_ps_pitch_bend", pressure: "_ps_channel_pressure" };
     const fn = functions[op];
-    if (fn) return this.module[fn](this.synth, channel, a, b);
+    if (!fn) return;
+    const result = this.module[fn](this.synth, channel, a, b);
+    if (op === "on" && b > 0 && result !== 0 && result != null)
+      this.reportRejectedAttack("note-on-failed", { channel, key: a, program: this.channelPrograms?.[channel], result });
+    return result;
+  }
+
+  // A note that cannot sound is reported, so the main thread can record it and
+  // correct its patch. Bounded: at most one message per 100 ms.
+  reportRejectedAttack(reason, { channel, key, program, result = null }) {
+    this.rejectedAttacks = (this.rejectedAttacks ?? 0) + 1;
+    const frame = currentFrame;
+    if (frame < (this.nextRejectReportFrame ?? 0)) return;
+    this.nextRejectReportFrame = frame + Math.ceil(sampleRate / 10);
+    this.port.postMessage({ type: "attack-rejected", reason, channel, key,
+      requestedSoundfontId: program?.soundfontId ?? null, bank: program?.bank ?? null, program: program?.program ?? null,
+      currentSoundfontId: this.soundfontId ?? null, nativeResult: result, count: this.rejectedAttacks });
   }
 
   process(_inputs, outputs) {
