@@ -951,14 +951,11 @@ td.scale-color-col .color-input {
   color: var(--color-text);
 }
 
-.settings-form__feedback {
-  color: var(--color-text-status);
-  font-style: italic;
-}
-
 /* Status lines report the app's state, a step smaller than the controls. */
 .settings-form__feedback {
+  color: var(--color-text-status);
   font-size: 0.9em;
+  font-style: italic;
 }
 
 .settings-form__feedback .settings-form__feedback {
