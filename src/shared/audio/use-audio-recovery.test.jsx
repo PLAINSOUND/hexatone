@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
 import useAudioRecovery, { audioRunsWithoutGesture, needsInitialAudioStart } from "./use-audio-recovery.js";
-import { withAudioSuspended } from "./audio-suspension.js";
+import { setAudioSuspensionPolicy, withAudioSuspended } from "./audio-suspension.js";
 import { audioAttackAllowed } from "./attack-gate.js";
 import { setLatencyMeasurementEnabled } from "./runtime-diagnostics.js";
 
@@ -276,6 +276,21 @@ it("on focus, restarts only the context that stopped", async () => {
     expect(own.state).toBe("running");
     for (const call of [shared.suspend, dsf.muteForRecovery, dsf.allSoundOff]) expect(call).not.toHaveBeenCalled();
   } finally { cleanup(); ua.mockRestore(); hidden.mockRestore(); }
+});
+it("after a SoundFont load, restarts only the context that failed to resume", async () => {
+  const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT Chrome/131");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  setAudioSuspensionPolicy(true);
+  try {
+    const { shared, own, dsf, sonic } = twoContexts();
+    own.resume = vi.fn().mockRejectedValueOnce(new Error("not allowed"))
+      .mockImplementation(async () => { own.state = "running"; });
+    await act(async () => { await withAudioSuspended(() => "loaded", [own]); });
+    await vi.waitFor(() => expect(sonic.fadeAfterRecovery).toHaveBeenCalled());
+    expect(own.state).toBe("running");
+    expect(dsf.muteForRecovery).not.toHaveBeenCalled();
+    expect(shared.state).toBe("running");
+  } finally { cleanup(); ua.mockRestore(); hidden.mockRestore(); setAudioSuspensionPolicy(null); }
 });
 it("from the watchdog, restarts only the context that stopped", async () => {
   vi.useFakeTimers();

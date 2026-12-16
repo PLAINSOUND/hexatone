@@ -636,13 +636,20 @@ export async function forceFluidSynthEngineRebuild({
   };
   checkContext();
   if (waitForSilence && !otherAudioSilent()) {
+    // Turning FluidSynth off, or replacing its engine, ends the wait: there
+    // is nothing left to rebuild, so the recovery is abandoned, not failed.
+    const waitingEngine = engine;
+    const obsolete = () => engine !== waitingEngine;
     recordAudioRuntime("fluidsynth-recovery-waiting-for-silence");
     onSilenceWait?.(true);
-    try { await waitForColdBankGap(otherAudioSilent); }
+    try { await waitForColdBankGap(() => obsolete() || otherAudioSilent()); }
     finally { onSilenceWait?.(false); }
+    if (obsolete()) {
+      recordAudioRuntime("fluidsynth-recovery-abandoned");
+      throw new DOMException("FluidSynth was turned off or replaced while waiting for notes to end", "AbortError");
+    }
     recordAudioRuntime("fluidsynth-recovery-silence-reached");
-    // FluidSynth may have been turned off, or the context replaced, meanwhile.
-    if (!engine) return false;
+    // The context may have been replaced meanwhile.
     checkContext();
   }
   const controller = new AbortController();

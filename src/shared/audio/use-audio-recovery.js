@@ -399,7 +399,7 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
   useEffect(() => onAudioResumeFailed(contexts => {
     for (const context of contexts) blockAudioAttacks(context, "watchdog");
     recorder.current.record("resume-after-load-failed", { contexts: contexts.map(context => context.state) });
-    requestRestart("resume-after-load-failed");
+    requestRestart("resume-after-load-failed", { contexts });
   }), [requestRestart]);
   // Heavy worklet work (SoundFont loads) suspends every engine's context.
   useEffect(() => registerAudioContextProvider(() => {
@@ -491,7 +491,8 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
         ? { engines, onSilenceWait }
         : { releaseNotes: () => keysRef.current?.releaseActiveBrowserNotes?.(),
           forceRecreate, restartOnly: cycleOnStart, contexts });
-      const failed = results.filter((result) => !result.ok);
+      // An abandoned engine (turned off or replaced meanwhile) is not a failure.
+      const failed = results.filter((result) => !result.ok && !result.abandoned);
       const recoveredBackends = !cycleOrRecover
         ? recorder.current.snapshot(synthRef.current).filter(output =>
           output.audioContext?.state === "running").map(output => output.backend)

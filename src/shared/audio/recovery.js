@@ -176,7 +176,12 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       record("recovery-result", result);
       return result;
     } catch (error) {
-      const result = { backend, ok: false, error: String(error.message ?? error) };
+      // An AbortError: the engine was turned off or replaced during its
+      // recovery. Nothing is left to restore, so it is not a failure.
+      const abandoned = error?.name === "AbortError";
+      const result = { backend, ok: false, error: String(error.message ?? error), ...(abandoned ? { abandoned } : {}) };
+      // The engine it muted is gone: a record of it would keep a warning up.
+      if (abandoned) mutedOutputs.delete(s);
       record("recovery-result", result);
       return result;
     } finally {
@@ -286,6 +291,11 @@ export function createAudioRecovery({ timeoutMs = 45000, historyLimit = 180,
       const scoped = !!scope && allPlaying.filter(inScope).length < allPlaying.length;
       const playing = scoped ? allPlaying.filter(inScope) : allPlaying;
       const pool = scoped ? outputs(synth).filter(inScope) : outputs(synth);
+      // No engine uses the failed contexts: nothing to recover.
+      if (scoped && !pool.length) {
+        record("before-recovery", { scoped: [], outputs: snapshot(synth) });
+        return Promise.resolve([]);
+      }
       const everything = forceRecreate || restartOnly || !playing.length;
       const background = everything ? []
         : pool.filter(child => !playing.includes(child) && !inFlight.has(child));

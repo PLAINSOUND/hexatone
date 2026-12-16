@@ -204,6 +204,12 @@ describe("built-in audio recovery", () => {
         expect(call).not.toHaveBeenCalled();
       expect(log.report(synth).events.find(event => event.name === "before-recovery").scoped).toEqual(["supersonic"]);
     });
+    it("has nothing to recover when no engine uses the failed context", async () => {
+      const { synth, dsf, sonic } = setup();
+      expect(await createAudioRecovery().restore(synth, { contexts: [context("suspended")] })).toEqual([]);
+      expect(dsf.muteForRecovery).not.toHaveBeenCalled();
+      expect(sonic.muteForRecovery).not.toHaveBeenCalled();
+    });
     it("recovers everything when the stopped contexts cover every playing engine", async () => {
       vi.useFakeTimers();
       const { shared, own, dsf, synth } = setup();
@@ -375,6 +381,14 @@ describe("built-in audio recovery", () => {
       const work = createAudioRecovery({ timeoutMs: 1000 }).restore(synth, { engines: [failed] });
       await vi.advanceTimersByTimeAsync(1500);
       expect(await work).toEqual([{ backend: "fluidsynth", ok: false, error: "Audio recovery timed out" }]);
+    });
+    it("counts an engine turned off during its recovery as abandoned, not failed or muted", async () => {
+      const { failed, synth } = setup();
+      failed.forceAudioRebuild = vi.fn(async () => { throw new DOMException("FluidSynth was turned off", "AbortError"); });
+      const log = createAudioRecovery();
+      expect(await log.restore(synth, { engines: [failed] })).toEqual([
+        { backend: "fluidsynth", ok: false, abandoned: true, error: "FluidSynth was turned off" }]);
+      expect(log.needsRestore(synth)).toBe(false);
     });
     it("reports an engine that is no longer in use", async () => {
       const { failed, healthy } = setup();
