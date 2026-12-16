@@ -109,10 +109,12 @@
 #sidebar .manual-sidebar__footer {
   position: sticky;
   left: 0;
-  /* Keep the sticky Top action above the fixed OCT/SUSTAIN control islands. */
-  bottom: 3.5em;
+  /* Centred, resting 4px above the floating Master Volume bar (3.75rem up,
+     1.75rem tall), which can overlap the middle of the sidebar; the footer's
+     0.16em bottom padding takes up part of that gap. */
+  bottom: calc(5.5rem + 4px - 0.16em);
   z-index: 7;
-  justify-content: flex-end;
+  justify-content: center;
   margin-top: 0.28em;
   margin-right: 0.2em;
   margin-bottom: 0;
@@ -131,7 +133,7 @@
   left: -0.5em;
   right: -5em;
   top: 100%;
-  height: 5em;
+  height: 5.75rem; /* covers down to the viewport's bottom edge */
   background: #faf9f8;
   pointer-events: none;
 }
