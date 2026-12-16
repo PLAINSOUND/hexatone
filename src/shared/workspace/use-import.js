@@ -11,6 +11,7 @@ import { useState } from "preact/hooks";
 import { saveGenericKeyboardAnchor } from "../input/controller-anchor.js";
 import {
   deriveImportedLayoutSteps,
+  importedKeyColorMode,
   parseScale,
   parsedScaleToLabels,
 } from "../tuning/parse-scale.js";
@@ -84,6 +85,7 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiv
         note_colors = [];
       }
 
+      const key_colors_mode = importedKeyColorMode(scale, hasColors);
       const fundamental = parsed.hexatone_fundamental || s.fundamental;
       const reference_degree =
         parsed.hexatone_reference_degree !== undefined
@@ -118,9 +120,19 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiv
         reference_degree,
         midiin_anchor_note,
         key_labels: hasMetadata ? "note_names" : "heji",
-        auto_colors: hasMetadata ? false : true,
-        spectrum_colors: false,
-        fundamental_color: hasMetadata ? s.fundamental_color : "#ffdbe8",
+        // Set the mode itself: it is read before the auto/spectrum flags.
+        key_colors_mode,
+        auto_colors: key_colors_mode === "auto",
+        spectrum_colors: key_colors_mode === "spectrum",
+        fundamental_color: hasColors ? s.fundamental_color : "#ffdbe8",
+        // Without names from the file, the previous tuning's HEJI anchor does
+        // not describe this scale: derive it afresh, as loading a preset does.
+        ...(hasNames ? {} : {
+          heji_anchor_ratio: "",
+          heji_anchor_label: "",
+          heji_anchor_root_label: "",
+          heji_anchor_frequency: "",
+        }),
         ...(newTuning ? { degree_filters: [] } : {}),
       };
     });

@@ -1,7 +1,7 @@
 import { render } from "@testing-library/preact";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import useImport from "./use-import.js";
-import { settingsToAbletonScala } from "../tuning/parse-scale.js";
+import { isTemperedOnlyScale, settingsToAbletonScala } from "../tuning/parse-scale.js";
 import { loadGenericKeyboardAnchor } from "../input/controller-anchor.js";
 
 const SCALA = "! test.scl\nTest\n2\n!\n700.0\n2/1\n";
@@ -61,5 +61,54 @@ describe("useImport of an exported .ascl", () => {
     // The 1/1 sits on key 120; a centre degree of 20 would need key 140.
     expect(importAscl(120, { centerDegree: 20 }).midiin_anchor_note).toBe(60);
     expect(loadGenericKeyboardAnchor()).toBe(60);
+  });
+});
+
+describe("useImport colours and HEJI anchor", () => {
+  const HEJI_ANCHOR = { heji_anchor_ratio: "386.314", heji_anchor_label: "nA",
+    heji_anchor_root_label: "nF", heji_anchor_frequency: "440" };
+  const importText = (text, previous = {}) => {
+    const settings = { scale: ["2/1"], key_colors_mode: "spectrum", auto_colors: false,
+      spectrum_colors: true, ...HEJI_ANCHOR, ...previous };
+    const setSettings = vi.fn();
+    let onImport;
+    const Harness = () => {
+      ({ onImport } = useImport(settings, setSettings, { onReady: vi.fn(), onUserInteraction: vi.fn() }));
+      return null;
+    };
+    render(<Harness />);
+    onImport(text);
+    return setSettings.mock.calls.at(-1)[0](settings);
+  };
+  const JUST = "! just.scl\nJust\n3\n5/4\n3/2\n2/1\n";
+
+  it("switches a just scale to Auto colours, whatever the previous mode", () => {
+    for (const key_colors_mode of ["spectrum", "manual"]) {
+      expect(importText(JUST, { key_colors_mode })).toMatchObject({
+        key_colors_mode: "auto", auto_colors: true, spectrum_colors: false, key_labels: "heji" });
+    }
+  });
+
+  it("gives an equal-division or cents-only scale spectrum colours", () => {
+    expect(importText("! e.scl\nE\n3\n400.\n800.\n2/1\n", { key_colors_mode: "manual" }))
+      .toMatchObject({ key_colors_mode: "spectrum", spectrum_colors: true, auto_colors: false });
+    expect(isTemperedOnlyScale(["100.0", "3\\12", "2/1"])).toBe(true);
+    expect(isTemperedOnlyScale(["9/8", "200.0", "2/1"])).toBe(false);
+    expect(isTemperedOnlyScale(["3", "4"])).toBe(false);
+  });
+
+  it("keeps the file's colours as manual colours", () => {
+    const text = `${JUST}! HEXATONE_NOTE_COLORS #ffffff, #dddddd, #bbbbbb\n`;
+    expect(importText(text)).toMatchObject({ key_colors_mode: "manual", auto_colors: false,
+      spectrum_colors: false });
+  });
+
+  it("drops the previous tuning's HEJI anchor when the file has no names", () => {
+    expect(importText(JUST)).toMatchObject({ heji_anchor_ratio: "", heji_anchor_label: "",
+      heji_anchor_root_label: "", heji_anchor_frequency: "" });
+  });
+
+  it("keeps the HEJI anchor when the file brings its own names", () => {
+    expect(importText(`${JUST}! HEXATONE_NOTE_NAMES nC, nE, nG\n`)).toMatchObject(HEJI_ANCHOR);
   });
 });

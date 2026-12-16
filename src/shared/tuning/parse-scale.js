@@ -20,6 +20,18 @@ const gcd = (a, b) => {
   return x || 1;
 };
 
+// True when no degree below the equave is a ratio: an equal division or a
+// cents-only scale. Scala ratios are "n/d" or a bare integer; cents have a
+// decimal point and EDO steps a backslash.
+export const isTemperedOnlyScale = (scale = []) =>
+  scale.slice(0, -1).every((degree) => !/^\d+(\/\d+)?$/.test(String(degree ?? "").trim()));
+
+// Key colours for an imported scale. Colours from the file are kept
+// (manual); otherwise Auto colours, except that an equal-division or
+// cents-only scale gets spectrum colours, as Auto would leave it mostly white.
+export const importedKeyColorMode = (scale, hasFileColors) =>
+  hasFileColors ? "manual" : isTemperedOnlyScale(scale) ? "spectrum" : "auto";
+
 export const deriveImportedLayoutSteps = (equivSteps) => {
   const count = Math.max(1, Math.round(Number(equivSteps) || 0));
   const rSteps = Math.max(2, Math.round(count / 6));
@@ -513,6 +525,7 @@ export const fileToPreset = (filename, text) => {
     const note_names = parsed.hexatone_note_names || [];
     const note_colors = parsed.hexatone_note_colors || [];
     const hasMetadata = note_names.some((n) => n) || note_colors.some((c) => c);
+    const key_colors_mode = importedKeyColorMode(parsed.scale, note_colors.some((c) => c));
 
     return {
       name,
@@ -525,7 +538,9 @@ export const fileToPreset = (filename, text) => {
       rSteps,
       drSteps,
       key_labels: hasMetadata ? "note_names" : "heji",
-      key_colors_mode: hasMetadata ? "manual" : "auto",
+      key_colors_mode,
+      auto_colors: key_colors_mode === "auto",
+      spectrum_colors: key_colors_mode === "spectrum",
       fundamental_color: "#ffdbe8",
       fundamental: parsed.hexatone_fundamental || 440,
       reference_degree: parsed.hexatone_reference_degree || 0,

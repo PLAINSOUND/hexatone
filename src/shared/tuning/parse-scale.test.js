@@ -722,6 +722,16 @@ describe("fileToPreset — .scl", () => {
     expect(preset.key_labels).toBe("heji");
   });
 
+  it("gives an equal-division or cents-only file spectrum colours", () => {
+    for (const text of ["! e.scl\nE\n3\n400.\n800.\n2/1\n", "! e.scl\nE\n2\n1\\3\n3/1\n",
+      "! c.scl\nC\n2\n386.3\n1200.0\n"]) {
+      expect(fileToPreset("e.scl", text)).toMatchObject({ key_colors_mode: "spectrum",
+        spectrum_colors: true, auto_colors: false });
+    }
+    // One ratio below the equave is enough for Auto colours.
+    expect(fileToPreset("m.scl", "! m.scl\nM\n3\n5/4\n700.0\n2/1\n").key_colors_mode).toBe("auto");
+  });
+
   it("names the scale from its header file name, without extension", () => {
     expect(fileToPreset("other.scl", SCALE_JUST).name).toBe("just");
     expect(fileToPreset("x.ascl", "! young-lm_piano.ASCL\n!\nYoung\n1\n2/1\n").name).toBe("young-lm piano");
