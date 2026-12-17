@@ -9,6 +9,8 @@ import { getTouchInputMode, setTouchInputMode } from "./touch-input-mode.js";
 import { recordAudioRuntime } from "../audio/runtime-diagnostics.js";
 import { controlKeepsKey, isFormControl, isTypingKey, releaseControlFocus, trackFocusOrigin } from "../ui/canvas-keyboard-focus.js";
 import { isAppleTouchDevice } from "../ui/device.js";
+import { holdSustain, releaseSpacePedal, settleSustain } from "./sustain-runtime.js";
+import { releaseHeldKeyboardNotes, releasePhysicalKey, releaseShiftLatch, releaseShiftLatchAt } from "./keyboard-note-lifecycle.js";
 
 // Windows benefits from Pointer Events plus pointer capture: preventDefault and
 // touch-action:none keep the OS from interpreting multi-touch canvas gestures
@@ -100,58 +102,9 @@ function keyboardCoordsForCode(keys, code) {
   return new Point(kbRaw.x + kbOffset.x, kbRaw.y + kbOffset.y);
 }
 
-function findSustainedIndexAt(state, coords) {
-  return state.sustainedNotes.findIndex(
-    ([h]) => h.coords.x === coords.x && h.coords.y === coords.y,
-  );
-}
-
-function isShiftLatchedAt(keys, coords) {
-  const hexIndex = findSustainedIndexAt(keys.state, coords);
-  if (hexIndex === -1) return false;
-  const [hex] = keys.state.sustainedNotes[hexIndex];
-  for (const [code, activeHex] of keys.state.activeKeyboard) {
-    if (activeHex === hex && keys.state.shiftSustainedKeys.has(code)) return true;
-  }
-  return false;
-}
-
-function releaseSustainedAt(keys, coords) {
-  if (keys.state.latch && keys._latchToggleAtCoord?.(coords)) return true;
-  const hexIndex = findSustainedIndexAt(keys.state, coords);
-  if (hexIndex === -1) return false;
-  const [hex, vel] = keys.state.sustainedNotes[hexIndex];
-  keys.state.sustainedNotes.splice(hexIndex, 1);
-  keys.state.sustainedCoords.delete(`${coords.x},${coords.y}`);
-
-  // A note latched with Shift remains in activeKeyboard after physical key-up
-  // so it can still participate in retuning and snapshots. If another input
-  // source toggles that sustained note off, release this stale ownership too;
-  // otherwise the canvas and PANIC continue to treat the released Hex as held.
-  for (const [code, activeHex] of keys.state.activeKeyboard) {
-    if (activeHex !== hex) continue;
-    keys.state.activeKeyboard.delete(code);
-    keys.state.shiftSustainedKeys.delete(code);
-    keys.state.pressedKeys.delete(code);
-  }
-
-  hex.noteOff(vel);
-  keys._trackRecentlyReleasedHex?.(hex);
-  keys.recencyStack?.remove?.(hex);
-  keys._updateWheelTarget?.(true);
-  keys._syncAwaitingModulationSource?.();
-  keys._scheduleDeferredBulkRefresh?.();
-  keys._settleModulationAfterActiveRelease?.();
-  keys.hexOff(coords);
-  keys._emitLiveNoteDisplayState?.();
-  return true;
-}
-
+// With SUSTAIN latched, a hex is one toggle target for every input.
 function toggleLatchedAt(keys, coords) {
-  if (!keys.state.latch) return false;
-  return keys._latchToggleAtCoord
-    ? keys._latchToggleAtCoord(coords)
-    : releaseSustainedAt(keys, coords);
+  return keys.state.latch && keys._latchToggleAtCoord(coords);
 }
 
 export function isTypingKeyEvent(event) {
@@ -162,36 +115,47 @@ export function isTypingKeyEvent(event) {
 // except in text fields. Touching the canvas takes focus from a control, so
 // Space cannot press it. Key releases always reach the canvas, so moving into
 // a field leaves held and latched notes sounding.
-// The page is about to lose the keyboard: a native menu list opens, or the
-// window loses focus. Key releases would never reach the canvas, so release
-// the notes held by keys now (Shift-latched notes stay), and ignore those keys
-// until they are pressed afresh.
-export function releaseHeldKeys(keys) {
+export const releaseHeldKeys = releaseHeldKeyboardNotes;
+
+// A mouse button held on the canvas: its release may never arrive once the
+// window loses focus.
+function releaseMouseNote(keys) {
   const state = keys.state;
-  state.sustainKeyHeld = false;
-  for (const code of [...state.pressedKeys]) {
-    state.typingKeys.add(code);
-    state.pressedKeys.delete(code);
-    if (state.shiftSustainedKeys.has(code)) continue;
-    const hex = state.activeKeyboard.get(code);
-    if (!hex) continue;
+  if (state.activeMouse) {
+    const hex = state.activeMouse;
+    state.activeMouse = null;
     keys.noteOff(hex, 0);
-    state.activeKeyboard.delete(code);
-    keys._settleModulationAfterActiveRelease?.();
-    if (!state.sustain) keys.hexOff(keyboardCoordsForCode(keys, code));
+    if (!state.sustain) keys.hexOff(hex.coords);
+    keys._settleModulationAfterActiveRelease();
   }
-  if (state.spaceSustainHeld) {
-    state.spaceSustainHeld = false;
-    state.spaceSustainReleasePending = true;
-    keys.sustainOff(!state.latch, { releaseShiftLatches: !state.latch });
-  }
+  state.isMouseDown = false;
+  state.mouseDownToggledCoord = null;
+  state.canvas?.removeEventListener("mousemove", keys.mouseActive);
+}
+
+// A press that opens a native menu list. Right-click, Ctrl-click and
+// Option-click open the binding dialog instead and leave playing alone.
+function opensMenu(event) {
+  if (!(event.target instanceof Element) || !event.target.closest("select")) return false;
+  if (event.button !== undefined && event.button !== 0) return false;
+  return !event.ctrlKey && !event.altKey && !event.metaKey;
+}
+
+// Keys that open a focused menu's list from the keyboard. F4 and Alt+↑/↓
+// always reach the menu; Space and Enter only when it keeps them (reached
+// with Tab), since on a clicked menu they play.
+function opensMenuFromKeyboard(e) {
+  if (!(document.activeElement instanceof HTMLSelectElement) || e.repeat) return false;
+  if (e.code === "F4" && !e.altKey && !e.metaKey && !e.ctrlKey) return true;
+  if (e.altKey && !e.metaKey && !e.ctrlKey && (e.code === "ArrowDown" || e.code === "ArrowUp")) return true;
+  return !e.altKey && !e.metaKey && !e.ctrlKey && ["Space", "Enter", "NumpadEnter"].includes(e.code) && controlKeepsKey(e);
 }
 
 export function bindCanvasFocus(keys) {
   trackFocusOrigin();
   const pointer = event => {
     if (keys.keyboardPlays === false) return;
-    if (event.target instanceof Element && event.target.closest("select")) {
+    if (opensMenu(event)) {
       releaseHeldKeys(keys);
       return;
     }
@@ -199,7 +163,11 @@ export function bindCanvasFocus(keys) {
     const active = document.activeElement;
     if (active && active !== document.body) active.blur?.();
   };
-  const blur = () => releaseHeldKeys(keys);
+  // Losing the window ends every physical press: keys and the mouse button.
+  const blur = () => {
+    releaseHeldKeys(keys);
+    releaseMouseNote(keys);
+  };
   const pointerEvents = ["pointerdown", "mousedown", "touchstart"];
   for (const type of pointerEvents) document.addEventListener(type, pointer, true);
   window.addEventListener("blur", blur);
@@ -231,7 +199,7 @@ function keyDown(e) {
   }
   // A fresh physical press proves a previous key-up was lost (e.g. to
   // an OS picker). Retire that voice before accepting the next attack.
-  if (!e.repeat && this.state.pressedKeys.has(e.code)) releaseNoteKey(this, e.code);
+  if (!e.repeat && this.state.pressedKeys.has(e.code)) releasePhysicalKey(this, e.code);
   // A key pressed in a field stays with typing until it is released, even
   // after the field gives up focus. A fresh press means its release was lost.
   const typingKeys = this.state.typingKeys;
@@ -260,6 +228,9 @@ function keyDown(e) {
   // Esc gives up focus from a menu, fader, checkbox or button, and does nothing else.
   if (releaseControlFocus(e)) return;
   if (this.keyboardPlays === false) return;
+  // Opening a menu list from the keyboard takes the keyboard like a click does.
+  // A user binding on that key has already consumed it.
+  if (opensMenuFromKeyboard(e)) releaseHeldKeys(this);
   // Faders keep their arrows; a control reached with Tab keeps arrows, Space and Enter.
   if (controlKeepsKey(e)) return;
   const octave = resolveOctaveShortcut(e);
@@ -274,8 +245,7 @@ function keyDown(e) {
     if (!e.repeat && !this.state.spaceSustainHeld) {
       this.state.spaceSustainReleasePending = true;
       this.state.spaceSustainHeld = true;
-      this.sustainOn();
-      this.onLatchChange?.(true);
+      holdSustain(this);
     }
     return;
   }
@@ -311,36 +281,34 @@ function keyDown(e) {
   if (e.repeat) return;
 
   if (e.shiftKey) {
-    const coords = keyboardCoordsForCode(this, e.code);
     if (this.state.shiftSustainedKeys.has(e.code)) {
-      this.state.shiftSustainedKeys.delete(e.code);
-      releaseSustainedAt(this, coords);
-      this.state.activeKeyboard.delete(e.code);
+      releaseShiftLatch(this, e.code);
       return;
     }
+    const coords = keyboardCoordsForCode(this, e.code);
 
+    // A modulation gesture can suppress the attack: then there is no voice to own or latch.
+    const hex = this.hexOn(coords);
+    if (!hex) return;
     this.state.pressedKeys.add(e.code);
     this.state.shiftSustainedKeys.add(e.code);
-    const hex = this.hexOn(coords);
     this.state.activeKeyboard.set(e.code, hex);
     this.state.sustainedNotes.push([hex, 0]);
-    this.state.sustainedCoords.add(`${coords.x},${coords.y}`);
+    this.state.sustainedCoords.add(`${hex.coords.x},${hex.coords.y}`);
     return;
   }
 
   if (this.state.shiftSustainedKeys.has(e.code)) {
-    this.state.shiftSustainedKeys.delete(e.code);
-    const coords = keyboardCoordsForCode(this, e.code);
-    releaseSustainedAt(this, coords);
-    this.state.activeKeyboard.delete(e.code);
+    releaseShiftLatch(this, e.code);
     return;
   }
 
   const coords = keyboardCoordsForCode(this, e.code);
   if (toggleLatchedAt(this, coords)) return;
 
-  this.state.pressedKeys.add(e.code);
   const hex = this.hexOn(coords);
+  if (!hex) return;
+  this.state.pressedKeys.add(e.code);
   this.state.activeKeyboard.set(e.code, hex);
 }
 
@@ -351,10 +319,7 @@ export function onKeyUp(e) {
       (this.state.spaceSustainReleasePending || this.state.spaceSustainHeld)) {
     e.preventDefault();
     this.state.spaceSustainReleasePending = false;
-    if (this.state.spaceSustainHeld) {
-      this.state.spaceSustainHeld = false;
-      this.sustainOff(true, { releaseShiftLatches: true });
-    }
+    releaseSpacePedal(this);
     return;
   }
   if (e.code === "Space" && this.state.sustainKeyHeld) {
@@ -362,18 +327,7 @@ export function onKeyUp(e) {
     this.state.sustainKeyHeld = false;
     return;
   }
-  releaseNoteKey(this, e.code);
-}
-
-function releaseNoteKey(keys, code) {
-  const state = keys.state;
-  if (!state.pressedKeys.delete(code) || state.shiftSustainedKeys.has(code)) return;
-  const hex = state.activeKeyboard.get(code);
-  if (!hex) return;
-  state.activeKeyboard.delete(code);
-  keys.noteOff(hex, 0);
-  keys._settleModulationAfterActiveRelease();
-  if (!state.sustain) keys.hexOff(hex.coords);
+  releasePhysicalKey(this, e.code);
 }
 
 export function mouseUp(_e) {
@@ -391,9 +345,8 @@ export function mouseUp(_e) {
     if (!this.state.sustain) this.hexOff(coords);
   }
 
-  if (!this.state.sustainKeyHeld && !this.state.spaceSustainHeld && this.state.sustain && !this.state.isTuneDragging) {
-    this.sustainOff();
-  }
+  // Sustain set without a source ends with the mouse; a held source keeps it.
+  if (this.state.sustain && !this.state.isTuneDragging) settleSustain(this);
 }
 
 export async function mouseDown(e) {
@@ -438,7 +391,7 @@ function mouseActiveOnEvent(e) {
     // Playing the same canvas key must therefore toggle either kind off.
     if (
       toggleLatchedAt(this, coords) ||
-      (!this.state.latch && isShiftLatchedAt(this, coords) && releaseSustainedAt(this, coords))
+      (!this.state.latch && releaseShiftLatchAt(this, coords))
     ) {
       this.state.mouseDownToggledCoord = key;
       return;
@@ -554,21 +507,9 @@ export function releaseActiveBrowserNotes() {
     releaseCapturedPointer(canvas, pointerId);
   }
   this.state.isTouchDown = false;
-
-  if (this.state.activeMouse) {
-    const hex = this.state.activeMouse;
-    this.state.activeMouse = null;
-    this.noteOff(hex, 0);
-    if (!this.state.sustain) this.hexOff(hex.coords);
-    this._settleModulationAfterActiveRelease();
-  }
-  this.state.isMouseDown = false;
-  canvas?.removeEventListener("mousemove", this.mouseActive);
+  releaseMouseNote(this);
   this.releaseAllKeyboardNotes?.();
-  if (this.state.spaceSustainHeld) {
-    this.state.spaceSustainHeld = false;
-    this.sustainOff(true, { releaseShiftLatches: true });
-  }
+  releaseSpacePedal(this);
 }
 
 export async function handleTouch(e) {
@@ -604,7 +545,7 @@ export async function handleTouch(e) {
 export function touchStartOnCoords(id, coords) {
   if (
     toggleLatchedAt(this, coords) ||
-    (!this.state.latch && isShiftLatchedAt(this, coords) && releaseSustainedAt(this, coords))
+    (!this.state.latch && releaseShiftLatchAt(this, coords))
   ) {
     return;
   }

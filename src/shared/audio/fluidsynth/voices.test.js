@@ -217,3 +217,17 @@ it("attacks the new program on a separate channel while fading the old note with
   expect(commands.some(([c, t]) => c.channel === old.channel && c.op === "fadeOff" && t === 200)).toBe(true);
   expect(commands.some(([c, t]) => c.channel === next.channel && c.patchProgram === output.attackProgram && t === 200)).toBe(true);
 });
+
+it("never sends the sustain or sostenuto pedal to FluidSynth, which Hexatone's sustain replaces", () => {
+  const output = { send: vi.fn(), sendCommand: vi.fn() };
+  const synth = createInternalVoiceSynth({ outputMode: { output, velocity: 72 },
+    tuningContext: { fundamental: 261.6255653 } });
+  // A sound change while the MIDI pedal is down seeds the new engine with the pedal held.
+  synth.applyControllerState({ ccValues: { 1: 90, 64: 127, 66: 127 } });
+  const hex = synth.makeHex(null, 0, 0, 0, 12, -100, 100, null, 77, null, 1);
+  hex.noteOn();
+  const ccs = output.sendCommand.mock.calls.map(([command]) => command).filter(c => c.op === "cc").map(c => c.a);
+  expect(ccs).toContain(1);
+  expect(ccs).not.toContain(64);
+  expect(ccs).not.toContain(66);
+});

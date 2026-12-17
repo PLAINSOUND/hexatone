@@ -25,8 +25,14 @@ let tracking = false;
 export function trackFocusOrigin(doc = globalThis.document) {
   if (tracking || !doc) return;
   tracking = true;
-  for (const type of ["pointerdown", "mousedown", "touchstart"])
-    doc.addEventListener(type, () => { lastInput = "pointer"; }, true);
+  // Clicking a control that already has focus fires no focusin; record the click.
+  const pointer = event => {
+    lastInput = "pointer";
+    const focused = doc.activeElement;
+    if (focusOrigins.has(focused) && event.target instanceof Node && focused.contains(event.target))
+      focusOrigins.set(focused, "pointer");
+  };
+  for (const type of ["pointerdown", "mousedown", "touchstart"]) doc.addEventListener(type, pointer, true);
   doc.addEventListener("keydown", () => { lastInput = "keyboard"; }, true);
   doc.addEventListener("focusin", event => { focusOrigins.set(event.target, lastInput); }, true);
 }

@@ -178,3 +178,64 @@ it("saves an edited built-in set as a copy before export, and exports the user l
     localStorage.removeItem("hexatone_keybindings_v1");
   }
 });
+
+it("keeps Shift+Backspace for PANIC and lets a clicked menu leave keys to bindings", () => {
+  localStorage.clear();
+  const midi = { inputs: new Map() };
+  const [id] = Object.keys(canvasControls);
+  const canvas = { [id]: vi.fn() };
+  const keyBinding = code => ({ target: { id: "recall:canvas:" + id, label: canvasControls[id], min: 0, max: 1, step: 1 },
+    source: { type: "Key", code }, low: 0, high: 1, mode: "recall" });
+  localStorage.setItem("hexatone_keybindings_v1", JSON.stringify([keyBinding("Backspace"), keyBinding("KeyJ")]));
+  function Harness() {
+    useKeybindings({}, {}, midi, 0, null, null, { canvas });
+    return null;
+  }
+  const view = render(<Harness />);
+  const menu = document.createElement("select");
+  document.body.append(menu);
+  const press = (target, init) => {
+    const down = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    act(() => { target.dispatchEvent(down); target.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, ...init })); });
+    return down;
+  };
+  try {
+    expect(press(document.body, { code: "Backspace", shiftKey: true }).defaultPrevented).toBe(false);
+    expect(canvas[id]).not.toHaveBeenCalled();
+    press(document.body, { code: "Backspace" });
+    expect(canvas[id]).toHaveBeenCalledOnce();
+
+    menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    menu.focus();
+    expect(press(menu, { code: "KeyJ" }).defaultPrevented).toBe(true);
+    expect(canvas[id]).toHaveBeenCalledTimes(2);
+  } finally {
+    menu.remove();
+    view.unmount();
+    localStorage.removeItem("hexatone_keybindings_v1");
+  }
+});
+
+it("warns before a sustain pedal replaces its pedal action with the SUSTAIN latch", () => {
+  localStorage.clear();
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const midi = { inputs: new Map() };
+  let manager;
+  function Harness() {
+    manager = useKeybindings({}, {}, midi, 0);
+    return <KeybindingDialog manager={manager} midi={midi} />;
+  }
+  const view = render(<Harness />);
+  try {
+    act(() => manager.open({ id: "recall:canvas:sustain", label: "Toggle Sustain", min: 0, max: 1, step: 1 }, "listen"));
+    act(() => { manager.input({ source: { type: "CC", port: "keys", channel: 1, number: 64 }, value: 1 }); });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "This keybinding overrides normal sustain pedal behaviour with a latched sustain. Notes may be toggled on and off individually. Are you sure?");
+    fireEvent.click(screen.getByRole("button", { name: "Yes, override the pedal" }));
+    expect(manager.bindings).toHaveLength(1);
+  } finally {
+    view.unmount();
+    localStorage.removeItem("hexatone_keybindings_v1");
+  }
+});

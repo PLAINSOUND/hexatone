@@ -716,6 +716,7 @@ const MANUAL_VIEW_DEFAULT_SECTIONS = {
   sounds: "SOUNDS and MIDI tabs",
   midi: "SOUNDS and MIDI tabs",
   calculator: "CALC tab",
+  bind: "BIND tab",
 };
 
 // Sequence snapshots store absolute MIDI pitches, so their playback does not
@@ -4737,6 +4738,7 @@ const App = () => {
       (builtin ? onLoadBuiltinPreset : onLoadCustomPreset)(target);
     },
   });
+  const latchTakesPedal = useCallback((port, channel, cc) => keybindings.latchTakesPedal(port, channel, cc), [keybindings]);
 
   const exquisBindingPort = useMemo(() => {
     if (exquisRawPorts?.input) return exquisRawPorts.input.id;
@@ -6181,6 +6183,7 @@ const App = () => {
           onTakeSnapshot={onTakeSnapshot}
           keyboardPlays={keyboardPlays}
           onCanvasCommand={onCanvasCommand}
+          latchTakesPedal={latchTakesPedal}
           active={active}
           midiLearnActive={midiLearnActive}
           onAnchorLearn={onAnchorLearn}
@@ -6878,6 +6881,23 @@ const App = () => {
                 className="app-shell__intro-more"
                 hidden={Boolean(activeManualView)}
                 onClick={() => openInlineManual("hexatone")}
+              >
+                … more
+              </button>
+            </em>
+          </p>
+        ) : workspaceTab === "bind" ? (
+          <p class="sidebar-intro settings-form__helper-text">
+            <em>
+              Bind MIDI controls and computer keys to faders, switches, menus and performance commands: right-click or Option-click a control to assign it.
+              Computer Keyboard Plays Canvas, below, switches note keys and the built-in key commands on and off; so do F8 and the keyboard icon beside the canvas.
+              F8, Shift+Space (sustain latch), and Delete or Shift+Backspace (PANIC) work at all times.
+              A binding on a built-in key overrides it, except F8 and Shift+Backspace; with the switch off, the keyboard is free for your bindings.{" "}
+              <button
+                type="button"
+                className="app-shell__intro-more"
+                hidden={Boolean(activeManualView)}
+                onClick={() => openInlineManual("bind")}
               >
                 … more
               </button>

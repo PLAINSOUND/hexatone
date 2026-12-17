@@ -7,6 +7,8 @@ import { FLUID_CHANNEL_COUNT, FLUID_CHANNEL_GROUP_SIZE } from "./channels.js";
 // Allocation belongs to the transport, so replacing a keyboard graph cannot
 // accidentally allocate channels still owned by its previous graph.
 const pools = new WeakMap();
+// Sustain (64) and sostenuto (66) stay with Hexatone.
+const HOST_SUSTAIN_CCS = new Set([64, 66]);
 let nextOwner = 0;
 let nextVoice = 0;
 const clamp = (value, max = 127) => Math.max(0, Math.min(max, Math.round(value)));
@@ -231,8 +233,10 @@ export function createInternalVoiceSynth({ outputMode, tuningContext, ensureAwak
       closed = true;
     },
     applyControllerState(state = {}) {
+      // Hexatone's sustain holds and releases these voices. A pedal CC sent to
+      // FluidSynth would hold its notes past their note-offs, with no release.
       const values = Object.fromEntries(Object.entries(state.ccValues || {})
-        .filter(([cc]) => allowsPerformanceCC(cc)));
+        .filter(([cc]) => allowsPerformanceCC(cc) && !HOST_SUSTAIN_CCS.has(Number(cc))));
       Object.assign(controllerState.ccValues, values);
       for (const hex of active) {
         const timestamp = Number.isFinite(hex.attackTimestamp) && hex.attackTimestamp > performance.now()

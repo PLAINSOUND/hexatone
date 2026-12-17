@@ -20,6 +20,17 @@ function makeKeys() {
     sustainOff: vi.fn(),
     isTypingKey: () => false,
   };
+  // Stands in for Keys' latch toggle: releases the sustained voice at the hex.
+  keys._latchToggleAtCoord = coords => {
+    if (!keys.state.latch) return false;
+    const index = keys.state.sustainedNotes.findIndex(([hex]) => hex.coords.equals(coords));
+    if (index === -1) return false;
+    const [[hex, velocity]] = keys.state.sustainedNotes.splice(index, 1);
+    if (!keys.state.sustainedNotes.some(([held]) => held.coords.equals(coords)))
+      keys.state.sustainedCoords.delete(`${coords.x},${coords.y}`);
+    hex.noteOff(velocity);
+    return true;
+  };
   keys._touchStartOnCoords = input.touchStartOnCoords.bind(keys);
   keys.mouseActive = input.mouseActive.bind(keys);
   keys.getPointerPosition = input.getPointerPosition.bind(keys);

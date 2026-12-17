@@ -2239,6 +2239,11 @@ describe("App workspace tabs", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("manual-sidebar")).toBeNull();
     });
+
+    await user.click(screen.getByRole("tab", { name: "BIND" }));
+    expect(screen.getByText(/F8, Shift\+Space \(sustain latch\), and Delete or Shift\+Backspace \(PANIC\) work at all times/)).toBeTruthy();
+    await user.click(screen.getByText("… more"));
+    expect((await screen.findByTestId("manual-sidebar")).dataset.initialSectionTitle).toBe("BIND tab");
   });
 
   it("stops sequencer-owned playback without interrupting live notes", async () => {

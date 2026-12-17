@@ -9,7 +9,6 @@ import { usesPerChannelPitchBend } from "../input/expression-routing.js";
 import { applyInputBend } from "../input/bend-bypass.js";
 import {
   addSustainedHex,
-  clearSustainedHexes,
 } from "./sounding-note-runtime.js";
 import {
   createTransferredHex,
@@ -20,6 +19,7 @@ import { frameForNewNotes } from "../tuning/modulation-runtime.js";
 import { scalaToCentsCached } from "../tuning/parse-scale.js";
 import { timeTouchDraw } from "../audio/runtime-diagnostics.js";
 import { debugLog } from "../../debug/logging.js";
+import * as SustainRuntime from "./sustain-runtime.js";
 
 function cloneMonzo(monzo) {
   return Array.isArray(monzo) ? [...monzo] : null;
@@ -369,80 +369,18 @@ export function noteOff(keys, hex, release_velocity) {
   keys._emitLiveNoteDisplayState();
 }
 
-export function sustainOff(keys, force = false, { releaseShiftLatches = false } = {}) {
-  if (keys.state.spaceSustainHeld) return;
-  if (keys.state.latch && !force) return;
-  if (keys.state.latch) keys.state.latch = false;
-  keys.state.sustain = false;
-  if (releaseShiftLatches) {
-    for (const code of keys.state.shiftSustainedKeys) {
-      // Keep physically depressed keys owned until their normal key-up.
-      if (!keys.state.pressedKeys.has(code)) keys.state.activeKeyboard.delete(code);
-    }
-    keys.state.shiftSustainedKeys.clear();
-  }
-  // Shift latches are independent of the global pedal. Their keyboard owners
-  // survive pedal-up, so retain their sustained entries too: the next explicit
-  // keyboard/canvas toggle needs those entries to send the matching note-off.
-  const shiftLatchedHexes = new Set(
-    [...keys.state.shiftSustainedKeys].map((code) => keys.state.activeKeyboard.get(code)),
-  );
-  const notesToRelease = clearSustainedHexes(keys.state);
-  if (
-    keys._deferredBulkMapRefresh &&
-    !keys._staticDeferredBulkActive &&
-    notesToRelease.length > 0
-  ) {
-    keys._sendBulkDumpOctaveRefresh(true);
-  }
-  for (let note = 0; note < notesToRelease.length; note++) {
-    const hex = notesToRelease[note][0];
-    const [cents, pressed_interval] = keys.hexCoordsToCents(hex.coords);
-    if (shiftLatchedHexes.has(hex)) {
-      addSustainedHex(keys.state, hex, notesToRelease[note][1]);
-      keys._drawSoundingHex(hex);
-      continue;
-    }
-    if (keys._isHexActivelyHeld(hex)) {
-      keys._drawSoundingHex(hex);
-      continue;
-    }
-    const [color, text_color] = keys.centsToColor(cents, false, pressed_interval);
-    keys.drawHex(hex.coords, color, text_color);
-    hex.noteOff(notesToRelease[note][1]);
-    keys._trackRecentlyReleasedHex(hex);
-    keys.recencyStack.remove(hex);
-  }
-  keys._updateWheelTarget(true);
-  keys._syncAwaitingModulationSource();
-  if (keys._staticDeferredBulkActive) {
-    keys._deferredBulkMapRefresh = keys._hasSoundingNotes();
-    if (!keys._deferredBulkMapRefresh) keys._staticDeferredBulkActive = false;
-  } else {
-    keys._scheduleDeferredBulkRefresh();
-  }
-  keys._settleModulationAfterActiveRelease();
-  if (keys.onLatchChange) keys.onLatchChange(false);
-  keys._emitLiveNoteDisplayState();
+// Sustain is owned by sustain-runtime.js; these keep the Keys API.
+// sustainOff(true) ends the latch; any call releases the sustained voices
+// only when no source still holds them.
+export function sustainOff(keys, force = false, options = {}) {
+  if (force) keys.state.latch = false;
+  SustainRuntime.settleSustain(keys, options);
 }
 
 export function sustainOn(keys) {
-  keys.state.sustain = true;
+  SustainRuntime.holdSustain(keys);
 }
 
 export function latchToggle(keys) {
-  if (keys.state.latch) {
-    keys.state.latch = false;
-    sustainOff(keys, true);
-    return;
-  }
-  keys.state.latch = true;
-  keys.state.sustain = true;
-  if (keys.onLatchChange) keys.onLatchChange(true);
-  for (const hex of keys._allActiveHexes()) {
-    if (!keys.state.sustainedNotes.find(([h]) => h === hex)) {
-      keys.state.sustainedNotes.push([hex, 0]);
-      keys.state.sustainedCoords.add(hex.coords.x + "," + hex.coords.y);
-    }
-  }
+  SustainRuntime.toggleLatch(keys);
 }

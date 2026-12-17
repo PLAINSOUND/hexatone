@@ -32,10 +32,12 @@ export function builtinKeyConflict(source, keyboardPlays = true) {
   if (source?.type !== "Key") return "";
   const role = builtinKeys[source.code] ?? (Object.hasOwn(noteKeys, source.code) ? "a note on the canvas" : "");
   if (!role) return "";
-  // Delete is always PANIC; Shift+Backspace too, and a binding on Backspace also takes it.
-  const always = source.code === "Delete" || source.code === "Backspace";
-  if (!always && !keyboardPlays) return `While Computer Keyboard Plays Canvas is on, this key plays ${role}. Your binding will override it.`;
-  return `This key plays ${role}${always ? "" : " while Computer Keyboard Plays Canvas is on"}. Your binding will override it.`;
+  // Delete is always PANIC. Shift+Backspace stays PANIC even when Backspace is bound.
+  if (source.code === "Backspace")
+    return `This key plays PANIC${keyboardPlays ? "" : " while Computer Keyboard Plays Canvas is on"}. Your binding will override it; Shift+Backspace stays PANIC.`;
+  if (source.code === "Delete") return "This key plays PANIC. Your binding will override it; Shift+Backspace stays PANIC.";
+  if (!keyboardPlays) return `While Computer Keyboard Plays Canvas is on, this key plays ${role}. Your binding will override it.`;
+  return `This key plays ${role} while Computer Keyboard Plays Canvas is on. Your binding will override it.`;
 }
 const keyboardField = plays => (plays === false ? { keyboardPlays: false } : {});
 export const isSwitchBinding = id => id === computerKeyboard || isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap" || id === masterMute || layerSwitches.includes(id);
@@ -83,6 +85,10 @@ function validSource(source) {
   return true;
 }
 
+export const sustainLatchTarget = "recall:canvas:sustain";
+export const sustainPedalOverrideWarning = "This keybinding overrides normal sustain pedal behaviour with a latched sustain. " +
+  "Notes may be toggled on and off individually. Are you sure?";
+
 const valid = b => supported(b?.target?.id) && typeof b.target.label === "string" && validSource(b.source) &&
   [b.low, b.high, b.target.min, b.target.max].every(Number.isFinite) &&
   (b.target.id.startsWith("recall:") ? b.mode === "recall" : isSwitchBinding(b.target.id) ? b.mode === "toggle" : ["linear", "toggle", "reverse"].includes(b.mode)) &&
@@ -107,16 +113,14 @@ const engineSwitches = [...engines].map((id, index) => ({
 
 export const builtinKeybindings = [
   { name: "Built-in Commands", description: [
-    "On screen, play the canvas by touch or mouse and use OCT, MOD, SUSTAIN, PANIC and Snapshot.",
-    "While Computer Keyboard Plays Canvas is on, note keys play the canvas (H is the central degree) and Shift+note latches a note. Hold Space to sustain. ↑ or ↓ changes octave; ← retunes the next note, → retunes immediately. Enter captures a snapshot. Backspace is PANIC. MOD — Backquote (the key left of 1), or the extra key beside left Shift on ISO keyboards.",
-    "Always active: F8 switches Computer Keyboard Plays Canvas on and off, Shift+Space toggles the sustain latch, and Delete or Shift+Backspace (Shift+Delete ⌫ on Mac) is PANIC.",
-    "MIDI notes, pitch bend, pressure and pedals follow the selected input’s settings, including controller-specific features such as the Haken Continuum raster pedal.",
+    "Note keys play the canvas (H is the centre); Shift+note latches a note. Space sustains, ↑/↓ change octave, ←/→ set OCT to the next note or now, Enter takes a snapshot, Backspace is PANIC, Backquote is MOD.",
+    "MIDI follows the selected input’s settings.",
   ].join("\n"), bindings: [] },
-  { name: "Engine Switches", description: "In addition to the built-in commands, F1 toggles the DSF Oscillator, F2 toggles Internal Sounds, F3 toggles FluidSynth, and F4 toggles SuperCollider.",
+  { name: "Engine Switches", description: "Built-in Commands, plus F1–F4 to switch the DSF Oscillator, Internal Sounds, FluidSynth and SuperCollider on and off.",
     bindings: engineSwitches },
   { name: "Exquis", description: [
-    "In App Mode, Exquis follows Hexatone Layout. The single-dot button toggles Pitch Bend Bypass: green is active, red means bypassed. The round-arrows button is a momentary sustain. The four-circle button sets the last played key as the anchor. Held notes keep sounding. Play pauses/resumes timed playback. Back and Forward step through cues.",
-    "Additionally, the uppermost encoder (CC41) controls master volume, a press (CC21) toggles mute state, and the bottom encoder (CC44) controls SuperSonic brightness. F1–F4 toggle the four built-in engines.",
+    "In App Mode, Exquis follows Hexatone Layout. Single dot: Pitch Bend Bypass (green on, red bypassed). Round arrows: momentary sustain. Four circles: the last played key becomes the anchor; held notes keep sounding. Play: pause or resume timed playback. Back/Forward: previous or next cue.",
+    "Top encoder: Master Volume; press to mute. Bottom encoder: SuperSonic brightness. F1–F4: engines on and off.",
   ].join("\n"),
     bindings: [[5, "timed-play", transportButtons["timed-play"]], [8, "marker-back", "Previous Cue"], [9, "marker-forward", "Next Cue"]]
       .map(([number, action, label]) => ({
@@ -170,6 +174,7 @@ export function resetKeybindingSelection(storage) {
 
 export function createKeybindings(storage, apply, read) {
   let exquisPort;
+  let exquisSustainCC = 33;
   let xlInputs = {};
   let bindings = [];
   let presets = [];
@@ -242,7 +247,8 @@ export function createKeybindings(storage, apply, read) {
   // Changes only the working state; an open binding dialog stays open.
   function setKeyboardPlays(plays) {
     if (plays === keyboardPlays) return;
-    store(bindings, presets, selected, builtin, metadata, plays);
+    // The switch works even when the browser cannot save it.
+    try { store(bindings, presets, selected, builtin, metadata, plays); } catch { /* not saved */ }
     keyboardPlays = plays;
     publish("keyboard");
   }
@@ -271,6 +277,22 @@ export function createKeybindings(storage, apply, read) {
       indexBindings();
       publish();
     },
+    // A sustain pedal (CC64, or the Exquis sustain CC that stands for it)
+    // bound to the SUSTAIN latch replaces the pedal: it toggles the latch.
+    isSustainPedal(source) {
+      if (source?.type !== "CC") return false;
+      return source.number === 64 || (!!exquisPort && sourcePort(source) === exquisPort && source.number === exquisSustainCC);
+    },
+    overridesSustainPedal(target, source) {
+      return target?.id === sustainLatchTarget && this.isSustainPedal(source);
+    },
+    // Whether this input's pedal is bound to the SUSTAIN latch, so its own
+    // pedal action stops. number is the CC as sent, before any translation.
+    latchTakesPedal(port, channel, number) {
+      return bindings.some(({ target, source }) => target.id === sustainLatchTarget && source.type === "CC" &&
+        source.number === number && source.channel === channel && sourcePort(source) === port);
+    },
+    setExquisSustainCC(number) { if (Number.isInteger(number)) exquisSustainCC = number; },
     setExquisPort(port) {
       if (port === exquisPort) return;
       exquisPort = port;
@@ -330,6 +352,7 @@ export function createKeybindings(storage, apply, read) {
     remove(binding) { commit(bindings.filter(b => b !== binding)); },
     input({ source, value }) {
       if (draft) {
+        if (value < 0.5) router.release(source);
         if (draft.phase !== "listen") return false;
         draft = { ...draft, source, phase: "edit",
           mode: draft.target.id.startsWith("recall:") ? "recall" :

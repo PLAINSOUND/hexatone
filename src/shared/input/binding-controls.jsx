@@ -2,7 +2,7 @@ import { usesSoftPickup } from "./keybinding-router.js";
 import { masterVolume } from "../audio/master-output.js";
 import { bindingLabel } from "./workspace-bindings.js";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { builtinKeyConflict, isSwitchBinding, describeSource } from "./keybindings.js";
+import { builtinKeyConflict, isSwitchBinding, describeSource, sustainPedalOverrideWarning } from "./keybindings.js";
 import { useBindingChanges } from "./use-binding-changes.js";
 
 // A scoped variable also reaches controls mounted after the binding is recalled.
@@ -65,6 +65,7 @@ export function KeybindingDialog({ manager, midi }) {
     "--anchor-x": `${draft.position.x}px`, "--anchor-y": `${draft.position.y}px`,
   } : undefined;
   const title = draft.menuLabel && phase === "menu" ? draft.menuLabel : bindingLabel(target);
+  const overridesPedal = phase === "edit" && manager.overridesSustainPedal?.(target, source);
   return <dialog style={position} ref={ref} class={`keybinding-dialog${position ? " keybinding-dialog--anchored" : ""}`} onKeyDown={e => e.stopPropagation()} aria-label={`Keybinding for ${title}`}
     onCancel={e => { e.preventDefault(); manager.cancel(); }}>
     <strong>{title}</strong>
@@ -82,6 +83,7 @@ export function KeybindingDialog({ manager, midi }) {
     {phase === "edit" && <form onSubmit={confirm}>
       <p>{describeSource(source)}</p>
       {builtinKeyConflict(source, manager.keyboardPlays) && <p class="settings-form__helper-text" role="note">{builtinKeyConflict(source, manager.keyboardPlays)}</p>}
+      {overridesPedal && <p class="settings-form__helper-text" role="alert">{sustainPedalOverrideWarning}</p>}
       <button type="button" onClick={listen}>Listen again</button>
       {mode !== "recall" && !isSwitchBinding(target.id) && <>
       <label>Mapping <select value={mode} onChange={e => manager.edit({ mode: e.currentTarget.value })}>
@@ -105,7 +107,7 @@ export function KeybindingDialog({ manager, midi }) {
       </>}
       {error && <p role="alert">{error}</p>}
       <div class="preset-actions">
-        <button type="submit">Confirm</button>
+        <button type="submit">{overridesPedal ? "Yes, override the pedal" : "Confirm"}</button>
         <button type="button" onClick={() => manager.cancel()}>Cancel</button>
         {draft.original && <button type="button" class="delete-btn preset-utility-btn"
           onClick={() => manager.remove(draft.original)}>Delete</button>}

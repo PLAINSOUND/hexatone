@@ -58,6 +58,16 @@ export function createBindingRouter(apply, read) {
   return {
     index,
     setFine(active) { fine = active; },
+    // A release while the binding editor is open: end what an accepted press
+    // started, so the next press is not taken for a repeat. Starts nothing.
+    release(source) {
+      const id = sourceId(source);
+      pressed.delete(id);
+      if (heldSnapshots.has(id)) {
+        heldSnapshots.get(id)();
+        heldSnapshots.delete(id);
+      }
+    },
     input(source, value) {
       const id = sourceId(source);
       const matches = routes.get(id);

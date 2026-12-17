@@ -132,8 +132,9 @@ Buttons along the bottom of the app, also mapped to key commands (see [Mouse, To
   - *↑/↓* changes octave
   - click OCT to switch between retuning the next played note and (darker colour) retuning all sounds immediately; *←* selects the next note, *→* immediately
 - `SUSTAIN` (*Shift+Space*) toggles hands-free sustain; playing a sustained note again turns it off rather than adding another voice
-  - hold *Space* for momentary pedal sustain, even with the sidebar open; the on-screen control lights while pressed. Playing a note again adds a voice while earlier voices keep sounding, layering the same pitch. Releasing *Space* clears sustained notes, including Shift latches; physically held notes continue until released.
+  - hold *Space* for momentary pedal sustain, even with the sidebar open. Playing a note again adds a voice while earlier voices keep sounding, layering the same pitch. Releasing *Space* also ends Shift latches: their notes stop with the rest of the sustain. Physically held notes continue until released.
   - *Shift+note key* sustains one note on its own; play it again or click its hex to release it
+  - a MIDI sustain pedal (down from value 64), *Space* and the SUSTAIN latch combine, in any order: sustained notes are released only when none of them still holds. SUSTAIN lights only while latched. A binding on SUSTAIN toggles the latch. Binding a sustain pedal to it (CC64, or the Exquis sustain button) replaces the pedal's normal sustain with the latch, so each press toggles; BIND asks you to confirm. PANIC clears all three
 - `MOD` (*Backquote*, or *°* on some keyboards) switches modulation mode on and off; see [Modulation](#manual-modulation)
 - `PANIC` (*Backspace*, *Delete* or *Shift+Backspace*) stops all sounding notes as gently as possible
 - the bar above these controls sets Master Volume for all output (double-click the fader for 0 dB); `MUTE` silences all output until clicked again. Right-click either to map it to a controller.
@@ -679,6 +680,8 @@ The Eagan Matrix is a programmable synthesis engine designed for XYZ control fro
 The pedal/wheel option is independent of `Sequencer Timbre Control`: it sets the Eagan Matrix’s global brightness and tilt, whereas the sequencer option shapes the saved per-note timbre. Either or both can be on.
 
 ## BIND tab
+
+BIND assigns MIDI controls and computer keys to faders, switches, menus and performance commands. `Computer Keyboard Plays Canvas`, at the bottom of Built-in & User Keybindings, switches the note keys and built-in key commands on and off; *F8* and the keyboard icon beside the canvas do the same (see [Mouse, Touch, Computer Keyboard](#manual-mouse-touch-computer-keyboard)). *F8*, *Shift+Space* (sustain latch), and *Delete* or *Shift+Backspace* (PANIC) work at all times. A binding on a built-in key overrides it, with a warning when you assign it; *F8* and *Shift+Backspace* cannot be overridden. With the switch off, the keyboard is free for your own bindings.
 
 ### Assign a Control While Playing
 

@@ -413,15 +413,66 @@ describe("computer keyboard switch", () => {
   });
 });
 
+it("switches the keyboard even when the browser cannot save", () => {
+  const storage = { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); } };
+  const manager = createKeybindings(storage, vi.fn(), () => 0);
+  manager.setKeyboardPlays(false);
+  expect(manager.keyboardPlays).toBe(false);
+});
+
+it("takes a controller release while the binding editor is open, so the next press acts", () => {
+  localStorage.clear();
+  const apply = vi.fn();
+  const manager = createKeybindings(localStorage, apply, () => 0);
+  const source = { type: "CC", port: "pads", channel: 1, number: 20 };
+  manager.open({ id: "recall:canvas:sustain", label: "SUSTAIN", min: 0, max: 1, step: 1 }, "listen");
+  manager.input({ source, value: 1 });
+  manager.confirm();
+  manager.input({ source, value: 1 });
+  expect(apply).toHaveBeenCalledTimes(1);
+  manager.open({ id: "master_mute", label: "Mute", min: 0, max: 1, step: 1 }, "menu");
+  manager.input({ source, value: 0 });
+  manager.cancel();
+  manager.input({ source, value: 1 });
+  expect(apply).toHaveBeenCalledTimes(2);
+  localStorage.clear();
+});
+
+it("recognises a sustain pedal bound to the SUSTAIN latch, including the Exquis sustain CC", () => {
+  localStorage.clear();
+  const sustain = { id: "recall:canvas:sustain", label: "Toggle Sustain", min: 0, max: 1, step: 1 };
+  const pedal = { type: "CC", port: "keys", channel: 1, number: 64 };
+  const manager = createKeybindings(localStorage, vi.fn(), () => 0);
+  manager.setExquisPort("ex");
+  manager.setExquisSustainCC(22);
+  expect(manager.overridesSustainPedal(sustain, pedal)).toBe(true);
+  expect(manager.overridesSustainPedal(sustain, { ...pedal, port: "ex", number: 22 })).toBe(true);
+  expect(manager.overridesSustainPedal(sustain, { ...pedal, number: 22 })).toBe(false);
+  expect(manager.overridesSustainPedal(sustain, { ...pedal, number: 65 })).toBe(false);
+  expect(manager.overridesSustainPedal({ ...sustain, id: "master_mute" }, pedal)).toBe(false);
+
+  manager.open(sustain, "listen");
+  manager.input({ source: pedal, value: 1 });
+  manager.confirm();
+  expect(manager.bindings).toHaveLength(1);
+  expect(manager.latchTakesPedal("keys", 1, 64)).toBe(true);
+  expect(manager.latchTakesPedal("keys", 2, 64)).toBe(false);
+  expect(manager.latchTakesPedal("other", 1, 64)).toBe(false);
+  expect(createKeybindings(localStorage, vi.fn(), () => 0).bindings).toHaveLength(1);
+  localStorage.clear();
+});
+
 describe("built-in key conflicts", () => {
   const key = code => ({ type: "Key", code });
   it("names the built-in command or note a binding overrides", () => {
     expect(builtinKeyConflict(key("Enter"))).toBe("This key plays Snapshot while Computer Keyboard Plays Canvas is on. Your binding will override it.");
     expect(builtinKeyConflict(key("KeyH"))).toContain("a note on the canvas");
-    expect(builtinKeyConflict(key("Delete"))).toBe("This key plays PANIC. Your binding will override it.");
-    expect(builtinKeyConflict(key("Delete"), false)).toBe("This key plays PANIC. Your binding will override it.");
+    expect(builtinKeyConflict(key("Delete"))).toBe("This key plays PANIC. Your binding will override it; Shift+Backspace stays PANIC.");
+    expect(builtinKeyConflict(key("Delete"), false)).toBe("This key plays PANIC. Your binding will override it; Shift+Backspace stays PANIC.");
     expect(builtinKeyConflict(key("Enter"), false)).toMatch(/^While Computer Keyboard Plays Canvas is on/);
-    expect(builtinKeyConflict(key("Backspace"), false)).toBe("This key plays PANIC. Your binding will override it.");
+    expect(builtinKeyConflict(key("Backspace"))).toBe("This key plays PANIC. Your binding will override it; Shift+Backspace stays PANIC.");
+    expect(builtinKeyConflict(key("Backspace"), false))
+      .toBe("This key plays PANIC while Computer Keyboard Plays Canvas is on. Your binding will override it; Shift+Backspace stays PANIC.");
   });
   it("says nothing for free keys and MIDI", () => {
     expect(builtinKeyConflict(key("F9"))).toBe("");

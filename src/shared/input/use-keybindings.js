@@ -72,6 +72,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     Object.hasOwn(midiSettingBindings, id) ? readMidiBindingSetting(id, latest.current) :
     id.startsWith("transport:") ? controls.current.read(id) : isEngineBinding(id) ? Number(Boolean(latest.current[id])) : session.readParameter(id));
   });
+  useEffect(() => { manager.setExquisSustainCC(settings?.exquis_sustain_cc ?? 33); }, [manager, settings?.exquis_sustain_cc]);
   useEffect(() => {
     const open = e => {
       if (e.type !== "contextmenu" && !(e.altKey && e.button === 0)) return;
@@ -110,8 +111,11 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
         else {
           if (e.repeat || e.isComposing || e.metaKey || e.ctrlKey || e.altKey ||
               ["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+          // Shift+Backspace stays PANIC whatever Backspace is bound to.
+          if (e.code === "Backspace" && e.shiftKey && manager.draft?.phase !== "listen") return;
           if (manager.draft?.phase !== "listen") {
-            if (isTextEntryElement(e.target) || e.target.closest?.("select,dialog")) return;
+            // Menus follow the canvas rule: a clicked menu leaves keys to bindings.
+            if (isTextEntryElement(e.target) || e.target.closest?.("dialog")) return;
             const control = e.target.closest?.('input,button,[role="slider"]');
             if (control?.matches('[role="slider"]') && e.key === "Escape") return;
             // The same rule as the canvas: a clicked control leaves these keys to bindings.

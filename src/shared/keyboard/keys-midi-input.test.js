@@ -347,6 +347,181 @@ describe("Keys MIDI input integration", () => {
     drawGridSpy = vi.spyOn(Keys.prototype, "drawGrid").mockImplementation(() => {});
   });
 
+  it.each(["a menu press", "Space key-up", "Shift+Space unlatching"])(
+    "keeps MIDI-pedal sustain when %s ends the computer keyboard's sustain", how => {
+      const listeners = {};
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic keyboard",
+        addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+      const synth = { makeHex: vi.fn((coords, cents) => ({
+        coords, cents, retune(next) { this.cents = next; }, noteOn() {}, noteOff: vi.fn(),
+      })) };
+      const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic" },
+        { layoutMode: "sequential" }, synth);
+      keys.settings.keyCodeToCoords = { KeyH: new Point(2, 1) };
+      const cc = (number, value) => listeners.controlchange({ message: { channel: 1, dataBytes: [number, value] } });
+      const voices = () => synth.makeHex.mock.results.map(result => result.value);
+      const menu = document.body.appendChild(document.createElement("select"));
+      const unbind = KeysBrowserInput.bindCanvasFocus(keys);
+      try {
+        cc(64, 127);
+        for (const note of [60, 64]) { listeners.noteon(makeMidiEvent(note, 1)); listeners.noteoff(makeMidiEvent(note, 1)); }
+        if (how === "Shift+Space unlatching") {
+          keys.onKeyDown({ code: "Space", shiftKey: true, preventDefault: vi.fn() });
+          keys.onKeyUp({ code: "Space", preventDefault: vi.fn() });
+          keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+          keys.onKeyUp({ code: "KeyH" });
+          keys.onKeyDown({ code: "Space", shiftKey: true, preventDefault: vi.fn() });
+          keys.onKeyUp({ code: "Space", preventDefault: vi.fn() });
+        } else {
+          keys.onKeyDown({ code: "Space", preventDefault: vi.fn() });
+          keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+          if (how === "a menu press") menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+          keys.onKeyUp({ code: "KeyH" });
+          keys.onKeyUp({ code: "Space", preventDefault: vi.fn() });
+        }
+        expect(voices()).toHaveLength(3);
+        for (const voice of voices()) expect(voice.noteOff).not.toHaveBeenCalled();
+        expect(keys.state.sustain).toBe(true);
+        expect(keys.state.sustainedNotes).toHaveLength(3);
+        cc(64, 0);
+        for (const voice of voices()) expect(voice.noteOff).toHaveBeenCalledOnce();
+        expect(keys.state.sustainedNotes).toHaveLength(0);
+        expect(keys.state.sustain).toBe(false);
+      } finally { unbind(); menu.remove(); keys.deconstruct(); }
+    });
+
+  describe("combined sustain sources", () => {
+    const setup = () => {
+      const listeners = {};
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic keyboard",
+        addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+      const synth = { makeHex: vi.fn((coords, cents) => ({
+        coords, cents, retune(next) { this.cents = next; }, noteOn() {}, noteOff: vi.fn(),
+      })), allSoundOff: vi.fn() };
+      const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic" },
+        { layoutMode: "sequential" }, synth);
+      keys.settings.keyCodeToCoords = { KeyH: new Point(2, 1) };
+      keys.onLatchChange = vi.fn();
+      const cc = (number, value) => listeners.controlchange({ message: { channel: 1, dataBytes: [number, value] } });
+      const voice = () => synth.makeHex.mock.results.at(-1).value;
+      const playKey = () => { keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() }); keys.onKeyUp({ code: "KeyH" }); };
+      return { keys, cc, voice, playKey };
+    };
+
+    const ends = {
+      midi: ({ cc }) => cc(64, 0),
+      latch: ({ keys }) => keys.latchToggle(),
+      space: ({ keys }) => keys.onKeyUp({ code: "Space", preventDefault: vi.fn() }),
+    };
+    const orders = [["midi", "latch", "space"], ["midi", "space", "latch"], ["latch", "midi", "space"],
+      ["latch", "space", "midi"], ["space", "midi", "latch"], ["space", "latch", "midi"]];
+    it.each(orders)("releases the note only when the last source ends: %s, %s, %s", (...order) => {
+      const t = setup();
+      try {
+        t.cc(64, 127);
+        t.keys.latchToggle();
+        t.keys.onKeyDown({ code: "Space", preventDefault: vi.fn() });
+        t.playKey();
+        const note = t.voice();
+        for (const [index, source] of order.entries()) {
+          ends[source](t);
+          const last = index === order.length - 1;
+          expect(note.noteOff).toHaveBeenCalledTimes(last ? 1 : 0);
+          expect(t.keys.state.sustain).toBe(!last);
+          // SUSTAIN lights for the latch alone.
+          expect(t.keys.onLatchChange).toHaveBeenLastCalledWith(order.indexOf("latch") > index);
+        }
+        expect(t.keys.state.sustainedNotes).toHaveLength(0);
+      } finally { t.keys.deconstruct(); }
+    });
+
+    it("leaves a pedal bound to the SUSTAIN latch to its binding: no pedal sustain, nothing forwarded", () => {
+      const t = setup();
+      const forward = vi.spyOn(t.keys, "_passthroughCC");
+      t.keys.latchTakesPedal = vi.fn((port, channel, cc) => port === "input-1" && channel === 1 && cc === 64);
+      try {
+        t.cc(64, 127);
+        expect(t.keys.state.sustain).toBe(false);
+        expect(t.keys._midiSustainActive).toBeFalsy();
+        expect(forward).not.toHaveBeenCalledWith(64, 127);
+        t.keys.latchTakesPedal = null;
+        t.cc(64, 127);
+        expect(t.keys.state.sustain).toBe(true);
+      } finally { t.keys.deconstruct(); }
+    });
+
+    it("does not light SUSTAIN for the MIDI pedal or Space", () => {
+      const t = setup();
+      try {
+        t.cc(64, 127);
+        t.keys.onKeyDown({ code: "Space", preventDefault: vi.fn() });
+        expect(t.keys.state.sustain).toBe(true);
+        expect(t.keys.onLatchChange).not.toHaveBeenCalledWith(true);
+        t.keys.latchToggle();
+        expect(t.keys.onLatchChange).toHaveBeenLastCalledWith(true);
+      } finally { t.keys.deconstruct(); }
+    });
+
+    it.each([[1, false], [63, false], [64, true], [127, true]])("treats CC64 value %s as pedal down: %s", (value, down) => {
+      const t = setup();
+      try {
+        t.cc(64, 127);
+        t.playKey();
+        t.cc(64, value);
+        expect(t.keys.state.sustain).toBe(down);
+        expect(t.voice().noteOff).toHaveBeenCalledTimes(down ? 0 : 1);
+      } finally { t.keys.deconstruct(); }
+    });
+
+    it("releases a keyboard note held by the MIDI pedal when the MIDI input is disconnected", () => {
+      const t = setup();
+      try {
+        t.cc(64, 127);
+        t.playKey();
+        t.keys.disconnectMidiInput();
+        expect(t.voice().noteOff).toHaveBeenCalledOnce();
+        expect(t.keys.state.sustain).toBe(false);
+        expect(t.keys.state.sustainedNotes).toHaveLength(0);
+      } finally { t.keys.deconstruct(); }
+    });
+
+    it("keeps Space sustain when the MIDI input is disconnected", () => {
+      const t = setup();
+      try {
+        t.keys.onKeyDown({ code: "Space", preventDefault: vi.fn() });
+        t.cc(64, 127);
+        t.playKey();
+        t.keys.disconnectMidiInput();
+        expect(t.keys.state.sustain).toBe(true);
+        expect(t.voice().noteOff).not.toHaveBeenCalled();
+        t.keys.onKeyUp({ code: "Space", preventDefault: vi.fn() });
+        expect(t.voice().noteOff).toHaveBeenCalledOnce();
+      } finally { t.keys.deconstruct(); }
+    });
+  });
+
+  it("lets PANIC end a MIDI pedal whose release was lost, so Space releases again", () => {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic keyboard",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const synth = { makeHex: vi.fn((coords, cents) => ({
+      coords, cents, retune(next) { this.cents = next; }, noteOn() {}, noteOff: vi.fn(),
+    })), allSoundOff: vi.fn() };
+    const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic" },
+      { layoutMode: "sequential" }, synth);
+    keys.settings.keyCodeToCoords = { KeyH: new Point(2, 1) };
+    try {
+      listeners.controlchange({ message: { channel: 1, dataBytes: [64, 127] } });
+      keys.panic();
+      keys.onKeyDown({ code: "Space", preventDefault: vi.fn() });
+      keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+      keys.onKeyUp({ code: "KeyH" });
+      keys.onKeyUp({ code: "Space", preventDefault: vi.fn() });
+      expect(synth.makeHex.mock.results.at(-1).value.noteOff).toHaveBeenCalledOnce();
+      expect(keys.state.sustain).toBe(false);
+    } finally { keys.deconstruct(); }
+  });
+
   it("blocks mode/config CCs at the real forwarding boundary while allowing pedals", () => {
     const listeners = {};
     vi.spyOn(WebMidi, "getInputById").mockReturnValue({
@@ -985,7 +1160,7 @@ describe("Keys MIDI input integration", () => {
   );
 
   it.each([false, true])(
-    "Space lights sustain while pressed and releases MIDI and Shift latches (global latch: %s)",
+    "Space sustains while pressed, lights SUSTAIN only for the latch, and releases MIDI and Shift latches (global latch: %s)",
     (globalLatch) => {
       const keys = createKeys();
       keys.settings.keyCodeToCoords = { KeyH: new Point(0, 0) };
@@ -1007,7 +1182,7 @@ describe("Keys MIDI input integration", () => {
       expect(space.preventDefault).toHaveBeenCalledTimes(2);
       expect(keys.state.spaceSustainHeld).toBe(true);
       expect(keys.state.sustain).toBe(true);
-      expect(keys.onLatchChange).toHaveBeenLastCalledWith(true);
+      expect(keys.onLatchChange).toHaveBeenLastCalledWith(globalLatch);
       keys.midinoteOff(makeMidiEvent(61, 1, 96, 55));
       // MIDI pedal-up cannot cancel a still-depressed computer pedal.
       keys.sustainOff();
@@ -1017,6 +1192,16 @@ describe("Keys MIDI input integration", () => {
 
       // A focus/modifier change must not swallow the matching pedal-up.
       keys.onKeyUp({ ...space, metaKey: true });
+      if (globalLatch) {
+        // Space ends only its own pedal: the latch still holds, now with the
+        // freed Shift latch, until the latch itself goes off.
+        expect(keys.state.latch).toBe(true);
+        expect(keys.state.sustain).toBe(true);
+        expect(shiftHex.noteOff).not.toHaveBeenCalled();
+        expect(midiHex.noteOff).not.toHaveBeenCalled();
+        expect(keys.state.shiftSustainedKeys.size).toBe(0);
+        keys.latchToggle();
+      }
       expect(shiftHex.noteOff).toHaveBeenCalledExactlyOnceWith(0);
       expect(midiHex.noteOff).toHaveBeenCalledExactlyOnceWith(55);
       expect(keys.state.sustain).toBe(false);
@@ -1345,6 +1530,242 @@ describe("Keys MIDI input integration", () => {
       keys.onKeyDown({ code: "KeyJ", preventDefault: vi.fn() });
       expect(latched.noteOff).toHaveBeenCalledOnce();
     } finally { unbind(); menu.remove(); }
+  });
+
+  describe("computer-keyboard voice ownership", () => {
+    const setup = (codes = { KeyH: new Point(0, 0) }) => {
+      const keys = createKeys();
+      keys.settings.keyCodeToCoords = codes;
+      const made = [];
+      keys.hexOn = vi.fn(coords => { const hex = { coords, cents: 0, noteOff: vi.fn() }; made.push(hex); return hex; });
+      keys.hexOff = vi.fn();
+      keys.drawHex = vi.fn();
+      return { keys, made };
+    };
+    const expectNoKeyboardOwnership = keys => {
+      expect(keys.state.activeKeyboard.size).toBe(0);
+      expect(keys.state.shiftSustainedKeys.size).toBe(0);
+      expect(keys.state.pressedKeys.size).toBe(0);
+      expect(keys.state.sustainedNotes).toHaveLength(0);
+      expect(keys.state.sustainedCoords.size).toBe(0);
+    };
+
+    it("keeps a physically held Shift latch whole when the keyboard is switched off", () => {
+      const { keys, made } = setup();
+      keys.onKeyDown({ code: "KeyH", shiftKey: true, preventDefault: vi.fn() });
+      keys.keyboardPlays = false;
+      keys.releaseAllKeyboardNotes();
+      const [latched] = made;
+      expect(latched.noteOff).not.toHaveBeenCalled();
+      expect(keys.state.sustainedNotes).toHaveLength(1);
+      expect(keys.state.activeKeyboard.get("KeyH")).toBe(latched);
+      expect(keys.state.shiftSustainedKeys.has("KeyH")).toBe(true);
+      keys.onKeyUp({ code: "KeyH" });
+      keys.keyboardPlays = true;
+      keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+      expect(latched.noteOff).toHaveBeenCalledOnce();
+      expectNoKeyboardOwnership(keys);
+    });
+
+    it("ends a Shift latch on its own voice when a pedal voice sounds at the same hex", () => {
+      const { keys, made } = setup();
+      keys.onKeyDown({ code: "Space", preventDefault: vi.fn() });
+      keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+      keys.onKeyUp({ code: "KeyH" });
+      keys.onKeyDown({ code: "KeyH", shiftKey: true, preventDefault: vi.fn() });
+      keys.onKeyUp({ code: "KeyH" });
+      const [pedalled, latched] = made;
+      expect(keys.state.sustainedNotes.map(([hex]) => hex)).toEqual([pedalled, latched]);
+      const pedalledOffs = pedalled.noteOff.mock.calls.length;
+      keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+      expect(latched.noteOff).toHaveBeenCalledOnce();
+      expect(pedalled.noteOff).toHaveBeenCalledTimes(pedalledOffs);
+      expect(keys.state.sustainedNotes.map(([hex]) => hex)).toEqual([pedalled]);
+      expect(keys.state.sustainedCoords.has("0,0")).toBe(true);
+    });
+
+    it("ends a Shift latch on its own voice and hex after the centre moves", () => {
+      const { keys, made } = setup();
+      keys.onKeyDown({ code: "KeyH", shiftKey: true, preventDefault: vi.fn() });
+      keys.onKeyUp({ code: "KeyH" });
+      keys.settings.centerHexOffset = new Point(1, 0);
+      keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+      const [latched] = made;
+      expect(latched.noteOff).toHaveBeenCalledOnce();
+      expect(keys.hexOff).toHaveBeenCalledWith(latched.coords);
+      expect(keys.hexOff).not.toHaveBeenCalledWith(new Point(1, 0));
+      expectNoKeyboardOwnership(keys);
+    });
+
+    it("repaints the sounding hex, not the key's new position, when a menu is pressed", () => {
+      const { keys, made } = setup();
+      const menu = document.createElement("select");
+      document.body.append(menu);
+      const unbind = KeysBrowserInput.bindCanvasFocus(keys);
+      try {
+        keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+        keys.settings.centerHexOffset = new Point(1, 0);
+        menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        expect(made[0].noteOff).toHaveBeenCalledOnce();
+        expect(keys.hexOff).toHaveBeenCalledWith(made[0].coords);
+        expect(keys.hexOff).not.toHaveBeenCalledWith(new Point(1, 0));
+      } finally { unbind(); menu.remove(); }
+    });
+
+    it.each([
+      ["right-click", { button: 2 }],
+      ["Ctrl-click", { ctrlKey: true }],
+      ["Option-click", { altKey: true }],
+    ])("leaves held notes alone on a menu %s, which opens the binding dialog", (_name, init) => {
+      const { keys, made } = setup();
+      const menu = document.createElement("select");
+      document.body.append(menu);
+      const unbind = KeysBrowserInput.bindCanvasFocus(keys);
+      try {
+        keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+        menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, ...init }));
+        expect(made[0].noteOff).not.toHaveBeenCalled();
+        expect(keys.state.pressedKeys.has("KeyH")).toBe(true);
+      } finally { unbind(); menu.remove(); }
+    });
+
+    it("releases held notes when a menu reached with Tab is opened from the keyboard", () => {
+      const { keys, made } = setup();
+      const menu = document.createElement("select");
+      document.body.append(menu);
+      const unbind = KeysBrowserInput.bindCanvasFocus(keys);
+      try {
+        document.dispatchEvent(new KeyboardEvent("keydown", { code: "Tab" }));
+        menu.focus();
+        keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+        const open = { code: "Space", target: menu, preventDefault: vi.fn() };
+        keys.onKeyDown(open);
+        expect(open.preventDefault).not.toHaveBeenCalled();
+        expect(made[0].noteOff).toHaveBeenCalledOnce();
+        keys.onKeyUp({ code: "KeyH" });
+        expect(made[0].noteOff).toHaveBeenCalledOnce();
+      } finally { unbind(); menu.remove(); }
+    });
+
+    it("records a click on a control that already had keyboard focus", () => {
+      const { keys } = setup();
+      const menu = document.createElement("select");
+      document.body.append(menu);
+      const unbind = KeysBrowserInput.bindCanvasFocus(keys);
+      try {
+        document.dispatchEvent(new KeyboardEvent("keydown", { code: "Tab" }));
+        menu.focus();
+        menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+        const arrow = { code: "ArrowUp", target: menu, preventDefault: vi.fn() };
+        keys.onCanvasCommand = vi.fn();
+        keys.onKeyDown(arrow);
+        expect(keys.onCanvasCommand).toHaveBeenCalledWith("octave-up");
+      } finally { unbind(); menu.remove(); }
+    });
+
+    it("releases a mouse-held note when the window loses focus", () => {
+      const { keys } = setup();
+      const canvas = document.createElement("canvas");
+      keys.state.canvas = canvas;
+      const hex = { coords: new Point(0, 0), cents: 0, noteOff: vi.fn() };
+      keys.state.activeMouse = hex;
+      keys.state.isMouseDown = true;
+      const unbind = KeysBrowserInput.bindCanvasFocus(keys);
+      try {
+        window.dispatchEvent(new Event("blur"));
+        expect(hex.noteOff).toHaveBeenCalledOnce();
+        expect(keys.state.activeMouse).toBe(null);
+        expect(keys.state.isMouseDown).toBe(false);
+        expect(keys.hexOff).toHaveBeenCalledWith(hex.coords);
+      } finally { unbind(); }
+    });
+
+    it("sends one note-off to a Shift-latched voice on PANIC", () => {
+      const { keys, made } = setup();
+      keys.onKeyDown({ code: "KeyH", shiftKey: true, preventDefault: vi.fn() });
+      keys.panic();
+      expect(made[0].noteOff).toHaveBeenCalledOnce();
+      expectNoKeyboardOwnership(keys);
+    });
+
+    it.each([false, true])("owns no voice when a modulation gesture suppresses the attack (Shift %s), so PANIC and a rebuild complete", shiftKey => {
+      for (const end of ["panic", "deconstruct"]) {
+        const { keys } = setup();
+        keys.hexOn = vi.fn(() => null);
+        keys.synth = { allSoundOff: vi.fn() };
+        keys.onKeyDown({ code: "KeyH", shiftKey, preventDefault: vi.fn() });
+        keys.onKeyUp({ code: "KeyH" });
+        expectNoKeyboardOwnership(keys);
+        expect(() => keys[end]()).not.toThrow();
+        if (end === "panic") expect(keys.synth.allSoundOff).toHaveBeenCalledOnce();
+      }
+    });
+
+    it.each(["mouse", "touch"])("ends the Shift latch under a pedal voice when its hex is played by %s", input => {
+      const { keys, made } = setup();
+      keys.onKeyDown({ code: "Space", preventDefault: vi.fn() });
+      keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+      keys.onKeyUp({ code: "KeyH" });
+      keys.onKeyDown({ code: "KeyH", shiftKey: true, preventDefault: vi.fn() });
+      keys.onKeyUp({ code: "KeyH" });
+      const [pedalled, latched] = made;
+      const pedalledOffs = pedalled.noteOff.mock.calls.length;
+      if (input === "mouse") {
+        keys.usesPointerTouchInput = false;
+        keys.state.canvas = document.createElement("canvas");
+        keys.getPointerPosition = () => new Point(0, 0);
+        keys.getHexCoordsAt = () => new Point(0, 0);
+        keys.mouseActive({});
+      } else {
+        keys._touchStartOnCoords(1, new Point(0, 0));
+      }
+      expect(latched.noteOff).toHaveBeenCalledOnce();
+      expect(pedalled.noteOff).toHaveBeenCalledTimes(pedalledOffs);
+      expect(keys.hexOn).toHaveBeenCalledTimes(2);
+      expect(keys.state.shiftSustainedKeys.size).toBe(0);
+      expect(keys.state.sustainedNotes.map(([hex]) => hex)).toEqual([pedalled]);
+    });
+
+    it.each([
+      ["F4", { code: "F4" }],
+      ["Alt+↓", { code: "ArrowDown", altKey: true }],
+    ])("releases held notes when a clicked menu is opened with %s", (_name, init) => {
+      const { keys, made } = setup();
+      const menu = document.createElement("select");
+      document.body.append(menu);
+      const unbind = KeysBrowserInput.bindCanvasFocus(keys);
+      try {
+        keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+        menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+        menu.focus();
+        const open = { ...init, target: menu, preventDefault: vi.fn() };
+        keys.onKeyDown(open);
+        expect(open.preventDefault).not.toHaveBeenCalled();
+        expect(made[0].noteOff).toHaveBeenCalledOnce();
+      } finally { unbind(); menu.remove(); }
+    });
+
+    it("plays Space as the pedal on a clicked menu, leaving held notes", () => {
+      const { keys, made } = setup();
+      const menu = document.createElement("select");
+      document.body.append(menu);
+      const unbind = KeysBrowserInput.bindCanvasFocus(keys);
+      try {
+        keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+        menu.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 2 }));
+        menu.focus();
+        keys.onKeyDown({ code: "Space", target: menu, preventDefault: vi.fn() });
+        expect(made[0].noteOff).not.toHaveBeenCalled();
+        expect(keys.state.spaceSustainHeld).toBe(true);
+      } finally { unbind(); menu.remove(); }
+    });
+
+    it("sends one note-off to a Shift-latched voice when Keys is rebuilt", () => {
+      const { keys, made } = setup();
+      keys.onKeyDown({ code: "KeyH", shiftKey: true, preventDefault: vi.fn() });
+      keys.deconstruct();
+      expect(made[0].noteOff).toHaveBeenCalledOnce();
+    });
   });
 
   it("takes focus from a control when the canvas is touched, so Space cannot press it", () => {
@@ -7688,8 +8109,6 @@ describe("Keys MIDI input integration", () => {
       { rememberControllerState: vi.fn() },
     );
     const forward = vi.spyOn(keys, "_passthroughCC").mockImplementation(() => {});
-    const sustainOn = vi.spyOn(keys, "sustainOn").mockImplementation(() => {});
-    const sustainOff = vi.spyOn(keys, "sustainOff").mockImplementation(() => {});
     keys.onModWheelChange = vi.fn();
     const send = (cc, value) =>
       listeners.controlchange({ message: { channel: 1, dataBytes: [cc, value] } });
@@ -7700,11 +8119,13 @@ describe("Keys MIDI input integration", () => {
     expect(forward).toHaveBeenCalledWith(1, 95);
     expect(keys.onModWheelChange).toHaveBeenCalledWith(95);
     send(sustainCC, 127);
+    expect(keys._midiSustainActive).toBe(true);
+    expect(keys.state.sustain).toBe(true);
     send(sustainCC, 0);
     expect(forward).toHaveBeenCalledWith(64, 127);
     expect(forward).toHaveBeenCalledWith(64, 0);
-    expect(sustainOn).toHaveBeenCalledOnce();
-    expect(sustainOff).toHaveBeenCalledOnce();
+    expect(keys._midiSustainActive).toBe(false);
+    expect(keys.state.sustain).toBe(false);
     const learned = vi.fn();
     keys.setMidiCcLearnMode(true, learned);
     forward.mockClear();

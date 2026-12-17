@@ -71,6 +71,7 @@ import {
 } from "../../debug/timed-transport-diagnostics.js";
 import * as MtsOutputRuntime from "../audio/mts/mts-output-runtime.js";
 import { deriveLiveHexPitch } from "./keys-geometry-runtime.js";
+import { collectVoices } from "./keyboard-note-lifecycle.js";
 import {
   clearFundamentalPreview,
   createTuningPreviewState,
@@ -218,6 +219,8 @@ class Keys {
     this.keyboardPlays = true;
     // The app's on-screen actions (canvas commands), so keys and buttons share them.
     this.onCanvasCommand = null;
+    // (port, channel, cc) => whether that pedal is bound to the SUSTAIN latch.
+    this.latchTakesPedal = null;
     this.onLatchChange = onLatchChange || null;
     this.onModulationArmChange = onModulationArmChange || null;
     this.onModulationStateChange = onModulationStateChange || null;
@@ -2285,12 +2288,7 @@ class Keys {
     this._staticDeferredBulkActive = false;
     // Graceful noteOff for all active and sustained notes — allows synth
     // release envelopes to run rather than cutting sound abruptly via panic().
-    for (const hex of this._allActiveHexes()) {
-      hex.noteOff(0);
-    }
-    for (const [hex, vel] of this.state.sustainedNotes) {
-      hex.noteOff(vel);
-    }
+    for (const [hex, vel] of collectVoices(this)) hex.noteOff(vel);
     // Do not send CC123 here. Rebuilding Keys is a routine operation during
     // tuning and output changes, so an implicit all-notes-off can truncate
     // unrelated release tails. Explicit PANIC remains the recovery path for

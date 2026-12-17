@@ -69,6 +69,7 @@ const Keyboard = (props) => {
     }
     keys.keyboardPlays = props.keyboardPlays !== false;
     keys.onCanvasCommand = props.onCanvasCommand ?? null;
+    keys.latchTakesPedal = props.latchTakesPedal ?? null;
     keys.lumatoneLEDs = props.lumatoneLedsRef?.current ?? null;
     keys.exquisLEDs = props.exquisLedsRef?.current ?? null;
     keys.exquisExpressionYCenter = props.expressionYCenter?.value ?? props.expressionYCenter;
@@ -191,6 +192,10 @@ const Keyboard = (props) => {
   }, [props.onCanvasCommand]);
 
   useEffect(() => {
+    if (keysRef.current) keysRef.current.latchTakesPedal = props.latchTakesPedal ?? null;
+  }, [props.latchTakesPedal]);
+
+  useEffect(() => {
     const keys = keysRef.current;
     if (!keys) return;
     keys.keyboardPlays = props.keyboardPlays !== false;
@@ -254,6 +259,7 @@ Keyboard.propTypes = {
   snapshotHighlightsEnabled: PropTypes.bool,
   keyboardPlays: PropTypes.bool,
   onCanvasCommand: PropTypes.func,
+  latchTakesPedal: PropTypes.func,
   reconstructionKey: PropTypes.string,
   liveInputSettings: PropTypes.object,
   liveOutputSettings: PropTypes.object,
