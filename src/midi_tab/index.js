@@ -254,13 +254,13 @@ const MIDIio = (props) => {
     }
     seedLinnstrumentBendRange(LINN_BEND_RANGE_MULTI_DEFAULT);
   };
+  // Bypass without MPE never routes the wheel to the most recent note (the
+  // input runtime overrides it), so the shared Pitch Wheel setting is left as is.
   const applyLinnstrumentBypassNonMpeDefaults = () => {
     props.onChange("midiin_steps_per_channel", 0);
     sessionStorage.setItem("midiin_steps_per_channel", "0");
     props.onChange("midiin_channel_legacy", false);
     sessionStorage.setItem("midiin_channel_legacy", "false");
-    props.onChange("wheel_to_recent", false);
-    sessionStorage.setItem("wheel_to_recent", "false");
     seedLinnstrumentBendRange(LINN_BEND_RANGE_SINGLE_DEFAULT);
   };
   const applyLinnstrumentBypassRowDefaults = () => {
@@ -268,8 +268,6 @@ const MIDIio = (props) => {
     sessionStorage.setItem("midiin_steps_per_channel", "0");
     props.onChange("midiin_channel_legacy", false);
     sessionStorage.setItem("midiin_channel_legacy", "false");
-    props.onChange("wheel_to_recent", false);
-    sessionStorage.setItem("wheel_to_recent", "false");
     if (!Number.isFinite(props.settings.midiin_anchor_channel)) {
       props.onChange("midiin_anchor_channel", 1);
       sessionStorage.setItem("midiin_anchor_channel", "1");

@@ -915,3 +915,14 @@ it("keeps the Continuum's manager choices to channel 1 or 16", () => {
   const manager = screen.getByText("Manager Channel").closest("label").querySelector("select");
   expect([...manager.options].map(o => o.value)).toEqual(["1", "16"]);
 });
+
+it("leaves Pitch Wheel → Most Recent Note alone when LinnStrument enters bypass without MPE", () => {
+  const props = makeProps({ midiin_controller_override: "linnstrument", midi_passthrough: false,
+    midiin_mpe_input: false, wheel_to_recent: true });
+  render(<MIDIio {...props} />);
+  fireEvent.click(screen.getByLabelText("Sequential mode (bypass 2D geometry)"));
+  expect(props.onChange).toHaveBeenCalledWith("midi_passthrough", true);
+  expect(props.onChange).toHaveBeenCalledWith("midiin_channel_legacy", false);
+  expect(props.onChange).not.toHaveBeenCalledWith("wheel_to_recent", expect.anything());
+  expect(sessionStorage.getItem("wheel_to_recent")).not.toBe("false");
+});
