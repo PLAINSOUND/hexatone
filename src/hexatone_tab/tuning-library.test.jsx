@@ -203,6 +203,41 @@ describe("TuningLibrary", () => {
     expect(screen.getByRole("combobox", { name: "User tunings" }).value).toBe("Workspace");
   });
 
+  it("numbers a built-in's name when saving an edited built-in, without asking to overwrite", () => {
+    const confirm = vi.spyOn(window, "confirm");
+    const onLoadSpy = vi.fn();
+    render(
+      <TuningLibraryHarness
+        initialSettings={{ name: "Built A", scale: ["150.", "1200."] }}
+        initialDirty
+        initialSource="builtin"
+        initialPresetName="Built A"
+        onLoadSpy={onLoadSpy}
+      />,
+    );
+    fireEvent.click(screen.getByText("Save"));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(loadUserTunings().map((entry) => entry.name)).toEqual(["Built A 2"]);
+    expect(onLoadSpy).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Built A 2" }),
+      expect.objectContaining({ source: "user" }));
+    expect(screen.getByRole("combobox", { name: "User tunings" }).value).toBe("Built A 2");
+    confirm.mockRestore();
+  });
+
+  it("keeps a user tuning's own name when it is also a built-in's", () => {
+    saveUserTunings([{ name: "Built B", scale: ["100.", "1200."] }]);
+    render(
+      <TuningLibraryHarness
+        initialSettings={{ name: "Built B", scale: ["300.", "1200."] }}
+        initialSource="user"
+        initialPresetName="Built B"
+      />,
+    );
+    fireEvent.click(screen.getByText("Save"));
+    expect(loadUserTunings().map((entry) => entry.name)).toEqual(["Built B"]);
+    expect(loadUserTunings()[0].scale).toEqual(["300.", "1200."]);
+  });
+
   it("uses the user-library save label for built-in tunings", () => {
     render(
       <TuningLibraryHarness

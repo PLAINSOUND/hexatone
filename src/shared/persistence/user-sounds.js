@@ -13,6 +13,7 @@ import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "./builtin-use
 import { soundfontSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
 import { readManualSoundfont, readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
 import { readFluidSynthReverb } from "../audio/fluidsynth/reverb.js";
+import { announceLibraryChange } from "./library-changes.js";
 
 export const USER_SOUNDS_KEY = "hexatone_user_sounds";
 const MAX_SOUND_NAME_LENGTH = 200;
@@ -170,7 +171,7 @@ export function subscribeUserSounds(callback) {
 export function saveUserSounds(records) {
   const normalized = records.map(normalizeUserSound);
   localStorage.setItem(USER_SOUNDS_KEY, JSON.stringify(normalized));
-  libraryChanges.dispatchEvent(new Event("change"));
+  announceLibraryChange(libraryChanges);
   return normalized;
 }
 

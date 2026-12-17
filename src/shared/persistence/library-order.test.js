@@ -6,6 +6,7 @@ import {
   orderLibrary,
   replaceInLibrary,
   saveLibraryOrder,
+  saveLibraryRecord,
   subscribeLibraryOrder,
 } from "./library-order.js";
 
@@ -48,6 +49,25 @@ describe("ordering", () => {
     expect(names(moveLibraryRecord(records, "b", 1))).toEqual(["a", "c", "b"]);
     expect(moveLibraryRecord(records, "a", -1)).toBe(records);
     expect(moveLibraryRecord(records, "missing", 1)).toBe(records);
+  });
+});
+
+describe("saveLibraryRecord", () => {
+  const nameOptions = { reserved: ["Pelog"] };
+  it("numbers a new name that a built-in uses, in either conflict mode", () => {
+    for (const conflict of ["overwrite", "rename"]) {
+      const result = saveLibraryRecord(lib("a", "Pelog 2"), { name: "Pelog" }, { conflict, nameOptions });
+      expect(names(result.library)).toEqual(["a", "Pelog 2", "Pelog 3"]);
+      expect(result.renamed).toEqual({ from: "Pelog", to: "Pelog 3" });
+    }
+    const renamed = saveLibraryRecord(lib("a", "b"), { name: "Pelog" }, { attachedName: "b", nameOptions });
+    expect(names(renamed.library)).toEqual(["a", "Pelog 2"]);
+  });
+
+  it("lets an entry that already has a built-in's name keep it", () => {
+    const result = saveLibraryRecord(lib("Pelog", "a"), { name: "Pelog" }, { attachedName: "Pelog", nameOptions });
+    expect(names(result.library)).toEqual(["Pelog", "a"]);
+    expect(result.renamed).toBeNull();
   });
 });
 

@@ -15,18 +15,27 @@ export function useLibraryMessage() {
   return [message, setMessage, setError];
 }
 
+// A report may carry a `problem`: what went wrong in a step that otherwise
+// succeeded. It shows as an alert under the report, which stays readable.
 export function LibraryMessage({ message }) {
   if (!message) return null;
-  return (
+  const report = (
     <p class={message.isError ? "preset-error" : "preset-notice settings-form__feedback"}
       role={message.isError ? "alert" : "status"}>
       {message.text}
     </p>
   );
+  if (!message.problem) return report;
+  return (
+    <>
+      {report}
+      <p class="preset-error" role="alert">{message.problem}</p>
+    </>
+  );
 }
 
 LibraryMessage.propTypes = {
-  message: PropTypes.shape({ text: PropTypes.string, isError: PropTypes.bool }),
+  message: PropTypes.shape({ text: PropTypes.string, problem: PropTypes.string, isError: PropTypes.bool }),
 };
 
 /**

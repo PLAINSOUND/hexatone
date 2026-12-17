@@ -10,7 +10,7 @@
  */
 import { fileTypeTag, WORKSPACE_FILE, workspaceFileName } from "../persistence/file-types.js";
 import { uniqueLibraryName } from "../persistence/library-io.js";
-import { orderedLibrary, saveLibraryRecord } from "../persistence/library-order.js";
+import { loadLibraryOrder, saveLibraryRecord } from "../persistence/library-order.js";
 import { loadUserTunings, saveUserTunings, TUNING_LIBRARY } from "../../hexatone_tab/user-tunings.js";
 import { normalizeTuningRecord, settingsToTuningRecord, tuningLibrarySettings } from "../../hexatone_tab/tuning-record.js";
 import {
@@ -64,7 +64,7 @@ const tunings = {
     if (!record) throw new Error("There is no valid tuning to save.");
     const result = saveLibraryRecord(loadUserTunings(), record, {
       attachedName: state.activeSource === "user" ? state.activePresetName : "",
-      conflict: "rename", nameOptions: { fallback: "User Tuning" },
+      conflict: "rename", nameOptions: TUNING_LIBRARY,
     });
     saveUserTunings(result.library);
     state.onSaved?.(result.record);
@@ -112,7 +112,7 @@ const sequences = {
     if (!record) throw new Error("There is no valid sequence to save.");
     const result = saveLibraryRecord(loadUserSequences(), record, {
       attachedName: sequence.source === "user" ? sequence.savedName : "",
-      conflict: "rename", nameOptions: { fallback: "User Sequence" },
+      conflict: "rename", nameOptions: SEQUENCE_LIBRARY,
     });
     saveUserSequences(result.library);
     sequence.onSaved?.(result.record.name);
@@ -239,13 +239,18 @@ export function countsText(counts) {
   return counts.map(({ count, plural }) => `${count} ${count === 1 ? plural.replace(/s$/, "") : plural}`).join(", ");
 }
 
-/** The workspace file for the current libraries and selections. */
+/**
+ * The workspace file for the current libraries and selections. Records are
+ * in the library's stored order, which is its custom order even while the
+ * menu shows A–Z; `order` says which the menu shows ("az" or "custom"), so
+ * Import Workspace can reproduce the menu, and Next/Previous, elsewhere.
+ */
 export function workspaceFile(source, { writtenBy = "Hexatone", savedSelections = {} } = {}) {
   const sections = {};
   for (const area of WORKSPACE_AREAS) {
-    const records = orderedLibrary(area.orderId, area.load(source));
     sections[area.id] = {
-      records: records.map(area.library.toFile),
+      order: loadLibraryOrder(area.orderId),
+      records: area.load(source).map(area.library.toFile),
       selected: savedSelections[area.id] ?? area.selected(source),
     };
   }
@@ -267,29 +272,37 @@ export async function exportWorkspace(source, { save = [], unsaved = [], written
   const failed = [];
   const savedSelections = {};
   for (const area of WORKSPACE_AREAS) {
-    if (!save.includes(area.id) || !unsaved.some((item) => item.id === area.id)) continue;
+    const item = unsaved.find((entry) => entry.id === area.id);
+    if (!save.includes(area.id) || !item) continue;
     try {
       const result = area.save(source);
       saved.push(`${area.label} “${result.record.name}”`);
       if (result.renamed) renamed.push(`${result.renamed.from} → ${result.renamed.to}`);
       savedSelections[area.id] = { source: "user", name: result.record.name };
     } catch (error) {
-      failed.push(`${area.label}: ${error.message}`);
+      failed.push(`${area.label} “${item.name}” (${String(error?.message ?? "could not be saved").replace(/\.$/, "")})`);
     }
   }
   const file = workspaceFile(source, { writtenBy, savedSelections });
   await target.write(JSON.stringify(file));
-  const leftOut = unsaved.filter((item) => !savedSelections[item.id]).map((item) => `${item.label} “${item.name}”`);
+  // Work not chosen for saving; work that failed to save is in `failed`.
+  const leftOut = unsaved.filter((item) => !save.includes(item.id)).map((item) => `${item.label} “${item.name}”`);
   return workspaceReport(file, { saved, renamed, leftOut, failed, download: !!target.download });
 }
 
-/** download: the file went to the browser's downloads, which cannot report a cancel. */
+/**
+ * The export report: `{ text, problem }`. `problem` names the work that was
+ * to be saved but could not be, so the file lacks it; the first line then
+ * says the export is incomplete. download: the file went to the browser's
+ * downloads, which cannot report a cancel.
+ */
 export function workspaceReport(file, { saved = [], renamed = [], leftOut = [], failed = [], download = false } = {}) {
   const counts = WORKSPACE_AREAS.map((area) => ({ count: file.sections[area.id].records.length, plural: area.plural }));
-  const parts = [`${download ? "Workspace download started" : "Exported workspace"}: ${countsText(counts)}.`];
+  const done = download ? "Workspace download started" : "Exported workspace";
+  const parts = [`${failed.length ? `${done}, with omissions` : done}: ${countsText(counts)}.`];
   if (saved.length) parts.push(`Saved: ${saved.join(", ")}.`);
   if (renamed.length) parts.push(`Renamed: ${renamed.join(", ")}.`);
   if (leftOut.length) parts.push(`Not included (unsaved): ${leftOut.join(", ")}.`);
-  if (failed.length) parts.push(`Not saved: ${failed.join("; ")}.`);
-  return parts.join("\n");
+  const problem = failed.length ? `Could not be saved, so the file lacks these edits: ${failed.join(", ")}.` : "";
+  return { text: parts.join("\n"), problem };
 }

@@ -166,6 +166,18 @@ it("clears every user set and keeps the working bindings, unsaved", () => {
   expect(make().presets).toEqual([]);
 });
 
+it("numbers a built-in's name when a user set is saved under it, and keeps one a set already has", () => {
+  const { manager } = setup();
+  manager.savePreset("Mine", true);
+  manager.savePreset("Engine Switches");
+  expect(manager.presets.map(p => p.name)).toEqual(["Engine Switches 2"]);
+  expect(manager.selected).toBe("Engine Switches 2");
+  manager.setPresets([{ name: "Exquis", description: "", bindings: [] }]);
+  manager.selectPreset("Exquis");
+  manager.savePreset("Exquis");
+  expect(manager.presets.map(p => p.name)).toEqual(["Exquis"]);
+});
+
 it("can copy a built-in, import an exported setup, and restore working metadata", () => {
   const { manager, make } = setup();
   manager.selectPreset("Engine Switches", true);

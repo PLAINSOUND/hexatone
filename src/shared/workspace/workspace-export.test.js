@@ -4,6 +4,8 @@ import { importLibraryFiles } from "../persistence/library-io.js";
 import { loadUserTunings, saveUserTunings, TUNING_LIBRARY } from "../../hexatone_tab/user-tunings.js";
 import { normalizeTuningRecord } from "../../hexatone_tab/tuning-record.js";
 import { loadUserSequences, normalizeSequenceRecord, SEQUENCE_LIBRARY } from "../../sequencer_tab/library/sequence-library.jsx";
+import { builtinTunings } from "../../hexatone_tab/preset-tunings/index.js";
+import { presetSequenceGroups } from "../../sequencer_tab/library/preset-sequences/index.js";
 import { BINDINGS_LIBRARY } from "../input/keybindings.js";
 import { saveLibraryOrder } from "../persistence/library-order.js";
 
@@ -58,25 +60,29 @@ beforeEach(() => {
 });
 
 describe("workspace file", () => {
-  it("holds every library in menu order with the open item", () => {
+  it("holds every library in its stored order, with its order setting and the open item", () => {
     const presets = [{ name: "Live", description: "", bindings: [] }];
     const file = workspaceFile(source({ bindings: manager({ presets, selected: "Live" }) }), { writtenBy: "Hexatone test" });
     expect(file).toMatchObject({ type: "hexatone-workspace", version: 1, writtenBy: "Hexatone test" });
-    expect(file.sections.tunings.records.map((record) => record.name)).toEqual(["Alpha", "Mine"]);
+    // The stored order is the custom order, kept while the menu shows A–Z.
+    expect(file.sections.tunings.records.map((record) => record.name)).toEqual(["Mine", "Alpha"]);
+    expect(file.sections.tunings.order).toBe("az");
     expect(file.sections.tunings.records[0].type).toBe("hexatone-tuning");
     expect(file.sections.tunings.selected).toEqual({ source: "user", name: "Mine" });
-    expect(file.sections.sequences).toEqual({ records: [], selected: null });
+    expect(file.sections.sequences).toEqual({ order: "az", records: [], selected: null });
     expect(file.sections.bindings.selected).toEqual({ source: "user", name: "Live" });
 
     saveLibraryOrder("tunings", "custom");
-    expect(workspaceFile(source()).sections.tunings.records.map((record) => record.name)).toEqual(["Mine", "Alpha"]);
+    const custom = workspaceFile(source()).sections.tunings;
+    expect(custom.records.map((record) => record.name)).toEqual(["Mine", "Alpha"]);
+    expect(custom.order).toBe("custom");
   });
 
   it("opens in each tab's Open File(s), which takes only its own section", async () => {
     const file = workspaceFile(source({ bindings: manager({ presets: [{ name: "Live", description: "", bindings: [] }] }) }));
     const json = new File([JSON.stringify(file)], "workspace.json");
     const tunings = await importLibraryFiles([json], [], TUNING_LIBRARY);
-    expect(tunings.library.map((record) => record.name)).toEqual(["Alpha", "Mine"]);
+    expect(tunings.library.map((record) => record.name)).toEqual(["Mine", "Alpha"]);
     const bindings = await importLibraryFiles([json], [], BINDINGS_LIBRARY);
     expect(bindings.library.map((record) => record.name)).toEqual(["Live"]);
     const sequences = await importLibraryFiles([json], [], SEQUENCE_LIBRARY);
@@ -126,8 +132,8 @@ describe("unsaved work", () => {
     const file = JSON.parse(download.mock.calls[0][0].json);
     expect(download.mock.calls[0][0].filename).toMatch(/^hexatone-workspace-\d{4}-\d{2}-\d{2}\.json$/);
     expect(file.sections.tunings.selected).toEqual({ source: "user", name: "Alpha 2" });
-    expect(report).toBe("Exported workspace: 2 tunings, 0 sequences, 0 sounds, 0 keybinding sets.\n" +
-      "Saved: Tuning “Alpha 2”.\nRenamed: Alpha → Alpha 2.\nNot included (unsaved): Sequence “Draft”.");
+    expect(report).toEqual({ problem: "", text: "Exported workspace: 2 tunings, 0 sequences, 0 sounds, 0 keybinding sets.\n" +
+      "Saved: Tuning “Alpha 2”.\nRenamed: Alpha → Alpha 2.\nNot included (unsaved): Sequence “Draft”." });
   });
 
   it("saves a new sequence and an edited built-in keybinding set as a copy", async () => {
@@ -143,6 +149,43 @@ describe("unsaved work", () => {
     expect(file.sections.sequences.selected).toEqual({ source: "user", name: "Draft" });
     expect(file.sections.bindings.selected).toEqual({ source: "user", name: "HEXATONE 2" });
     expect(normalizeSequenceRecord(file.sections.sequences.records[0]).name).toBe("Draft");
+  });
+});
+
+describe("an export with omissions", () => {
+  it("says so first, and names the work that could not be saved", async () => {
+    const bindings = manager({ selected: "Live", dirty: true, presets: [{ name: "Live", description: "", bindings: [] }] });
+    bindings.savePreset = () => { throw Object.assign(new Error("Browser storage is full."), { name: "QuotaExceededError" }); };
+    const state = source({
+      tuningSettings: { ...tuning("Alpha", ["5/4", "2/1"]) }, tuningState: { activePresetName: "Alpha", isPresetDirty: true },
+      bindings,
+    });
+    const unsaved = withoutSounds(await findUnsavedWork(state));
+    const writes = [];
+    const report = await exportWorkspace(state, { unsaved, save: ["tunings", "bindings"],
+      target: { write: async (json) => { writes.push(json); } } });
+    expect(writes).toHaveLength(1);
+    expect(report.text).toBe("Exported workspace, with omissions: 2 tunings, 0 sequences, 0 sounds, 1 keybinding set.\n" +
+      "Saved: Tuning “Alpha”.");
+    expect(report.problem).toBe("Could not be saved, so the file lacks these edits: Keybinding set “Live” (Browser storage is full).");
+  });
+});
+
+describe("built-in names", () => {
+  it("saves an edited built-in tuning and sequence under numbered names", async () => {
+    const tuningName = builtinTunings[0].name;
+    const sequenceName = presetSequenceGroups[0].sequences[0].name;
+    const state = source({
+      tuningSettings: { ...tuning(tuningName, ["5/4", "2/1"]) },
+      tuningState: { activeSource: "builtin", activePresetName: tuningName, isPresetDirty: true },
+      sequence: { name: sequenceName, source: "builtin", builtInName: sequenceName, snapshots: [{ id: 1, notes: [] }] },
+    });
+    const unsaved = withoutSounds(await findUnsavedWork(state));
+    const report = await exportWorkspace(state, { unsaved, save: ["tunings", "sequences"], download: vi.fn() });
+    expect(loadUserTunings().map((record) => record.name)).toContain(`${tuningName} 2`);
+    expect(loadUserTunings().map((record) => record.name)).not.toContain(tuningName);
+    expect(loadUserSequences().map((record) => record.name)).toEqual([`${sequenceName} 2`]);
+    expect(report.text).toContain(`Renamed: ${tuningName} → ${tuningName} 2, ${sequenceName} → ${sequenceName} 2.`);
   });
 });
 

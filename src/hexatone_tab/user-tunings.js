@@ -12,6 +12,7 @@ import { normalizeTuningRecord, tuningFileRecord } from "./tuning-record.js";
 import { TUNING_FILE } from "../shared/persistence/file-types.js";
 import { parseLibraryRecords, uniqueLibraryName } from "../shared/persistence/library-io.js";
 import { fileToPreset } from "../shared/tuning/parse-scale.js";
+import { announceLibraryChange } from "../shared/persistence/library-changes.js";
 
 export const USER_TUNINGS_STORAGE_KEY = "hexatone_custom_presets";
 
@@ -40,7 +41,7 @@ export function saveUserTunings(records) {
     ? records.map((record) => normalizeTuningRecord(record)).filter(Boolean)
     : [];
   localStorage.setItem(USER_TUNINGS_STORAGE_KEY, JSON.stringify(normalized));
-  libraryChanges.dispatchEvent(new Event("change"));
+  announceLibraryChange(libraryChanges);
   return normalized;
 }
 
@@ -61,7 +62,7 @@ export function deleteUserTuning(name, existing = loadUserTunings()) {
 
 export function clearUserTunings() {
   localStorage.setItem(USER_TUNINGS_STORAGE_KEY, JSON.stringify([]));
-  libraryChanges.dispatchEvent(new Event("change"));
+  announceLibraryChange(libraryChanges);
   return [];
 }
 

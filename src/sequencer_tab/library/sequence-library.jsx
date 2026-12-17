@@ -1,7 +1,7 @@
 import { decodeSequenceFile, encodeSequenceFile } from "./sequence-file.js";
 import PresetInfo from "../../shared/ui/preset-info.jsx";
 import KeepScreenAwake from "../../shared/ui/keep-screen-awake.jsx";
-import { downloadJson, importLibraryFiles, libraryExportFile, parseLibraryRecords, uniqueLibraryName } from "../../shared/persistence/library-io.js";
+import { downloadJson, importLibraryFiles, isReservedName, libraryExportFile, parseLibraryRecords, uniqueLibraryName } from "../../shared/persistence/library-io.js";
 import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../../shared/ui/library-actions.jsx";
 // SequenceLibrary owns the built-in and user sequence pickers.
 // It mirrors the Hexatone tuning-library workflow inside the Sequencer tab:
@@ -33,8 +33,10 @@ import {
 import { normalizeSequenceLegatoMode } from "../legato.js";
 import { buildSequencePitchFrameRegistry } from "../pitch-frame.js";
 import { normalizeSnapshotExpression } from "../snapshot-expression.js";
+import { announceLibraryChange } from "../../shared/persistence/library-changes.js";
 
-const STORAGE_KEY = "hexatone_user_sequences";
+export const USER_SEQUENCES_STORAGE_KEY = "hexatone_user_sequences";
+const STORAGE_KEY = USER_SEQUENCES_STORAGE_KEY;
 
 function cloneSnapshots(snapshots) {
   return cloneJsonValue(Array.isArray(snapshots) ? snapshots : []);
@@ -99,7 +101,7 @@ export function subscribeUserSequences(callback) {
 
 export function saveUserSequences(sequences) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(sequences.map(encodeSequenceFile)));
-  libraryChanges.dispatchEvent(new Event("change"));
+  announceLibraryChange(libraryChanges);
 }
 
 // The current sequence as a library record, from the sequencer's state.
@@ -384,9 +386,10 @@ const SequenceLibrary = ({
       return;
     }
     const attachedName = activeSavedSequence?.name ?? "";
-    const conflictingSequence =
-      savedSequences.find((entry) => entry.name === sequenceName && entry.name !== attachedName) ??
-      null;
+    // A built-in's name is saved with a number ("Fall 2"), so nothing is overwritten.
+    const builtinName = sequenceName !== attachedName && isReservedName(sequenceName, SEQUENCE_LIBRARY.reserved);
+    const conflictingSequence = builtinName ? null
+      : savedSequences.find((entry) => entry.name === sequenceName && entry.name !== attachedName) ?? null;
 
     if (
       conflictingSequence &&
@@ -397,10 +400,11 @@ const SequenceLibrary = ({
     }
 
     // A rename keeps the sequence's place in a custom order.
-    commitSequences(saveLibraryRecord(savedSequences, record, { attachedName }).library);
+    const saved = saveLibraryRecord(savedSequences, record, { attachedName, nameOptions: SEQUENCE_LIBRARY });
+    commitSequences(saved.library);
     setError("");
-    onSequenceSaved?.(record.name);
-    return record;
+    onSequenceSaved?.(saved.record.name);
+    return saved.record;
   }, [
     activeSavedSequence,
     buildWorkspaceRecord,

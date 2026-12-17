@@ -420,6 +420,17 @@ it("renames the selected sound with Save and preserves it with Save as copy", ()
   expect(loadUserSounds().map(sound => sound.name)).toEqual(["Renamed", "Separate copy"]);
 });
 
+it("numbers a built-in sound's name when a user sound is saved under it", () => {
+  render(<UserSounds settings={{}} onApply={vi.fn()} />);
+  const name = screen.getByLabelText("Sound name");
+  fireEvent.input(name, { target: { value: "Mine" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save as copy" }));
+  fireEvent.input(name, { target: { value: "Reed Organ" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(loadUserSounds().map(sound => sound.name)).toEqual(["Reed Organ 2"]);
+  expect(screen.getByLabelText("User sounds").value).toBe("user:Reed Organ 2");
+});
+
 it("shows Default until another sound is selected and restores edited state without recalling the saved patch", () => {
   const onApply = vi.fn();
   const defaults = BUILTIN_USER_SOUNDS[0];

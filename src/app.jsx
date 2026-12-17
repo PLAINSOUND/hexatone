@@ -4329,7 +4329,9 @@ const App = () => {
     });
   }, [sequenceCueGroups, snapshots]);
 
-  const panicPlayback = useCallback(() => {
+  // Stops timed playback or the sounding snapshot and releases every voice.
+  // PANIC also resets the octave; opening a workspace keeps it.
+  const stopPlaybackAndVoices = useCallback(() => {
     // Cancel schedulers and deferred UI commits before silencing engines so
     // neither a queued cue nor its presentation can revive after PANIC.
     cancelPendingManualCueUiCommit();
@@ -4342,8 +4344,11 @@ const App = () => {
     presentSnapshotPalette(snapshotPaletteBodyRef.current, null);
     guardianPanic();
     keysRef.current?.panic();
+  }, [guardianPanic, onStopSnapshot, cancelManualSnapshotGestures, cancelPendingManualCueUiCommit]);
+  const panicPlayback = useCallback(() => {
+    stopPlaybackAndVoices();
     resetOctave();
-  }, [guardianPanic, onStopSnapshot, resetOctave, cancelManualSnapshotGestures, cancelPendingManualCueUiCommit]);
+  }, [stopPlaybackAndVoices, resetOctave]);
 
   const suppressTouchClickUntilRef = useRef(0);
   const runTouchControlAction = useCallback((e, action) => {
@@ -5710,6 +5715,8 @@ const App = () => {
       recall: soundRecall.recall,
     },
     bindings: keybindings,
+    // Import Workspace calls this once before opening a tuning, sequence or sound.
+    release: stopPlaybackAndVoices,
   });
   useEffect(() => registerWorkspaceSource(() => workspaceSourceRef.current()), []);
 

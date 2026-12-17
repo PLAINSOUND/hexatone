@@ -1,5 +1,5 @@
 import PresetInfo from "../shared/ui/preset-info.jsx";
-import { downloadJson, importLibraryFiles } from "../shared/persistence/library-io.js";
+import { downloadJson, importLibraryFiles, isReservedName } from "../shared/persistence/library-io.js";
 import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
 /**
  * src/hexatone/tuning-library.jsx
@@ -151,8 +151,10 @@ const TuningLibrary = ({
       return;
     }
     const attachedName = attachedUserTuning?.name ?? "";
-    const conflictingTuning =
-      userTunings.find((entry) => entry.name === tuningName && entry.name !== attachedName) ?? null;
+    // A built-in's name is saved with a number ("Pelog 2"), so nothing is overwritten.
+    const builtinName = tuningName !== attachedName && isReservedName(tuningName, TUNING_LIBRARY.reserved);
+    const conflictingTuning = builtinName ? null
+      : userTunings.find((entry) => entry.name === tuningName && entry.name !== attachedName) ?? null;
 
     if (
       conflictingTuning &&
@@ -163,11 +165,12 @@ const TuningLibrary = ({
     }
 
     // A rename keeps the tuning's place in a custom order.
-    const nextLibrary = saveUserTunings(saveLibraryRecord(userTunings, record, { attachedName }).library);
+    const saved = saveLibraryRecord(userTunings, record, { attachedName, nameOptions: TUNING_LIBRARY });
+    const nextLibrary = saveUserTunings(saved.library);
     setUserTunings(nextLibrary);
     setError("");
-    (onSaveUserTuning ?? onLoadUserTuning)?.(record);
-    return record;
+    (onSaveUserTuning ?? onLoadUserTuning)?.(saved.record);
+    return saved.record;
   }, [
     attachedUserTuning,
     currentModulationLibrary,

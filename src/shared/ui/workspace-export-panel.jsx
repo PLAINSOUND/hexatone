@@ -62,8 +62,8 @@ export default function WorkspaceExportPanel() {
       // Check again: the work may have changed since the preview.
       const unsaved = await findUnsavedWork(source);
       const save = autosave ? unsaved.map((item) => item.id) : [];
-      const text = await exportWorkspace(source, { unsaved, save, writtenBy, target });
-      if (text) setMessage({ text, isError: false });
+      const report = await exportWorkspace(source, { unsaved, save, writtenBy, target });
+      if (report) setMessage({ text: report.text, problem: report.problem, isError: false });
     } catch (error) {
       setError(error.message);
     } finally {

@@ -8,7 +8,7 @@ import { exquisPanelButtons } from "./exquis-control-bindings.js";
 import { createBindingRouter, sourceId } from "./keybinding-router.js";
 import { isSoundParameter } from "../audio/sound-session.js";
 import { BINDINGS_FILE, fileTypeTag } from "../persistence/file-types.js";
-import { uniqueLibraryName } from "../persistence/library-io.js";
+import { isReservedName, uniqueLibraryName } from "../persistence/library-io.js";
 import { replaceInLibrary } from "../persistence/library-order.js";
 
 const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13: "Pressure", 14: "Pitch bend" };
@@ -243,6 +243,8 @@ export function createKeybindings(storage, apply, read) {
       name = name.trim();
       if (!name || (builtin && !copy)) return;
       if (copy) name = uniqueName(name, presets);
+      // A built-in's name is saved with a number, as import does; a set that has one keeps it.
+      else if (name !== selected && isReservedName(name, BINDINGS_LIBRARY.reserved)) name = uniqueName(name, presets.filter(p => p.name !== selected));
       else if (name !== selected && presets.some(p => p.name === name)) throw new Error("Name already in use. Choose another name or save as copy.");
       const record = { name, description: metadata.description, bindings };
       // Saving or renaming keeps the set's place in a custom order; a copy goes at the end.

@@ -707,10 +707,10 @@ describe("SequenceLibrary", () => {
 
     fireEvent.click(screen.getByText("Save"));
 
+    // The built-in's name is reserved, so the user copy is numbered, as on import.
     expect(screen.getByRole("combobox", { name: "Built-in sequences" }).value).toBe("");
-    expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe(
-      builtIn?.name ?? "",
-    );
+    expect(screen.getByRole("combobox", { name: "User sequences" }).value).toBe(`${builtIn.name} 2`);
+    expect(loadUserSequences().map((entry) => entry.name)).toEqual([`${builtIn.name} 2`]);
   });
 
   it("uses the user-library save label for built-in sequences", () => {

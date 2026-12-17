@@ -9,20 +9,22 @@ const tuning = (name, scale) => normalizeTuningRecord({ name, scale, equivSteps:
 let unregister;
 let downloads;
 
-function register({ tuningDirty = false } = {}) {
+function register({ tuningDirty = false, bindings = [], onLoadUser = vi.fn(), release = vi.fn() } = {}) {
   unregister = registerWorkspaceSource(() => ({
     tuning: {
       settings: { ...tuning("Mine", ["9/8", "2/1"]) }, controllerId: null, hejiNames: [], modulationLibrary: [],
       activeSource: tuningDirty ? "" : "user", activePresetName: tuningDirty ? "" : "Mine", isPresetDirty: false,
-      onSaved: vi.fn(),
+      onSaved: vi.fn(), onLoadUser,
     },
     sequence: {
       name: "", savedName: "", source: "", builtInName: "", description: "", snapshotLabelMode: "labels",
       autoCreateBars: true, legatoMode: "per-note", tempi: [], snapshots: [], bars: [], repeats: [], onSaved: vi.fn(),
     },
     sound: { settings: {}, mixer: {}, markSaved: vi.fn() },
-    bindings: { presets: [], selected: "", builtin: false, dirty: false, metadata: { name: "", description: "" },
+    bindings: { presets: [], selected: "", builtin: false, dirty: bindings.length > 0, bindings,
+      metadata: { name: "", description: "" },
       setPresets: vi.fn(), selectPreset: vi.fn() },
+    release,
   }));
 }
 
@@ -143,10 +145,71 @@ it("asks before Replace removes saved items", async () => {
   fireEvent.change(mode, { target: { value: "replace" } });
   await waitFor(() => expect(screen.getByText(/replaces 1/)).toBeTruthy());
   fireEvent.click(screen.getByText("Import"));
-  expect(await screen.findByText("Replace user presets on import?")).toBeTruthy();
+  expect(await screen.findByText("Replace 1 tuning with 1?")).toBeTruthy();
   expect(loadUserTunings().map((record) => record.name)).toEqual(["Mine"]);
   fireEvent.click(screen.getByText("Yes, replace"));
   await waitFor(() => expect(loadUserTunings().map((record) => record.name)).toEqual(["Other"]));
+});
+
+it("does not offer Replace for a library whose records are all unreadable", async () => {
+  register();
+  render(<WorkspaceExportPanel />);
+  chooseFile(workspaceFile({ type: "hexatone-workspace", version: 1, sections: {
+    tunings: { records: [{ type: "hexatone-tuning", version: 1, name: "Bad" }], selected: null },
+  } }));
+  const mode = await screen.findByLabelText("Import tunings");
+  const replace = [...mode.options].find((option) => option.value === "replace");
+  expect(replace.disabled).toBe(true);
+  expect(replace.title).toBe("No tunings in this file can be read.");
+  expect([...mode.options].find((option) => option.value === "add").disabled).toBe(false);
+});
+
+it("says which keybindings Replace would leave recalling a missing tuning", async () => {
+  register({ bindings: [{
+    target: { id: "recall:tuning:user:Mine", label: "Recall User Tuning · Mine", min: 0, max: 1, step: 1 },
+    source: { type: "Key", code: "KeyA" }, low: 0, high: 1, mode: "recall",
+  }] });
+  render(<WorkspaceExportPanel />);
+  chooseFile(workspaceFile({ type: "hexatone-workspace", version: 1, sections: {
+    tunings: { records: [tuningFileRecord(tuning("Other", ["5/4", "2/1"]))], selected: null },
+  } }));
+  const mode = await screen.findByLabelText("Import tunings");
+  expect(screen.queryByText(/recall missing items/)).toBeNull();
+  expect(screen.queryByText(/^Keybinding sets in this file/)).toBeNull();
+  fireEvent.change(mode, { target: { value: "replace" } });
+  expect(await screen.findByText("After import, your keybindings recall missing items: " +
+    "tuning “Mine” in the keybindings in use (unsaved).")).toBeTruthy();
+});
+
+it("keeps the import report when opening a selected item fails, and says what failed", async () => {
+  const release = vi.fn();
+  register({ onLoadUser: vi.fn(() => { throw new Error("no canvas"); }), release });
+  render(<WorkspaceExportPanel />);
+  chooseFile(workspaceFile({ type: "hexatone-workspace", version: 1, sections: {
+    tunings: { records: [tuningFileRecord(tuning("Other", ["5/4", "2/1"]))], selected: { source: "user", name: "Other" } },
+  } }));
+  fireEvent.click(await screen.findByLabelText("Load Tabs"));
+  fireEvent.click(screen.getByText("Import"));
+  expect((await screen.findByRole("status")).textContent).toBe("Imported workspace: 1 tuning.");
+  expect(screen.getByRole("alert").textContent).toBe("Imported, but could not open: Tuning “Other” (no canvas).");
+  expect(loadUserTunings().map((record) => record.name)).toEqual(["Mine", "Other"]);
+  expect(release).toHaveBeenCalledTimes(1);
+});
+
+it("offers the file's library order, on by default, and plans again without it", async () => {
+  register();
+  render(<WorkspaceExportPanel />);
+  chooseFile(workspaceFile({ type: "hexatone-workspace", version: 1, sections: {
+    tunings: { order: "custom", records: [tuningFileRecord(tuning("Other", ["5/4", "2/1"]))], selected: null },
+  } }));
+  const option = await screen.findByLabelText("Use the file's library order");
+  expect(option.checked).toBe(true);
+  expect(option.closest("label").title).toContain("tunings (custom)");
+  fireEvent.click(option);
+  await waitFor(() => expect(screen.getByLabelText("Use the file's library order").checked).toBe(false));
+  fireEvent.click(screen.getByText("Import"));
+  expect((await screen.findByRole("status")).textContent).toBe("Imported workspace: 1 tuning.");
+  expect(loadUserTunings().map((record) => record.name)).toEqual(["Mine", "Other"]);
 });
 
 it("refuses a file that is not a workspace", async () => {

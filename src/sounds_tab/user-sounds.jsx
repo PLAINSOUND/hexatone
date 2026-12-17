@@ -135,6 +135,10 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
       record = { ...record, id: undefined, name: availableUserSoundName(record.name, sounds) };
     }
     const original = copy ? null : sounds.find(sound => `user:${sound.name}` === selected);
+    // A built-in's name is saved with a number, as import does; a sound that has one keeps it.
+    if (!copy && record.name !== original?.name && SOUND_LIBRARY.reserved(record.name)) {
+      record = { ...record, name: availableUserSoundName(record.name, sounds.filter(sound => sound !== original)) };
+    }
     if (!copy && sounds.some(sound => sound !== original && sound.name === record.name)) {
       throw new Error("A sound with this name already exists. Choose another name or use Save as copy.");
     }
