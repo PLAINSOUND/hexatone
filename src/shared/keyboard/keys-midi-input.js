@@ -797,6 +797,25 @@ export function midinoteOff(event) {
   }
 }
 
+// A new input route starts with its wheel and channel bends at centre. The
+// previous controller's last bend (a LinnStrument slide, a wheel left off
+// centre) must not bend the next controller's first note, or make its first
+// wheel move glide from that stale value.
+function centerMidiInputBends(keys) {
+  const outputBent = (keys._audibleWheelValue14 ?? keys._wheelValue14 ?? 8192) !== 8192;
+  keys._wheelValue14 = 8192;
+  keys._wheelInputValue14 = 8192;
+  keys._wheelBend = 0;
+  keys._wheelTarget = null;
+  keys._wheelBaseCents = null;
+  keys._mpeInputBendByChannel?.clear();
+  keys._hakenMpeBend21ByChannel?.clear();
+  keys._scaleModePreBend?.clear();
+  keys._scaleModePreBend21?.clear();
+  // Standard wheel mode passed the raw bend to MIDI outputs: centre them too.
+  if (outputBent) keys._passthroughPitchBend?.(8192);
+}
+
 export function allnotesOff({ disconnect = false } = {}) {
   // Permission/input-route loss cannot rely on receiving the pedal/key release.
   // Do not turn this into a global panic: mouse, keyboard and snapshot voices
@@ -820,6 +839,7 @@ export function allnotesOff({ disconnect = false } = {}) {
     // The lost pedal ends like a pedal-up: other voices it held are released
     // unless Space or the latch still holds them.
     releaseMidiPedals(this);
+    centerMidiInputBends(this);
   }
   flushAllPendingRasterReleases(this);
   this._retuneGlides.clear();

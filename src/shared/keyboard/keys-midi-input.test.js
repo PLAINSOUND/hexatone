@@ -250,6 +250,43 @@ describe("Keys MIDI input integration", () => {
 
   it.each([
     ["standard", false, "all"],
+    ["most recent", true, "recency"],
+  ])("starts a new input route with the %s wheel centred", (_mode, wheelToRecent, pitchBendMode) => {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic Keyboard",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const synth = { makeHex: vi.fn((coords, cents) => ({
+      coords, cents, retune(next) { this.cents = next; },
+      noteOn() { this.onsetCents = this.cents; }, noteOff: vi.fn(),
+    })) };
+    const runtime = { layoutMode: "sequential", wheelToRecent, pitchBendMode, wheelPortamento: false };
+    const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic",
+      midi_device: "out-1", midi_channel: 0 }, runtime, synth);
+    const sendPitchBend = vi.fn();
+    keys.midiout_data = { sendPitchBend, sendControlChange: vi.fn(), sendNoteOff: vi.fn(), sendNoteOn: vi.fn() };
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      listeners.pitchbend(makePitchBendEvent(12288, 1));
+      expect(keys._wheelValue14).toBe(12288);
+      sendPitchBend.mockClear();
+      // Another controller takes the input.
+      keys.updateInputRuntime({ ...runtime }, { midiin_device: "input-2", midiin_controller_override: "lumatone" });
+      expect(keys._wheelValue14).toBe(8192);
+      expect(keys._wheelBend).toBe(0);
+      if (!wheelToRecent) expect(sendPitchBend).toHaveBeenCalledWith(0, { channels: 1 });
+      listeners.noteon(makeMidiEvent(62, 1));
+      const voice = keys.state.activeMidi.get(62);
+      expect(voice.onsetCents).toBe(voice._baseCents);
+      expect(voice.cents).toBe(voice._baseCents);
+      // The new controller's first wheel move bends from centre, not from the old value.
+      listeners.pitchbend(makePitchBendEvent(8192 + 410, 1));
+      expect(voice.cents).toBeGreaterThan(voice._baseCents);
+      expect(voice.cents - voice._baseCents).toBeLessThan(20);
+    } finally { keys.deconstruct(); }
+  });
+
+  it.each([
+    ["standard", false, "all"],
     ["all notes", true, "all"],
     ["most recent", true, "recency"],
   ])("keeps generic keyboard attacks at base pitch with a bypassed %s wheel", (_mode, wheelToRecent, pitchBendMode) => {
