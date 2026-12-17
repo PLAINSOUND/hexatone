@@ -1,6 +1,6 @@
 import { exquisButtonInput } from "./exquis-control-bindings.js";
-import { expect, it, vi } from "vitest";
-import { BINDINGS_LIBRARY, builtinKeybindings, createKeybindings, describeSource, midiBindingInput, normalizeBindingPreset, resetKeybindingSelection, shortDeviceName } from "./keybindings.js";
+import { describe, expect, it, vi } from "vitest";
+import { BINDINGS_LIBRARY, builtinKeybindings, computerKeyboard, createKeybindings, describeSource, midiBindingInput, normalizeBindingPreset, resetKeybindingSelection, shortDeviceName } from "./keybindings.js";
 import { addToLibrary } from "../persistence/library-io.js";
 import { launchControlPreset } from "../controllers/launch-control-xl.js";
 
@@ -343,4 +343,64 @@ it("starts from the built-in commands when keybindings are not restored, keeping
   expect(next.builtin).toBe(true);
   expect(next.bindings).toEqual(builtinKeybindings[0].bindings);
   expect(next.presets.map(preset => preset.name)).toEqual(["Mine"]);
+});
+
+describe("computer keyboard switch", () => {
+  it("is on by default and survives a reload when switched off", () => {
+    const { manager, make } = setup();
+    expect(manager.keyboardPlays).toBe(true);
+    manager.setKeyboardPlays(false);
+    expect(manager.keyboardPlays).toBe(false);
+    expect(manager.dirty).toBe(true);
+    expect(make().keyboardPlays).toBe(false);
+  });
+
+  it("is stored with a saved set and applied when a set is selected", () => {
+    const { manager, make } = setup();
+    manager.setKeyboardPlays(false);
+    manager.savePreset("Letters", true);
+    expect(manager.presets[0]).toMatchObject({ name: "Letters", keyboardPlays: false });
+    expect(manager.dirty).toBe(false);
+    manager.selectPreset("Built-in Commands", true);
+    expect(manager.keyboardPlays).toBe(true);
+    manager.selectPreset("Letters");
+    expect(manager.keyboardPlays).toBe(false);
+    expect(make().presets[0].keyboardPlays).toBe(false);
+  });
+
+  it("keeps an open binding dialog open", () => {
+    const { manager } = setup();
+    manager.open(timbre, "listen");
+    manager.setKeyboardPlays(false);
+    expect(manager.draft?.phase).toBe("listen");
+  });
+
+  it("starts on after Restore on Reload clears the selection", () => {
+    const { manager, make } = setup();
+    manager.setKeyboardPlays(false);
+    resetKeybindingSelection(localStorage);
+    expect(make().keyboardPlays).toBe(true);
+  });
+
+  it("writes the field to files only when the set is off, and reads it back", () => {
+    const on = BINDINGS_LIBRARY.toFile({ name: "On", description: "", bindings: [] });
+    const off = BINDINGS_LIBRARY.toFile({ name: "Off", description: "", keyboardPlays: false, bindings: [] });
+    expect(on).not.toHaveProperty("keyboardPlays");
+    expect(off.keyboardPlays).toBe(false);
+    expect(normalizeBindingPreset(on)).not.toHaveProperty("keyboardPlays");
+    expect(normalizeBindingPreset(off).keyboardPlays).toBe(false);
+  });
+
+  it("can be bound, and a bound key switches it both ways", () => {
+    const { manager, apply } = setup();
+    manager.open({ id: computerKeyboard, label: "Computer Keyboard Plays Canvas", min: 0, max: 1, step: 1 }, "listen");
+    manager.input({ source: { type: "Key", code: "F9" }, value: 1 });
+    expect(manager.draft.mode).toBe("toggle");
+    manager.confirm();
+    manager.input({ source: { type: "Key", code: "F9" }, value: 1 });
+    expect(manager.keyboardPlays).toBe(false);
+    manager.input({ source: { type: "Key", code: "F9" }, value: 1 });
+    expect(manager.keyboardPlays).toBe(true);
+    expect(apply).not.toHaveBeenCalled();
+  });
 });

@@ -133,6 +133,19 @@ describe("Keyboard settings-impact boundary", () => {
     expect(keys.typing).toBe(true);
   });
 
+  it("gives the switch to Keys and releases held keys when it turns off", () => {
+    const { rerender } = render(<Keyboard {...baseProps} />);
+    const keys = keysState.instances[0];
+    expect(keys.keyboardPlays).toBe(true);
+    keys.releaseAllKeyboardNotes.mockClear();
+    rerender(<Keyboard {...baseProps} keyboardPlays={false} />);
+    expect(keys.keyboardPlays).toBe(false);
+    expect(keys.releaseAllKeyboardNotes).toHaveBeenCalledTimes(1);
+    rerender(<Keyboard {...baseProps} keyboardPlays />);
+    expect(keys.keyboardPlays).toBe(true);
+    expect(keys.releaseAllKeyboardNotes).toHaveBeenCalledTimes(1);
+  });
+
   it("updates live input runtime without reconstructing Keys", () => {
     const { rerender } = render(<Keyboard {...baseProps} />);
     const keys = keysState.instances[0];

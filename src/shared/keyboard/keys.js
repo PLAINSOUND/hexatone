@@ -215,6 +215,8 @@ class Keys {
     //    state that should survive outside React render cycles.
     this.synth = synth; // use built-in sounds and/or send MIDI out (MTS, MPE, or MTS bulk dump) to an external synth
     this.typing = typing;
+    // The BIND switch: when false the computer keyboard is left to bindings and the page.
+    this.keyboardPlays = true;
     this.onLatchChange = onLatchChange || null;
     this.onModulationArmChange = onModulationArmChange || null;
     this.onModulationStateChange = onModulationStateChange || null;

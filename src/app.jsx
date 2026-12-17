@@ -4736,6 +4736,13 @@ const App = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Web MIDI mutates the input map in place on hot-plug.
   }, [exquisRawPorts?.input, midi, midiTick]);
   useLayoutEffect(() => keybindings.setExquisPort(exquisBindingPort), [keybindings, exquisBindingPort]);
+  // BIND's switch: whether the computer keyboard plays the canvas.
+  const [keyboardPlays, setKeyboardPlays] = useState(keybindings.keyboardPlays);
+  useEffect(() => {
+    const sync = () => setKeyboardPlays(keybindings.keyboardPlays);
+    keybindings.changes.addEventListener("change", sync);
+    return () => keybindings.changes.removeEventListener("change", sync);
+  }, [keybindings]);
   const [timedRunning, setTimedRunning] = useState(false);
   const [transportPaused, setTransportPaused] = useState(false);
   const transportPlaying = timedRunning || sequencePlayhead.stopped === false || manualPlayingSnapshotIds.length > 0;
@@ -6161,6 +6168,7 @@ const App = () => {
           onModWheelChange={onKeysModWheelChange}
           expressionYCenter={oscBrightness}
           onTakeSnapshot={onTakeSnapshot}
+          keyboardPlays={keyboardPlays}
           active={active}
           midiLearnActive={midiLearnActive}
           onAnchorLearn={onAnchorLearn}

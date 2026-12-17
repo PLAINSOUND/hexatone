@@ -8,7 +8,7 @@ import { DSF_AMOUNT_ROUTES } from "../shared/audio/dsf/modulation.js";
 import { FLUID_VOLUME_KEY, OSC_LAYER_KEYS } from "../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../shared/audio/fluidsynth/reverb.js";
 import { useRef, useState } from "preact/hooks";
-import { BINDINGS_LIBRARY, builtinKeybindings, isSwitchBinding, describeSource } from "../shared/input/keybindings.js";
+import { BINDINGS_LIBRARY, builtinKeybindings, computerKeyboard, isSwitchBinding, describeSource } from "../shared/input/keybindings.js";
 import { downloadJson, importLibraryFiles, libraryExportFile } from "../shared/persistence/library-io.js";
 import { useBindingChanges } from "../shared/input/use-binding-changes.js";
 import { orderLibrary } from "../shared/persistence/library-order.js";
@@ -17,7 +17,7 @@ import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibra
 
 // Destination order follows the fieldsets and their visible controls.
 const destinations = {
-  CANVAS: [...Object.keys(canvasControls).map(key => "recall:canvas:" + key), "recall:modulation"],
+  CANVAS: [computerKeyboard, ...Object.keys(canvasControls).map(key => "recall:canvas:" + key), "recall:modulation"],
   HEXATONE: ["recall:tuning:builtin", "recall:step:builtin", "recall:tuning:user", "recall:step:user"],
   SEQUENCER: ["sequencer:snap", "recall:position", ...Object.keys(transportButtons).map(key => "recall:transport:" + key), "transport:speed", "transport:pitch"],
   MIDI: ["recall:filter:degree", "recall:filter:lumatone", "recall:filter:hakenaudio", ...Object.keys(midiSettingBindings)],
@@ -55,7 +55,7 @@ function UserKeybindings({ manager }) {
   // set is saved as a copy, since built-ins cannot be overwritten.
   const exportPreset = preset => downloadJson(libraryExportFile(BINDINGS_LIBRARY.kind,
     BINDINGS_LIBRARY.toFile(preset), preset.name));
-  const exportSaved = () => attempt(() => exportPreset({ name, description, bindings: manager.bindings }));
+  const exportSaved = () => attempt(() => exportPreset({ name, description, keyboardPlays: manager.keyboardPlays, bindings: manager.bindings }));
   const saveAndExport = () => attempt(() => {
     const saved = manager.savePreset(name, manager.builtin);
     if (saved) exportPreset(saved);
@@ -85,6 +85,11 @@ function UserKeybindings({ manager }) {
       {manager.selected && !manager.builtin && <button type="button" class="delete-btn preset-utility-btn"
         onClick={() => attempt(() => manager.deletePreset())}>Delete</button>}
     </div>
+    <label title="On: note keys, Space and the built-in commands play the canvas. Off: the computer keyboard is left to your own keybindings and the page.">
+      Computer Keyboard Plays Canvas
+      <input type="checkbox" data-binding-target={computerKeyboard} data-binding-label="Computer Keyboard Plays Canvas"
+        checked={manager.keyboardPlays} onChange={e => attempt(() => manager.setKeyboardPlays(e.currentTarget.checked))} />
+    </label>
     <div class="settings-form__action-row settings-form__action-row--top">
       <span class="settings-form__action-group settings-form__action-group--wrap">
         <button type="button" class="preset-action-btn" disabled={!name.trim() || manager.builtin} onClick={() => save(false)}>Save</button>

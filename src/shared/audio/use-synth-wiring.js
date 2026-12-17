@@ -1875,6 +1875,7 @@ const useSynthWiring = (
     };
 
     const handleOctaveKeys = (e) => {
+      if (keysRef.current?.keyboardPlays === false) return;
       const action = resolveOctaveShortcutAction(e, inputIsFocused());
       if (!action) return;
       e.preventDefault();
@@ -1887,7 +1888,7 @@ const useSynthWiring = (
 
     window.addEventListener("keydown", handleOctaveKeys, false);
     return () => window.removeEventListener("keydown", handleOctaveKeys, false);
-  }, [shiftOctave, setOctaveDeferredMode]);
+  }, [keysRef, shiftOctave, setOctaveDeferredMode]);
 
   // ── Per-controller prefs: single derived-state owner ────────────────────────
   // Fires whenever the resolved controller identity or controller mode changes.

@@ -67,6 +67,7 @@ const Keyboard = (props) => {
       Object.assign(keys, pendingSnapshotPlayback.current);
       pendingSnapshotPlayback.current = null;
     }
+    keys.keyboardPlays = props.keyboardPlays !== false;
     keys.lumatoneLEDs = props.lumatoneLedsRef?.current ?? null;
     keys.exquisLEDs = props.exquisLedsRef?.current ?? null;
     keys.exquisExpressionYCenter = props.expressionYCenter?.value ?? props.expressionYCenter;
@@ -185,6 +186,13 @@ const Keyboard = (props) => {
   }, [props.liveOutputSettings, props.synth]);
 
   useEffect(() => {
+    const keys = keysRef.current;
+    if (!keys) return;
+    keys.keyboardPlays = props.keyboardPlays !== false;
+    if (!keys.keyboardPlays) keys.releaseAllKeyboardNotes?.();
+  }, [props.keyboardPlays]);
+
+  useEffect(() => {
     if (keysRef.current) {
       keysRef.current.typing = props.active;
       // Closing the sidebar returns the computer keyboard to the canvas.
@@ -250,6 +258,7 @@ const Keyboard = (props) => {
 
 Keyboard.propTypes = {
   snapshotHighlightsEnabled: PropTypes.bool,
+  keyboardPlays: PropTypes.bool,
   reconstructionKey: PropTypes.string,
   liveInputSettings: PropTypes.object,
   liveOutputSettings: PropTypes.object,

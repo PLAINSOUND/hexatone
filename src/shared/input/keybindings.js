@@ -15,7 +15,11 @@ const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13:
 const storageKey = "hexatone_keybindings_v1";
 const engines = new Set(["output_dsf", "output_sample", "output_fluidsynth", "output_osc"]);
 export const isEngineBinding = id => engines.has(id);
-export const isSwitchBinding = id => isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap" || id === masterMute || layerSwitches.includes(id);
+// The switch that lets the computer keyboard play the canvas. Each keybinding
+// set stores it; a set without the field plays.
+export const computerKeyboard = "computer_keyboard";
+const keyboardField = plays => (plays === false ? { keyboardPlays: false } : {});
+export const isSwitchBinding = id => id === computerKeyboard || isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap" || id === masterMute || layerSwitches.includes(id);
 const supported = id => typeof id === "string" && (isSoundSelector(id) || id === masterVolume || Object.hasOwn(midiSettingBindings, id) || isSwitchBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
 
 export function midiBindingInput(port, data) {
@@ -118,7 +122,7 @@ export function normalizeBindingPreset(record) {
   const invalid = record.bindings.findIndex(binding => !valid(binding));
   if (invalid >= 0) throw new Error(`binding ${invalid + 1} is not valid`);
   return { name: record.name.trim(), description: typeof record.description === "string" ? record.description : "",
-    bindings: record.bindings.map(migrateBinding) };
+    ...keyboardField(record.keyboardPlays), bindings: record.bindings.map(migrateBinding) };
 }
 
 // The shared import rules for the keybinding library (see library-io.js).
@@ -128,7 +132,8 @@ export const BINDINGS_LIBRARY = Object.freeze({
   normalize: normalizeBindingPreset,
   reserved: builtinKeybindings.map(preset => preset.name),
   fallback: "User Keybindings",
-  toFile: preset => ({ ...fileTypeTag(BINDINGS_FILE), name: preset.name, description: preset.description ?? "", bindings: preset.bindings }),
+  toFile: preset => ({ ...fileTypeTag(BINDINGS_FILE), name: preset.name, description: preset.description ?? "",
+    ...keyboardField(preset.keyboardPlays), bindings: preset.bindings }),
 });
 
 const uniqueName = (name, records) => uniqueLibraryName(name, records.map(p => p.name), BINDINGS_LIBRARY);
@@ -152,6 +157,7 @@ export function createKeybindings(storage, apply, read) {
   let selected = "Built-in Commands";
   let builtin = true;
   let metadata = { name: selected, description: builtinKeybindings[0].description };
+  let keyboardPlays = true;
   const current = () => (builtin ? builtinKeybindings : presets).find(p => p.name === selected);
   try {
     const saved = JSON.parse(storage.getItem(storageKey));
@@ -159,7 +165,9 @@ export function createKeybindings(storage, apply, read) {
     if (Array.isArray(working)) bindings = working.filter(valid).map(migrateBinding);
     if (Array.isArray(saved?.presets)) presets = saved.presets
       .filter(p => typeof p?.name === "string" && Array.isArray(p.bindings))
-      .map(p => ({ name: p.name, description: typeof p.description === "string" ? p.description : "", bindings: p.bindings.filter(valid).map(migrateBinding) }));
+      .map(p => ({ name: p.name, description: typeof p.description === "string" ? p.description : "",
+        ...keyboardField(p.keyboardPlays), bindings: p.bindings.filter(valid).map(migrateBinding) }));
+    keyboardPlays = saved?.keyboardPlays !== false;
     builtin = saved?.builtin === true;
     selected = saved?.selected ?? (Array.isArray(saved) || bindings.length ? "" : "Built-in Commands");
     if (builtin && ["No bindings", "Built-in only"].includes(selected)) selected = "Built-in Commands";
@@ -186,13 +194,17 @@ export function createKeybindings(storage, apply, read) {
       if (saved?.builtinEdited === false || legacyDefault) {
         bindings = current().bindings;
         metadata = { name: selected, description: current().description };
+        keyboardPlays = true;
       }
     }
   } catch { /* Start with an empty list when local storage is unavailable. */ }
   let draft = null;
   const changes = new EventTarget();
   const publish = detail => changes.dispatchEvent(new CustomEvent("change", { detail }));
-  const router = createBindingRouter(apply, read);
+  // The keyboard switch belongs to the set, so the manager applies it itself.
+  const router = createBindingRouter(
+    (id, value) => (id === computerKeyboard ? setKeyboardPlays(Boolean(value)) : apply(id, value)),
+    id => (id === computerKeyboard ? Number(keyboardPlays) : read(id)));
   const sourcePort = source => source.port ?? ((source.type === "Exquis button" || source.controller === "exquis") ? exquisPort : xlInputs[source.controller]?.id);
   const indexBindings = () => router.index(bindings.flatMap(binding => {
     const { source } = binding;
@@ -201,11 +213,23 @@ export function createKeybindings(storage, apply, read) {
     return [{ ...binding, source: { ...source, port } }];
   }));
   indexBindings();
-  const commit = (next, library = presets, name = selected, isBuiltin = builtin, fields = metadata, reason) => {
+  const store = (next, library, name, isBuiltin, fields, plays) => {
     const factory = isBuiltin && builtinKeybindings.find(record => record.name === name);
-    const builtinEdited = !!factory && (fields.name !== name || fields.description !== factory.description ||
+    const builtinEdited = !!factory && (fields.name !== name || fields.description !== factory.description || !plays ||
       (next !== factory.bindings && JSON.stringify(next) !== JSON.stringify(factory.bindings)));
-    storage.setItem(storageKey, JSON.stringify({ bindings: next, presets: library, selected: name, builtin: isBuiltin, builtinEdited, metadata: fields }));
+    storage.setItem(storageKey, JSON.stringify({ bindings: next, presets: library, selected: name, builtin: isBuiltin, builtinEdited,
+      metadata: fields, keyboardPlays: plays }));
+  };
+  // Changes only the working state; an open binding dialog stays open.
+  function setKeyboardPlays(plays) {
+    if (plays === keyboardPlays) return;
+    store(bindings, presets, selected, builtin, metadata, plays);
+    keyboardPlays = plays;
+    publish("keyboard");
+  }
+  const commit = (next, library = presets, name = selected, isBuiltin = builtin, fields = metadata, reason, plays = keyboardPlays) => {
+    store(next, library, name, isBuiltin, fields, plays);
+    keyboardPlays = plays;
     metadata = fields;
     builtin = isBuiltin;
     presets = library;
@@ -221,6 +245,7 @@ export function createKeybindings(storage, apply, read) {
     changes, sourcePort, get bindings() { return bindings; }, get draft() { return draft; },
     get presets() { return presets; }, get selected() { return selected; },
     get builtin() { return builtin; }, get metadata() { return metadata; },
+    get keyboardPlays() { return keyboardPlays; }, setKeyboardPlays,
     setXlPorts(inputs) {
       if (["xl3-midi", "xl3-daw"].every(id => inputs[id]?.id === xlInputs[id]?.id)) return;
       xlInputs = inputs;
@@ -237,6 +262,7 @@ export function createKeybindings(storage, apply, read) {
     get dirty() {
       const saved = current();
       if (metadata.name !== selected || metadata.description !== (saved?.description ?? "")) return true;
+      if (keyboardPlays !== (saved?.keyboardPlays !== false)) return true;
       return saved ? JSON.stringify(saved.bindings) !== JSON.stringify(bindings) : bindings.length > 0;
     },
     savePreset(name, copy = false) {
@@ -246,7 +272,7 @@ export function createKeybindings(storage, apply, read) {
       // A built-in's name is saved with a number, as import does; a set that has one keeps it.
       else if (name !== selected && isReservedName(name, BINDINGS_LIBRARY.reserved)) name = uniqueName(name, presets.filter(p => p.name !== selected));
       else if (name !== selected && presets.some(p => p.name === name)) throw new Error("Name already in use. Choose another name or save as copy.");
-      const record = { name, description: metadata.description, bindings };
+      const record = { name, description: metadata.description, ...keyboardField(keyboardPlays), bindings };
       // Saving or renaming keeps the set's place in a custom order; a copy goes at the end.
       const library = copy || builtin ? [...presets, record] : replaceInLibrary(presets, selected, record);
       commit(bindings, library, name, false, { name, description: record.description });
@@ -254,7 +280,8 @@ export function createKeybindings(storage, apply, read) {
     },
     selectPreset(name, isBuiltin = false) {
       const saved = (isBuiltin ? builtinKeybindings : presets).find(p => p.name === name);
-      if (saved || !name) commit(saved?.bindings ?? [], presets, name, isBuiltin, { name, description: saved?.description ?? "" }, "preset-selected");
+      if (saved || !name) commit(saved?.bindings ?? [], presets, name, isBuiltin, { name, description: saved?.description ?? "" }, "preset-selected",
+        saved?.keyboardPlays !== false);
     },
     // Replaces the user library; import builds it with library-io's addToLibrary.
     setPresets(library) {

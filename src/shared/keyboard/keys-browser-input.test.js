@@ -64,6 +64,24 @@ describe("browser input latency attribution", () => {
   });
 });
 
+describe("computer keyboard switch", () => {
+  it("leaves note keys and Space to the page when off", () => {
+    const keys = makeKeys();
+    keys.typing = true;
+    keys.keyboardPlays = false;
+    keys.inputIsFocused = () => false;
+    keys.sustainOn = vi.fn();
+    keys.settings = { centerHexOffset: new Point(0, 0), keyCodeToCoords: { KeyA: new Point(0, 0) } };
+    for (const code of ["KeyA", "Space"]) {
+      const press = { type: "keydown", code, timeStamp: performance.now(), preventDefault: vi.fn() };
+      input.onKeyDown.call(keys, press);
+      expect(press.preventDefault).not.toHaveBeenCalled();
+    }
+    expect(keys.hexOn).not.toHaveBeenCalled();
+    expect(keys.sustainOn).not.toHaveBeenCalled();
+  });
+});
+
 function sustain(keys, shift = false) {
   const hex = { coords: new Point(0, 0), noteOff: vi.fn() };
   keys.state.sustainedNotes.push([hex, 0]);

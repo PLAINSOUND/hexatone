@@ -184,6 +184,7 @@ function keyDown(e) {
     // A fresh key-down also recovers from a key-up lost outside the browser.
     if (!e.repeat) this.state.spaceSustainReleasePending = false;
   }
+  if (this.keyboardPlays === false) return;
   if (this.inputIsFocused()) return;
   const control = isCanvasKeyboardControl(e.target) ? e.target : document.activeElement;
   if (isCanvasKeyboardControl(control) &&
@@ -297,6 +298,7 @@ export function onKeyUp(e) {
     this.state.escHeld = false;
     return;
   }
+  if (this.keyboardPlays === false) return;
 
   if (isModulationToggleKeyCode(e.code)) return;
   if (!canvasKeyboardActive(this)) return;
