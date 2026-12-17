@@ -14,6 +14,7 @@ import { soundfontSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth
 import { readManualSoundfont, readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
 import { readFluidSynthReverb } from "../audio/fluidsynth/reverb.js";
 import { announceLibraryChange } from "./library-changes.js";
+import { loadLibraryOrder, orderLibrary } from "./library-order.js";
 
 export const USER_SOUNDS_KEY = "hexatone_user_sounds";
 const MAX_SOUND_NAME_LENGTH = 200;
@@ -160,6 +161,34 @@ export function loadUserSounds() {
   try { return parseUserSounds(localStorage.getItem(USER_SOUNDS_KEY) ?? "[]"); }
   catch { return []; }
 }
+
+// Sound bindings (Next/Previous Sound, Recall User Sound) read the library on
+// every press, often during performance. Parsing and normalizing it costs about
+// 10 ms for 200 sounds, so keep the result while the stored text and the menu
+// order are unchanged. Comparing the text also catches writes that bypass
+// saveUserSounds, such as a workspace-import rollback.
+let soundCache = { raw: undefined, records: [], ordered: new Map() };
+
+/** The user sounds, parsed once per stored version. Treat the result as read-only. */
+export function cachedUserSounds() {
+  let raw;
+  try { raw = localStorage.getItem(USER_SOUNDS_KEY) ?? "[]"; } catch { return []; }
+  if (raw !== soundCache.raw) {
+    let records;
+    try { records = parseUserSounds(raw); } catch { records = []; }
+    soundCache = { raw, records, ordered: new Map() };
+  }
+  return soundCache.records;
+}
+
+/** The user sounds in the order the Sounds menu shows them. Read-only. */
+export function orderedUserSounds() {
+  const records = cachedUserSounds();
+  const mode = loadLibraryOrder("sounds");
+  if (!soundCache.ordered.has(mode)) soundCache.ordered.set(mode, orderLibrary(records, mode));
+  return soundCache.ordered.get(mode);
+}
+
 const libraryChanges = new EventTarget();
 
 // Called when the library is saved, here or from Export Workspace.

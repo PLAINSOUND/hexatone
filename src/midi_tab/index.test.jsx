@@ -4,7 +4,8 @@ import MIDIio from "./index.js";
 import { deactivateLinnstrumentUserFirmware } from "../shared/controllers/linnstrument-user-firmware.js";
 import { saveAnchor } from "../shared/input/controller-anchor.js";
 
-vi.mock("../shared/input/controller-anchor.js", () => ({
+vi.mock("../shared/input/controller-anchor.js", async importOriginal => ({
+  ...await importOriginal(),
   saveControllerPref: vi.fn(),
   saveAnchor: vi.fn(),
 }));
@@ -886,4 +887,31 @@ it("places Sequential mode right below Input Mode, before Enable MPE Input", () 
   const mpe = view.container.querySelector('input[name="midiin_mpe_input"]').closest("label");
   expect(inputMode.nextElementSibling).toBe(sequential);
   expect(sequential.nextElementSibling).toBe(mpe);
+});
+
+it("offers Manager Off for LinnStrument MPE input, lists channels 1–16, and leaves MPE output's manager alone", () => {
+  const props = makeProps({
+    midiin_controller_override: "linnstrument", midi_passthrough: true, midiin_mpe_input: true,
+    midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16,
+  });
+  props.midi.inputs = new Map([["input-1", { id: "input-1", name: "Roger Linn Design LinnStrument 128" }]]);
+  render(<MIDIio {...props} />);
+  const manager = screen.getByText("Manager Channel").closest("label").querySelector("select");
+  expect([...manager.options].map(o => o.value)).toEqual(["1", "16", "off"]);
+  expect(manager.value).toBe("off");
+  const lowest = screen.getByText("Lowest Member Channel").closest("label").querySelector("select");
+  expect([...lowest.options].map(o => Number(o.value))).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+
+  fireEvent.change(manager, { target: { value: "1" } });
+  expect(props.onChange).toHaveBeenCalledWith("midiin_mpe_input_manager_ch", "1");
+  expect(props.onChange).toHaveBeenCalledWith("midiin_mpe_lo_ch", 2); // members move off the manager
+  expect(props.onChange).not.toHaveBeenCalledWith("midiin_mpe_manager_ch", expect.anything());
+});
+
+it("keeps the Continuum's manager choices to channel 1 or 16", () => {
+  const props = makeProps({ midiin_controller_override: "hakenaudio" });
+  props.midi.inputs = new Map([["input-1", { id: "input-1", name: "Continuum" }]]);
+  render(<MIDIio {...props} />);
+  const manager = screen.getByText("Manager Channel").closest("label").querySelector("select");
+  expect([...manager.options].map(o => o.value)).toEqual(["1", "16"]);
 });

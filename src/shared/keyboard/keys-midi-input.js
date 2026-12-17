@@ -304,14 +304,20 @@ function releaseContinuumRasterHex(keys, channel, hex, releaseVelocity, notePlay
   hex.noteOff = originalNoteOff;
 }
 
+// MIDI In's MPE manager channel, or null when it is Off.
+export function mpeInputManagerChannel(settings) {
+  const value = settings?.midiin_mpe_input_manager_ch ?? "1";
+  if (value === "off") return null;
+  return parseInt(value, 10) === 16 ? 16 : 1;
+}
+
 export function acceptsMpeInputChannel(channel, { includeManager = false } = {}) {
   if (!this.inputRuntime.mpeInput) return true;
   const lo = this.settings.midiin_mpe_lo_ch ?? 2;
   const hi = this.settings.midiin_mpe_hi_ch ?? 15;
   if (channel >= lo && channel <= hi) return true;
   if (!includeManager) return false;
-  const manager = parseInt(this.settings.midiin_mpe_manager_ch, 10) || 1;
-  return channel === manager;
+  return channel === mpeInputManagerChannel(this.settings);
 }
 
 function ensureActiveMidiChannelEntry(channel) {

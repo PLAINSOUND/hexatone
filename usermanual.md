@@ -610,6 +610,8 @@ Alternatively, bypassing `2D Geometry` makes a traditional multichannel layout a
 
 LinnStrument User Firmware mode adds `Row Glide Shaping`, `X Spike Reduction`, and `X Input Smoothing` to steady expressive pitch input under light pressure. With row glide following scale/geometry, each note starts at the pitch where the finger lands: Hexatone waits for the pad's first finger position, which the LinnStrument sends about 4 ms after the note, and starts the note at the pad centre if none arrives within 15 ms.
 
+In sequential (bypass) mode with `Enable MPE Input`, MIDI In accepts notes on every channel by default (`Manager Channel` Off, members 1–16), so the LinnStrument plays whatever its own MIDI settings are. A zone you set yourself is kept. MIDI In’s `Manager Channel` is separate from the MPE output’s.
+
 ### Exquis
 
 Exquis needs firmware 3.0.0 or newer, so that Hexatone can send LED colours and set up MPE for landscape playing with `App Mode`. If Exquis doesn’t behave as expected, check the browser console, which reports when a firmware update is needed.
@@ -693,7 +695,7 @@ Listening takes a new press or movement, never the end of one already held: a no
 
 Click a fader to focus it; use the arrow keys to adjust it and *Esc* to release it. A bound fader has a green knob; a bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold *Ctrl* (*Control* on a Mac) while moving for fine adjustment; with `Soft pickup` on, the controller takes over again when it crosses the adjusted value after you release *Ctrl*. *Shift* does not affect MIDI controls, so latching notes never changes a controller’s response; it still gives fine steps when dragging a fader with the mouse. On a full 0–1 or 0–100 range, CC 14 reaches the minimum, CC 64 the midpoint, and CC 114 the maximum.
 
-In SOUNDS, bind the User Sounds menu to step forward or backward through the sounds in menu order. In HEXATONE, each tuning menu offers next, previous, and recall of its selected tuning; stepping wraps within that library. *Esc* closes an open TuneCell candidate list. In SEQUENCER, you can bind `PLAY FROM` navigation, a chosen bar, snapshot, or cue number, the `TIMED PLAYBACK` buttons, and the `SPEED` and `PITCH` faders.
+In SOUNDS, bind the User Sounds menu to step forward or backward through the sounds in menu order. A knob bound to the Internal Samples instrument changes at its first step, then settles on where you stop turning; a knob bound to FluidSynth programs changes the program at every step and saves it once the knob rests. In HEXATONE, each tuning menu offers next, previous, and recall of its selected tuning; stepping wraps within that library. *Esc* closes an open TuneCell candidate list. In SEQUENCER, you can bind `PLAY FROM` navigation, a chosen bar, snapshot, or cue number, the `TIMED PLAYBACK` buttons, and the `SPEED` and `PITCH` faders.
 
 In both Novation Launch Control XL 3 setups, button 14 is bound to `Pause playback / Return to start or handoff`. While a cue, snapshot, or timed sequence plays, press once to pause; press again while paused to return to the same position as the on-screen Stop buttons. In DAW mode the button is bright red when stopped, dim red while playing, and flashing red while paused; holding it gives immediate full red. The Standalone setup uses its preset LED colours.
 

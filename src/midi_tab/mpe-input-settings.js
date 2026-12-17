@@ -1,29 +1,41 @@
 // This module owns the compact MPE input zone controls used by MIDI Input for
 // unknown controllers and controller-specific MPE-capable paths. It only
-// renders/settings manager channel, member channel bounds, and input-side MPE
-// pitch bend range; callers provide the allowed channel set and persistence
-// behavior.
+// renders/settings MIDI In's own manager channel (separate from MPE output's),
+// member channel bounds, and input-side MPE pitch bend range; callers provide
+// the allowed channels and manager choices.
 
 import PropTypes from "prop-types";
 import { buildAutoSelectInputProps } from "../shared/ui/input-selection.js";
-const MpeInputSettings = ({ settings, memberChannels, defaultLo, defaultHi, onChange }) => {
+const MANAGER_LABELS = { 1: "Channel 1", 16: "Channel 16", off: "Off" };
+
+const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16"], defaultLo, defaultHi, onChange }) => {
   const hakenContinuumActive = settings.midiin_controller_override === "hakenaudio";
   const visibleBendRange = settings.midiin_scale_bend_range ?? (hakenContinuumActive ? 96 : 48);
+  const save = (key, value) => {
+    onChange(key, value);
+    sessionStorage.setItem(key, String(value));
+  };
+  const manager = managerChoices.includes(settings.midiin_mpe_input_manager_ch)
+    ? settings.midiin_mpe_input_manager_ch : "1";
 
   return (
     <>
-      <label title="MPE zone manager channel. Default is channel 1.">
+      <label title="MIDI In's MPE manager channel, for zone-wide messages. Off treats every channel as a member channel, for devices that send notes on any channel. MPE output has its own manager channel.">
         Manager Channel
         <select
           class="sidebar-input"
-          value={settings.midiin_mpe_manager_ch || "1"}
+          value={manager}
           onChange={(e) => {
-            onChange("midiin_mpe_manager_ch", e.target.value);
-            sessionStorage.setItem("midiin_mpe_manager_ch", e.target.value);
+            const next = e.target.value;
+            save("midiin_mpe_input_manager_ch", next);
+            // Keep the member range off the new manager channel.
+            const lo = settings.midiin_mpe_lo_ch ?? defaultLo;
+            const hi = settings.midiin_mpe_hi_ch ?? defaultHi;
+            if (next === "1" && lo === 1) save("midiin_mpe_lo_ch", Math.min(2, hi));
+            if (next === "16" && hi === 16) save("midiin_mpe_hi_ch", Math.max(15, lo));
           }}
         >
-          <option value="1">Channel 1</option>
-          <option value="16">Channel 16</option>
+          {managerChoices.map(choice => <option key={choice} value={choice}>{MANAGER_LABELS[choice]}</option>)}
         </select>
       </label>
 
@@ -103,6 +115,7 @@ const MpeInputSettings = ({ settings, memberChannels, defaultLo, defaultHi, onCh
 };
 
 MpeInputSettings.propTypes = {
+  managerChoices: PropTypes.arrayOf(PropTypes.string),
   settings: PropTypes.object.isRequired,
   memberChannels: PropTypes.arrayOf(PropTypes.number).isRequired,
   defaultLo: PropTypes.number.isRequired,

@@ -1,8 +1,9 @@
 import { offeredSoundfonts } from "../audio/fluidsynth/soundfont-catalog.js";
 import { toUserSoundFile } from "./user-sound-format.js";
 import { beforeEach, expect, it } from "vitest";
-import { BUILTIN_USER_SOUNDS, availableUserSoundName, captureUserSound, normalizeUserSound, parseUserSounds, loadUserSounds, saveUserSounds, userSoundHasChanges } from "./user-sounds.js";
+import { BUILTIN_USER_SOUNDS, availableUserSoundName, cachedUserSounds, orderedUserSounds, captureUserSound, normalizeUserSound, parseUserSounds, loadUserSounds, saveUserSounds, userSoundHasChanges } from "./user-sounds.js";
 import { builtinSoundDefinitions } from "./builtin-user-sounds.js";
+import { saveLibraryOrder } from "./library-order.js";
 beforeEach(() => localStorage.clear());
 
 it("keeps copy names unique within the saved format's length limit", () => {
@@ -204,4 +205,32 @@ it("converts v2 expression profiles and uses the same v3 units at both levels", 
     expect(file.settings["dsf_" + key]).toBe(profile[key]);
   }
   expect(parseUserSounds(JSON.stringify(file))).toEqual([sound]);
+});
+
+it("parses the sound library once per stored version and follows the menu order", () => {
+  const named = name => ({ ...BUILTIN_USER_SOUNDS[0], name });
+  saveUserSounds([named("Bravo"), named("Alpha")]);
+  const first = cachedUserSounds();
+  expect(cachedUserSounds()).toBe(first); // unchanged text: no re-parse
+  expect(orderedUserSounds().map(s => s.name)).toEqual(["Alpha", "Bravo"]);
+  expect(orderedUserSounds()).toBe(orderedUserSounds());
+
+  saveLibraryOrder("sounds", "custom");
+  expect(orderedUserSounds().map(s => s.name)).toEqual(["Bravo", "Alpha"]);
+
+  // A write that bypasses saveUserSounds (an import rollback) is still seen.
+  localStorage.setItem("hexatone_user_sounds", JSON.stringify([named("Charlie")]));
+  expect(orderedUserSounds().map(s => s.name)).toEqual(["Charlie"]);
+  localStorage.setItem("hexatone_user_sounds", "not json");
+  expect(cachedUserSounds()).toEqual([]);
+  saveLibraryOrder("sounds", "az");
+});
+
+it("steps through 200 user sounds without re-parsing the library", () => {
+  saveUserSounds(Array.from({ length: 200 }, (_, i) => ({ ...BUILTIN_USER_SOUNDS[i % BUILTIN_USER_SOUNDS.length], name: `Sound ${i}` })));
+  orderedUserSounds();
+  const start = performance.now();
+  for (let i = 0; i < 100; i++) orderedUserSounds();
+  const perStep = (performance.now() - start) / 100;
+  expect(perStep).toBeLessThan(1);
 });

@@ -896,6 +896,9 @@ export const CONTROLLER_REGISTRY = [
     // multiChannel=true so keys.js uses the real incoming channel for map lookup.
     multiChannel: true,
     mpeInputPolicy: "optional",
+    // In bypass, the device decides its MPE channels (One Channel, Channel Per
+    // Note with any range), so MIDI In accepts every channel by default.
+    mpeInputZoneDefault: { manager: "off", lo: 1, hi: 16 },
     sequentialTransposeDefault: 0,
     sequentialLegacyDefault: false,
     // Anchor in native UF coordinates: col (1-indexed) + channel/row (1-indexed).

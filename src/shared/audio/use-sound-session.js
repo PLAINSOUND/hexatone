@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { isMixerParameter } from "./sound-mixer.js";
 import { createSoundRecall } from "./sound-recall.js";
 import { createSoundSession } from "./sound-session.js";
@@ -59,28 +59,53 @@ export function useSoundRecallState(recall, read = readRecallState) {
 }
 
 // Only the sound controls and the dirty marker subscribe to live previews.
+// A sound edit can arrive for every MIDI CC message; the audio changes at
+// once, but the controls that show it redraw at most once per frame.
+const nextFrame = globalThis.requestAnimationFrame
+  ? callback => globalThis.requestAnimationFrame(callback)
+  : callback => setTimeout(callback, 16);
+const cancelFrame = globalThis.cancelAnimationFrame
+  ? id => globalThis.cancelAnimationFrame(id)
+  : id => clearTimeout(id);
+
+export function useFrameRedraw() {
+  const [, setRevision] = useState(0);
+  const frame = useRef(null);
+  useEffect(() => () => {
+    if (frame.current !== null) cancelFrame(frame.current);
+    frame.current = null;
+  }, []);
+  return useCallback(() => {
+    if (frame.current !== null) return;
+    frame.current = nextFrame(() => {
+      frame.current = null;
+      setRevision(revision => revision + 1);
+    });
+  }, []);
+}
+
 export function useWorkingSoundSettings(session, settings, prefix = "") {
-  const [, redraw] = useState(0);
+  const redraw = useFrameRedraw();
   useEffect(() => {
     if (!session) return;
     const update = event => {
-      if (!event.detail || event.detail.startsWith(prefix)) redraw(revision => revision + 1);
+      if (!event.detail || event.detail.startsWith(prefix)) redraw();
     };
     session.changes.addEventListener("change", update);
     return () => session.changes.removeEventListener("change", update);
-  }, [session, prefix]);
+  }, [session, prefix, redraw]);
   return session?.settings(settings) ?? settings;
 }
 
 export function useSoundParameter(session, key) {
-  const [, redraw] = useState(0);
+  const redraw = useFrameRedraw();
   useEffect(() => {
     if (!session) return;
     const update = event => {
-      if (event.detail === key) redraw(revision => revision + 1);
+      if (event.detail === key) redraw();
     };
     session.changes.addEventListener("change", update);
     return () => session.changes.removeEventListener("change", update);
-  }, [session, key]);
+  }, [session, key, redraw]);
   return session?.readParameter(key);
 }

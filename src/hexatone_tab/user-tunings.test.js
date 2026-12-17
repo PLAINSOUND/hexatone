@@ -142,3 +142,16 @@ describe("tuning filters in tuning files", () => {
     expect(imported.degree_filters).toEqual(degree_filters);
   });
 });
+
+it("keeps the parsed tuning library until its stored text changes", async () => {
+  const { cachedUserTunings, saveUserTunings, USER_TUNINGS_STORAGE_KEY } = await import("./user-tunings.js");
+  localStorage.clear();
+  expect(cachedUserTunings()).toEqual([]);
+  const record = { name: "Cache Test", scale: ["9/8", "5/4", "2/1"], equivSteps: 3 };
+  saveUserTunings([record]);
+  const first = cachedUserTunings();
+  expect(first.map(t => t.name)).toEqual(["Cache Test"]);
+  expect(cachedUserTunings()).toBe(first);
+  localStorage.setItem(USER_TUNINGS_STORAGE_KEY, "[]"); // a direct write is seen
+  expect(cachedUserTunings()).toEqual([]);
+});

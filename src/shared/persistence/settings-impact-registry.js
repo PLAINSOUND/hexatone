@@ -55,6 +55,7 @@ export const SETTINGS_IMPACT_FIELDS = {
     "midiin_mapping_target",
     "midiin_mpe_input",
     "midiin_mpe_lo_ch",
+    "midiin_mpe_input_manager_ch",
     "midiin_mpe_hi_ch",
     "midiin_bend_bypass",
     "midiin_bend_range",

@@ -10,9 +10,11 @@ const cc = (value, port = "A", channel = 1) =>
 const key = { source: { type: "Key", code: "KeyT" }, value: 1 };
 function setup() {
   localStorage.clear();
-  const apply = vi.fn();
-  const make = () => createKeybindings(localStorage, apply, () => 0.8);
-  return { manager: make(), apply, make };
+  // Reads return what was last applied, as the live parameters do.
+  const values = {};
+  const apply = vi.fn((id, value) => { values[id] = value; });
+  const make = () => createKeybindings(localStorage, apply, id => values[id] ?? 0.8);
+  return { manager: make(), apply, make, values };
 }
 
 it("shortens MIDI port names to what tells devices apart", () => {
@@ -68,8 +70,8 @@ it("supports a second input, cancelled reassignment, replacing a device, and del
   manager.confirm();
   expect(manager.input(cc(1))).toBe(false);
   expect(manager.input(cc(1, "B"))).toBe(true);
-  manager.input(key);
-  expect(apply).toHaveBeenLastCalledWith("dsf_timbre", 0);
+  manager.input(key); // CC 1 set the minimum; the key toggles to the other endpoint
+  expect(apply).toHaveBeenLastCalledWith("dsf_timbre", 1);
   manager.remove(manager.bindings.find(b => b.source.type === "Key"));
   expect(manager.input(key)).toBe(false);
 });
@@ -592,4 +594,36 @@ describe("held gestures and routing ownership", () => {
     manager.releaseAll();
     expect(release).toHaveBeenCalledTimes(2);
   });
+});
+
+it("continues a fine adjustment from the current value after something else changed it", () => {
+  const { manager, apply, values } = setup();
+  manager.open(timbre, "listen");
+  manager.input(cc(64));
+  manager.confirm();
+  manager.setFine(true);
+  manager.input(cc(64));
+  manager.input(cc(74)); // fine: a tenth of the move
+  const fineValue = apply.mock.lastCall[1];
+  expect(fineValue).toBeGreaterThan(0.8);
+  expect(fineValue).toBeLessThan(0.82);
+
+  values.dsf_timbre = 0.3; // the mouse, another control or a preset moves it
+  manager.input(cc(75));
+  expect(apply.mock.lastCall[1]).toBeCloseTo(0.3 + 0.1 / 127, 3);
+});
+
+it("drops soft pickup toward a fine value that something else has replaced", () => {
+  const { manager, apply, values } = setup();
+  manager.open(timbre, "listen");
+  manager.input(cc(64));
+  manager.confirm();
+  manager.setFine(true);
+  manager.input(cc(64));
+  manager.input(cc(65));
+  manager.setFine(false);
+  values.dsf_timbre = 0.2; // changed elsewhere after the fine adjustment
+  manager.input(cc(80));
+  // No pickup wait for the stale 0.801: the control follows its position.
+  expect(apply.mock.lastCall[1]).toBeCloseTo(0.66, 2);
 });

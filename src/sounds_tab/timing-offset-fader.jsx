@@ -1,16 +1,17 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect } from "preact/hooks";
+import { useFrameRedraw } from "../shared/audio/use-sound-session.js";
 import { formatTimingOffset, isTimingOffsetKey, SOUND_TIMING_KEYS, TIMING_OFFSET_LIMITS } from "../shared/audio/engine-timing.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 
 // Redraw when any engine's offset changes: "Off" depends on all four.
 function useTimingOffsets(session) {
-  const [, redraw] = useState(0);
+  const redraw = useFrameRedraw();
   useEffect(() => {
     if (!session) return;
-    const update = event => { if (isTimingOffsetKey(event.detail)) redraw(revision => revision + 1); };
+    const update = event => { if (isTimingOffsetKey(event.detail)) redraw(); };
     session.changes.addEventListener("change", update);
     return () => session.changes.removeEventListener("change", update);
-  }, [session]);
+  }, [session, redraw]);
   return SOUND_TIMING_KEYS.map(key => session?.readParameter(key) ?? 0);
 }
 

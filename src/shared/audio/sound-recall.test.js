@@ -259,3 +259,61 @@ it("applies the other layers of a missing-bank sound while notes are held", asyn
   expect(beginPatch.mock.lastCall[0].output_sample).toBe(true);
   expect(fluid.load).not.toHaveBeenCalled();
 });
+
+function loadingRecall() {
+  const reed = sound("Reed Organ");
+  fluid.engine = { soundfontSource: { name: "Other.sf2" }, selectPreset: vi.fn(),
+    soundfontCache: { keys: [`https://soundfonts.plainsound.org/${reed.soundfont.name}`] } };
+  const load = {};
+  fluid.load.mockImplementation((_source, options) => {
+    load.signal = options.signal;
+    options.onWaitingForSilence();
+    return new Promise(resolve => { load.finish = resolve; });
+  });
+  const beginPatch = vi.fn();
+  const recall = createSoundRecall(() => ({ beginPatch, updateBank: vi.fn(), discardEdits: vi.fn() }));
+  return { reed, load, beginPatch, recall };
+}
+
+it("keeps loading a recalled bank when the Internal Samples instrument changes meanwhile", async () => {
+  const { reed, load, beginPatch, recall } = loadingRecall();
+  const done = recall.recall(reed);
+  await vi.waitFor(() => expect(recall.state.phase).toBe("waiting"));
+  const [, policy, bankReady, mix, recallSignal] = beginPatch.mock.lastCall;
+
+  recall.applyInstrumentChange({ instrument: "piano" });
+  expect(load.signal.aborted).toBe(false);
+  expect(recallSignal.aborted).toBe(true); // the older graph build is superseded
+  const [updates, nextPolicy, nextBankReady, nextMix, nextSignal, scope] = beginPatch.mock.lastCall;
+  expect(updates).toEqual({ instrument: "piano" });
+  expect([nextPolicy, nextBankReady, nextMix, scope]).toEqual([policy, bankReady, mix, undefined]);
+  expect(nextSignal.aborted).toBe(false);
+
+  load.finish({ selectedPreset: { bank: 0, program: 0 } });
+  expect(await done).toBe(true);
+  expect(await bankReady).toBe(true);
+  expect(recall.state.phase).toBe("complete");
+});
+
+it("cancelling a recalled bank also stops the instrument change's build that waits for it", async () => {
+  const { reed, load, beginPatch, recall } = loadingRecall();
+  const done = recall.recall(reed);
+  await vi.waitFor(() => expect(recall.state.phase).toBe("waiting"));
+  recall.applyInstrumentChange({ instrument: "piano" });
+  const [, , bankReady, , signal] = beginPatch.mock.lastCall;
+  recall.cancel();
+  expect(load.signal.aborted).toBe(true);
+  expect(signal.aborted).toBe(true);
+  expect(await bankReady).toBe(false);
+  expect(await done).toBe(false);
+});
+
+it("changes only the sample layer when no recalled bank is loading", () => {
+  const beginPatch = vi.fn();
+  const recall = createSoundRecall(() => ({ beginPatch, discardEdits: vi.fn() }));
+  recall.applyInstrumentChange({ instrument: "piano" });
+  const [updates, , bankReady, mix, signal, scope] = beginPatch.mock.lastCall;
+  expect([updates, bankReady, mix, scope]).toEqual([{ instrument: "piano" }, null, null, "sample"]);
+  recall.applyInstrumentChange({ instrument: "harp" });
+  expect(signal.aborted).toBe(true);
+});

@@ -13,7 +13,7 @@ import {
   getControllerById,
   getTonalPlexusInputMode,
 } from "../shared/controllers/registry.js";
-import { saveControllerPref, saveAnchor } from "../shared/input/controller-anchor.js";
+import { isStockMpeInputZone, mpeInputZoneUpdate, saveControllerPref, saveAnchor } from "../shared/input/controller-anchor.js";
 import { buildControllerPresetAnchorUpdate } from "../shared/controllers/preset-anchors.js";
 import { rememberControllerAnchorForReload } from "../shared/persistence/controller-anchor-reload.js";
 import {
@@ -210,15 +210,21 @@ const MIDIio = (props) => {
         defaultLo: 2,
         defaultHi: 8,
       });
-  const configurableMpeMemberChannels = configurableMpeMemberChannelBounds
-    ? Array.from(
-        {
-          length:
-            configurableMpeMemberChannelBounds.max - configurableMpeMemberChannelBounds.min + 1,
-        },
-        (_, i) => i + configurableMpeMemberChannelBounds.min,
-      )
-    : [];
+  // Without controller-specific bounds, the member channels are every channel
+  // but the manager: 2–16 with manager 1, 1–15 with manager 16, 1–16 when Off.
+  const mpeInputManager = props.settings.midiin_mpe_input_manager_ch ?? "1";
+  const mpeInputManagerConfigurable = !!configurableMpeMemberChannelBounds && !mpeMemberChannelBounds;
+  const configurableMpeMemberChannels = !configurableMpeMemberChannelBounds
+    ? []
+    : mpeInputManagerConfigurable
+      ? Array.from({ length: 16 }, (_, i) => i + 1).filter(ch => String(ch) !== mpeInputManager)
+      : Array.from(
+          {
+            length:
+              configurableMpeMemberChannelBounds.max - configurableMpeMemberChannelBounds.min + 1,
+          },
+          (_, i) => i + configurableMpeMemberChannelBounds.min,
+        );
   const configurableMpeDefaultLo = configurableMpeMemberChannelBounds?.defaultLo ?? 2;
   const configurableMpeDefaultHi = configurableMpeMemberChannelBounds?.defaultHi ?? 8;
   const LINN_BEND_RANGE_SINGLE_DEFAULT = "1/1";
@@ -237,21 +243,14 @@ const MIDIio = (props) => {
       saveControllerPref(null, "midiin_bend_range", LINN_BEND_RANGE_MULTI_DEFAULT);
     }
   };
+  // Channel Per Note: accept the device's channels, whatever its MPE setup,
+  // unless the player has already chosen a zone.
   const applyLinnstrumentMpeDefaults = () => {
-    const currentLo = props.settings.midiin_mpe_lo_ch;
-    const currentHi = props.settings.midiin_mpe_hi_ch;
-    const currentManager = props.settings.midiin_mpe_manager_ch;
-    if (!Number.isFinite(currentLo)) {
-      props.onChange("midiin_mpe_lo_ch", 2);
-      sessionStorage.setItem("midiin_mpe_lo_ch", "2");
-    }
-    if (!Number.isFinite(currentHi) || currentHi === 15) {
-      props.onChange("midiin_mpe_hi_ch", 8);
-      sessionStorage.setItem("midiin_mpe_hi_ch", "8");
-    }
-    if (!currentManager) {
-      props.onChange("midiin_mpe_manager_ch", "1");
-      sessionStorage.setItem("midiin_mpe_manager_ch", "1");
+    if (ctrl?.mpeInputZoneDefault && isStockMpeInputZone(props.settings)) {
+      for (const [key, value] of Object.entries(mpeInputZoneUpdate(ctrl.mpeInputZoneDefault))) {
+        props.onChange(key, value);
+        sessionStorage.setItem(key, String(value));
+      }
     }
     seedLinnstrumentBendRange(LINN_BEND_RANGE_MULTI_DEFAULT);
   };
@@ -280,7 +279,7 @@ const MIDIio = (props) => {
   const applyConfigurableMpeDefaults = () => {
     const currentLo = props.settings.midiin_mpe_lo_ch;
     const currentHi = props.settings.midiin_mpe_hi_ch;
-    const currentManager = props.settings.midiin_mpe_manager_ch;
+    const currentManager = props.settings.midiin_mpe_input_manager_ch;
     const shouldSeedGenericHi =
       !mpeMemberChannelBounds &&
       (currentHi === undefined || currentHi === null || currentHi === 15);
@@ -293,8 +292,8 @@ const MIDIio = (props) => {
       sessionStorage.setItem("midiin_mpe_hi_ch", String(configurableMpeDefaultHi));
     }
     if (!currentManager) {
-      props.onChange("midiin_mpe_manager_ch", "1");
-      sessionStorage.setItem("midiin_mpe_manager_ch", "1");
+      props.onChange("midiin_mpe_input_manager_ch", "1");
+      sessionStorage.setItem("midiin_mpe_input_manager_ch", "1");
     }
   };
   const onLinnstrumentChannelAllocationChange = (nextMode) => {
@@ -522,6 +521,7 @@ const MIDIio = (props) => {
                   <MpeInputSettings
                     settings={props.settings}
                     memberChannels={configurableMpeMemberChannels}
+                    managerChoices={mpeInputManagerConfigurable ? ["1", "16", "off"] : ["1", "16"]}
                     defaultLo={configurableMpeDefaultLo}
                     defaultHi={configurableMpeDefaultHi}
                     onChange={props.onChange}
@@ -1158,6 +1158,7 @@ MIDIio.propTypes = {
     midiin_mpe_lo_ch: PropTypes.number,
     midiin_mpe_hi_ch: PropTypes.number,
     midiin_mpe_manager_ch: PropTypes.string,
+    midiin_mpe_input_manager_ch: PropTypes.string,
     midiin_bend_range: PropTypes.string,
     hakenaudio_x_glide_shaping: PropTypes.number,
     hakenaudio_x_glide_mode: PropTypes.string,

@@ -33,7 +33,12 @@ export function createSoundRecall(getBindings) {
   let selection;
   let state = null;
   let pending = null;
+  // The graph build of the latest patch. A recall's bank load has its own
+  // signal, so a newer graph build (an instrument change) can supersede the
+  // build without cancelling the bank the recall is still loading.
   let lastTransition;
+  // A recalled patch still waiting for its bank: a later build carries the wait.
+  let pendingPatch = null;
   let bankMix;
   let manualProgress = null;
   let revision = 0;
@@ -47,7 +52,9 @@ export function createSoundRecall(getBindings) {
     if (!pending) return;
     const request = pending;
     pending = null;
+    pendingPatch = null;
     request.controller.abort();
+    request.transition?.abort();
     request.finish(false);
     publish({ reference: state?.reference, phase: "cancelled",
       message: quiet ? "" : "SoundFont load cancelled." });
@@ -108,24 +115,31 @@ export function createSoundRecall(getBindings) {
       // Bank readiness can precede installation of the other sound layers.
       // Supersede that graph build even if the earlier bank request finished.
       lastTransition?.abort();
+      lastTransition = null;
+      pendingPatch = null;
       const controller = new AbortController();
-      lastTransition = controller;
       const { signal } = controller;
       let finish;
       const bankReady = needsBank ? new Promise(resolve => { finish = resolve; }) : null;
-      const request = { controller, finish };
+      const request = { controller, finish, transition: null };
       if (bankReady) pending = request;
       const begin = (patchPolicy = policy) => {
         bindings.discardEdits();
         storeSoundPatch(outputs, sound);
-        bindings.beginPatch(outputs, patchPolicy, bankReady, bankMix, signal);
+        lastTransition?.abort();
+        lastTransition = new AbortController();
+        request.transition = lastTransition;
+        if (bankReady && pending === request) pendingPatch = { policy: patchPolicy, bankReady, bankMix: bankMix };
+        bindings.beginPatch(outputs, patchPolicy, bankReady, bankMix, lastTransition.signal);
       };
       try {
         if (!deferPatch) begin();
       } catch (error) {
         if (pending === request) {
           pending = null;
+          pendingPatch = null;
           controller.abort();
+          request.transition?.abort();
           finish(false);
         }
         throw error;
@@ -151,6 +165,7 @@ export function createSoundRecall(getBindings) {
       const complete = (phase, result = {}) => {
         if (!current()) return;
         pending = null;
+        pendingPatch = null;
         request.finish(phase === "complete");
         publish({ reference, phase, ...result });
       };
@@ -233,10 +248,18 @@ export function createSoundRecall(getBindings) {
     applyActiveProgram(value) {
       getBindings().changeFluidProgram(value, patchPolicy());
     },
+    // A new Internal Samples instrument. A bank still loading for a recalled
+    // sound keeps loading: the new graph build takes over the recall's wait for
+    // it, so the recalled sound arrives with the instrument just chosen.
     applyInstrumentChange(updates) {
-      cancel({ quiet: true });
       lastTransition?.abort();
       lastTransition = new AbortController();
+      if (pending && pendingPatch) {
+        pending.transition = lastTransition;
+        const { policy, bankReady, bankMix: mix } = pendingPatch;
+        getBindings().beginPatch(updates, policy, bankReady, mix, lastTransition.signal);
+        return;
+      }
       getBindings().beginPatch(updates, patchPolicy(), null, null, lastTransition.signal, "sample");
     },
     markManualBankSelection() {

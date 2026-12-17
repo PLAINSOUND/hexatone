@@ -382,6 +382,9 @@ export const SETTINGS_REGISTRY = [
   // (manager/global channel per MPE spec), so the default voice range is 2–15.
   { key: "midiin_mpe_lo_ch", tier: "session", type: "int", default: 2 },
   { key: "midiin_mpe_hi_ch", tier: "session", type: "int", default: 15 },
+  // MIDI In's own MPE manager channel: "1", "16" or "off" (every channel is a
+  // member). MPE output keeps midiin_mpe_manager_ch, which it has always used.
+  { key: "midiin_mpe_input_manager_ch", tier: "session", type: "string", default: "1" },
   { key: "midiin_pitchbend_mode", tier: "session", type: "string", default: "recency" },
   { key: "midiin_pressure_mode", tier: "session", type: "string", default: "all" },
   {

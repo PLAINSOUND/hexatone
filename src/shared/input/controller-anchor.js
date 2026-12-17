@@ -391,6 +391,19 @@ export function saveAnchorChannel(controller, channel, settings = null, override
  * @param {object} controller  Registry entry
  * @returns {object}  Partial settings update
  */
+// The zone before anyone changed it: the session default (manager 1, members
+// 2–15) or the earlier LinnStrument menu default (2–8).
+export function isStockMpeInputZone(settings) {
+  const manager = settings?.midiin_mpe_input_manager_ch ?? "1";
+  const lo = settings?.midiin_mpe_lo_ch ?? 2;
+  const hi = settings?.midiin_mpe_hi_ch ?? 15;
+  return manager === "1" && lo === 2 && (hi === 15 || hi === 8);
+}
+
+export function mpeInputZoneUpdate({ manager, lo, hi }) {
+  return { midiin_mpe_input_manager_ch: manager, midiin_mpe_lo_ch: lo, midiin_mpe_hi_ch: hi };
+}
+
 export function loadAnchorSettingsUpdate(controller, settings = null) {
   // When live settings are available, resolve the mode from them (e.g. from
   // midi_passthrough) rather than from the stored active mode, which may
@@ -436,6 +449,12 @@ export function loadAnchorSettingsUpdate(controller, settings = null) {
     // Single-channel controllers must actively clear any stale anchor-channel
     // state left by a previously connected multichannel controller.
     update.midiin_anchor_channel = 1;
+  }
+
+  // A controller's preferred MPE input zone replaces only a stock zone, so a
+  // zone the player has set stays as it is.
+  if (controller.mpeInputZoneDefault && isStockMpeInputZone(settings)) {
+    Object.assign(update, mpeInputZoneUpdate(controller.mpeInputZoneDefault));
   }
 
   // Auto-apply fixed MPE voice channel range for controllers that define one.

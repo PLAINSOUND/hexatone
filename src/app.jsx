@@ -13,7 +13,7 @@ import { useDisplayTooltips } from "./shared/ui/display-tooltips.js";
 import { adjacentRecord, canvasControls, snapBinding } from "./shared/input/workspace-bindings.js";
 import { orderedLibrary } from "./shared/persistence/library-order.js";
 import { builtinTunings } from "./hexatone_tab/preset-tunings/index.js";
-import { loadUserTunings } from "./hexatone_tab/user-tunings.js";
+import { cachedUserTunings } from "./hexatone_tab/user-tunings.js";
 import { handleSidebarMenuClick } from "./shared/ui/sidebar-menu-focus.js";
 import { useBoundEngineSwitches } from "./shared/audio/use-bound-engine-switches.js";
 import { useKeybindings } from "./shared/input/use-keybindings.js";
@@ -4733,11 +4733,13 @@ const App = () => {
       const builtin = group === "builtin";
       const records = builtin
         ? builtinTunings
-        : orderedLibrary("tunings", loadUserTunings());
+        : orderedLibrary("tunings", cachedUserTunings());
       const index = group === activeSource ? records.findIndex(record => record.name === activePresetName) : -1;
       const target = action === "step" ? adjacentRecord(records, index, value) : records.find(record => record.name === value);
       if (!target || (isPresetDirty && target !== records[index] && !window.confirm("Discard current unsaved tuning?"))) return;
-      (builtin ? onLoadBuiltinPreset : onLoadCustomPreset)(target);
+      // The cached library stays read-only; the loaded tuning gets its own copy.
+      if (builtin) onLoadBuiltinPreset(target);
+      else onLoadCustomPreset(structuredClone(target));
     },
   });
   keybindingsRef.current = keybindings;
@@ -5568,16 +5570,14 @@ const App = () => {
   const hakenOutput = hakenRawPorts?.output ?? null;
   useEffect(() => {
     if (!hakenOutput) return;
-    const managerChannel = Math.max(
-      1,
-      Math.min(16, parseInt(settings.midiin_mpe_manager_ch ?? 1, 10) || 1),
-    );
+    // The Continuum needs a manager channel; Off falls back to channel 1.
+    const managerChannel = Math.max(1, Math.min(16, parseInt(settings.midiin_mpe_input_manager_ch, 10) || 1));
     loadHakenController().then(({ sendHakenMpeConfig }) => {
       sendHakenMpeConfig(hakenOutput, managerChannel, {
         bendRange: 96,
       });
     });
-  }, [hakenOutId, hakenOutput, settings.midiin_mpe_manager_ch]);
+  }, [hakenOutId, hakenOutput, settings.midiin_mpe_input_manager_ch]);
 
   // Color settings: only the color fields. Changes here update the live Keys
   // instance imperatively (via updateColors) without reconstructing it.

@@ -3,13 +3,12 @@ import { layerSwitches } from "../audio/layer-switches.js";
 import { masterVolume, masterMute, readMasterOutput, setMasterOutput } from "../audio/master-output.js";
 import { midiSettingBindings, readMidiBindingSetting } from "./midi-setting-bindings.js";
 import { adjacentRecord, bindingMenuNames, menuTargets } from "./workspace-bindings.js";
-import { orderedLibrary } from "../persistence/library-order.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
 import { controlKeepsKey, trackFocusOrigin } from "../ui/canvas-keyboard-focus.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { createKeybindings, isEngineBinding, isKeyboardSwitchKey, midiBindingInput, resetKeybindingSelection } from "./keybindings.js";
 import { restoresOnReload } from "../persistence/restore-preferences.js";
-import { BUILTIN_USER_SOUNDS, findSound, restoreSelection, loadUserSounds } from "../persistence/user-sounds.js";
+import { BUILTIN_USER_SOUNDS, cachedUserSounds, findSound, orderedUserSounds, restoreSelection } from "../persistence/user-sounds.js";
 
 export function useKeybindings(session, settings, midi, midiTick, recall, setEngine, workspace) {
   const controls = useRef(workspace);
@@ -43,7 +42,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     }
     if (id.startsWith("recall:canvas:")) return controls.current.canvas[id.slice("recall:canvas:".length)]?.();
     if (id.startsWith("recall:step:sound:")) {
-      const sounds = orderedLibrary("sounds", loadUserSounds());
+      const sounds = orderedUserSounds();
       const records = [...BUILTIN_USER_SOUNDS, ...sounds];
       const current = findSound(restoreSelection(sounds).selection, sounds);
       return recall.recall(adjacentRecord(records, records.indexOf(current), id.split(":").at(-1)));
@@ -62,7 +61,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
     }
     const builtIn = id.startsWith("recall:builtin:");
     const name = id.slice(builtIn ? "recall:builtin:".length : "recall:user:".length);
-    const record = (builtIn ? BUILTIN_USER_SOUNDS : loadUserSounds()).find(sound => sound.name === name);
+    const record = (builtIn ? BUILTIN_USER_SOUNDS : cachedUserSounds()).find(sound => sound.name === name);
     if (record) recall.recall(record);
   }, id =>
     isSoundSelector(id) ? controls.current.selectSoundOption(id) :

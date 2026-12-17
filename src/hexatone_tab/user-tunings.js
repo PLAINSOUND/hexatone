@@ -28,6 +28,18 @@ export function loadUserTunings() {
   }
 }
 
+// Tuning bindings step through the library during performance. Keep the
+// normalized records while the stored text is unchanged; comparing the text
+// also catches writes that bypass saveUserTunings. Read-only: copy a record
+// before it becomes live settings.
+let tuningCache = { raw: undefined, records: [] };
+export function cachedUserTunings() {
+  let raw;
+  try { raw = localStorage.getItem(USER_TUNINGS_STORAGE_KEY); } catch { return []; }
+  if (raw !== tuningCache.raw) tuningCache = { raw, records: loadUserTunings() };
+  return tuningCache.records;
+}
+
 // Panels that keep a copy of the library reload it when another panel saves,
 // for example when the MIDI tab saves a filter into a user tuning.
 const libraryChanges = new EventTarget();

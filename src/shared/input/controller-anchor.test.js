@@ -858,3 +858,23 @@ describe("LinnStrument first-connect defaults", () => {
     expect(prefs.midiin_mpe_input).toBe(false);
   });
 });
+
+describe("LinnStrument MPE input zone", () => {
+  const linn = getControllerById("linnstrument");
+  it("accepts every channel with no manager when the zone is still stock", () => {
+    for (const zone of [{}, { midiin_mpe_input_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 },
+      { midiin_mpe_input_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 8 }]) {
+      expect(loadAnchorSettingsUpdate(linn, { midi_passthrough: true, ...zone }))
+        .toMatchObject({ midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });
+    }
+  });
+  it("keeps a zone the player has set", () => {
+    const update = loadAnchorSettingsUpdate(linn, { midi_passthrough: true,
+      midiin_mpe_input_manager_ch: "16", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 10 });
+    expect(update).not.toHaveProperty("midiin_mpe_input_manager_ch");
+    expect(update).not.toHaveProperty("midiin_mpe_lo_ch");
+  });
+  it("never touches the MPE output manager channel", () => {
+    expect(loadAnchorSettingsUpdate(linn, { midi_passthrough: true })).not.toHaveProperty("midiin_mpe_manager_ch");
+  });
+});

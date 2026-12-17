@@ -39,7 +39,21 @@ export function createBindingRouter(apply, read) {
   const heldSnapshots = new Map();
   let fine = false;
   const positions = new Map();
+  // binding → { raw, applied }: the unsnapped fine-adjusted value and the value
+  // it applied, so a change from elsewhere can be recognised.
   const fineValues = new Map();
+  // A fine adjustment continues only while its value still stands. The mouse,
+  // another control or a preset changing the parameter ends it, so the next
+  // move starts from the current value instead of jumping back.
+  const currentFine = (binding, target) => {
+    const entry = fineValues.get(binding);
+    if (!entry || entry.applied == null) return entry ?? null;
+    const tolerance = Math.max((target.step || 0) / 2, Math.abs(entry.applied) * 1e-9, 1e-9);
+    if (Math.abs(read(target.id) - entry.applied) <= tolerance) return entry;
+    fineValues.delete(binding);
+    handoffs.delete(binding);
+    return null;
+  };
   const handoffs = new WeakMap();
   const index = bindings => {
     routes = new Map();
@@ -121,10 +135,12 @@ export function createBindingRouter(apply, read) {
         }
         const partials = binding.curve === "partials" && target.id === "dsf_partials" && source.type === "CC" && mode !== "toggle";
         let raw = mappedValue(ratio, low, high, partials);
-        if (source.type === "CC" && (mode === "linear" || mode === "reverse")) {
+        const linearCC = source.type === "CC" && (mode === "linear" || mode === "reverse");
+        const fineEntry = linearCC ? currentFine(binding, target) : null;
+        if (linearCC) {
           const span = (high - low) * (mode === "reverse" ? -1 : 1);
           if (fine) {
-            const start = fineValues.get(binding) ?? read(target.id);
+            const start = fineEntry?.raw ?? read(target.id);
             const delta = (value - (previous ?? value)) * (centered ? 1.27 : 1);
             const ticks = Math.round(delta * 127) * Math.sign(span);
             let adjustment = delta * span / 10;
@@ -132,16 +148,16 @@ export function createBindingRouter(apply, read) {
             else if (partials) adjustment = ticks;
             else if (target.id === masterVolume) adjustment = ticks / 10;
             raw = Math.max(Math.min(low, high), Math.min(Math.max(low, high), start + adjustment));
-            fineValues.set(binding, raw);
+            fineValues.set(binding, { raw });
             handoffs.delete(binding);
           } else {
             const before = scale(previous ?? value);
             const previousRaw = mappedValue(mode === "reverse" ? 1 - before : before, low, high, partials);
             const tolerance = (target.step || 0) / 2 + 1e-10;
             const pickup = usesSoftPickup(binding);
-            const held = bipolar ? read(target.id) : fineValues.get(binding);
+            const held = bipolar ? read(target.id) : fineEntry?.raw;
             let handoff = handoffs.get(binding);
-            if (bipolar && pickup && fineValues.has(binding)) {
+            if (bipolar && pickup && fineEntry) {
               handoff = { last: held, direction: 0 };
               handoffs.set(binding, handoff);
             }
@@ -175,7 +191,7 @@ export function createBindingRouter(apply, read) {
                 raw += handoff.offset * remaining;
                 handoff.last = raw;
               } else handoffs.delete(binding);
-            } else if (pickup && (bipolar || fineValues.has(binding)) &&
+            } else if (pickup && (bipolar || fineEntry) &&
               (held < Math.min(previousRaw, raw) - tolerance || held > Math.max(previousRaw, raw) + tolerance)) continue;
           }
           if (!fine) fineValues.delete(binding);
@@ -184,7 +200,10 @@ export function createBindingRouter(apply, read) {
           raw = Math.max(Math.min(low, high), Math.min(Math.max(low, high), Math.round(raw)));
         const step = target.step || dsfEnvelopeStep(raw);
         const snapped = target.min + Math.round((raw - target.min) / step) * step;
-        apply(target.id, Math.max(target.min, Math.min(target.max, target.id === masterVolume ? Number(snapped.toFixed(1)) : snapped)));
+        const applied = Math.max(target.min, Math.min(target.max, target.id === masterVolume ? Number(snapped.toFixed(1)) : snapped));
+        apply(target.id, applied);
+        const entry = fineValues.get(binding);
+        if (entry) entry.applied = applied;
       }
       return true;
     },

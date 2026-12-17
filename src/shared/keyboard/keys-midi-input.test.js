@@ -10475,3 +10475,34 @@ describe("LinnStrument 2D attack waits for the first finger position", () => {
     expect(makeHex).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("MIDI In MPE manager channel", () => {
+  function setup(zone) {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({
+      addListener: vi.fn((eventName, maybeOptions, maybeHandler) => {
+        listeners[eventName] = typeof maybeOptions === "function" ? maybeOptions : maybeHandler;
+      }),
+      removeListener: vi.fn(),
+      name: "Roger Linn Design LinnStrument 128",
+    });
+    const hexOn = vi.fn((coords) => ({ coords, cents: 0, _baseCents: 0, noteOn: vi.fn(), noteOff: vi.fn(), release: false }));
+    const keys = createKeys({ midiin_device: "input-1", midi_passthrough: true, ...zone },
+      { layoutMode: "sequential", mpeInput: true }, { makeHex: hexOn, rememberControllerState: vi.fn() });
+    keys.hexOn = hexOn;
+    return { listeners, hexOn, keys };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("plays notes on every channel when the manager is Off and members are 1–16", () => {
+    const { listeners, hexOn } = setup({ midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });
+    for (const channel of [1, 2, 9, 16]) listeners.noteon(makeMidiEvent(60, channel));
+    expect(hexOn).toHaveBeenCalledTimes(4);
+  });
+
+  it("follows MIDI In's own manager, not MPE output's", () => {
+    const { keys } = setup({ midiin_mpe_input_manager_ch: "16", midiin_mpe_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 });
+    expect(keys._acceptsMpeInputChannel(16, { includeManager: true })).toBe(true);
+    expect(keys._acceptsMpeInputChannel(1, { includeManager: true })).toBe(false);
+  });
+});

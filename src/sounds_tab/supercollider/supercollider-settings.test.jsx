@@ -1,5 +1,5 @@
 import { createLayerSwitches } from "../../shared/audio/layer-switches.js";
-import { act, fireEvent, render, screen } from "@testing-library/preact";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMixerParameter } from "../../shared/audio/sound-mixer.js";
 import { useSoundSession } from "../../shared/audio/use-sound-session.js";
@@ -25,7 +25,7 @@ describe("SuperCollider scsynth settings", () => {
     expect(sessionStorage.getItem("hexatone_bridge_token:wss://127.0.0.1:8090")).toBe(token);
     expect(onChange).not.toHaveBeenCalled();
   });
-  it("shows a layer mute while preserving its editable level", () => {
+  it("shows a layer mute while preserving its editable level", async () => {
     const switches = createLayerSwitches();
     switches.set(0, false);
     render(<SuperColliderSettings settings={{ output_osc: true, osc_local: true }}
@@ -33,12 +33,12 @@ describe("SuperCollider scsynth settings", () => {
     const slider = screen.getByRole("slider", { name: "Pluck volume" });
     expect(screen.getByText("Pluck (muted)")).toBeTruthy();
     fireEvent.keyDown(slider, { key: "End" });
-    expect(slider.getAttribute("aria-valuetext")).toBe("1.00, muted");
+    await waitFor(() => expect(slider.getAttribute("aria-valuetext")).toBe("1.00, muted"));
     act(() => switches.set(0, true));
     expect(screen.getByText("Pluck")).toBeTruthy();
     expect(slider.getAttribute("aria-valuenow")).toBe("1");
   });
-  it("greys layer labels at zero and restores them immediately above zero", () => {
+  it("greys layer labels at zero and restores them on the next frame above zero", async () => {
     render(<SuperColliderSettings
       settings={{ output_osc: true, osc_local: true }} onChange={vi.fn()}
       onOscLayerVolumeChange={vi.fn()}
@@ -48,10 +48,10 @@ describe("SuperCollider scsynth settings", () => {
       const slider = screen.getByRole("slider", { name: `${name} volume` });
       expect(label.classList.contains("scsynth-layer-label--muted")).toBe(false);
       fireEvent.keyDown(slider, { key: "Home" });
-      expect(label.classList.contains("scsynth-layer-label--muted")).toBe(true);
+      await waitFor(() => expect(label.classList.contains("scsynth-layer-label--muted")).toBe(true));
       expect(label.closest("label").querySelector(".settings-form__range-value").textContent.trim()).toBe("Off");
       fireEvent.keyDown(slider, { key: "ArrowRight" });
-      expect(label.classList.contains("scsynth-layer-label--muted")).toBe(false);
+      await waitFor(() => expect(label.classList.contains("scsynth-layer-label--muted")).toBe(false));
     }
   });
   it("places live controller brightness above release and sends fader input without changing settings", () => {

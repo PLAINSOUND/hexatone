@@ -508,7 +508,7 @@ describe("Haken Continuum config", () => {
     };
     settings = {
       ...settings,
-      midiin_mpe_manager_ch: 3,
+      midiin_mpe_input_manager_ch: "16",
     };
 
     render(<App />);
@@ -517,12 +517,12 @@ describe("Haken Continuum config", () => {
       expect(output.sendControlChange).toHaveBeenCalled();
     });
 
-    expect(output.sendControlChange).toHaveBeenCalledWith(101, 0, { channels: 3 });
-    expect(output.sendControlChange).toHaveBeenCalledWith(100, 0, { channels: 3 });
-    expect(output.sendControlChange).toHaveBeenCalledWith(6, 96, { channels: 3 });
-    expect(output.sendControlChange).toHaveBeenCalledWith(38, 0, { channels: 3 });
-    expect(output.sendControlChange).toHaveBeenCalledWith(101, 127, { channels: 3 });
-    expect(output.sendControlChange).toHaveBeenCalledWith(100, 127, { channels: 3 });
+    expect(output.sendControlChange).toHaveBeenCalledWith(101, 0, { channels: 16 });
+    expect(output.sendControlChange).toHaveBeenCalledWith(100, 0, { channels: 16 });
+    expect(output.sendControlChange).toHaveBeenCalledWith(6, 96, { channels: 16 });
+    expect(output.sendControlChange).toHaveBeenCalledWith(38, 0, { channels: 16 });
+    expect(output.sendControlChange).toHaveBeenCalledWith(101, 127, { channels: 16 });
+    expect(output.sendControlChange).toHaveBeenCalledWith(100, 127, { channels: 16 });
   });
 });
 
