@@ -405,7 +405,7 @@ describe("Keys MIDI input integration", () => {
       const cc = (number, value) => listeners.controlchange({ message: { channel: 1, dataBytes: [number, value] } });
       const voice = () => synth.makeHex.mock.results.at(-1).value;
       const playKey = () => { keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() }); keys.onKeyUp({ code: "KeyH" }); };
-      return { keys, cc, voice, playKey };
+      return { keys, cc, voice, playKey, listeners };
     };
 
     const ends = {
@@ -447,6 +447,53 @@ describe("Keys MIDI input integration", () => {
         t.keys.latchTakesPedal = null;
         t.cc(64, 127);
         expect(t.keys.state.sustain).toBe(true);
+      } finally { t.keys.deconstruct(); }
+    });
+
+    it("ends a pedal held when it was bound to the SUSTAIN latch with its own release", () => {
+      const t = setup();
+      const forward = vi.spyOn(t.keys, "_passthroughCC");
+      try {
+        t.cc(64, 127);
+        t.playKey();
+        t.keys.latchTakesPedal = () => true;
+        t.cc(64, 0);
+        expect(t.voice().noteOff).toHaveBeenCalledOnce();
+        expect(t.keys.state.sustain).toBe(false);
+        expect(forward).toHaveBeenCalledWith(64, 0);
+        // From now on the pedal belongs to its binding.
+        t.cc(64, 127);
+        expect(t.keys.state.sustain).toBe(false);
+      } finally { t.keys.deconstruct(); }
+    });
+
+    it("lets a held pedal's release end it before CC learning takes the message", () => {
+      const t = setup();
+      try {
+        t.cc(64, 127);
+        t.playKey();
+        const learned = vi.fn();
+        t.keys.setMidiCcLearnMode(true, learned);
+        t.cc(64, 0);
+        expect(learned).toHaveBeenCalledWith(64, 1, 0);
+        expect(t.voice().noteOff).toHaveBeenCalledOnce();
+        expect(t.keys.state.sustain).toBe(false);
+      } finally { t.keys.deconstruct(); }
+    });
+
+    it("keeps sustain until every channel's pedal is up", () => {
+      const t = setup();
+      const ccOn = (channel, value) => t.listeners.controlchange({ message: { channel, dataBytes: [64, value] } });
+      try {
+        ccOn(1, 127);
+        ccOn(2, 127);
+        t.playKey();
+        ccOn(1, 0);
+        expect(t.keys.state.sustain).toBe(true);
+        expect(t.voice().noteOff).not.toHaveBeenCalled();
+        ccOn(2, 0);
+        expect(t.keys.state.sustain).toBe(false);
+        expect(t.voice().noteOff).toHaveBeenCalledOnce();
       } finally { t.keys.deconstruct(); }
     });
 

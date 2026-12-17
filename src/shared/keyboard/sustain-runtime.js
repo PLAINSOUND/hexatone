@@ -1,5 +1,8 @@
 // Sustain has one owner: this module. Each source changes only its own flag:
-//   - the MIDI sustain pedal (CC64 at 64 or more; Exquis sends CC64 too): keys._midiSustainActive
+//   - MIDI sustain pedals (CC64 at 64 or more; the Exquis sustain CC stands for
+//     CC64): keys._midiPedals, one entry per held pedal, keyed by input, channel
+//     and the CC as sent, so each release ends exactly the press it made.
+//     keys._midiSustainActive mirrors whether any is held.
 //   - the Space pedal: state.spaceSustainHeld
 //   - the SUSTAIN latch (button, Shift+Space or a binding): state.latch
 // Sustain is on while any source holds, and the sustained voices are released
@@ -26,11 +29,37 @@ export function holdSustain(keys) {
   publish(keys);
 }
 
-export function setMidiPedal(keys, down) {
-  if (!!keys._midiSustainActive === down) return;
-  keys._midiSustainActive = down;
-  if (down) holdSustain(keys);
+export const midiPedalId = (port, channel, cc) => `${port}|${channel}|${cc}`;
+
+function midiPedals(keys) {
+  keys._midiPedals ??= new Set();
+  return keys._midiPedals;
+}
+
+export function midiPedalHeld(keys, id) {
+  return midiPedals(keys).has(id);
+}
+
+function updateMidiPedals(keys, change) {
+  const pedals = midiPedals(keys);
+  const wasHeld = pedals.size > 0;
+  change(pedals);
+  keys._midiSustainActive = pedals.size > 0;
+  if (keys._midiSustainActive === wasHeld) return;
+  if (keys._midiSustainActive) holdSustain(keys);
   else settleSustain(keys);
+}
+
+export function setMidiPedal(keys, down, id = "zone") {
+  updateMidiPedals(keys, pedals => (down ? pedals.add(id) : pedals.delete(id)));
+}
+
+// Ends held pedals whose id starts with prefix (all when omitted): a reset,
+// or an input that is gone.
+export function releaseMidiPedals(keys, prefix = "") {
+  updateMidiPedals(keys, pedals => {
+    for (const id of [...pedals]) if (id.startsWith(prefix)) pedals.delete(id);
+  });
 }
 
 // Space up frees Shift-latched notes into whatever sustain remains, as

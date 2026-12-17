@@ -3,7 +3,7 @@
 // current controller/sequential mapping rules, and drives note-on/note-off
 // lifecycle updates. It does not derive tuning or modulation history state.
 
-import { setMidiPedal } from "./sustain-runtime.js";
+import { releaseMidiPedals } from "./sustain-runtime.js";
 import { notes } from "../input/played-notes.js";
 import { usesPerChannelPitchBend } from "../input/expression-routing.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
@@ -813,7 +813,7 @@ export function allnotesOff({ disconnect = false } = {}) {
     for (const hex of midiHexes) this.hexOff(hex.coords);
     // The lost pedal ends like a pedal-up: other voices it held are released
     // unless Space or the latch still holds them.
-    setMidiPedal(this, false);
+    releaseMidiPedals(this);
   }
   flushAllPendingRasterReleases(this);
   this._retuneGlides.clear();

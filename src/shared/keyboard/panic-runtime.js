@@ -65,6 +65,7 @@ export function panic(keys) {
   // Sustain restarts from nothing: a pedal whose release was lost must not
   // keep holding notes after PANIC. The next pedal message sets it again.
   keys.state.sustain = false;
+  keys._midiPedals?.clear();
   keys._midiSustainActive = false;
   keys.state.spaceSustainHeld = false;
   keys.state.latch = false;

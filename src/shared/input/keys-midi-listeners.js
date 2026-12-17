@@ -17,7 +17,7 @@ import { debugEnabled, debugLog } from "../../debug/logging.js";
 import { nativeMidiInput, subscribeMidiInput } from "../midi/midi-input-dispatcher.js";
 import { allowsContinuumPerformanceCC } from "../controllers/continuum-cc-policy.js";
 import { withMidiJitterInput } from "../../debug/midi-jitter.js";
-import { setMidiPedal } from "../keyboard/sustain-runtime.js";
+import { midiPedalHeld, midiPedalId, releaseMidiPedals, setMidiPedal } from "../keyboard/sustain-runtime.js";
 import {
   appendPersistedMidiRestoreDiagnostic,
   isMidiRestoreDiagnosticsEnabled,
@@ -861,6 +861,12 @@ export function setupMidiInput() {
             const hakenMpePlusInputActive = isHakenMpePlusInputActive.call(this);
             if (this.controller?.id === "hakenaudio" && HAKEN_IGNORED_TEST_CCS.has(cc)) return;
             if (this._midiLearnCcCallback) {
+              // A pedal held before learning started still ends with its release.
+              const heldPedal = midiPedalId(this.settings.midiin_device, e.message.channel, cc);
+              if (value < 64 && midiPedalHeld(this, heldPedal)) {
+                this._passthroughCC(64, value);
+                setMidiPedal(this, false, heldPedal);
+              }
               this._midiLearnCcCallback(cc, e.message.channel, value);
               this._midiLearnCcCallback = null;
               return;
@@ -901,8 +907,11 @@ export function setupMidiInput() {
               if (cc === (this.settings.exquis_sustain_cc ?? 33)) cc = 64;
             }
             // A pedal bound to the SUSTAIN latch toggles the latch through its
-            // binding instead: it neither sustains nor reaches the outputs.
-            if (cc === 64 && this.latchTakesPedal?.(this.settings.midiin_device, e.message.channel, sentCC)) return;
+            // binding instead: it neither sustains nor reaches the outputs. A
+            // pedal already held when it was bound still ends natively.
+            const pedalId = midiPedalId(this.settings.midiin_device, e.message.channel, sentCC);
+            if (cc === 64 && !midiPedalHeld(this, pedalId) &&
+                this.latchTakesPedal?.(this.settings.midiin_device, e.message.channel, sentCC)) return;
 
             if (hakenMpePlusInputActive && cc === 87) {
               this._hakenMpePlusLsbByChannel.set(e.message.channel, value);
@@ -974,7 +983,7 @@ export function setupMidiInput() {
             } else if (cc === 64) {
               // Sustain pedal: down from 64, as on a switch pedal. A
               // continuous pedal's small release values count as up.
-              setMidiPedal(this, value >= 64);
+              setMidiPedal(this, value >= 64, pedalId);
             } else if (cc === 66) {
               // Sostenuto — stub; full implementation in a later step
             } else if (cc === 67) {
@@ -983,8 +992,8 @@ export function setupMidiInput() {
               // All Sound Off / All Notes Off
               this.allnotesOff();
             } else if (cc === 121) {
-              // Reset All Controllers
-              setMidiPedal(this, false);
+              // Reset All Controllers: this channel's pedals are up.
+              releaseMidiPedals(this, midiPedalId(this.settings.midiin_device, e.message.channel, ""));
             } else if (cc === 1) {
               // Mod Wheel is zone-wide for every controller. Optional Eagan
               // Brightness mirroring is handled independently by passthroughCC.
