@@ -14,7 +14,9 @@
  * Opening the file's selected items is a separate step (openWorkspaceSelection).
  */
 import { checkFileType, WORKSPACE_FILE } from "../persistence/file-types.js";
-import { addToLibrary, isReservedName, parseLibraryValue, readFileText } from "../persistence/library-io.js";
+import {
+  addToLibrary, isNumberedCopyName, isReservedName, parseLibraryValue, readFileText,
+} from "../persistence/library-io.js";
 import { MAX_TEXT_BATCH_BYTES } from "../persistence/import-limits.js";
 import { WORKSPACE_AREAS, countsText } from "./workspace-export.js";
 import { holdLibraryChanges } from "../persistence/library-changes.js";
@@ -76,35 +78,41 @@ const fileForm = (library, record) => {
   } catch { return null; }
 };
 
-// Whether `name` is `base` as an earlier import may have renamed it (see
-// uniqueLibraryName): "Alpha 2", "Pelog 12 (2)", "Default 6" for "Default 5",
-// or a shortened stem with a number when `base` and the number did not fit.
-const COPY_NUMBER = /^(.*?)\s+(?:\d+|\(\d+\))$/;
-function renamedFrom(name, base, maxLength = Infinity) {
-  const stem = name.match(COPY_NUMBER)?.[1];
-  if (!stem) return false;
-  if (stem === base || base.match(COPY_NUMBER)?.[1] === stem) return true;
-  const ending = name.length - stem.length;
-  return base.length + ending > maxLength && base.startsWith(stem);
+// A record's content as a file, under one fixed name so that a renamed copy
+// compares equal. Each record is read once per library: a large library is
+// compared without serializing its items again for every incoming record.
+const COMPARISON_NAME = "Hexatone comparison";
+const contentForms = new WeakMap();
+function contentForm(library, record) {
+  let forms = contentForms.get(record);
+  if (!forms) contentForms.set(record, forms = new Map());
+  if (!forms.has(library)) forms.set(library, fileForm(library, { ...record, name: COMPARISON_NAME }));
+  return forms.get(library);
 }
 
 /**
  * Imported records already in the library: `[{ record, as }]`, where `as` is
- * the library item's name. A record matches an item with its name and the
- * same content, or, failing that, an item with the same content under a name
- * an earlier import gave it ("Alpha 2" for "Alpha"), so importing a file
- * again adds nothing. Each library item answers one record.
+ * the library item's name. A record matches the item with its name and the
+ * same content. When that name is taken by other content, an earlier import
+ * may have numbered the record ("Alpha 2" for "Alpha"): an item with the same
+ * content under a name the import could have given matches instead, so
+ * importing a file again adds nothing. A free name is never matched to a
+ * numbered item: "Pelog 13" is not "Pelog 12". Each item answers one record.
  */
 function alreadyPresent(library, existing, records) {
+  const byName = new Map(existing.map((record) => [record.name, record]));
+  const options = { maxLength: library.maxLength, fallback: library.fallback, reserved: library.reserved ?? [],
+    taken: new Set(byName.keys()) };
   const used = new Set();
   const matches = [];
   for (const record of records) {
-    const form = fileForm(library, record);
+    const exact = byName.get(record.name);
+    if (!exact) continue;
+    const form = contentForm(library, record);
     if (form === null) continue;
-    const same = (item) => !used.has(item) && fileForm(library, { ...item, name: record.name }) === form;
-    const exact = existing.find((item) => item.name === record.name);
-    const match = exact && same(exact) ? exact
-      : existing.find((item) => item !== exact && renamedFrom(item.name, record.name, library.maxLength) && same(item));
+    const same = (item) => !used.has(item) && contentForm(library, item) === form;
+    const match = same(exact) ? exact
+      : existing.find((item) => item !== exact && isNumberedCopyName(item.name, record.name, options) && same(item));
     if (!match) continue;
     used.add(match);
     matches.push({ record, as: match.name });
@@ -328,7 +336,9 @@ export function replaceLosses(plan) {
 }
 
 /**
- * Saves every library the plan changes, together. Panels hear of the
+ * Saves every library the plan changes, together, and returns the report:
+ * `{ text, problem }`, problem naming order settings that could not be
+ * stored (the libraries are imported regardless). Panels hear of the
  * changes once, after the last save. On a storage error, each library
  * already saved gets its previous stored text back, checked by reading it
  * again, and the error is thrown: it says whether the libraries are as they
@@ -341,6 +351,7 @@ export function commitWorkspaceImport(plan, source) {
   const previous = Object.fromEntries(changing.filter((section) => STORE[section.id].key)
     .map((section) => [section.id, localStorage.getItem(STORE[section.id].key)]));
   const done = [];
+  const orderFailed = [];
   const hold = holdLibraryChanges();
   try {
     for (const section of changing) {
@@ -348,7 +359,8 @@ export function commitWorkspaceImport(plan, source) {
       done.push(section.id);
     }
     // A preference beside the libraries: written once every library is saved.
-    for (const section of changing) if (section.useOrder) saveLibraryOrder(section.id, section.order);
+    for (const section of changing)
+      if (section.useOrder && !saveLibraryOrder(section.id, section.order)) orderFailed.push(section.id);
   } catch (error) {
     const notRestored = done.reverse().filter((id) => !restore(STORE[id].key, previous[id]));
     const reason = /quota/i.test(String(error?.name) + String(error?.message))
@@ -361,8 +373,16 @@ export function commitWorkspaceImport(plan, source) {
   } finally {
     hold.release();
   }
-  return importWorkspaceReport(plan);
+  const failed = changing.filter((section) => orderFailed.includes(section.id));
+  return {
+    text: importWorkspaceReport(plan, { orderFailed }),
+    problem: failed.length ? `Imported, but the order setting could not be saved: ${
+      failed.map((section) => `${section.plural} (${orderLabel(section.order)})`).join(", ")}. ` +
+      "The items are in the file's order; choose the setting in the library's order control." : "",
+  };
 }
+
+const orderLabel = (order) => (order === "custom" ? "custom" : "A–Z");
 
 // Writes back a library's previous stored text and reads it again: true when
 // storage holds exactly what it held before the import.
@@ -376,7 +396,8 @@ function restore(key, text) {
   }
 }
 
-export function importWorkspaceReport(plan) {
+/** orderFailed: ids of libraries whose order setting could not be stored. */
+export function importWorkspaceReport(plan, { orderFailed = [] } = {}) {
   const imported = plan.sections.filter((section) => section.mode !== "skip");
   const counts = imported.map((section) => ({ count: section.added.length, plural: section.plural }));
   const anyAdded = counts.some(({ count }) => count > 0);
@@ -387,8 +408,8 @@ export function importWorkspaceReport(plan) {
   if (unchanged.length) parts.push(`Already present: ${countsText(unchanged)}.`);
   const replaced = imported.filter((section) => section.mode === "replace").map((section) => section.plural);
   if (replaced.length) parts.push(`Replaced: ${replaced.join(", ")}.`);
-  const ordered = imported.filter((section) => section.useOrder)
-    .map((section) => `${section.plural} (${section.order === "custom" ? "custom" : "A–Z"})`);
+  const ordered = imported.filter((section) => section.useOrder && !orderFailed.includes(section.id))
+    .map((section) => `${section.plural} (${orderLabel(section.order)})`);
   if (ordered.length) parts.push(`Order as in the file: ${ordered.join(", ")}.`);
   const renamed = imported.flatMap((section) => section.renamed);
   if (renamed.length) parts.push(`Renamed: ${renamed.map(({ from, to }) => `${from} → ${to}`).join(", ")}.`);

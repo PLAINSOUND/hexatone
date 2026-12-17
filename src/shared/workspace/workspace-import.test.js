@@ -147,15 +147,41 @@ describe("planning an import", () => {
 
   it("reuses a renamed copy only when its content matches and its name is a copy of that name", () => {
     saveUserTunings([tuning("Alpha", ["3/2", "2/1"]), tuning("Alpha 2", ["7/4", "2/1"]), tuning("Alpha Beta", ["5/4", "2/1"]),
-      tuning("Pelog 12 (2)", ["9/8", "2/1"])]);
+      tuning("Pelog 12", ["4/3", "2/1"]), tuning("Pelog 12 (2)", ["9/8", "2/1"])]);
     const sections = { tunings: { records: [tuningFileRecord(tuning("Alpha", ["5/4", "2/1"])),
       tuningFileRecord(tuning("Alpha B", ["7/4", "2/1"])), tuningFileRecord(tuning("Pelog 12", ["9/8", "2/1"]))], selected: null } };
     const tunings = planWorkspaceImport(workspace(sections), source()).sections[0];
     // "Alpha 2" has other content; "Alpha Beta" has the content but is not a copy name.
-    // "Alpha 2" is not a shortened "Alpha B": tuning names have no length limit.
+    // "Alpha B" is free here, so nothing numbered is looked for.
     expect(tunings.reused).toEqual([{ from: "Pelog 12", to: "Pelog 12 (2)" }]);
     expect(tunings.renamed).toEqual([{ from: "Alpha", to: "Alpha 3" }]);
     expect(tunings.added.map((record) => record.name)).toEqual(["Alpha 3", "Alpha B"]);
+  });
+
+  it("keeps numbered presets apart: Pelog 13 is not Pelog 12, however alike", () => {
+    saveUserTunings([tuning("Pelog 12", ["9/8", "2/1"])]);
+    const sections = { tunings: { records: [tuningFileRecord(tuning("Pelog 13", ["9/8", "2/1"]))],
+      selected: { source: "user", name: "Pelog 13" } } };
+    const tunings = planWorkspaceImport(workspace(sections), source()).sections[0];
+    expect(tunings).toMatchObject({ unchanged: [], reused: [], renamed: [] });
+    expect(tunings.added.map((record) => record.name)).toEqual(["Pelog 13"]);
+    expect(tunings.opens).toEqual({ source: "user", name: "Pelog 13" });
+    // Taken by other content, "Pelog 13" still never matches the lower "Pelog 12".
+    saveUserTunings([tuning("Pelog 12", ["9/8", "2/1"]), tuning("Pelog 13", ["4/3", "2/1"])]);
+    const again = planWorkspaceImport(workspace(sections), source()).sections[0];
+    expect(again).toMatchObject({ reused: [], renamed: [{ from: "Pelog 13", to: "Pelog 13 (2)" }] });
+  });
+
+  it("follows a continued number only when the bare name is in the library, for every record", () => {
+    // Imported before: "Default 5" became "Default 6" because "Default" and "Default 5" were taken.
+    saveUserTunings([tuning("Default", ["9/8", "2/1"]), tuning("Default 5", ["4/3", "2/1"]), tuning("Default 6", ["5/4", "2/1"]),
+      tuning("Pad 1", ["8/7", "2/1"]), tuning("Pad 2", ["7/6", "2/1"])]);
+    const sections = { tunings: { selected: null, records: [
+      tuningFileRecord(tuning("Pad 1", ["7/6", "2/1"])), tuningFileRecord(tuning("Default 5", ["5/4", "2/1"]))] } };
+    const tunings = planWorkspaceImport(workspace(sections), source()).sections[0];
+    // No plain "Pad": "Pad 2" is its own preset, not a copy of "Pad 1".
+    expect(tunings.reused).toEqual([{ from: "Default 5", to: "Default 6" }]);
+    expect(tunings.renamed).toEqual([{ from: "Pad 1", to: "Pad 1 (2)" }]);
   });
 
   it("recognises a sound whose name was shortened to fit its number", () => {
@@ -268,6 +294,23 @@ describe("library order", () => {
     expect(importWorkspaceReport(old)).not.toContain("Order as in the file");
   });
 
+  it("imports the libraries and names an order setting that could not be stored", () => {
+    const setItem = Storage.prototype.setItem;
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === "hexatone_library_order") throw Object.assign(new Error("full"), { name: "QuotaExceededError" });
+      return setItem.call(this, key, value);
+    });
+    let report;
+    try {
+      report = commitWorkspaceImport(planWorkspaceImport(ordered(["Zeta", "Beta"], "custom"), source()), source());
+    } finally { write.mockRestore(); }
+    expect(loadUserTunings().map((record) => record.name)).toEqual(["Zeta", "Beta", "Mine", "Alpha"]);
+    expect(loadLibraryOrder("tunings")).toBe("az");
+    expect(report.text).toBe("Imported workspace: 2 tunings.");
+    expect(report.problem).toBe("Imported, but the order setting could not be saved: tunings (custom). " +
+      "The items are in the file's order; choose the setting in the library's order control.");
+  });
+
   it("leaves a library's order alone when its section brings nothing, unless it replaces", () => {
     saveLibraryOrder("tunings", "custom");
     const empty = planWorkspaceImport(ordered([], "az"), source());
@@ -365,7 +408,8 @@ describe("committing an import", () => {
       tunings: { records: [tuningFileRecord(tuning("Alpha", ["5/4", "2/1"]))], selected: null },
       bindings: { records: [BINDINGS_LIBRARY.toFile({ name: "Live", description: "", bindings: [] })], selected: null },
     }), state, { bindings: "replace" });
-    const report = commitWorkspaceImport(plan, state);
+    const { text: report, problem } = commitWorkspaceImport(plan, state);
+    expect(problem).toBe("");
     expect(loadUserTunings().map((record) => record.name)).toEqual(["Mine", "Alpha", "Alpha 2"]);
     expect(state.bindings.presets.map((preset) => preset.name)).toEqual(["Live"]);
     expect(report).toBe("Imported workspace: 1 tuning, 1 keybinding set.\nReplaced: keybinding sets.\nRenamed: Alpha → Alpha 2.");

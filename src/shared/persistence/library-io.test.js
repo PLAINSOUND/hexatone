@@ -8,6 +8,7 @@ import {
   parseLibraryRecords,
   readImportFiles,
   uniqueLibraryName,
+  isNumberedCopyName,
 } from "./library-io.js";
 import { BINDINGS_FILE, SEQUENCE_FILE, SOUND_FILE, TUNING_FILE } from "./file-types.js";
 import { MAX_TEXT_BATCH_BYTES, MAX_TEXT_IMPORT_BYTES } from "./import-limits.js";
@@ -83,6 +84,37 @@ describe("parseLibraryRecords", () => {
     const sound = { kind: SOUND_FILE, normalize: () => { throw new Error("Unknown engine"); } };
     expect(parseLibraryRecords("{}", "s.json", sound).skipped)
       .toEqual([{ source: "s.json", reason: "Unknown engine." }]);
+  });
+});
+
+describe("isNumberedCopyName", () => {
+  it("recognises every name uniqueLibraryName gives", () => {
+    const cases = [
+      ["Alpha", ["Alpha"]], ["Alpha", ["Alpha", "Alpha 2"]], ["Pelog 12", ["Pelog 12"]],
+      ["Pelog (2)", ["Pelog (2)"]], ["Default 5", ["Default", "Default 5"]], ["Default 5", ["Default", "Default 5", "Default 6"]],
+    ];
+    for (const [base, taken] of cases) {
+      const name = uniqueLibraryName(base, taken);
+      expect(isNumberedCopyName(name, base), `${base} → ${name}`).toBe(true);
+    }
+    const long = "S".repeat(20);
+    const short = uniqueLibraryName(long, [long], { maxLength: 20 });
+    expect(short).toBe(`${"S".repeat(18)} 2`);
+    expect(isNumberedCopyName(short, long, { maxLength: 20 })).toBe(true);
+  });
+
+  it("refuses names it could not give", () => {
+    expect(isNumberedCopyName("Pelog 12", "Pelog 13")).toBe(false);
+    // "Pelog 12" continues to "Pelog 13" only when a plain "Pelog" is taken.
+    expect(isNumberedCopyName("Pelog 13", "Pelog 12", { taken: ["Pelog 12", "Pelog 13"] })).toBe(false);
+    expect(isNumberedCopyName("Pelog 13", "Pelog 12", { taken: ["Pelog", "Pelog 12", "Pelog 13"] })).toBe(true);
+    expect(isNumberedCopyName("Pelog 13", "Pelog 12", { reserved: ["Pelog"], taken: [] })).toBe(true);
+    expect(isNumberedCopyName("Default 4", "Default 5")).toBe(false);
+    expect(isNumberedCopyName("Alpha 1", "Alpha")).toBe(false);
+    expect(isNumberedCopyName("Alpha Beta", "Alpha")).toBe(false);
+    expect(isNumberedCopyName("Alpha 2", "Alpha B")).toBe(false);
+    expect(isNumberedCopyName("Pelog (1)", "Pelog")).toBe(false);
+    expect(isNumberedCopyName(`${"S".repeat(18)} 2`, "S".repeat(20))).toBe(false);
   });
 });
 

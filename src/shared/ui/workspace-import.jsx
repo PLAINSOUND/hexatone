@@ -89,21 +89,22 @@ export function useWorkspaceImport({ setMessage, setError, busy, setBusy }) {
         return;
       }
       const source = readWorkspaceSource();
-      let text = commitWorkspaceImport(current, source);
+      const report = commitWorkspaceImport(current, source);
+      let { text } = report;
       // The libraries are imported now. Opening is reported on its own, so a
       // failure there is not read as a failed import.
-      let problem = "";
+      const problems = report.problem ? [report.problem] : [];
       if (open || openBindings) {
         try {
           const { opened, failed } = await openWorkspaceSelection(current, source, { tabs: open, bindings: openBindings });
           if (opened.length) text += `\nOpened: ${opened.join(", ")}.`;
-          if (failed.length) problem = `Imported, but could not open: ${failed.join(", ")}.`;
+          if (failed.length) problems.push(`Imported, but could not open: ${failed.join(", ")}.`);
         } catch (error) {
-          problem = `Imported, but could not open the selected items: ${error.message}`;
+          problems.push(`Imported, but could not open the selected items: ${error.message}`);
         }
       }
       close();
-      setMessage({ text, problem, isError: false });
+      setMessage({ text, problem: problems.join(" "), isError: false });
     } catch (error) {
       setError(error.message);
     } finally {

@@ -29,10 +29,16 @@ export function loadLibraryOrder(id) {
   return readModes()[id] === "custom" ? "custom" : "az";
 }
 
+/** Returns whether the setting was stored. */
 export function saveLibraryOrder(id, mode) {
-  const modes = { ...readModes(), [id]: mode === "custom" ? "custom" : "az" };
-  try { localStorage.setItem(LIBRARY_ORDER_KEY, JSON.stringify(modes)); } catch { /* storage full or blocked */ }
+  const value = mode === "custom" ? "custom" : "az";
+  let stored = false;
+  try {
+    localStorage.setItem(LIBRARY_ORDER_KEY, JSON.stringify({ ...readModes(), [id]: value }));
+    stored = readModes()[id] === value;
+  } catch { /* storage full or blocked */ }
   changes.dispatchEvent(new Event("change"));
+  return stored;
 }
 
 export function subscribeLibraryOrder(callback) {

@@ -52,6 +52,19 @@ describe("ordering", () => {
   });
 });
 
+describe("saveLibraryOrder", () => {
+  it("says whether the setting was stored", () => {
+    expect(saveLibraryOrder("tunings", "custom")).toBe(true);
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw Object.assign(new Error("full"), { name: "QuotaExceededError" });
+    });
+    try {
+      expect(saveLibraryOrder("sounds", "custom")).toBe(false);
+    } finally { write.mockRestore(); }
+    expect(loadLibraryOrder("sounds")).toBe("az");
+  });
+});
+
 describe("saveLibraryRecord", () => {
   const nameOptions = { reserved: ["Pelog"] };
   it("numbers a new name that a built-in uses, in either conflict mode", () => {

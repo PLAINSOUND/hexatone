@@ -149,6 +149,39 @@ export function uniqueLibraryName(base, taken, { reserved = [], maxLength = Infi
 }
 
 /**
+ * Whether uniqueLibraryName could have given `name` for `base`, with the same
+ * options: "Alpha 2" for "Alpha", "Pelog 12 (2)" for "Pelog 12", "Pelog (3)"
+ * for "Pelog (2)", "Default 6" for "Default 5" (never "Default 4"), each
+ * shortened to maxLength as it does. Lets an import recognise its own copies.
+ * `taken`, the library's names (a Set or an array): a number continues ("Default 6") only when
+ * the bare stem ("Default") is taken or reserved, as in uniqueLibraryName.
+ */
+export function isNumberedCopyName(name, base, { maxLength = Infinity, fallback = "Untitled", reserved = [], taken } = {}) {
+  const fit = (stem, ending = "") =>
+    `${stem.slice(0, Math.max(0, maxLength - ending.length)).trimEnd()}${ending}`;
+  const ending = String(name ?? "").match(/(?: \((\d+)\)| (\d+))$/);
+  if (!ending) return false;
+  const inBrackets = ending[1] !== undefined;
+  const number = Number(ending[1] ?? ending[2]);
+  const raw = fit(String(base ?? "").trim() || fallback);
+  const bracketed = raw.match(/^(.*?)\s+\((\d+)\)$/);
+  const plain = raw.match(/^(.*?)\s+(\d+)$/);
+  // The stems uniqueLibraryName numbers from, for this kind of ending.
+  const stems = [];
+  if (bracketed) {
+    if (inBrackets && number > Number(bracketed[2])) stems.push(bracketed[1]);
+  } else if (plain) {
+    if (inBrackets && number >= 2) stems.push(raw);
+    const stemUsed = !taken || (taken instanceof Set ? taken.has(plain[1]) : taken.includes(plain[1])) ||
+      isReservedName(plain[1], reserved);
+    if (!inBrackets && number > Number(plain[2]) && stemUsed) stems.push(plain[1]);
+  } else if (!inBrackets && number >= 2) {
+    stems.push(raw);
+  }
+  return stems.some((stem) => fit(stem, ending[0]) === name);
+}
+
+/**
  * Adds imported records to a library, renaming duplicates (also among the
  * imported records themselves). Never overwrites.
  */

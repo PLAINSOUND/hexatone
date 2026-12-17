@@ -433,16 +433,22 @@ SoundFont files are stored separately: recall uses a browser copy if there is on
 
 ### Libraries and Workspace Files
 
-User Tunings, User Sequences, User Sounds and keybinding sets are kept in four libraries in browser storage, and all four import and export the same way.
+Tunings, sequences, sounds and keybinding sets are stored in four user libraries in this browser.
 
-- Order: beside each user menu, `A–Z` sorts by name (the default) and `Custom` keeps your order; in Custom, ↑ and ↓ move the selected item. Next/Previous keybindings, `Export All` and workspace files follow the menu order.
-- `Open File(s)` adds items and never overwrites: a name already in use, or a built-in name, gets a number (`Pelog 2`); a name that already ends in its own number gets one in brackets (`Pelog 12 (2)`). Unreadable files or entries are skipped and named in the report; the rest still import. User Tunings also read Scala `.scl` and `.ascl` files and folders. Each tab's `Open File(s)` also reads a workspace file and takes only its own library from it.
-- `Export` saves the open item as a file. With unsaved changes it asks `Save first?`: `Save and export` saves to the library (a built-in sound or keybinding set as a copy) and exports what was saved; `Cancel` changes nothing.
-- `Export All` writes the whole user library in menu order as one file.
+- **Open File(s)** adds items to a library. Hexatone numbers conflicting names and reports unreadable entries. Opening a workspace file here imports only the corresponding library. User Tunings also accepts Scala `.scl` and `.ascl` files and folders.
+- **Export** writes the current item to a file, offering to save changes first.
+- **Export All** writes the entire user library to one file.
+- **A–Z** sorts items alphabetically. **Custom** lets you arrange them using ↑ and ↓. Next/Previous keybindings follow the menu order.
 
-`Export Workspace` writes one file, `hexatone-workspace-YYYY-MM-DD.json`, with all four libraries and the item open in each. Where the browser offers a save dialog (Chrome, Edge), cancelling it saves and exports nothing, and the report appears once the file is written. Elsewhere (Firefox, Safari, Brave) the file downloads and the report reads `Workspace download started`: the page cannot tell whether a download dialog was cancelled, and unsaved work has already been saved by then. Export is unavailable while an import preview is open. The `Current Workspace:` line below the buttons shows what it would hold. A workspace holds saved items only: with `Automatically save current tabs` on, unsaved work in each tab (named in brackets) is saved to its library first; off, it is left out and the report names it. Saving from here never overwrites a saved item; a taken name gets a number.
+**Export Workspace** saves all four user libraries and their current selections in a single JSON file. With `Automatically save current tabs` enabled, Hexatone saves edits to the libraries first. Otherwise, the file includes only previously saved versions.
 
-`Import Workspace` reads such a file and shows a preview before anything changes. For each library choose `Add` (the default), `Replace` or `Skip`. `Add` leaves out items already in your library with the same name and content (the report counts them as already present), so importing the same file twice changes nothing. Other items with taken names get a number, and the file's keybinding sets follow renamed tunings and sounds. Keybindings that recall a tuning or sound missing after import are listed. `Replace` asks for confirmation before removing saved items. `Load Tabs` opens the file's selected tuning, sequence and sound after import, and `Load Keybinding` switches to its keybinding set; a note warns when this replaces unsaved work. All libraries are saved together: if browser storage is full, nothing changes. Built-ins are never changed. MIDI setup, preferences and SoundFont files are not part of a workspace yet; load the banks a sound needs separately.
+**Import Workspace** previews the file before making changes. Choose `Add`, `Replace` or `Skip` for each library. Replace requires confirmation. Add recognises identical items already in the library. Imported keybindings follow renamed tunings and sounds.
+
+- **Use the file's library order** restores the exported ordering.
+- **Load Tabs** opens the selected tuning, sequence and sound.
+- **Load Keybinding** activates the selected keybinding set.
+
+MIDI configuration, browser preferences and SoundFont files are stored separately. Load any required SoundFonts on the destination device.
 
 ### Built-in DSF Synthesis
 
