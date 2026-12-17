@@ -132,8 +132,7 @@ function createKeys(
       stepsPerChannel: 0,
       channelGroupSize: 1,
       legacyChannelMode: true,
-      pitchBendMode: "recency",
-      pressureMode: "recency",
+      pressureMode: "all",
       wheelToRecent: false,
       wheelRange: "28/27",
       perChannelExpression: false,
@@ -230,7 +229,7 @@ describe("Keys MIDI input integration", () => {
       midi_passthrough: true, midiin_anchor_note: 60, midiin_anchor_channel: 4 }, {
       layoutMode: "sequential", seqAnchorNote: 60, seqAnchorChannel: 4,
       perChannelExpression: true, perChannelPitchBend: false,
-      bypassBend, wheelToRecent: true, wheelPortamento: false, pitchBendMode: "recency",
+      bypassBend, wheelToRecent: true, wheelPortamento: false,
     }, synth);
     listeners.noteon(makeMidiEvent(60, 4));
     const first = voices.at(-1);
@@ -270,6 +269,145 @@ describe("Keys MIDI input integration", () => {
     } finally { keys.deconstruct(); }
   });
 
+  function pressureSetup(runtime) {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic Keyboard",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const synth = { makeHex: vi.fn((coords, cents) => ({
+      coords, cents, release: false, retune(next) { this.cents = next; }, noteOn: vi.fn(),
+      noteOff: vi.fn(function () { this.release = true; }),
+      aftertouch: vi.fn(function (value) { this.at = value; }),
+      pressure: vi.fn(function (value) { this.at = value; }),
+    })) };
+    const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic" },
+      { layoutMode: "sequential", ...runtime }, synth);
+    const passthrough = vi.spyOn(keys, "_passthroughChannelPressure").mockImplementation(() => {});
+    const press = value => listeners.channelaftertouch({ message: { channel: 1, dataBytes: [value] } });
+    const at = note => keys.state.activeMidi.get(note).at;
+    return { listeners, keys, press, at, passthrough };
+  }
+
+  it("sends channel pressure to the most recent note only, so replaying a note revoices the chord", () => {
+    const { listeners, keys, press, at, passthrough } = pressureSetup({ pressureMode: "recency", pressureFadeTime: 0 });
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      listeners.noteon(makeMidiEvent(64, 1));
+      press(100);
+      expect(at(64)).toBe(100);
+      expect(at(60)).toBeUndefined();
+      listeners.noteon(makeMidiEvent(67, 1));
+      press(30);
+      expect(at(67)).toBe(30);
+      expect(at(64)).toBe(100);
+      // Releasing the newest note hands the pressure back to the one before it.
+      listeners.noteoff(makeMidiEvent(67, 1));
+      press(50);
+      expect(at(64)).toBe(50);
+      expect(passthrough).not.toHaveBeenCalled();
+    } finally { keys.deconstruct(); }
+  });
+
+  it("fades a note exposed by a release to the held pressure over Pressure Fade", () => {
+    vi.useFakeTimers();
+    const { listeners, keys, press, at } = pressureSetup({ pressureMode: "recency", pressureFadeTime: 100 });
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      press(20);
+      listeners.noteon(makeMidiEvent(64, 1));
+      press(100);
+      expect(at(60)).toBe(20);
+      listeners.noteoff(makeMidiEvent(64, 1));
+      expect(at(60)).toBe(20);
+      vi.advanceTimersByTime(50);
+      expect(at(60)).toBeGreaterThan(40);
+      expect(at(60)).toBeLessThan(80);
+      // Pressure moving during the fade changes its end, not its length.
+      press(60);
+      vi.advanceTimersByTime(60);
+      expect(at(60)).toBe(60);
+      press(10);
+      expect(at(60)).toBe(10);
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("jumps an exposed note to the held pressure when Pressure Fade is 0", () => {
+    const { listeners, keys, press, at } = pressureSetup({ pressureMode: "recency", pressureFadeTime: 0 });
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      press(20);
+      listeners.noteon(makeMidiEvent(64, 1));
+      press(100);
+      listeners.noteoff(makeMidiEvent(64, 1));
+      expect(at(60)).toBe(100);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("starts a new note at the held pressure in Most Recent Note mode", () => {
+    const { listeners, keys, press, at } = pressureSetup({ pressureMode: "recency" });
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      press(80);
+      listeners.noteon(makeMidiEvent(64, 1));
+      expect(at(64)).toBe(80);
+      expect(at(60)).toBe(80);
+      press(20);
+      expect(at(64)).toBe(20);
+      expect(at(60)).toBe(80);
+      // Pressure sent with no note held still sets the next attack.
+      listeners.noteoff(makeMidiEvent(60, 1));
+      listeners.noteoff(makeMidiEvent(64, 1));
+      press(0);
+      listeners.noteon(makeMidiEvent(67, 1));
+      expect(at(67)).toBe(0);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("starts a new note at its normal attack when Most Recent Note is off", () => {
+    const { listeners, keys, press, at } = pressureSetup({ pressureMode: "all" });
+    try {
+      press(80);
+      listeners.noteon(makeMidiEvent(60, 1));
+      expect(at(60)).toBeUndefined();
+    } finally { keys.deconstruct(); }
+  });
+
+  it("keeps channel pressure out of the shared controller state in Most Recent Note mode", () => {
+    const { listeners, keys, press } = pressureSetup({ pressureMode: "recency" });
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      press(100);
+      expect(keys._getControllerState().channelPressure).toBeUndefined();
+      keys.updateInputRuntime({ ...keys.inputRuntime, pressureMode: "all" });
+      expect(keys._getControllerState().channelPressure).toBeUndefined();
+      press(40);
+      expect(keys._getControllerState().channelPressure).toBe(40);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("does not carry Most Recent Note pressure into the shared state of another route", () => {
+    const { listeners, keys, press } = pressureSetup({ pressureMode: "recency" });
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      press(99);
+      keys.updateInputRuntime({ ...keys.inputRuntime, pressureMode: "all", mpeInput: true });
+      expect(keys._getControllerState().channelPressure).toBeUndefined();
+      keys.updateInputRuntime({ ...keys.inputRuntime, mpeInput: false });
+      expect(keys._getControllerState().channelPressure).toBeUndefined();
+    } finally { keys.deconstruct(); }
+  });
+
+  it("sends channel pressure to every note and to MIDI outputs when Most Recent Note is off", () => {
+    const { listeners, keys, press, at, passthrough } = pressureSetup({ pressureMode: "all" });
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      listeners.noteon(makeMidiEvent(64, 1));
+      press(90);
+      expect(at(60)).toBe(90);
+      expect(at(64)).toBe(90);
+      expect(passthrough).toHaveBeenCalledWith(90);
+    } finally { keys.deconstruct(); }
+  });
+
   function wheelSetup(runtime, settings = {}) {
     const listeners = {};
     vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic Keyboard",
@@ -303,8 +441,36 @@ describe("Keys MIDI input integration", () => {
     } finally { keys.deconstruct(); }
   });
 
+  it("does not pre-bend an attack when MPE Pitch Bend Range is 0", () => {
+    const runtime = { layoutMode: "sequential", mpeInput: true, target: "hex_layout", scaleBendRange: 0, bendRange: "2/1" };
+    const { listeners, keys, offset } = wheelSetup(runtime, { midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 });
+    try {
+      listeners.pitchbend(makePitchBendEvent(half, 2));
+      listeners.noteon(makeMidiEvent(60, 2));
+      const hex = keys.state.activeMidi.get(60 + 128);
+      expect(hex.onsetCents - hex._baseCents).toBeCloseTo(0);
+      expect(offset(60, 2)).toBeCloseTo(0);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("re-maps held MPE bends when the range or bending interval changes", () => {
+    const runtime = { layoutMode: "sequential", mpeInput: true, target: "hex_layout", scaleBendRange: 48, bendRange: "2/1" };
+    const { listeners, keys, offset } = wheelSetup(runtime, { midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 });
+    try {
+      listeners.noteon(makeMidiEvent(60, 2));
+      listeners.pitchbend(makePitchBendEvent(half, 2));
+      expect(offset(60, 2)).toBeCloseTo(600);
+      keys.updateInputRuntime({ ...runtime, bendRange: "4/1" });
+      expect(offset(60, 2)).toBeCloseTo(1200);
+      keys.updateInputRuntime({ ...runtime, bendRange: "4/1", scaleBendRange: 0 });
+      expect(offset(60, 2)).toBeCloseTo(0);
+      keys.updateInputRuntime({ ...runtime, scaleBendRange: 48 });
+      expect(offset(60, 2)).toBeCloseTo(600);
+    } finally { keys.deconstruct(); }
+  });
+
   it("re-maps held bends when Most Recent Note is switched on mid-bend", () => {
-    const runtime = { layoutMode: "sequential", wheelToRecent: false, pitchBendMode: "recency",
+    const runtime = { layoutMode: "sequential", wheelToRecent: false,
       wheelPortamento: false, wheelSemitones: 2 };
     const { listeners, keys, sendPitchBend, offset } = wheelSetup(runtime);
     try {
@@ -324,7 +490,7 @@ describe("Keys MIDI input integration", () => {
   });
 
   it("applies a new wheel range to a held bend at once", () => {
-    const runtime = { layoutMode: "sequential", wheelToRecent: false, pitchBendMode: "recency",
+    const runtime = { layoutMode: "sequential", wheelToRecent: false,
       wheelPortamento: false, wheelSemitones: 2 };
     const { listeners, keys, sendPitchBend, offset } = wheelSetup(runtime);
     try {
@@ -343,7 +509,7 @@ describe("Keys MIDI input integration", () => {
   });
 
   it("drops row bends when LinnStrument changes between Channel Per Row and Single Channel", () => {
-    const row = { layoutMode: "sequential", wheelToRecent: false, pitchBendMode: "recency",
+    const row = { layoutMode: "sequential", wheelToRecent: false,
       perChannelExpression: true, perChannelPitchBend: true, wheelRange: "2/1", wheelUsesInterval: false };
     const single = { ...row, perChannelExpression: false, perChannelPitchBend: false, wheelUsesInterval: true };
     const { listeners, keys, offset } = wheelSetup(row);
@@ -360,9 +526,9 @@ describe("Keys MIDI input integration", () => {
   });
 
   it.each([
-    ["standard", false, "all"],
-    ["most recent", true, "recency"],
-  ])("starts a new input route with the %s wheel centred", (_mode, wheelToRecent, pitchBendMode) => {
+    ["standard", false],
+    ["most recent", true],
+  ])("starts a new input route with the %s wheel centred", (_mode, wheelToRecent) => {
     const listeners = {};
     vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic Keyboard",
       addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
@@ -370,7 +536,7 @@ describe("Keys MIDI input integration", () => {
       coords, cents, retune(next) { this.cents = next; },
       noteOn() { this.onsetCents = this.cents; }, noteOff: vi.fn(),
     })) };
-    const runtime = { layoutMode: "sequential", wheelToRecent, pitchBendMode, wheelPortamento: false };
+    const runtime = { layoutMode: "sequential", wheelToRecent, wheelPortamento: false };
     const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic",
       midi_device: "out-1", midi_channel: 0 }, runtime, synth);
     const sendPitchBend = vi.fn();
@@ -397,10 +563,9 @@ describe("Keys MIDI input integration", () => {
   });
 
   it.each([
-    ["standard", false, "all"],
-    ["all notes", true, "all"],
-    ["most recent", true, "recency"],
-  ])("keeps generic keyboard attacks at base pitch with a bypassed %s wheel", (_mode, wheelToRecent, pitchBendMode) => {
+    ["standard", false],
+    ["most recent", true],
+  ])("keeps generic keyboard attacks at base pitch with a bypassed %s wheel", (_mode, wheelToRecent) => {
     const listeners = {};
     vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic Keyboard",
       addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
@@ -409,7 +574,7 @@ describe("Keys MIDI input integration", () => {
       noteOn() { this.onsetCents = this.cents; }, noteOff: vi.fn(),
     })) };
     const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic" },
-      { layoutMode: "sequential", bypassBend: true, wheelToRecent, pitchBendMode }, synth);
+      { layoutMode: "sequential", bypassBend: true, wheelToRecent }, synth);
     try {
       listeners.pitchbend(makePitchBendEvent(12288, 1));
       expect(keys._wheelValue14).toBe(12288);
@@ -1164,7 +1329,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
@@ -2071,7 +2235,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
@@ -2121,7 +2284,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
@@ -2171,7 +2333,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
@@ -2217,7 +2378,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
@@ -2257,7 +2417,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
@@ -3360,7 +3519,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
@@ -3883,7 +4041,6 @@ describe("Keys MIDI input integration", () => {
       },
       {
         wheelToRecent: true,
-        pitchBendMode: "recency",
       },
       synth,
     );
@@ -3923,7 +4080,6 @@ describe("Keys MIDI input integration", () => {
       },
       {
         wheelToRecent: true,
-        pitchBendMode: "recency",
       },
       synth,
     );
@@ -6461,7 +6617,6 @@ describe("Keys MIDI input integration", () => {
         target: "scale",
         mpeInput: true,
         wheelToRecent: true,
-        pitchBendMode: "recency",
       },
     );
     const aHex = {
@@ -7687,7 +7842,6 @@ describe("Keys MIDI input integration", () => {
       {},
       {
         wheelToRecent: true,
-        pitchBendMode: "recency",
       },
     );
     const handleSpy = vi.spyOn(keys, "_handleWheelBend");
@@ -7704,8 +7858,7 @@ describe("Keys MIDI input integration", () => {
     expect(handleSpy).toHaveBeenCalledWith(12000);
     expect(applySpy).not.toHaveBeenCalled();
     expect(requestAnimationFrame).not.toHaveBeenCalled();
-    expect(keys._wheelInputState.current).toBe(12000);
-    expect(keys._wheelInputState.target).toBe(12000);
+    expect(keys._wheelInputValue14).toBe(12000);
   });
 
   it("falls back to direct retune for non-sample hexes in standard wheel mode", () => {
@@ -7927,7 +8080,6 @@ describe("Keys MIDI input integration", () => {
       },
       {
         wheelToRecent: true,
-        pitchBendMode: "recency",
       },
       synth,
     );
@@ -8225,7 +8377,7 @@ describe("Keys MIDI input integration", () => {
       }),
     });
     const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "exquis" },
-      { target, mpeInput: false, wheelToRecent: true, pitchBendMode: "recency" });
+      { target, mpeInput: false, wheelToRecent: true });
     const wheel = vi.spyOn(keys, "_handleIncomingWheelBend").mockImplementation(() => {});
     const passthrough = vi.spyOn(keys, "_passthroughPitchBend").mockImplementation(() => {});
     const mpe = vi.spyOn(keys, "_applyMpePitchBend").mockImplementation(() => {});
@@ -9827,7 +9979,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "28/27",
@@ -9884,7 +10035,6 @@ describe("Keys MIDI input integration", () => {
         stepsPerChannel: 0,
         channelGroupSize: 1,
         legacyChannelMode: true,
-        pitchBendMode: "recency",
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "28/27",
@@ -10184,7 +10334,6 @@ describe("Keys MIDI input integration", () => {
       {},
       {
         wheelToRecent: true,
-        pitchBendMode: "recency",
       },
     );
     const oldHex = {
@@ -10227,7 +10376,6 @@ describe("Keys MIDI input integration", () => {
       {},
       {
         wheelToRecent: true,
-        pitchBendMode: "recency",
       },
     );
     const oldHex = {
@@ -10275,7 +10423,6 @@ describe("Keys MIDI input integration", () => {
       {},
       {
         wheelToRecent: true,
-        pitchBendMode: "recency",
       },
     );
     const aHex = {
@@ -10320,7 +10467,6 @@ describe("Keys MIDI input integration", () => {
       {},
       {
         wheelToRecent: true,
-        pitchBendMode: "recency",
         wheelPortamento: enabled,
         wheelPortamentoTime: duration,
       },
@@ -10378,7 +10524,7 @@ describe("Keys MIDI input integration", () => {
 
   it.each([false, true])("retargets a wheel handoff during continuous movement without extending it (downward: %s)", (downward) => {
     const keys = createKeys({}, {
-      wheelToRecent: true, pitchBendMode: "recency",
+      wheelToRecent: true,
       wheelPortamento: true, wheelPortamentoTime: 80,
     });
     const hex = {
@@ -10671,6 +10817,20 @@ describe("MIDI In MPE manager channel", () => {
     listeners.noteoff(makeMidiEvent(60, 2));
     cc(2, 64, 0);
     expect(keys.state.activeMidi.size).toBe(0);
+    expect(keys._midiSustainActive).toBe(false);
+  });
+
+  it("lets only the held pedal's own release through on a channel that left the zone", () => {
+    const { listeners, keys } = setup({ midiin_mpe_input_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 });
+    const cc = (channel, number, value) => listeners.controlchange({ message: { channel, dataBytes: [number, value] } });
+    keys.onModWheelChange = vi.fn();
+    listeners.noteon(makeMidiEvent(60, 2));
+    cc(2, 64, 127);
+    keys.settings.midiin_mpe_lo_ch = 3;
+    cc(2, 1, 10);
+    expect(keys.onModWheelChange).not.toHaveBeenCalled();
+    expect(keys._midiSustainActive).toBe(true);
+    cc(2, 64, 0);
     expect(keys._midiSustainActive).toBe(false);
   });
 

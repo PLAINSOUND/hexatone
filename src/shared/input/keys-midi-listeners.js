@@ -18,6 +18,7 @@ import { nativeMidiInput, subscribeMidiInput } from "../midi/midi-input-dispatch
 import { allowsContinuumPerformanceCC } from "../controllers/continuum-cc-policy.js";
 import { withMidiJitterInput } from "../../debug/midi-jitter.js";
 import { midiPedalHeld, midiPedalId, releaseMidiPedals, setMidiPedal } from "../keyboard/sustain-runtime.js";
+import { pressureHandoffOwns } from "./pressure-handoff.js";
 import {
   appendPersistedMidiRestoreDiagnostic,
   isMidiRestoreDiagnosticsEnabled,
@@ -952,11 +953,10 @@ export function setupMidiInput() {
               return;
             }
             // A pedal pressed before its channel left the MPE zone still releases.
-            const releasesHeldPedal = value < 64 && [...(this._midiPedals ?? [])].some(id =>
-              id.startsWith(midiPedalId(this.settings.midiin_device, e.message.channel, "")));
             if (
-              this.inputRuntime.mpeInput && !releasesHeldPedal &&
-              !this._acceptsMpeInputChannel(e.message.channel, { includeManager: true })
+              this.inputRuntime.mpeInput &&
+              !this._acceptsMpeInputChannel(e.message.channel, { includeManager: true }) &&
+              !(value < 64 && midiPedalHeld(this, midiPedalId(this.settings.midiin_device, e.message.channel, cc)))
             )
               return;
             if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "controlchange", { channel: e.message.channel, cc, value });
@@ -1119,7 +1119,6 @@ export function setupMidiInput() {
             if (this.inputRuntime.mpeInput && !this._acceptsMpeInputChannel(e.message.channel))
               return;
             if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "channelaftertouch", { channel: e.message.channel, value });
-            this._channelPressureValue = value;
             const hakenMpePlusInputActive = isHakenMpePlusInputActive.call(this);
             const hasHakenMpePlusLsb =
               hakenMpePlusInputActive && this._hakenMpePlusLsbByChannel.has(e.message.channel);
@@ -1154,17 +1153,25 @@ export function setupMidiInput() {
               return;
             }
 
-            // Non-MPE: passthrough then dispatch by pressureMode.
-            this._passthroughChannelPressure(value);
-
-            if (this.inputRuntime.pressureMode === "all") {
+            if (this.inputRuntime.pressureMode === "recency") {
+              // Channel Pressure → Most Recent Note: only the newest note takes
+              // the pressure, as that note's own aftertouch (built-in sounds'
+              // Pressure, poly or per-channel pressure on MIDI outputs). Older
+              // notes keep the value they had, so rearticulating a note revoices
+              // the chord. No raw channel pressure reaches MIDI outputs.
+              // The next attack starts from the pressure held now.
+              this._recentPressureValue = value;
+              // A note exposed by a release fades there on its own.
+              const front = this.recencyStack.front;
+              if (front && !front.release && !pressureHandoffOwns(this, front)) this._applyPolyAftertouch(front, value);
+            } else {
+              // Every note: raw channel pressure to MIDI outputs, and to each note.
+              // Only this route owns the shared pressure the synth reapplies.
+              this._channelPressureValue = value;
+              this._passthroughChannelPressure(value);
               for (const hex of this._allActiveHexes()) {
                 if (hex.pressure) hex.pressure(value);
               }
-            } else {
-              // 'recency' mode (default): target front of recency stack
-              const front = this.recencyStack.front;
-              if (front && front.pressure) front.pressure(value);
             }
 
             this._rememberControllerStateInSynth();

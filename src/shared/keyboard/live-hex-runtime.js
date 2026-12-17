@@ -5,7 +5,7 @@
 // lifecycles. It does not resolve raw input addresses or mutate modulation
 // history directly; callers provide a Keys-like runtime object.
 
-import { usesPerChannelPitchBend } from "../input/expression-routing.js";
+import { suppressesMpePitchBend, usesPerChannelPitchBend } from "../input/expression-routing.js";
 import { applyInputBend } from "../input/bend-bypass.js";
 import {
   addSustainedHex,
@@ -245,7 +245,8 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
         bentCents: cents,
       };
       mpePrimedBeforeNoteOn = true;
-    } else if (!options?.rasterAttack && bend14 != null && bend14 !== 8192 && hex.retune) {
+    } else if (!options?.rasterAttack && bend14 != null && bend14 !== 8192 && hex.retune &&
+        !suppressesMpePitchBend(keys.inputRuntime)) {
       let norm = (keys._normalizePitchBend14(bend14) - 8192) / 8192;
       const bentCents = cents + norm * scalaToCentsCached(keys.inputRuntime.bendRange ?? "9/8");
       applyInputBend(keys, hex, bentCents, { value14: bend14, value21: bend21 ?? null });

@@ -118,6 +118,7 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 - MIDI In has its own MPE Manager channel (1, 16 or Off), separate from MIDI Out. LinnStrument defaults to Manager Off with channels 1–16.
 - BIND: Listen no longer learns a release, a duplicate assignment runs once, and held bindings end on disconnect, PANIC and focus loss. MIDI notes trigger commands at any velocity.
 - MIDI fader fine adjustment now uses Ctrl instead of Shift, and picks up values changed elsewhere.
+- Generic MIDI Keyboard: `Channel Pressure → Most Recent Note` sends channel pressure only to the newest note (built-in sounds and MIDI outputs), so replaying a note revoices a chord. New notes start at the held pressure; a note exposed by a release fades to it over `Pressure Fade`. It never applies to MPE input.
 - Pitch bend and wheel settings (Pitch Bending Interval, MPE Pitch Bend Range, MPE member and manager channels, Most Recent Note, handoff portamento, Pitch Wheel Range) are remembered per controller and mode. MPE Pitch Bend Range 0 now means no bend on every MPE controller. Changing wheel routing, range or LinnStrument allocation while playing no longer leaves notes bent, and the hidden legacy wheel modes are retired.
 - Faster sound and tuning navigation. Knob sweeps through instruments and SoundFont programs settle on the last choice without overriding a newer menu pick or sound recall, and fader displays redraw once per frame.
 

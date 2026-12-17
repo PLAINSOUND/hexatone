@@ -6,7 +6,6 @@
 // specific wheel/bend settings.
 
 import PropTypes from "prop-types";
-import { buildAutoSelectInputProps } from "../../shared/ui/input-selection.js";
 import ScalaInput from "../../hexatone_tab/scale/scala-input.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 
@@ -30,6 +29,14 @@ export function LinnUserFirmwareStatus({ active }) {
 LinnUserFirmwareStatus.propTypes = {
   active: PropTypes.bool.isRequired,
 };
+// Channel allocation follows Enable MPE Input: Channel Per Note means MPE.
+const pitchBendingIntervalTitle = (channelAllocation) =>
+  channelAllocation === "channel_per_note"
+    ? "Per-note MPE pitch bending interval for LinnStrument bypass mode. The chosen Scala interval or cents span is spread across the full signed bend range."
+    : channelAllocation === "channel_per_row"
+      ? "Channel-per-row LinnStrument pitch bending interval. The chosen Scala interval or cents span is spread across the full signed bend range for each active row channel."
+      : "Single-channel LinnStrument pitch bending interval. The chosen Scala interval or cents span is spread across the full signed bend range. Polyphonic playing will share that bend stream, so the musical result depends on the user's sound design.";
+
 const LinnstrumentSettings = ({
   ctrl,
   settings,
@@ -219,62 +226,20 @@ const LinnstrumentSettings = ({
     )}
 
     {showPitchBlock && !userFirmwareActiveUi && (
-      <>
-        {settings.midiin_mpe_input ? (
-          <label title="Per-note MPE pitch bending interval for LinnStrument bypass mode. The chosen Scala interval or cents span is spread across the full signed bend range.">
-            Pitch Bending Interval (Scala)
-            <ScalaInput
-              context="interval"
-              value={settings.midiin_bend_range ?? "28/27"}
-              allowNegative
-              onChange={(str) => {
-                onChange("midiin_bend_range", str);
-              }}
-              showCanonicalOnCommit
-              wrapperClass="sidebar-input"
-              inputClass="settings-form__scala-input settings-form__scala-input--right"
-            />
-          </label>
-        ) : channelAllocation !== "channel_per_note" ? (
-          <label
-            title={
-              channelAllocation === "channel_per_row"
-                ? "Channel-per-row LinnStrument pitch bending interval. The chosen Scala interval or cents span is spread across the full signed bend range for each active row channel."
-                : "Single-channel LinnStrument pitch bending interval. The chosen Scala interval or cents span is spread across the full signed bend range. Polyphonic playing will share that bend stream, so the musical result depends on the user's sound design."
-            }
-          >
-            Pitch Bending Interval (Scala)
-            <ScalaInput
-              context="interval"
-              value={settings.midiin_bend_range ?? "28/27"}
-              allowNegative
-              onChange={(str) => {
-                onChange("midiin_bend_range", str);
-              }}
-              showCanonicalOnCommit
-              wrapperClass="sidebar-input"
-              inputClass="settings-form__scala-input settings-form__scala-input--right"
-            />
-          </label>
-        ) : (
-          <label title="Standard pitch wheel range in semitones. With LinnStrument User Firmware off, Hexatone treats bend as generic passthrough behavior and relies on the user's hardware setup. This is most useful with monophonic synth response.">
-            Pitch Wheel Range (Semitones)
-            <input
-              type="number"
-              min="0"
-              max="48"
-              class="settings-form__sidebar-input--short"
-              value={settings.midi_wheel_semitones ?? 2}
-              {...buildAutoSelectInputProps()}
-              onChange={(e) => {
-                const parsed = parseInt(e.target.value, 10);
-                const v = Math.max(0, Math.min(48, Number.isNaN(parsed) ? 2 : parsed));
-                onChange("midi_wheel_semitones", v);
-              }}
-            />
-          </label>
-        )}
-      </>
+      <label title={pitchBendingIntervalTitle(channelAllocation)}>
+        Pitch Bending Interval (Scala)
+        <ScalaInput
+          context="interval"
+          value={settings.midiin_bend_range ?? "28/27"}
+          allowNegative
+          onChange={(str) => {
+            onChange("midiin_bend_range", str);
+          }}
+          showCanonicalOnCommit
+          wrapperClass="sidebar-input"
+          inputClass="settings-form__scala-input settings-form__scala-input--right"
+        />
+      </label>
     )}
   </>
 );

@@ -351,7 +351,7 @@ const RESTORABLE_INPUT_RUNTIME_KEYS = [
   "midiin_scale_bend_range",
   "midiin_steps_per_channel",
   "midiin_channel_legacy",
-  "midiin_pressure_mode",
+  "pressure_to_recent",
   "wheel_to_recent",
   "midi_wheel_semitones",
   "linnstrument_pitch_bend_mode",

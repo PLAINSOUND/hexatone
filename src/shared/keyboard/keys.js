@@ -62,7 +62,8 @@ import * as KeysMidiInput from "./keys-midi-input.js";
 import * as LiveHexRuntime from "./live-hex-runtime.js";
 import * as PanicRuntime from "./panic-runtime.js";
 import { transitionBendBypass } from "../input/bend-bypass.js";
-import { usesPerChannelPitchBend } from "../input/expression-routing.js";
+import { usesGlobalChannelPressure, usesPerChannelPitchBend } from "../input/expression-routing.js";
+import { cancelPressureHandoff, updatePressureTarget } from "../input/pressure-handoff.js";
 import * as InputMidiListeners from "../input/keys-midi-listeners.js";
 import * as InputExpressionRuntime from "../input/keys-expression-runtime.js";
 import * as SequencerSnapshots from "../../sequencer_tab/snapshots.js";
@@ -125,6 +126,25 @@ const wheelMappingKey = runtime => JSON.stringify([
   !!runtime?.wheelToRecent, runtime?.wheelRange,
   runtime?.wheelSemitones, !!runtime?.wheelUsesInterval,
 ]);
+
+// What turns a per-channel bend (MPE, LinnStrument Channel Per Row) into cents.
+const channelBendMappingKey = runtime => JSON.stringify([
+  !!runtime?.mpeInput, runtime?.scaleBendRange, runtime?.bendRange,
+]);
+
+// Everything that makes MIDI input a different route: a change ends held notes.
+const midiInputRouteKey = (setting, runtime) => JSON.stringify({
+  device: setting("midiin_device"),
+  override: setting("midiin_controller_override"),
+  passthrough: !!setting("midi_passthrough"),
+  tonalplexusMode: setting("tonalplexus_input_mode"),
+  target: runtime?.target,
+  layoutMode: runtime?.layoutMode,
+  mpeInput: !!runtime?.mpeInput,
+  // Per-channel bends (LinnStrument Channel Per Row) and one shared wheel
+  // own pitch differently: switching between them is a new route.
+  perChannelPitch: usesPerChannelPitchBend(runtime),
+});
 
 class Keys {
   constructor(
@@ -202,7 +222,8 @@ class Keys {
       hakenRasterFilter: controllerDegreeFilter(settings, "hakenaudio").filter,
       hakenApplyRasterInPitchBending: settings.hakenaudio_apply_raster_in_pitch_bending ?? false,
       hakenShapeXGlideToRaster: settings.hakenaudio_shape_x_glide_to_raster ?? false,
-      pressureMode: "recency",
+      pressureMode: settings.pressure_to_recent && !settings.midiin_mpe_input ? "recency" : "all",
+      pressureFadeTime: settings.pressure_fade_time ?? 100,
       wheelToRecent: settings.wheel_to_recent,
       wheelPortamento: settings.wheel_portamento ?? true,
       wheelPortamentoTime: settings.wheel_portamento_time ?? 60,
@@ -347,10 +368,6 @@ class Keys {
     this._wheelBend = 0;
     this._wheelTarget = null;
     this._wheelBaseCents = null;
-    this._wheelInputState = {
-      current: 8192,
-      target: 8192,
-    };
     this._controllerCCValues = new Map();
     this._lastHexOnSuppressed = false;
     this._suppressedMidiNotes = new Set();
@@ -1982,29 +1999,26 @@ class Keys {
     const previousMidiInputDevice = this.settings.midiin_device;
     const previousModulationStyle = this.settings.modulation_style;
     const previousHakenGlideMode = InputExpressionRuntime.resolveHakenXGlideMode(this.inputRuntime);
-    const previousRouteKey = JSON.stringify({
-      device: this.settings.midiin_device,
-      override: this.settings.midiin_controller_override,
-      passthrough: !!this.settings.midi_passthrough,
-      tonalplexusMode: this.settings.tonalplexus_input_mode,
-      target: this.inputRuntime?.target,
-      layoutMode: this.inputRuntime?.layoutMode,
-      mpeInput: !!this.inputRuntime?.mpeInput,
-      // Per-channel bends (LinnStrument Channel Per Row) and one shared wheel
-      // own pitch differently: switching between them is a new route.
-      perChannelPitch: usesPerChannelPitchBend(this.inputRuntime),
+    const previousRouteKey = midiInputRouteKey(key => this.settings[key], this.inputRuntime);
+    const incomingRuntime = nextRuntime ?? this.inputRuntime;
+    const nextRouteKey = midiInputRouteKey(key => nextSettings?.[key] ?? this.settings[key], {
+      ...incomingRuntime,
+      target: incomingRuntime?.target ?? this.inputRuntime?.target,
+      layoutMode: incomingRuntime?.layoutMode ?? this.inputRuntime?.layoutMode,
+      mpeInput: incomingRuntime?.mpeInput ?? this.inputRuntime?.mpeInput,
     });
-    const nextRouteKey = JSON.stringify({
-      device: nextSettings?.midiin_device ?? this.settings.midiin_device,
-      override:
-        nextSettings?.midiin_controller_override ?? this.settings.midiin_controller_override,
-      passthrough: !!(nextSettings?.midi_passthrough ?? this.settings.midi_passthrough),
-      tonalplexusMode: nextSettings?.tonalplexus_input_mode ?? this.settings.tonalplexus_input_mode,
-      target: nextRuntime?.target ?? this.inputRuntime?.target,
-      layoutMode: nextRuntime?.layoutMode ?? this.inputRuntime?.layoutMode,
-      mpeInput: !!(nextRuntime?.mpeInput ?? this.inputRuntime?.mpeInput),
-      perChannelPitch: usesPerChannelPitchBend(nextRuntime ?? this.inputRuntime),
-    });
+    const sameRoute = previousRouteKey === nextRouteKey;
+    // Held per-channel notes keep their physical bend; a new range or
+    // interval re-maps it (Haken notes are refreshed below in any case).
+    const channelBendsChanged = sameRoute && nextRuntime && usesPerChannelPitchBend(nextRuntime) &&
+      channelBendMappingKey(this.inputRuntime) !== channelBendMappingKey(nextRuntime);
+    // Shared channel pressure changes owner (per note ↔ every note): the
+    // remembered value must not be reapplied to the new owner's voices.
+    if (!sameRoute || (nextRuntime &&
+        usesGlobalChannelPressure(this.inputRuntime) !== usesGlobalChannelPressure(nextRuntime))) {
+      this._channelPressureValue = undefined;
+      this._recentPressureValue = undefined;
+    }
     if (previousRouteKey !== nextRouteKey) {
       // A LinnStrument attack still waiting for its first X belongs to the old route.
       InputMidiListeners.cancelLinnstrumentUfPendingNotes(this);
@@ -2013,7 +2027,7 @@ class Keys {
     // Same controller, new wheel mapping (Most Recent Note, range, interval):
     // keep the physical wheel position, take the old mapping's bends off the
     // notes and the MIDI output, then apply the position under the new mapping.
-    const wheelHeld = previousRouteKey === nextRouteKey && nextRuntime &&
+    const wheelHeld = sameRoute && nextRuntime &&
       !usesPerChannelPitchBend(nextRuntime) && wheelMappingKey(this.inputRuntime) !== wheelMappingKey(nextRuntime)
       ? this._wheelValue14 ?? 8192 : 8192;
     if (wheelHeld !== 8192) {
@@ -2024,7 +2038,7 @@ class Keys {
     if (nextRuntime) {
       // A held glide-flip pedal stays down across setting changes, not across
       // a new input route (its release may never arrive).
-      nextRuntime.hakenPedalGlideFlip = previousRouteKey === nextRouteKey && !!this.inputRuntime?.hakenPedalGlideFlip;
+      nextRuntime.hakenPedalGlideFlip = sameRoute && !!this.inputRuntime?.hakenPedalGlideFlip;
       this.inputRuntime = nextRuntime;
       if (this.coordResolver) this.coordResolver.inputRuntime = nextRuntime;
     }
@@ -2082,6 +2096,9 @@ class Keys {
     this._handleHakenGlideModeTransition(previousHakenGlideMode, nextHakenGlideMode);
     if (previousBendBypass !== !!this.inputRuntime.bypassBend) transitionBendBypass(this);
     this._refreshHakenGlideModeForActiveNotes();
+    if (channelBendsChanged && !(this.controller?.id === "hakenaudio" && this.inputRuntime.mpeInput)) {
+      this._reapplyChannelBends();
+    }
   };
 
   ensureMidiInputBinding = (options = {}) => {
@@ -2297,7 +2314,8 @@ class Keys {
     this._staticGridContext = null;
     this._staticGridUsable = false;
     this._staticGridValid = false;
-    this._resetWheelInputState(true);
+    this._resetAudibleWheelState();
+    cancelPressureHandoff(this);
     if (this._deferredBulkMapTimer != null) {
       clearTimeout(this._deferredBulkMapTimer);
       this._deferredBulkMapTimer = null;
@@ -2527,10 +2545,23 @@ class Keys {
 
   _refreshHakenGlideModeForActiveNotes() {
     if (this.controller?.id !== "hakenaudio" || !this.inputRuntime.mpeInput) return;
+    this._reapplyChannelBends();
+  }
+
+  // Re-map each held channel's last physical bend under the current runtime.
+  _reapplyChannelBends() {
     for (const [channel, entry] of this.state.activeMidiByChannel) {
       const bend14 = this._mpeInputBendByChannel.get(channel);
       const bend21 = this._hakenMpeBend21ByChannel.get(channel) ?? null;
-      if (!entry?.hex || entry.hex.release || bend14 == null) continue;
+      if (bend14 == null) continue;
+      if (!this.inputRuntime.mpeInput) {
+        // Channel Per Row: the channel's bend moves every note on it.
+        for (const hex of this._activeHexesForInputChannel(channel)) {
+          this._applyMpePitchBend({ hex, baseCents: hex._baseCents ?? hex.cents }, channel, bend14);
+        }
+        continue;
+      }
+      if (!entry?.hex || entry.hex.release) continue;
       if (bend21 != null) this._applyMpePitchBend(entry, channel, bend14, bend21);
       else this._applyMpePitchBend(entry, channel, bend14);
     }
@@ -3001,8 +3032,8 @@ class Keys {
     return InputExpressionRuntime.applyWheelInputNow.call(this, val14);
   }
 
-  _resetWheelInputState(resetToCurrent = false) {
-    return InputExpressionRuntime.resetWheelInputState.call(this, resetToCurrent);
+  _resetAudibleWheelState() {
+    return InputExpressionRuntime.resetAudibleWheelState.call(this);
   }
 
   _resolveRecencyWheelTarget(target, val14 = this._wheelValue14) {
@@ -3045,7 +3076,8 @@ class Keys {
   // redirects bend to the new front while leaving the old target frozen at its
   // last sounded pitch.
   _updateWheelTarget(smoothReturn = false) {
-    return InputExpressionRuntime.updateWheelTarget.call(this, smoothReturn);
+    InputExpressionRuntime.updateWheelTarget.call(this, smoothReturn);
+    updatePressureTarget(this, smoothReturn);
   }
 
   // Desaturate a CSS hex colour toward grey by the given amount (0=none, 1=full grey).

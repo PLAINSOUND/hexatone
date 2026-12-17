@@ -8,6 +8,7 @@ import { notes } from "../input/played-notes.js";
 import { cancelLinnstrumentUfPendingNotes } from "../input/keys-midi-listeners.js";
 import { cancelModulation } from "../tuning/modulation-runtime.js";
 import { panicFluidSynth } from "../audio/fluidsynth/index.js";
+import { cancelPressureHandoff } from "../input/pressure-handoff.js";
 
 export function panic(keys) {
   keys._retuneGlides.clear();
@@ -15,7 +16,8 @@ export function panic(keys) {
     clearTimeout(keys._retuneGlideTimer);
     keys._retuneGlideTimer = null;
   }
-  keys._resetWheelInputState(true);
+  keys._resetAudibleWheelState();
+  cancelPressureHandoff(keys);
   keys._retuneGlideLastTime = 0;
 
   // Each voice gets one note-off: a Shift-latched voice is both active and sustained.
@@ -60,8 +62,6 @@ export function panic(keys) {
   keys._wheelBaseCents = null;
   keys._wheelValue14 = 8192;
   keys._wheelInputValue14 = 8192;
-  keys._wheelInputState.current = 8192;
-  keys._wheelInputState.target = 8192;
 
   // Sustain restarts from nothing: a pedal whose release was lost must not
   // keep holding notes after PANIC. The next pedal message sets it again.

@@ -6,7 +6,7 @@
 import { WebMidi } from "../midi/webmidi-runtime.js";
 import { applyInputBend, tickBendBypassGlides, tickBypassWheel } from "./bend-bypass.js";
 import { shapeExquisExpressionY } from "./exquis-expression-y.js";
-import { suppressesMpePitchBend, usesPerChannelPitchBend } from "./expression-routing.js";
+import { suppressesMpePitchBend, usesGlobalChannelPressure, usesPerChannelPitchBend } from "./expression-routing.js";
 import { allowsForwardedCC } from "../controllers/forwarded-cc-policy.js";
 import { scalaToCentsCached as scalaToCents } from "../tuning/parse-scale.js";
 import { publishEaganBrightness, publishEaganTiltEq } from "../audio/mpe/eagan-matrix.js";
@@ -483,7 +483,10 @@ function forwardedCCValues(keys) {
 export function getControllerState() {
   return {
     ccValues: forwardedCCValues(this),
-    channelPressure: this._channelPressureValue,
+    // Per-note pressure (MPE, per-channel expression, Channel Pressure →
+    // Most Recent Note) belongs to each voice; a shared value would overwrite
+    // every sounding voice when the state is reapplied.
+    channelPressure: usesGlobalChannelPressure(this.inputRuntime) ? this._channelPressureValue : undefined,
     pitchBend14: this.inputRuntime?.bypassBend ? 8192 : this._audibleWheelValue14 ?? this._wheelValue14,
   };
 }
@@ -578,26 +581,18 @@ export function handleWheelBend(val14) {
 
 export function handleIncomingWheelBend(val14) {
   this._wheelInputValue14 = val14;
-  this._resetWheelInputState(false);
-  this._wheelInputState.current = val14;
-  this._wheelInputState.target = val14;
   this._handleWheelBend(val14);
 }
 
 export function applyWheelInputNow(val14) {
-  this._wheelInputState.current = val14;
-  this._wheelInputState.target = val14;
   this._handleWheelBend(val14);
 }
 
-export function resetWheelInputState(resetToCurrent = false) {
-  if (resetToCurrent) {
-    this._bendBypassWheelGlide = null;
-    this._bendBypassGlides?.clear();
-    this._audibleWheelValue14 = this.inputRuntime.bypassBend ? 8192 : this._wheelValue14;
-    this._wheelInputState.current = this._wheelValue14;
-    this._wheelInputState.target = this._wheelValue14;
-  }
+// Ends bypass glides; the audible wheel snaps to the physical one.
+export function resetAudibleWheelState() {
+  this._bendBypassWheelGlide = null;
+  this._bendBypassGlides?.clear();
+  this._audibleWheelValue14 = this.inputRuntime.bypassBend ? 8192 : this._wheelValue14;
 }
 
 export function resolveRecencyWheelTarget(target, val14 = this._wheelValue14) {

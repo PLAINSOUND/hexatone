@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { applyInputBend, transitionBendBypass } from "./bend-bypass.js";
 import { kickRetuneGlides, tickRetuneGlides, applyMpePitchBend, queueRetuneGlide, retuneHexFromBase,
-  resetWheelInputState } from "./keys-expression-runtime.js";
+  resetAudibleWheelState } from "./keys-expression-runtime.js";
 
 afterEach(() => vi.useRealTimers());
 function fixture(hexes = []) {
@@ -58,8 +58,7 @@ it("panic/reset clears independent bypass glides and released voices leave no pe
   expect(keys._bendBypassGlides.size).toBe(0);
   hex.release = false;
   transitionBendBypass(keys);
-  keys._wheelInputState = {};
-  resetWheelInputState.call(keys, true);
+  resetAudibleWheelState.call(keys);
   expect(keys._bendBypassGlides.size).toBe(0);
 });
 

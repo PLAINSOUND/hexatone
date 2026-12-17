@@ -386,7 +386,9 @@ export const SETTINGS_REGISTRY = [
   // MIDI In's own MPE manager channel: "1", "16" or "off" (every channel is a
   // member). MPE output keeps midiin_mpe_manager_ch, which it has always used.
   { key: "midiin_mpe_input_manager_ch", tier: "local", type: "string", default: "1", perController: true },
-  { key: "midiin_pressure_mode", tier: "session", type: "string", default: "all" },
+  // Channel Pressure → Most Recent Note (non-MPE input only), per controller and mode.
+  { key: "pressure_to_recent", tier: "local", type: "bool", default: false, perController: true },
+  { key: "pressure_fade_time", tier: "local", type: "float", default: 100, perController: true },
   {
     key: "midiin_modwheel_value",
     tier: "session",

@@ -198,6 +198,40 @@ const MIDIio = (props) => {
   const linnstrumentXSpikeReduction = props.settings.linnstrument_x_spike_reduction ?? 25;
   const linnstrumentXInputSmoothing = props.settings.linnstrument_x_input_smoothing ?? 80;
   const showWheelToRecent = !(ctrl?.id === "exquis" && !mpeInputEnabled) && !isLinnstrument;
+  // Generic Keyboard only, and never with MPE input (pressure is then per note).
+  const showPressureToRecent = ctrl?.id === "generic" && !mpeInputEnabled;
+  const pressureToRecentCheckbox = (
+    <>
+      <label title="Send channel pressure only to the most recently played note. A new note starts at the pressure being held; earlier notes keep theirs, so replaying a note lets you revoice a chord. Off: every note, and MIDI outputs, follow channel pressure.">
+        Channel Pressure → Most Recent Note
+        <input
+          name="pressure_to_recent"
+          type="checkbox"
+          checked={!!props.settings.pressure_to_recent}
+          onChange={(e) => props.onChange("pressure_to_recent", e.target.checked)}
+        />
+      </label>
+      {!!props.settings.pressure_to_recent && (
+        <label title="When releasing the newest note exposes an older one, that note fades from its own pressure to the pressure being held over this time. 0 jumps at once.">
+          Pressure Fade
+          <span class="sidebar-input settings-form__range-row">
+            <CustomRangeSlider
+              bindingTarget="pressure_fade_time" ariaLabel="Pressure Fade" defaultValue={100}
+              min={0}
+              max={1000}
+              step={1}
+              value={props.settings.pressure_fade_time ?? 100}
+              onInputValue={(value) => props.onChange("pressure_fade_time", Number(value))}
+              onCommitValue={(value) => props.onChange("pressure_fade_time", Number(value))}
+            />
+            <span class="settings-form__range-value">
+              {props.settings.pressure_fade_time ?? 100} ms
+            </span>
+          </span>
+        </label>
+      )}
+    </>
+  );
   const showPitchBendControls = !(ctrl?.id === "exquis" && !mpeInputEnabled);
   const showHakenContinuumUi = isHakenContinuum;
   const genericBypassesGeometry = ctrl?.id === "generic" || ctrl?.id === "generic_mpe";
@@ -806,6 +840,7 @@ const MIDIio = (props) => {
                     />
                   </span>
                 </label>
+                {!collapsed && showPressureToRecent && pressureToRecentCheckbox}
                 {!collapsed && !mpeInputEnabled && showWheelToRecent && (
                   <label>
                     Pitch Wheel → Most Recent Note
@@ -908,7 +943,8 @@ const MIDIio = (props) => {
             </>
           )}
 
-          {/* Pitch Wheel → Most Recent Note — shown only when MPE is off */}
+          {/* Channel Pressure and Pitch Wheel → Most Recent Note — only when MPE is off */}
+          {ctrl && showPressureToRecent && pressureToRecentCheckbox}
           {ctrl && !mpeInputEnabled && showWheelToRecent && (
             <label>
               Pitch Wheel → Most Recent Note
@@ -1131,8 +1167,10 @@ MIDIio.propTypes = {
     linnstrument_x_spike_reduction: PropTypes.number,
     linnstrument_x_input_smoothing: PropTypes.number,
     wheel_to_recent: PropTypes.bool,
+    pressure_to_recent: PropTypes.bool,
     wheel_portamento: PropTypes.bool,
     wheel_portamento_time: PropTypes.number,
+    pressure_fade_time: PropTypes.number,
     midi_wheel_semitones: PropTypes.number,
     midiin_mpe_input: PropTypes.bool,
     midiin_mpe_lo_ch: PropTypes.number,

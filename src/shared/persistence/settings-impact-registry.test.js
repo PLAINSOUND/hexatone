@@ -102,7 +102,8 @@ describe("settings impact registry", () => {
     expect(SETTINGS_IMPACT_GROUPS.keysReconstruction).not.toContain("midiin_mpe_lo_ch");
     expect(SETTINGS_IMPACT_GROUPS.keysReconstruction).not.toContain("midiin_mpe_hi_ch");
     expect(SETTINGS_IMPACT_GROUPS.keysReconstruction).not.toContain("midiin_pitchbend_mode");
-    expect(SETTINGS_IMPACT_GROUPS.keysReconstruction).not.toContain("midiin_pressure_mode");
+    expect(SETTINGS_IMPACT_GROUPS.keysReconstruction).not.toContain("pressure_to_recent");
+    expect(SETTINGS_IMPACT_GROUPS.inputRuntime).toContain("pressure_to_recent");
     expect(SETTINGS_IMPACT_GROUPS.keysReconstruction).not.toContain(
       "linnstrument_channel_allocation",
     );

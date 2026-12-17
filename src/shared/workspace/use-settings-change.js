@@ -35,7 +35,7 @@ const COLOR_KEYS = new Set([
 ]);
 const LIVE_CONTROLLER_PREF_KEYS = new Set([
   "midiin_bend_bypass", "midiin_scale_bend_range", "midiin_bend_range",
-  "wheel_to_recent", "wheel_portamento", "wheel_portamento_time", "midi_wheel_semitones",
+  "wheel_to_recent", "pressure_to_recent", "pressure_fade_time", "wheel_portamento", "wheel_portamento_time", "midi_wheel_semitones",
   "midiin_mpe_lo_ch", "midiin_mpe_hi_ch", "midiin_mpe_input_manager_ch",
 ]);
 const CONTROLLER_OUTPUT_OVERRIDE_KEYS = {

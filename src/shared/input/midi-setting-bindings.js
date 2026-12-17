@@ -5,6 +5,7 @@ export const midiSettingBindings = {
   exquis_led_luminosity: { label: "Exquis LED Brightness", fallback: 15 },
   exquis_led_saturation: { label: "Exquis LED Saturation", fallback: 1.3 },
   wheel_portamento_time: { label: "Pitch Wheel Portamento Time", fallback: 60 },
+  pressure_fade_time: { label: "Pressure Fade", fallback: 100 },
   midiin_bend_bypass: { label: "Bypass Bend", fallback: false },
   mono_portamento_time: { label: "Monophonic MIDI Portamento Time", fallback: 80 },
 };

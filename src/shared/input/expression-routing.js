@@ -16,3 +16,8 @@ export function usesPerChannelPitchBend(runtime) {
 export function suppressesMpePitchBend(runtime) {
   return !!runtime?.mpeInput && Number(runtime?.scaleBendRange) === 0;
 }
+
+// Channel pressure shared by every sounding note, rather than owned per note.
+export function usesGlobalChannelPressure(runtime) {
+  return !runtime?.mpeInput && !runtime?.perChannelExpression && runtime?.pressureMode !== "recency";
+}

@@ -33,7 +33,6 @@ const makeProps = (settings = {}) => ({
     midi_passthrough: false,
     midiin_mpe_input: false,
     midiin_steps_per_channel: 0,
-    midiin_pressure_mode: "all",
     midiin_bend_range: "28/27",
     midi_wheel_semitones: 2,
     wheel_to_recent: false,
@@ -933,5 +932,34 @@ it("leaves the bend interval to bypass's own saved value when LinnStrument enter
     expect(props.onChange).toHaveBeenCalledWith("midi_passthrough", true);
     expect(props.onChange).not.toHaveBeenCalledWith("midiin_bend_range", expect.anything());
     view.unmount();
+  }
+});
+
+it("shows Pressure Fade only while Channel Pressure → Most Recent Note is on", () => {
+  const off = render(<MIDIio {...makeProps({ midiin_controller_override: "generic", midiin_mpe_input: false })} />);
+  expect(screen.queryByLabelText("Pressure Fade")).toBeNull();
+  off.unmount();
+  render(<MIDIio {...makeProps({ midiin_controller_override: "generic", midiin_mpe_input: false,
+    pressure_to_recent: true, pressure_fade_time: 250 })} />);
+  expect(screen.getAllByLabelText("Pressure Fade")).toHaveLength(1);
+  expect(screen.getByText("250 ms")).toBeTruthy();
+});
+
+it("offers Channel Pressure → Most Recent Note once, right above Pitch Wheel, for Generic Keyboard without MPE", () => {
+  const props = makeProps({ midiin_controller_override: "generic", midiin_mpe_input: false, wheel_to_recent: true });
+  const view = render(<MIDIio {...props} />);
+  const pressure = screen.getAllByRole("checkbox", { name: "Channel Pressure → Most Recent Note" });
+  expect(pressure).toHaveLength(1);
+  const wheel = screen.getByRole("checkbox", { name: "Pitch Wheel → Most Recent Note" });
+  const boxes = screen.getAllByRole("checkbox");
+  expect(boxes.indexOf(wheel) - boxes.indexOf(pressure[0])).toBe(1);
+  fireEvent.click(pressure[0]);
+  expect(props.onChange).toHaveBeenCalledWith("pressure_to_recent", true);
+  view.unmount();
+  for (const settings of [{ midiin_controller_override: "generic_mpe", midiin_mpe_input: true },
+    { midiin_controller_override: "lumatone" }]) {
+    const other = render(<MIDIio {...makeProps(settings)} />);
+    expect(screen.queryByRole("checkbox", { name: "Channel Pressure → Most Recent Note" })).toBeNull();
+    other.unmount();
   }
 });

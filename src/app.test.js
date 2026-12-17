@@ -144,7 +144,6 @@ let settings = {
   midiin_anchor_note: 60,
   midiin_channel_group_size: 1,
   midiin_channel_legacy: false,
-  midiin_pressure_mode: "recency",
   wheel_to_recent: false,
   midiin_bend_range: "28/27",
   midi_wheel_semitones: 2,
@@ -999,6 +998,34 @@ describe("App input runtime", () => {
     await waitFor(() => expect(screen.getByTestId("keyboard")).not.toBeNull());
     expect(lastKeyboardProps.inputRuntime.wheelSemitones).toBe(12);
     expect(lastKeyboardProps.inputRuntime.wheelToRecent).toBe(false);
+  });
+
+  it.each([
+    ["Generic MIDI Keyboard", "generic", "never", false, "recency"],
+    ["Generic MPE", "generic_mpe", "always", true, "all"],
+  ])("routes Channel Pressure → Most Recent Note for %s only without MPE", async (_name, override, policy, mpe, expected) => {
+    Object.assign(settings, {
+      midiin_device: "input-1",
+      midiin_controller_override: "auto",
+      midiin_mpe_input: mpe,
+      pressure_to_recent: true,
+    });
+    synthWiringState.midi = {
+      inputs: new Map([["input-1", { id: "input-1", name: "Some Keyboard" }]]),
+      outputs: new Map(),
+    };
+    mockDetectedController = { id: override, mpeInputPolicy: policy };
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByTestId("keyboard")).not.toBeNull());
+    expect(lastKeyboardProps.inputRuntime.mpeInput).toBe(mpe);
+    expect(lastKeyboardProps.inputRuntime.pressureMode).toBe(expected);
   });
 
   it("re-syncs LinnStrument colors after onKeysReady when UF mode is eligible", async () => {

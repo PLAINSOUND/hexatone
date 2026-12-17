@@ -5010,7 +5010,10 @@ const App = () => {
       stepsPerChannelDefault: settings.equivSteps,
       channelGroupSize: settings.midiin_channel_group_size ?? 1,
       legacyChannelMode: settings.midiin_channel_legacy,
-      pressureMode: settings.midiin_pressure_mode || "recency",
+      // Channel Pressure → Most Recent Note never applies to MPE input, whose
+      // pressure is already per note.
+      pressureMode: settings.pressure_to_recent && !effectiveMpeInput ? "recency" : "all",
+      pressureFadeTime: settings.pressure_fade_time ?? 100,
       // Wheel settings kept here for Keys to use alongside routing mode.
       // wheelRange and bendRange both read from midiin_bend_range — the UI
       // unified the old separate "Wheel Range (Scala)" field into Pitch Bend Interval.
@@ -5058,7 +5061,8 @@ const App = () => {
       settings.equivSteps,
       settings.midiin_channel_group_size,
       settings.midiin_channel_legacy,
-      settings.midiin_pressure_mode,
+      settings.pressure_to_recent,
+      settings.pressure_fade_time,
       settings.wheel_to_recent,
       settings.wheel_portamento,
       settings.wheel_portamento_time,

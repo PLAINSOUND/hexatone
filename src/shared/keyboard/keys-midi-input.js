@@ -3,6 +3,7 @@
 // current controller/sequential mapping rules, and drives note-on/note-off
 // lifecycle updates. It does not derive tuning or modulation history state.
 
+import { usesRecentPressure } from "../input/pressure-handoff.js";
 import { releaseMidiPedals } from "./sustain-runtime.js";
 import { notes } from "../input/played-notes.js";
 import { usesPerChannelPitchBend } from "../input/expression-routing.js";
@@ -654,6 +655,10 @@ export function midinoteOn(event) {
         this._applyTimbreCC74(hex, recentCC74);
       }
     }
+  } else if (usesRecentPressure(this.inputRuntime) && this._recentPressureValue != null) {
+    // Channel Pressure → Most Recent Note: the new note takes over the
+    // pressure being held, rather than starting from none.
+    this._applyPolyAftertouch(hex, this._recentPressureValue);
   }
   // Raster mode initialisation: store the onset step so hakenRasterBend can
   // compute offsets from it, and seed _rasterSteps (the last-triggered position)
@@ -855,7 +860,7 @@ export function allnotesOff({ disconnect = false } = {}) {
     clearTimeout(this._retuneGlideTimer);
     this._retuneGlideTimer = null;
   }
-  this._resetWheelInputState(true);
+  this._resetAudibleWheelState();
   this._retuneGlideLastTime = 0;
   for (const notePlayed of notes.played) {
     const note = notePlayed % 128;
