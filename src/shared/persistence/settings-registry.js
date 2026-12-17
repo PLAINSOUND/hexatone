@@ -168,14 +168,6 @@ export const SETTINGS_REGISTRY = [
     description: "Enable MPE input for this controller",
   },
   {
-    key: "midiin_bend_flip",
-    tier: "local",
-    type: "bool",
-    default: false,
-    perController: true,
-    description: "Reverse pitch bend direction for this controller",
-  },
-  {
     key: "midiin_bend_bypass",
     tier: "local",
     type: "bool",
@@ -385,7 +377,7 @@ export const SETTINGS_REGISTRY = [
   // midi_passthrough is URL-scoped so walkthrough links can switch between
   // geometry and bypass states directly.
   // Input runtime mode keys
-  // midiin_mpe_input, midiin_bend_range, midiin_bend_flip are 'local' tier (see above).
+  // midiin_mpe_input and midiin_bend_range are 'local' tier (see above).
   // MPE input voice channel range. Channels 1 and 16 are typically reserved
   // (manager/global channel per MPE spec), so the default voice range is 2–15.
   { key: "midiin_mpe_lo_ch", tier: "session", type: "int", default: 2 },
@@ -660,7 +652,8 @@ export const SETTINGS_REGISTRY = [
     key: "linnstrument_led_sync",
     tier: "local",
     type: "bool",
-    default: false,
+    // On by default, like Lumatone and Exquis: sends only in User Firmware Mode.
+    default: true,
     perController: false,
     description: "Auto Send Colours to LinnStrument LEDs when scale changes",
   },

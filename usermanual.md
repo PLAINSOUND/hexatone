@@ -608,7 +608,7 @@ Alternatively, bypassing `2D Geometry` makes a traditional multichannel layout a
 
 ### LinnStrument
 
-LinnStrument User Firmware mode adds `Row Glide Shaping`, `X Spike Reduction`, and `X Input Smoothing` to steady expressive pitch input under light pressure.
+LinnStrument User Firmware mode adds `Row Glide Shaping`, `X Spike Reduction`, and `X Input Smoothing` to steady expressive pitch input under light pressure. With row glide following scale/geometry, each note starts at the pitch where the finger lands: Hexatone waits for the pad's first finger position, which the LinnStrument sends about 4 ms after the note, and starts the note at the pad centre if none arrives within 15 ms.
 
 ### Exquis
 

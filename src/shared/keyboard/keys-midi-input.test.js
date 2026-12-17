@@ -142,7 +142,6 @@ function createKeys(
       wheelScaleAware: false,
       wheelSemitones: 2,
       bendRange: "28/27",
-      bendFlip: false,
       ...inputRuntimeOverrides,
     },
     null,
@@ -1024,7 +1023,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
-        bendFlip: false,
       },
       null,
       null,
@@ -1933,7 +1931,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
-        bendFlip: false,
       },
       null,
       null,
@@ -1985,7 +1982,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
-        bendFlip: false,
       },
       null,
       null,
@@ -2037,7 +2033,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
-        bendFlip: false,
       },
       null,
       null,
@@ -2085,7 +2080,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
-        bendFlip: false,
       },
       null,
       null,
@@ -2127,7 +2121,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
-        bendFlip: false,
       },
       null,
       null,
@@ -3232,7 +3225,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
-        bendFlip: false,
       },
       null,
       null,
@@ -9065,7 +9057,7 @@ describe("Keys MIDI input integration", () => {
     );
   });
 
-  it("widens the initial LinnStrument UF quantize window when X smoothing is active, then ramps bend back in", () => {
+  it("starts a LinnStrument UF note at the finger position, then damps only later movement during onset", () => {
     const now = { value: 0 };
     vi.spyOn(performance, "now").mockImplementation(() => now.value);
 
@@ -9108,18 +9100,67 @@ describe("Keys MIDI input integration", () => {
       },
     );
 
-    keys.midinoteOn(makeMidiEvent(1, 1));
+    listeners.noteon(makeMidiEvent(1, 1));
     const baseCents = keys.state.activeMidi.get(1)?._baseCents ?? 0;
     listeners.keyaftertouch({ message: { channel: 1, dataBytes: [1, 40] } });
     listeners.controlchange({ message: { channel: 1, dataBytes: [33, 112] } });
     listeners.controlchange({ message: { channel: 1, dataBytes: [1, 1] } });
     const attackCents = retune.mock.calls.at(-1)[0];
+    // No scoop: the attack is already bent to where the finger landed.
+    expect(attackCents).not.toBeCloseTo(baseCents, 3);
 
+    // Holding the same spot after the onset ramp keeps the attack pitch.
     now.value = 400;
     listeners.controlchange({ message: { channel: 1, dataBytes: [33, 112] } });
-    const laterCents = retune.mock.calls.at(-1)[0];
+    expect(retune.mock.calls.at(-1)[0]).toBeCloseTo(attackCents, 6);
+  });
 
-    expect(Math.abs(attackCents - baseCents)).toBeLessThan(Math.abs(laterCents - baseCents));
+  it("damps LinnStrument UF finger movement early in the onset ramp, then follows it fully", () => {
+    const now = { value: 0 };
+    vi.spyOn(performance, "now").mockImplementation(() => now.value);
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({
+      addListener: vi.fn((eventName, maybeOptions, maybeHandler) => {
+        listeners[eventName] = typeof maybeOptions === "function" ? maybeOptions : maybeHandler;
+      }),
+      removeListener: vi.fn(),
+      name: "Roger Linn Design LinnStrument 128",
+    });
+    const retune = vi.fn(function retune(newCents) {
+      this.cents = newCents;
+    });
+    const settings = {
+      midiin_device: "input-1",
+      midiin_controller_override: "linnstrument",
+      linnstrument_pitch_bend_mode: "follow_scale_geometry",
+      linnstrument_pitch_bend_shape: 0,
+      linnstrument_x_spike_reduction: 0,
+      linnstrument_x_input_smoothing: 100,
+    };
+    const makeHex = vi.fn((coords, cents) => ({
+      coords, cents, _baseCents: cents, noteOn: vi.fn(), noteOff: vi.fn(), release: false, retune,
+    }));
+    createKeys(settings, { layoutMode: "controller_geometry", wheelRange: "2/1" }, { makeHex });
+
+    // Pad column 8 centre is X = 7.5 * 2727 / 16 ≈ 1278 (msb 9, lsb 126).
+    const sendX = (msb, lsb) => {
+      listeners.controlchange({ message: { channel: 1, dataBytes: [40, lsb] } });
+      listeners.controlchange({ message: { channel: 1, dataBytes: [8, msb] } });
+    };
+    listeners.noteon(makeMidiEvent(8, 1));
+    sendX(9, 126);
+    const attack = retune.mock.calls.at(-1)[0];
+
+    now.value = 5; // early: a move is damped
+    sendX(10, 40);
+    const early = retune.mock.calls.at(-1)[0] - attack;
+
+    now.value = 400; // after the ramp: the same move is followed in full
+    sendX(10, 41);
+    const late = retune.mock.calls.at(-1)[0] - attack;
+
+    expect(Math.abs(early)).toBeGreaterThan(0);
+    expect(Math.abs(early)).toBeLessThan(Math.abs(late) / 2);
   });
 
   it("holds the last LinnStrument UF bent pitch through low-pressure release motion until note-off", () => {
@@ -9655,7 +9696,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "28/27",
-        bendFlip: false,
       },
       null,
       null,
@@ -9714,7 +9754,6 @@ describe("Keys MIDI input integration", () => {
         wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "28/27",
-        bendFlip: false,
       },
       null,
       null,
@@ -10334,5 +10373,105 @@ describe("Keys MIDI input integration", () => {
     expect(keys.state.activeMidi.has(60 + 128)).toBe(false);
     expect(keys.state.activeMidi.get(60 + 256)).toBe(secondHex);
     expect(keys.state.activeMidiByChannel.has(3)).toBe(true);
+  });
+});
+
+describe("LinnStrument 2D attack waits for the first finger position", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function setup(overrides = {}) {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({
+      addListener: vi.fn((eventName, maybeOptions, maybeHandler) => {
+        listeners[eventName] = typeof maybeOptions === "function" ? maybeOptions : maybeHandler;
+      }),
+      removeListener: vi.fn(),
+      name: "Roger Linn Design LinnStrument 128",
+    });
+    const voices = [];
+    const makeHex = vi.fn((coords, cents) => {
+      const hex = {
+        coords, cents, _baseCents: cents, release: false,
+        noteOn: vi.fn(),
+        noteOff: vi.fn(function noteOff() { this.release = true; }),
+        retune: vi.fn(function retune(next) { this.cents = next; }),
+        aftertouch: vi.fn(function aftertouch(value) { this._lastAftertouch = value; }),
+      };
+      voices.push(hex);
+      return hex;
+    });
+    const keys = createKeys(
+      {
+        midiin_device: "input-1",
+        midiin_controller_override: "linnstrument",
+        linnstrument_pitch_bend_mode: "follow_scale_geometry",
+        linnstrument_x_spike_reduction: 0,
+        ...overrides,
+      },
+      { layoutMode: "controller_geometry", wheelRange: "2/1" },
+      { makeHex },
+    );
+    // Column 10, row 4, as captured from hardware: note-on, pressure, X LSB, X MSB.
+    const noteOn = () => listeners.noteon({ ...makeMidiEvent(10, 4, 40), timestamp: 0 });
+    const pressure = (value) => listeners.keyaftertouch({ message: { channel: 4, dataBytes: [10, value] } });
+    const sendX = (msb, lsb) => {
+      listeners.controlchange({ message: { channel: 4, dataBytes: [42, lsb] } });
+      listeners.controlchange({ message: { channel: 4, dataBytes: [10, msb] } });
+    };
+    const noteOff = () => listeners.noteoff(makeMidiEvent(10, 4, 0));
+    return { keys, voices, makeHex, noteOn, pressure, sendX, noteOff };
+  }
+
+  it("starts the note only when the X pair arrives, already at the finger pitch, with its pressure", () => {
+    const { voices, makeHex, noteOn, pressure, sendX } = setup();
+    noteOn();
+    pressure(23);
+    expect(makeHex).not.toHaveBeenCalled();
+
+    sendX(13, 54); // x = 1718: near the right edge of column 10
+    expect(makeHex).toHaveBeenCalledTimes(1);
+    const hex = voices[0];
+    expect(hex._lastAftertouch).toBe(23);
+    expect(hex.retune).toHaveBeenCalledTimes(1);
+    expect(hex.retune.mock.calls[0][0]).toBeGreaterThan(hex._baseCents);
+  });
+
+  it("starts at the pad centre when no X arrives within the wait", () => {
+    vi.useFakeTimers();
+    const { makeHex, voices, noteOn } = setup();
+    noteOn();
+    vi.advanceTimersByTime(14);
+    expect(makeHex).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(makeHex).toHaveBeenCalledTimes(1);
+    expect(voices[0].retune).not.toHaveBeenCalled();
+  });
+
+  it("still sounds a tap released before its first X, then ends it", () => {
+    const { voices, noteOn, noteOff } = setup();
+    noteOn();
+    noteOff();
+    expect(voices).toHaveLength(1);
+    expect(voices[0].noteOn).toHaveBeenCalled();
+    expect(voices[0].noteOff).toHaveBeenCalled();
+  });
+
+  it("drops a waiting note on PANIC", () => {
+    vi.useFakeTimers();
+    const { keys, makeHex, noteOn, sendX } = setup();
+    noteOn();
+    keys.panic();
+    vi.advanceTimersByTime(20);
+    sendX(13, 54);
+    expect(makeHex).not.toHaveBeenCalled();
+  });
+
+  it("does not wait when row glide is off", () => {
+    const { makeHex, noteOn } = setup({ linnstrument_pitch_bend_mode: "off" });
+    noteOn();
+    expect(makeHex).toHaveBeenCalledTimes(1);
   });
 });

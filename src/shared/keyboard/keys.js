@@ -208,7 +208,6 @@ class Keys {
       // Applies to MPE per-note bend and single-channel pitch wheel.
       // Must match the range configured on the hardware device.
       bendRange: settings.midiin_bend_range ?? "28/27",
-      bendFlip: !!settings.midiin_bend_flip,
       bypassBend: !!settings.midiin_bend_bypass,
     };
 

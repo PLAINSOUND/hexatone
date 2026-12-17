@@ -216,7 +216,6 @@ const EXQUIS = {
         anchorNote: 19,
         midi_passthrough: false,
         midiin_mpe_input: true,
-        midiin_bend_flip: true,
       },
     },
     bypass: {
@@ -224,7 +223,6 @@ const EXQUIS = {
         anchorNote: 19,
         midi_passthrough: true,
         midiin_mpe_input: false,
-        midiin_bend_flip: false,
       },
     },
   },
@@ -469,7 +467,6 @@ describe("loadAnchorSettingsUpdate", () => {
   it("auto-applies fixed mpe channel range for controllers with mpeVoiceChannels", () => {
     const update = loadAnchorSettingsUpdate(EXQUIS);
     expect(update.midiin_mpe_input).toBe(true);
-    expect(update.midiin_bend_flip).toBe(true);
     expect(update.midi_passthrough).toBe(false);
     expect(update.midiin_mpe_lo_ch).toBe(2);
     expect(update.midiin_mpe_hi_ch).toBe(15);
@@ -489,7 +486,6 @@ describe("loadAnchorSettingsUpdate", () => {
     const update = loadAnchorSettingsUpdate(EXQUIS);
     expect(update.midi_passthrough).toBe(true);
     expect(update.midiin_mpe_input).toBe(false);
-    expect(update.midiin_bend_flip).toBe(false);
     expect(update.midiin_anchor_note).toBe(12);
   });
 
@@ -847,5 +843,18 @@ describe("Generic MPE controller prefs", () => {
     expect(update.midiin_mpe_input).toBe(true);
     expect(update.midiin_anchor_note).toBe(60);
     expect(update.midiin_anchor_channel).toBe(1);
+  });
+});
+
+describe("LinnStrument first-connect defaults", () => {
+  beforeEach(() => localStorage.clear());
+  it("starts bypass mode as an MPE controller, Channel Per Note", () => {
+    const prefs = loadControllerPrefs(getControllerById("linnstrument"), { midi_passthrough: true }, { preferStored: false });
+    expect(prefs.linnstrument_channel_allocation).toBe("channel_per_note");
+    expect(prefs.midiin_mpe_input).toBe(true);
+  });
+  it("leaves MPE off in User Firmware Mode, which reads the pads directly", () => {
+    const prefs = loadControllerPrefs(getControllerById("linnstrument"), { midi_passthrough: false }, { preferStored: false });
+    expect(prefs.midiin_mpe_input).toBe(false);
   });
 });

@@ -927,6 +927,9 @@ export const CONTROLLER_REGISTRY = [
           anchorChannel: 4,
           midi_passthrough: true,
           midiin_mapping_target: "hex_layout",
+          // The LinnStrument is an MPE controller: Channel Per Note by default.
+          linnstrument_channel_allocation: "channel_per_note",
+          midiin_mpe_input: true,
         },
       },
     },
@@ -1022,7 +1025,6 @@ export const CONTROLLER_REGISTRY = [
           midi_passthrough: false,
           midiin_mapping_target: "hex_layout",
           midiin_mpe_input: true,
-          midiin_bend_flip: false,
         },
       },
       bypass: {
@@ -1031,7 +1033,6 @@ export const CONTROLLER_REGISTRY = [
           midi_passthrough: true,
           midiin_mapping_target: "hex_layout",
           midiin_mpe_input: false,
-          midiin_bend_flip: false,
         },
       },
     },

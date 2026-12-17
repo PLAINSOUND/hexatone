@@ -21,6 +21,7 @@ const GeneralInputSettings = ({
   scaleMode,
   saveControllerPref,
   onChange,
+  controlPort = null,
 }) => (
   <>
     <label>
@@ -80,6 +81,7 @@ const GeneralInputSettings = ({
         </span>
       </label>
     )}
+    {controlPort}
 
     <label>
       Input Mode
@@ -108,6 +110,7 @@ const GeneralInputSettings = ({
 );
 
 GeneralInputSettings.propTypes = {
+  controlPort: PropTypes.node,
   exquisPendingSettings: PropTypes.object,
   hasBasicMidi: PropTypes.bool.isRequired,
   midi: PropTypes.object,

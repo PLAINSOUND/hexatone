@@ -10,7 +10,7 @@
  *   Per-controller  — keyed as `${controller.id}_${key}` in localStorage.
  *                     Different controllers can have different values.
  *                     Defined in settings-registry.js with `perController: true`.
- *                     Examples: midiin_mpe_input, midiin_bend_flip.
+ *                     Examples: midiin_mpe_input, linnstrument_channel_allocation.
  *
  *   Cross-controller — keyed as plain `key` in localStorage.
  *                     One value shared across all controllers.

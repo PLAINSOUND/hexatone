@@ -311,7 +311,6 @@ export function computeContinuumPitchBendCents(keys, entry, channel, value14, va
         ? normalizePitchBend21(entry.hex._scaleModeBendAnchor21)
         : 1048576;
   let norm = bend21 != null ? (bend21 - anchor21) / 1048576 : (bend14 - anchor14) / 8192;
-  if (keys.inputRuntime.target !== "scale") norm = keys.inputRuntime.bendFlip ? -norm : norm;
   const baseCents = entry.hex._baseCents ?? entry.baseCents ?? entry.hex.cents;
   const runtime = keys._effectiveScaleRuntimeForFrame?.(keys._frameForSoundingHex?.(entry.hex)) ?? {
     scale: keys.tuning.scale,
@@ -409,7 +408,6 @@ export function applyMpePitchBend(entry, channel, value14, value21 = null) {
     ? computeContinuumPitchBendCents(this, entry, channel, bend14, bend21)
     : baseCents +
       (bend21 != null ? (bend21 - 1048576) / 1048576 : (bend14 - 8192) / 8192) *
-        (this.inputRuntime.bendFlip ? -1 : 1) *
         genericMpeRangeCents;
   entry.baseCents = baseCents;
   applyInputBend(this, entry.hex, bentCents, { value14: bend14, value21: bend21, mpe: true });

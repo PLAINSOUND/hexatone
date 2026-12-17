@@ -64,41 +64,6 @@ describe("HakenContinuumSettings", () => {
     sessionStorage.clear();
   });
 
-  it("stores the Continuum output port override for the current session only", () => {
-    const onChange = vi.fn();
-    const saveControllerPref = vi.fn();
-    const settings = {
-      hakenaudio_out_port: null,
-      hakenaudio_x_glide_mode: "pitch_bending",
-      hakenaudio_glide_flip_cc: 67,
-    };
-    const midiOutputs = new Map([
-      ["umone-out", { id: "umone-out", name: "UM-ONE" }],
-      ["other-out", { id: "other-out", name: "Other Port" }],
-    ]);
-
-    render(
-      <HakenContinuumSettings
-        ctrl={{ id: "hakenaudio" }}
-        settings={settings}
-        rawPorts={{ output: { id: "umone-out", name: "UM-ONE" } }}
-        midiOutputs={midiOutputs}
-        onChange={onChange}
-        saveControllerPref={saveControllerPref}
-        hakenPedalLearnActive={false}
-      />,
-    );
-
-    fireEvent.click(screen.getByText("Continuum Control Port"));
-    fireEvent.change(screen.getByDisplayValue("Auto detect"), {
-      target: { value: "other-out" },
-    });
-
-    expect(onChange).toHaveBeenCalledWith("hakenaudio_out_port", "other-out");
-    expect(saveControllerPref).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem("hakenaudio_out_port")).toBe("other-out");
-  });
-
   it("chooses the one Scale Degree Filter, without an editor or All Keys Dark", () => {
     localStorage.clear();
     const { onDegreeFilterChange } = renderFilterPanel({ degree_filters: [{ name: "Triad", degrees: [0, 4, 7] }] });

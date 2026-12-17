@@ -150,7 +150,6 @@ let settings = {
   midiin_bend_range: "28/27",
   wheel_scale_aware: false,
   midi_wheel_semitones: 2,
-  midiin_bend_flip: false,
   midiin_scale_bend_range: 48,
   midi_passthrough: false,
   midiin_mpe_input: false,

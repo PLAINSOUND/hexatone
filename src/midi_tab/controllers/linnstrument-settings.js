@@ -1,18 +1,16 @@
 // This module owns the LinnStrument-specific sections of MIDI Input after the
-// shared anchor row: bypass channel-allocation choices, MPE zone details for
-// LinnStrument bypass mode, User Firmware LED/output controls, User Firmware
-// row-glide controls, and LinnStrument-specific pitch-bending interval UI. It
-// does not render the shared controller anchor row or global non-controller-
+// shared anchor row: bypass channel-allocation choices, User Firmware LED/output
+// controls, User Firmware row-glide controls, and LinnStrument-specific
+// pitch-bending interval UI. The MPE zone fields live under Enable MPE Input
+// in the MIDI tab. It does not render the shared controller anchor row or global non-controller-
 // specific wheel/bend settings.
 
 import PropTypes from "prop-types";
 import { buildAutoSelectInputProps } from "../../shared/ui/input-selection.js";
 import ScalaInput from "../../hexatone_tab/scale/scala-input.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
-import OutputPortPicker from "../output-port-picker.js";
-import MpeInputSettings from "../mpe-input-settings.js";
 
-function LinnUserFirmwareStatus({ active }) {
+export function LinnUserFirmwareStatus({ active }) {
   return (
     <label class="controller-inline-row controller-status-row">
       User Firmware Mode
@@ -39,8 +37,6 @@ const LinnstrumentSettings = ({
   userFirmwareEligible,
   userFirmwareActiveUi,
   channelAllocation,
-  rawPorts,
-  midiOutputs,
   keysRef,
   onChange,
   onChannelAllocationChange,
@@ -55,8 +51,6 @@ const LinnstrumentSettings = ({
   showPitchBlock,
 }) => (
   <>
-    {showStatusBlock && !userFirmwareEligible && <LinnUserFirmwareStatus active={false} />}
-
     {showModeBlock && !scaleMode && !userFirmwareActiveUi && (
       <>
         <label title="How the LinnStrument allocates MIDI channels in bypass mode. Single Channel uses one channel for all notes. Channel Per Row uses one channel per row with Hexatone's sequential channel arithmetic. Channel Per Note uses MPE input.">
@@ -80,31 +74,11 @@ const LinnstrumentSettings = ({
             </span>
           </label>
         )}
-
-        {channelAllocation === "channel_per_note" && (
-          <MpeInputSettings
-            settings={settings}
-            memberChannels={Array.from({ length: 15 }, (_, i) => i + 2)}
-            defaultLo={2}
-            defaultHi={8}
-            onChange={onChange}
-          />
-        )}
       </>
     )}
 
     {showStatusBlock && userFirmwareEligible && (
       <>
-        <OutputPortPicker
-          label="LED Output (User Firmware Mode)"
-          rawPorts={rawPorts}
-          outputs={midiOutputs}
-          overridePortId={settings.linnstrument_out_port ?? null}
-          onChange={(id) => {
-            onChange("linnstrument_out_port", id);
-            sessionStorage.setItem("linnstrument_out_port", id ?? "");
-          }}
-        />
         <label class="settings-form__section-top--compact">
           Auto Send Colours
           <span class="settings-form__control-row settings-form__control-row--compact">
@@ -315,8 +289,6 @@ LinnstrumentSettings.propTypes = {
   userFirmwareEligible: PropTypes.bool.isRequired,
   userFirmwareActiveUi: PropTypes.bool.isRequired,
   channelAllocation: PropTypes.string,
-  rawPorts: PropTypes.object,
-  midiOutputs: PropTypes.object,
   keysRef: PropTypes.object,
   onChange: PropTypes.func.isRequired,
   onChannelAllocationChange: PropTypes.func.isRequired,

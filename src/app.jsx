@@ -4924,15 +4924,17 @@ const App = () => {
   // Input runtime: derived from settings, passed to Keys as the authoritative
   // source of truth for all input mode decisions. Keys reads from inputRuntime
   // rather than from settings directly for any input-related branch.
-  const effectiveMpeInput =
-    controllerRequiresMpeInput(inputController) ||
-    (getControllerMpeInputPolicy(inputController) !== "never" && !!settings.midiin_mpe_input);
   const linnstrumentUserFirmwareEligible =
     inputController?.id === "linnstrument" &&
     (settings.midiin_mapping_target || "hex_layout") !== "scale" &&
     !settings.midi_passthrough &&
     !!settings.midiin_device &&
     settings.midiin_device !== "OFF";
+  // In LinnStrument 2D mode channels carry pad rows, so MPE input does not apply.
+  const effectiveMpeInput =
+    !linnstrumentUserFirmwareEligible &&
+    (controllerRequiresMpeInput(inputController) ||
+      (getControllerMpeInputPolicy(inputController) !== "never" && !!settings.midiin_mpe_input));
   const linnstrumentBypassNonMpe =
     inputController?.id === "linnstrument" &&
     (settings.midiin_mapping_target || "hex_layout") !== "scale" &&
@@ -4942,9 +4944,9 @@ const App = () => {
     settings.midiin_device !== "OFF";
   const linnstrumentBypassChannelPerRow =
     linnstrumentBypassNonMpe && settings.linnstrument_channel_allocation === "channel_per_row";
+  // Without MPE input a stored Channel Per Note allocation plays as Single Channel.
   const linnstrumentBypassSingleChannel =
-    linnstrumentBypassNonMpe &&
-    (settings.linnstrument_channel_allocation || "single_channel") === "single_channel";
+    linnstrumentBypassNonMpe && settings.linnstrument_channel_allocation !== "channel_per_row";
   const forceScaleTarget =
     inputController?.id === "tonalplexus" && settings.tonalplexus_input_mode === "layout_205";
   const inputTarget = forceScaleTarget ? "scale" : settings.midiin_mapping_target || "hex_layout";
@@ -5021,7 +5023,6 @@ const App = () => {
       wheelSemitones: settings.midi_wheel_semitones ?? 2,
       // Pitch bend range for incoming hardware controller bend messages.
       bendRange: settings.midiin_bend_range ?? "28/27",
-      bendFlip: !!settings.midiin_bend_flip,
       bypassBend: !!settings.midiin_bend_bypass,
       // The MIDI In field owns scaling. Continuum defaults to 96 semitones,
       // but an explicit user setting must reach every output unchanged.
@@ -5062,7 +5063,6 @@ const App = () => {
       settings.wheel_scale_aware,
       linnstrumentBypassNonMpe,
       settings.midi_wheel_semitones,
-      settings.midiin_bend_flip,
       settings.midiin_bend_bypass,
       settings.midiin_scale_bend_range,
       settings.hakenaudio_x_glide_shaping,

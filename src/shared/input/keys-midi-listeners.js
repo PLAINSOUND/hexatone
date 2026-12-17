@@ -370,7 +370,10 @@ function smoothLinnstrumentUfX14(key, x14, pressure = 127) {
   return Math.round(state.smoothed);
 }
 
-function linnstrumentUfOnsetAssist(key, shapeSetting) {
+// Onset damping. The first accepted X position sets the attack pitch in full,
+// so a note starts where the finger lands. During the ramp after note-on, later
+// movement away from that start is scaled down to hide early X jitter.
+function linnstrumentUfOnsetBlend(key) {
   const smoothingStrength = Math.max(
     0,
     Math.min(
@@ -379,12 +382,7 @@ function linnstrumentUfOnsetAssist(key, shapeSetting) {
         LINNSTRUMENT_UF_X_INPUT_SMOOTHING_DEFAULT,
     ),
   );
-  if (smoothingStrength <= 0) {
-    return {
-      effectiveShape: shapeSetting,
-      bendBlend: 1,
-    };
-  }
+  if (smoothingStrength <= 0) return 1;
 
   const state = this._linnUfXOnsetState.get(key);
   const startedAt = state?.startedAtMs ?? performance.now();
@@ -397,12 +395,7 @@ function linnstrumentUfOnsetAssist(key, shapeSetting) {
     LINNSTRUMENT_UF_ONSET_RAMP_BASE_MS +
     smoothingNorm * (LINNSTRUMENT_UF_ONSET_RAMP_MAX_MS - LINNSTRUMENT_UF_ONSET_RAMP_BASE_MS);
   const elapsedMs = Math.max(0, performance.now() - startedAt);
-  const bendBlend = Math.max(0, Math.min(1, elapsedMs / rampMs));
-  const effectiveShape = Math.min(
-    100,
-    shapeSetting + (100 - shapeSetting) * smoothingNorm * (1 - bendBlend) * 0.45,
-  );
-  return { effectiveShape, bendBlend };
+  return Math.max(0, Math.min(1, elapsedMs / rampMs));
 }
 
 function applyLinnstrumentUfXBend(channel, col, msb, lsb) {
@@ -433,16 +426,23 @@ function applyLinnstrumentUfXBend(channel, col, msb, lsb) {
     const colWidth = surfaceWidth / cols;
     const cellCentre = (col - 0.5) * colWidth;
     const deviation = Math.max(-1, Math.min(1, (smoothedX14 - cellCentre) / (colWidth / 2)));
-    const baseShape = this.settings.linnstrument_pitch_bend_shape ?? 50;
-    const { effectiveShape, bendBlend } = linnstrumentUfOnsetAssist.call(this, key, baseShape);
-    const curved = linnstrumentUfGlideCurve(deviation, effectiveShape) * bendBlend;
+    const shape = this.settings.linnstrument_pitch_bend_shape ?? 50;
+    const curved = linnstrumentUfGlideCurve(deviation, shape);
     const baseCents = hex._baseCents ?? hex.cents;
     const neighbors = linnstrumentUfRowNeighborCents.call(this, channel, col, baseCents);
-    let targetCents = baseCents;
+    let fingerCents = baseCents;
     if (curved < 0) {
-      targetCents = baseCents + curved * (baseCents - neighbors.prev) * 0.5;
+      fingerCents = baseCents + curved * (baseCents - neighbors.prev) * 0.5;
     } else if (curved > 0) {
-      targetCents = baseCents + curved * (neighbors.next - baseCents) * 0.5;
+      fingerCents = baseCents + curved * (neighbors.next - baseCents) * 0.5;
+    }
+    const onset = this._linnUfXOnsetState.get(key);
+    let targetCents = fingerCents;
+    if (onset && !Number.isFinite(onset.attackCents)) {
+      onset.attackCents = fingerCents;
+    } else if (Number.isFinite(onset?.attackCents)) {
+      const blend = linnstrumentUfOnsetBlend.call(this, key);
+      targetCents = onset.attackCents + (fingerCents - onset.attackCents) * blend;
     }
     this._linnUfXAppliedState.set(key, {
       smoothed: smoothedX14,
@@ -450,6 +450,36 @@ function applyLinnstrumentUfXBend(channel, col, msb, lsb) {
     });
     applyInputBend(this, hex, targetCents);
   }
+}
+
+// With row glide on, a 2D note waits for its first X position so it starts at
+// the finger's pitch. The LinnStrument sends X about 4 ms after note-on; a
+// note whose X has not come within this window starts at the pad centre.
+const LINNSTRUMENT_UF_ATTACK_WAIT_MS = 15;
+
+function waitsForLinnstrumentUfAttackX() {
+  return (
+    isLinnstrumentUfInputActive.call(this) &&
+    (this.settings.linnstrument_pitch_bend_mode || "off") === "follow_scale_geometry"
+  );
+}
+
+function startLinnstrumentUfPendingNote(key) {
+  const pending = this._linnUfPendingOn?.get(key);
+  if (!pending) return;
+  this._linnUfPendingOn.delete(key);
+  clearTimeout(pending.timer);
+  withMidiAttackTiming(pending.event.timestamp, () => this.midinoteOn(pending.event));
+  if (pending.pressure != null) {
+    const hex = this.state.activeMidi.get(pending.notePlayed);
+    if (hex) this._applyPolyAftertouch(hex, pending.pressure);
+  }
+}
+
+// Drops notes still waiting for their first X (input teardown, PANIC).
+export function cancelLinnstrumentUfPendingNotes(keys) {
+  for (const pending of keys._linnUfPendingOn?.values() ?? []) clearTimeout(pending.timer);
+  keys._linnUfPendingOn?.clear();
 }
 
 function maybeApplyLinnstrumentUfX(channel, col) {
@@ -460,6 +490,7 @@ function maybeApplyLinnstrumentUfX(channel, col) {
   if (this._linnUfXInitPending.has(key)) {
     if (msb === undefined || lsb === undefined) return;
     this._linnUfXInitPending.delete(key);
+    startLinnstrumentUfPendingNote.call(this, key);
     applyLinnstrumentUfXBend.call(this, channel, col, msb, lsb);
     return;
   }
@@ -639,6 +670,7 @@ export function teardownMidiInput() {
   this._linnUfXFilterState = new Map();
   this._linnUfXAppliedState = new Map();
   this._linnUfXInitPending = new Set();
+  cancelLinnstrumentUfPendingNotes(this);
 }
 
 export function syncControllerAutoColors() {
@@ -767,6 +799,21 @@ export function setupMidiInput() {
               this._linnUfXReleaseState.delete(key);
               this._linnUfXOnsetState.set(key, { startedAtMs: performance.now() });
               this._linnUfXInitPending.add(key);
+              startLinnstrumentUfPendingNote.call(this, key);
+              if (e.note.rawAttack > 0 && waitsForLinnstrumentUfAttackX.call(this)) {
+                this._linnUfPendingOn ??= new Map();
+                this._linnUfPendingOn.set(key, {
+                  event: e,
+                  notePlayed: e.note.number + 128 * (e.message.channel - 1),
+                  pressure: null,
+                  timer: setTimeout(() => {
+                    if (generation !== (this._midiInputGeneration ?? 0)) return;
+                    startLinnstrumentUfPendingNote.call(this, key);
+                  }, LINNSTRUMENT_UF_ATTACK_WAIT_MS),
+                });
+                notes.played.unshift(e.note.number + 128 * (e.message.channel - 1));
+                return;
+              }
             }
             if (e.note.rawAttack > 0) withMidiAttackTiming(e.timestamp, () => this.midinoteOn(e));
             else this.midinoteOn(e);
@@ -785,6 +832,8 @@ export function setupMidiInput() {
               note: e.note.number,
               velocity: e.note.rawRelease,
             });
+            // A tap released before its first X still sounds, then ends.
+            startLinnstrumentUfPendingNote.call(this, `${e.message.channel}.${e.note.number}`);
             this.midinoteOff(e);
             if (isLinnstrumentUfInputActive.call(this)) {
               const key = `${e.message.channel}.${e.note.number}`;
@@ -822,6 +871,13 @@ export function setupMidiInput() {
             });
             // Polyphonic aftertouch for built-in synth — find the matching active hex
             // by matching note + channel encoding, then ramp its gain smoothly
+            const pending = this._linnUfPendingOn?.get(
+              `${e.message.channel}.${e.message.dataBytes[0]}`,
+            );
+            if (pending) {
+              pending.pressure = e.message.dataBytes[1];
+              return;
+            }
             const note_played = e.message.dataBytes[0] + 128 * (e.message.channel - 1);
             const hex = this.state.activeMidi.get(note_played);
             this._applyPolyAftertouch(hex, e.message.dataBytes[1]);
@@ -1196,12 +1252,11 @@ export function setupMidiInput() {
             //
             // Standard mode (!wheelToRecent): raw PB passes through to all outputs,
             // including MTS, while the internal sample engine is retuned directly.
-            const val14f = this.inputRuntime.bendFlip ? 16383 - val14 : val14;
-            this._handleIncomingWheelBend(val14f);
+            this._handleIncomingWheelBend(val14);
             if (!this.inputRuntime.wheelToRecent && !this.inputRuntime.bypassBend && !this._bendBypassWheelGlide) {
               // Standard mode: raw PB to all outputs (MTS included).
-              this._passthroughPitchBend(val14f);
-              this._audibleWheelValue14 = val14f;
+              this._passthroughPitchBend(val14);
+              this._audibleWheelValue14 = val14;
             }
             this._rememberControllerStateInSynth();
           },

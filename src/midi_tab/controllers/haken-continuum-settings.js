@@ -6,7 +6,6 @@
 
 import PropTypes from "prop-types";
 import { useCallback } from "preact/hooks";
-import OutputPortPicker from "../output-port-picker.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import { useTuningFilters } from "../../shared/workspace/use-tuning-filters.js";
 import { useActiveDegreeFilter } from "../../shared/workspace/use-active-degree-filter.js";
@@ -17,8 +16,6 @@ const HakenContinuumSettings = ({
   settings,
   snapshots,
   tuningRuntime,
-  rawPorts,
-  midiOutputs,
   onChange,
   saveControllerPref,
   hakenPedalLearnActive,
@@ -68,17 +65,6 @@ const HakenContinuumSettings = ({
   );
   return (
     <>
-      <OutputPortPicker
-        label="Continuum Control Port"
-        rawPorts={rawPorts}
-        outputs={midiOutputs}
-        overridePortId={settings.hakenaudio_out_port ?? null}
-        onChange={(id) => {
-          onChange("hakenaudio_out_port", id);
-          sessionStorage.setItem("hakenaudio_out_port", id ?? "");
-        }}
-      />
-
       <label title="Reverse incoming MPE+ Y/timbre values only. This applies to 7-bit and 14-bit CC74 and does not change X glide or pitch bend.">
         Reverse Y Response
         <input type="checkbox" checked={!!settings.hakenaudio_reverse_y}
@@ -339,8 +325,6 @@ HakenContinuumSettings.propTypes = {
     referenceDegree: PropTypes.number,
     fundamental: PropTypes.number,
   }),
-  rawPorts: PropTypes.object,
-  midiOutputs: PropTypes.object,
   onChange: PropTypes.func.isRequired,
   saveControllerPref: PropTypes.func.isRequired,
   onDegreeFilterChange: PropTypes.func,

@@ -8,7 +8,6 @@ import { applyMidiBindingSetting } from "../../shared/input/midi-setting-binding
 import PropTypes from "prop-types";
 import { useState } from "preact/hooks";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
-import OutputPortPicker from "../output-port-picker.js";
 import { LUMATONE_COLOR_FILTER_DARK } from "../../shared/controllers/lumatone-color-filters.js";
 import { useTuningFilters } from "../../shared/workspace/use-tuning-filters.js";
 import { useActiveDegreeFilter } from "../../shared/workspace/use-active-degree-filter.js";
@@ -19,7 +18,6 @@ const LumatoneSettings = ({
   snapshots,
   tuningRuntime,
   rawPorts,
-  midiOutputs,
   keysRef,
   hasSysexMidi,
   onChange,
@@ -96,16 +94,6 @@ const LumatoneSettings = ({
 
   return (
     <>
-      <OutputPortPicker
-        label="LED Output (SysEx)"
-        rawPorts={rawPorts}
-        outputs={midiOutputs}
-        overridePortId={settings.lumatone_out_port ?? null}
-        onChange={(id) => {
-          onChange("lumatone_out_port", id);
-          sessionStorage.setItem("lumatone_out_port", id ?? "");
-        }}
-      />
       {rawPorts && [
         ["lumatone_led_brightness", "LED Brightness"],
         ["lumatone_led_saturation", "LED Saturation"],
@@ -267,7 +255,6 @@ LumatoneSettings.propTypes = {
     fundamental: PropTypes.number,
   }),
   rawPorts: PropTypes.object,
-  midiOutputs: PropTypes.object,
   keysRef: PropTypes.object,
   hasSysexMidi: PropTypes.bool.isRequired,
   onChange: PropTypes.func.isRequired,

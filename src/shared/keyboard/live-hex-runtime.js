@@ -247,7 +247,6 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
       mpePrimedBeforeNoteOn = true;
     } else if (!options?.rasterAttack && bend14 != null && bend14 !== 8192 && hex.retune) {
       let norm = (keys._normalizePitchBend14(bend14) - 8192) / 8192;
-      if (keys.inputRuntime.bendFlip) norm = -norm;
       const bentCents = cents + norm * scalaToCentsCached(keys.inputRuntime.bendRange ?? "9/8");
       applyInputBend(keys, hex, bentCents, { value14: bend14, value21: bend21 ?? null });
       hex._mpePrimedBeforeNoteOn = {

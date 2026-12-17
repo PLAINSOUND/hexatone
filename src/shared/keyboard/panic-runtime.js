@@ -5,6 +5,7 @@
 
 import { collectVoices, releaseHeldKeyboardNotes } from "./keyboard-note-lifecycle.js";
 import { notes } from "../input/played-notes.js";
+import { cancelLinnstrumentUfPendingNotes } from "../input/keys-midi-listeners.js";
 import { cancelModulation } from "../tuning/modulation-runtime.js";
 import { panicFluidSynth } from "../audio/fluidsynth/index.js";
 
@@ -65,6 +66,7 @@ export function panic(keys) {
   // Sustain restarts from nothing: a pedal whose release was lost must not
   // keep holding notes after PANIC. The next pedal message sets it again.
   keys.state.sustain = false;
+  cancelLinnstrumentUfPendingNotes(keys);
   keys._midiPedals?.clear();
   keys._midiSustainActive = false;
   keys.state.spaceSustainHeld = false;

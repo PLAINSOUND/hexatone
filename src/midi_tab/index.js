@@ -23,10 +23,11 @@ import {
 import ScalaInput from "../hexatone_tab/scale/scala-input.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import GeneralInputSettings from "./general-input-settings.js";
+import OutputPortPicker from "./output-port-picker.js";
 import MpeInputSettings from "./mpe-input-settings.js";
 import GenericKeyboardSettings from "./controllers/generic-keyboard-settings.js";
 import TonalPlexusSettings from "./controllers/tonal-plexus-settings.js";
-import LinnstrumentSettings from "./controllers/linnstrument-settings.js";
+import LinnstrumentSettings, { LinnUserFirmwareStatus } from "./controllers/linnstrument-settings.js";
 import LumatoneSettings from "./controllers/lumatone-settings.js";
 import ExquisSettings from "./controllers/exquis-settings.js";
 import ExquisArpeggiator from "./controllers/exquis-arpeggiator.jsx";
@@ -162,19 +163,25 @@ const MIDIio = (props) => {
   const isGenericMpeController = ctrl?.id === "generic_mpe";
   const showMpeInputSection = mpeInputPolicy !== "never";
   const showMpeInputControls = mpeInputPolicy === "optional";
-  const mpeInputEnabled =
-    controllerRequiresMpeInput(ctrl) ||
-    (mpeInputPolicy !== "never" && !!props.settings.midiin_mpe_input);
   const linnstrumentUserFirmwareEligible = isLinnstrumentUserFirmwareEligible({
     controllerId: ctrl?.id ?? null,
     scaleMode,
     midiPassthrough: !!props.settings.midi_passthrough,
     midiinDevice: props.settings.midiin_device,
   });
-  const linnstrumentChannelAllocation = isLinnstrument
-    ? props.settings.linnstrument_channel_allocation ||
-      (mpeInputEnabled ? "channel_per_note" : "single_channel")
-    : null;
+  // In LinnStrument 2D mode channels carry pad rows, so MPE input does not apply.
+  const mpeInputEnabled =
+    !linnstrumentUserFirmwareEligible &&
+    (controllerRequiresMpeInput(ctrl) ||
+      (mpeInputPolicy !== "never" && !!props.settings.midiin_mpe_input));
+  // Channel Per Note means MPE input, so the allocation follows Enable MPE Input.
+  const linnstrumentChannelAllocation = !isLinnstrument
+    ? null
+    : mpeInputEnabled
+      ? "channel_per_note"
+      : props.settings.linnstrument_channel_allocation === "channel_per_row"
+        ? "channel_per_row"
+        : "single_channel";
   const showChannelTransposeLinnstrumentOverride =
     isLinnstrument && linnstrumentChannelAllocation === "channel_per_row";
   const showChannelTranspose =
@@ -185,16 +192,6 @@ const MIDIio = (props) => {
     (!isLinnstrument || showChannelTransposeLinnstrumentOverride || stepsMode !== "none");
   const linnstrumentUserFirmwareActiveUi = linnstrumentUserFirmwareEligible;
   const mpeInputPrefsController = ctrl;
-  const linnstrumentBypassNonMpeUi =
-    isLinnstrument &&
-    !scaleMode &&
-    !linnstrumentUserFirmwareActiveUi &&
-    linnstrumentChannelAllocation !== "channel_per_note";
-  const linnstrumentBypassMpeUi =
-    isLinnstrument &&
-    !scaleMode &&
-    !linnstrumentUserFirmwareActiveUi &&
-    linnstrumentChannelAllocation === "channel_per_note";
   const showLegacyChannelWrap = !tonalPlexus41Mode && ctrl?.id !== "linnstrument";
   const linnstrumentPitchBendMode = props.settings.linnstrument_pitch_bend_mode || "off";
   const linnstrumentPitchBendShape = props.settings.linnstrument_pitch_bend_shape ?? 60;
@@ -342,6 +339,36 @@ const MIDIio = (props) => {
         }
       : null;
 
+  // A bidirectional controller's port for LEDs, SysEx and configuration, shown
+  // under its description. Click it to choose another port.
+  const controlPortFor = (label, rawPorts, key) => (
+    <OutputPortPicker
+      label={label}
+      rawPorts={rawPorts}
+      outputs={props.midi?.outputs}
+      overridePortId={props.settings[key] ?? null}
+      onChange={(id) => {
+        props.onChange(key, id);
+        sessionStorage.setItem(key, id ?? "");
+      }}
+    />
+  );
+  const inputSelected = !!props.settings.midiin_device && props.settings.midiin_device !== "OFF";
+  const showGeometryRow =
+    !!ctrl && !genericBypassesGeometry && !scaleMode && !isHakenContinuum;
+  const controlPort = collapsed || !inputSelected ? null
+    : ctrl?.id === "lumatone" ? controlPortFor("Lumatone Control Port", props.lumatoneRawPorts, "lumatone_out_port")
+    : ctrl?.id === "exquis" ? controlPortFor("Exquis Control Port", props.exquisRawPorts, "exquis_out_port")
+    : isLinnstrument
+      ? (
+          <>
+            {controlPortFor("LinnStrument Control Port", props.linnstrumentRawPorts, "linnstrument_out_port")}
+            <LinnUserFirmwareStatus active={linnstrumentUserFirmwareActiveUi} />
+          </>
+        )
+    : showHakenContinuumUi ? controlPortFor("Continuum Control Port", props.hakenRawPorts, "hakenaudio_out_port")
+    : null;
+
   const deactivateLinnstrumentUserFirmwareNow = () => {
     deactivateLinnstrumentUserFirmware(
       props.linnstrumentRawPorts?.output ?? null,
@@ -387,6 +414,7 @@ const MIDIio = (props) => {
         scaleMode={scaleMode}
         saveControllerPref={saveControllerPref}
         onChange={props.onChange}
+        controlPort={controlPort}
       />
 
       {!collapsed && ctrl?.id === "tonalplexus" && (
@@ -401,13 +429,65 @@ const MIDIio = (props) => {
 
       {props.settings.midiin_device && props.settings.midiin_device !== "OFF" && (
         <>
+          {/* Geometry row: sits right below Input Mode, before MPE. */}
+          {showGeometryRow &&
+            (tonalPlexus41Mode ? (
+              <label>
+                2D Geometry
+                <span class="sidebar-input settings-form__feedback">
+                  41 notes per block mode uses grouped block-slot translation
+                </span>
+              </label>
+            ) : (
+              <label>
+                Sequential mode (bypass 2D geometry)
+                <input
+                  name="midi_passthrough"
+                  type="checkbox"
+                  checked={props.exquisPendingSettings?.midi_passthrough ?? !!props.settings.midi_passthrough}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    if (linnstrumentUserFirmwareEligible && e.target.checked) {
+                      deactivateLinnstrumentUserFirmwareNow();
+                    }
+                    // MPE input is off in 2D, so read the saved choice for bypass.
+                    if (ctrl?.id === "linnstrument" && checked) {
+                      if (props.settings.midiin_mpe_input) applyLinnstrumentMpeDefaults();
+                      else applyLinnstrumentBypassNonMpeDefaults();
+                    }
+                    if (ctrl?.id === "lumatone" && e.target.checked) {
+                      // The generated bypass layout encodes equave
+                      // shifts in channels 1–16, so receive that map
+                      // without legacy channel wrapping.
+                      props.onChange("midiin_steps_per_channel", null);
+                      sessionStorage.removeItem("midiin_steps_per_channel");
+                      props.onChange("midiin_channel_legacy", false);
+                      sessionStorage.setItem("midiin_channel_legacy", "false");
+                    }
+                    props.onChange("midi_passthrough", checked);
+                    sessionStorage.setItem("midi_passthrough", checked);
+                    saveControllerPref(
+                      ctrl,
+                      "midi_passthrough",
+                      checked,
+                      props.settings,
+                      { midi_passthrough: checked },
+                    );
+                  }}
+                />
+              </label>
+            ))}
+
           {/* ── MPE / Poly-AT Input ─────────────────────────────────────────────
-              Shown first — MPE mode changes the meaning of all controls below it.
+              Shown after the geometry row — MPE changes the meaning of the controls below it.
               Shown for MPE-capable controllers and unknown controllers.
               See claude-context/midi-input-ux.md for the full visibility spec. */}
           {!collapsed && showMpeInputSection && (
             <>
-              {showMpeInputControls && !isHakenContinuum && !isGenericMpeController && (
+              {showMpeInputControls &&
+                !isHakenContinuum &&
+                !isGenericMpeController &&
+                !linnstrumentUserFirmwareEligible && (
                 <label>
                   Enable MPE Input
                   <input
@@ -415,23 +495,15 @@ const MIDIio = (props) => {
                     type="checkbox"
                     checked={mpeInputEnabled}
                     onChange={(e) => {
+                      if (ctrl?.id === "linnstrument" && props.settings.midi_passthrough) {
+                        onLinnstrumentChannelAllocationChange(
+                          e.target.checked ? "channel_per_note" : "single_channel",
+                        );
+                        return;
+                      }
                       props.onChange("midiin_mpe_input", e.target.checked);
-                      if (e.target.checked && !linnstrumentBypassMpeUi && !ctrl?.mpeVoiceChannels) {
+                      if (e.target.checked && !ctrl?.mpeVoiceChannels) {
                         applyConfigurableMpeDefaults();
-                      }
-                      if (
-                        ctrl?.id === "linnstrument" &&
-                        props.settings.midi_passthrough &&
-                        e.target.checked
-                      ) {
-                        applyLinnstrumentMpeDefaults();
-                      }
-                      if (
-                        ctrl?.id === "linnstrument" &&
-                        props.settings.midi_passthrough &&
-                        !e.target.checked
-                      ) {
-                        applyLinnstrumentBypassNonMpeDefaults();
                       }
                       saveControllerPref(
                         mpeInputPrefsController,
@@ -445,19 +517,8 @@ const MIDIio = (props) => {
                 </label>
               )}
 
-              {linnstrumentBypassMpeUi && (
-                <MpeInputSettings
-                  settings={props.settings}
-                  memberChannels={Array.from({ length: 15 }, (_, i) => i + 2)}
-                  defaultLo={2}
-                  defaultHi={8}
-                  onChange={props.onChange}
-                />
-              )}
-
-              {mpeInputEnabled &&
-                !linnstrumentBypassMpeUi &&
-                !!configurableMpeMemberChannelBounds && (
+              {/* The MPE zone and bend fields: one place, right below Enable MPE Input. */}
+              {mpeInputEnabled && !!configurableMpeMemberChannelBounds && (
                   <MpeInputSettings
                     settings={props.settings}
                     memberChannels={configurableMpeMemberChannels}
@@ -468,7 +529,6 @@ const MIDIio = (props) => {
                 )}
               {/* MPE currently listens on all channels; range display is informational. */}
               {mpeInputEnabled &&
-                !linnstrumentBypassMpeUi &&
                 !ctrl?.mpeVoiceChannels &&
                 !configurableMpeMemberChannelBounds && (
                   <label title="Hexatone currently accepts MPE voice data on all channels.">
@@ -478,7 +538,7 @@ const MIDIio = (props) => {
                     </span>
                   </label>
                 )}
-              {mpeInputEnabled && !linnstrumentBypassMpeUi && ctrl?.mpeVoiceChannels && (
+              {mpeInputEnabled && ctrl?.mpeVoiceChannels && (
                 <label title="Controller range is informational; Hexatone currently accepts MPE voice data on all channels.">
                   Voice channels
                   <span class="sidebar-input settings-form__feedback">
@@ -531,7 +591,6 @@ const MIDIio = (props) => {
                       Editable for multi-channel controllers (e.g. Lumatone);
                       greyed-out fixed "1" for single-channel controllers (e.g. AXIS-49). */}
                       {ctrl &&
-                        !linnstrumentBypassMpeUi &&
                         !mpeInputEnabled &&
                         (ctrl.anchorChannelDefault != null ? (
                           <input
@@ -650,69 +709,6 @@ const MIDIio = (props) => {
                       )}
                     </span>
                   </label>
-                  {!isHakenContinuum &&
-                    (genericBypassesGeometry ? (
-                      <label>
-                        2D Geometry
-                        <span class="sidebar-input settings-form__feedback">
-                          2D geometry is bypassed
-                        </span>
-                      </label>
-                    ) : tonalPlexus41Mode ? (
-                      <label>
-                        2D Geometry
-                        <span class="sidebar-input settings-form__feedback">
-                          41 notes per block mode uses grouped block-slot translation
-                        </span>
-                      </label>
-                    ) : (
-                      <label>
-                        Sequential mode (bypass 2D geometry)
-                        <input
-                          name="midi_passthrough"
-                          type="checkbox"
-                          checked={props.exquisPendingSettings?.midi_passthrough ?? !!props.settings.midi_passthrough}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            if (linnstrumentUserFirmwareEligible && e.target.checked) {
-                              deactivateLinnstrumentUserFirmwareNow();
-                            }
-                            if (
-                              ctrl?.id === "linnstrument" &&
-                              e.target.checked &&
-                              !mpeInputEnabled
-                            ) {
-                              applyLinnstrumentBypassNonMpeDefaults();
-                            }
-                            if (
-                              ctrl?.id === "linnstrument" &&
-                              e.target.checked &&
-                              mpeInputEnabled
-                            ) {
-                              applyLinnstrumentMpeDefaults();
-                            }
-                            if (ctrl?.id === "lumatone" && e.target.checked) {
-                              // The generated bypass layout encodes equave
-                              // shifts in channels 1–16, so receive that map
-                              // without legacy channel wrapping.
-                              props.onChange("midiin_steps_per_channel", null);
-                              sessionStorage.removeItem("midiin_steps_per_channel");
-                              props.onChange("midiin_channel_legacy", false);
-                              sessionStorage.setItem("midiin_channel_legacy", "false");
-                            }
-                            props.onChange("midi_passthrough", checked);
-                            sessionStorage.setItem("midi_passthrough", checked);
-                            saveControllerPref(
-                              ctrl,
-                              "midi_passthrough",
-                              checked,
-                              props.settings,
-                              { midi_passthrough: checked },
-                            );
-                          }}
-                        />
-                      </label>
-                    ))}
 
                   {!collapsed && isLinnstrument && (
                     <LinnstrumentSettings
@@ -722,8 +718,6 @@ const MIDIio = (props) => {
                       userFirmwareEligible={linnstrumentUserFirmwareEligible}
                       userFirmwareActiveUi={linnstrumentUserFirmwareActiveUi}
                       channelAllocation={linnstrumentChannelAllocation}
-                      rawPorts={props.linnstrumentRawPorts}
-                      midiOutputs={props.midi?.outputs}
                       keysRef={props.keysRef}
                       onChange={props.onChange}
                       onChannelAllocationChange={onLinnstrumentChannelAllocationChange}
@@ -742,7 +736,6 @@ const MIDIio = (props) => {
                       snapshots={props.snapshots}
                       tuningRuntime={props.tuningRuntime}
                       rawPorts={props.lumatoneRawPorts}
-                      midiOutputs={props.midi?.outputs}
                       keysRef={props.keysRef}
                       hasSysexMidi={hasSysexMidi}
                       onChange={props.onChange}
@@ -779,7 +772,7 @@ const MIDIio = (props) => {
                     >
                       {props.midiLearnActive ? "● Listening…" : "Learn"}
                     </button>
-                    {!mpeInputEnabled && !linnstrumentBypassMpeUi && (
+                    {!mpeInputEnabled && (
                       <input
                         name="midiin_anchor_channel"
                         type="text"
@@ -853,8 +846,6 @@ const MIDIio = (props) => {
               userFirmwareEligible={linnstrumentUserFirmwareEligible}
               userFirmwareActiveUi={linnstrumentUserFirmwareActiveUi}
               channelAllocation={linnstrumentChannelAllocation}
-              rawPorts={props.linnstrumentRawPorts}
-              midiOutputs={props.midi?.outputs}
               keysRef={props.keysRef}
               onChange={props.onChange}
               onChannelAllocationChange={onLinnstrumentChannelAllocationChange}
@@ -976,8 +967,6 @@ const MIDIio = (props) => {
               userFirmwareEligible={linnstrumentUserFirmwareEligible}
               userFirmwareActiveUi={linnstrumentUserFirmwareActiveUi}
               channelAllocation={linnstrumentChannelAllocation}
-              rawPorts={props.linnstrumentRawPorts}
-              midiOutputs={props.midi?.outputs}
               keysRef={props.keysRef}
               onChange={props.onChange}
               onChannelAllocationChange={onLinnstrumentChannelAllocationChange}
@@ -999,8 +988,6 @@ const MIDIio = (props) => {
                 userFirmwareEligible={linnstrumentUserFirmwareEligible}
                 userFirmwareActiveUi={linnstrumentUserFirmwareActiveUi}
                 channelAllocation={linnstrumentChannelAllocation}
-                rawPorts={props.linnstrumentRawPorts}
-                midiOutputs={props.midi?.outputs}
                 keysRef={props.keysRef}
                 onChange={props.onChange}
                 onChannelAllocationChange={onLinnstrumentChannelAllocationChange}
@@ -1091,7 +1078,6 @@ const MIDIio = (props) => {
               </>
             )}
 
-          {/* Reverse Bend Direction — hidden for LinnStrument User Firmware row-glide mode */}
           {showPitchBendControls && (
             <label title="Keep tracking incoming bend while bypassing its application. Switching glides between neutral and the latest bend using the portamento time.">
               Bypass Bend
@@ -1099,21 +1085,6 @@ const MIDIio = (props) => {
                 onChange={e => props.onChange("midiin_bend_bypass", e.target.checked)} />
             </label>
           )}
-          {showPitchBendControls && !showHakenContinuumUi &&
-            !linnstrumentUserFirmwareActiveUi &&
-            !linnstrumentBypassNonMpeUi && (
-              <label title="Reverse pitch bend direction — useful when the controller surface is oriented so that sliding towards higher pitch sends negative bend values.">
-                Reverse Bend Direction
-                <input
-                  type="checkbox"
-                  checked={!!props.settings.midiin_bend_flip}
-                  onChange={(e) => {
-                    props.onChange("midiin_bend_flip", e.target.checked);
-                    saveControllerPref(ctrl, "midiin_bend_flip", e.target.checked, props.settings);
-                  }}
-                />
-              </label>
-            )}
 
           {ctrl?.id === "lumatone" &&
             [
@@ -1142,8 +1113,6 @@ const MIDIio = (props) => {
               settings={props.settings}
               snapshots={props.snapshots}
               tuningRuntime={props.tuningRuntime}
-              rawPorts={props.hakenRawPorts}
-              midiOutputs={props.midi?.outputs}
               onChange={props.onChange}
               saveControllerPref={saveControllerPref}
               onDegreeFilterChange={props.onDegreeFilterChange}
@@ -1190,7 +1159,6 @@ MIDIio.propTypes = {
     midiin_mpe_hi_ch: PropTypes.number,
     midiin_mpe_manager_ch: PropTypes.string,
     midiin_bend_range: PropTypes.string,
-    midiin_bend_flip: PropTypes.bool,
     hakenaudio_x_glide_shaping: PropTypes.number,
     hakenaudio_x_glide_mode: PropTypes.string,
     hakenaudio_reverse_y: PropTypes.bool,
