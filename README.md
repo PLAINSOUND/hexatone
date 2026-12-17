@@ -16,7 +16,7 @@ Design by [Siemen Terpstra](http://siementerpstra.com/) based on [Erv Wilson's m
 
 Initial development by James Fenn with additions and modifications from [Brandon Lewis](http://brandlew.com/), [Bo Constantinsen](http://whatmusicreallyis.com/), [Chengu Wang](https://sites.google.com/site/wangchengu/), [Ashton Snelgrove](https://ashton.snelgrove.science). Sampling credits to Scott Thompson, Tim Kahn, Carlos Vaquero, Dr. Ozan Yarman, Lars Palo, and Soni Musicae. Thanks to the open-source communities behind [SuperCollider](https://supercollider.github.io/), [SuperSonic](https://github.com/samaaron/supersonic), and [FluidSynth](https://www.fluidsynth.org/) for the audio engines used in Hexatone.
 
-Current version 3.3.5 (16 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
+Current version 3.3.5 (17 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
 
 The text font with embedded HEJI accidentals (Plainsound Sans) is designed by Thomas Nicholson. Unicode data for copying/pasting may be found at [w3c-cg.github.io/smufl/latest/tables](https://w3c-cg.github.io/smufl/latest/tables/extended-helmholtz-ellis-accidentals-just-intonation.html).
 
@@ -101,7 +101,7 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 
 ## Version history
 
-### 3.3.5 _(16 December 2026, dev)_
+### 3.3.5 _(17 December 2026, dev)_
 
 - Workspace files: `Export Workspace` and `Import Workspace`, in `Export & Reload Options` (formerly Restore on Reload), save and open all four user libraries (tunings, sequences, sounds, keybinding sets) with the item open in each. Export can first save unsaved work in each tab. Import shows a preview and lets you add to, replace or skip each library, keeps keybindings pointing at renamed tunings and sounds, and can open the file's selected items. Each tab's `Open File(s)` also reads its own library from a workspace file.
 - The four libraries now import and export the same way. Import adds and never overwrites (a taken or built-in name becomes `Name 2`), skips unreadable files and names them in a report. `Export` asks `Save first?` when there are unsaved changes, and `Export All` writes a whole library.
@@ -113,6 +113,12 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 - Even row spacing in the library fieldsets and in Copy & Insert.
 - Shared tuning URLs now include the short description, modulation library, Exquis layout steps and controller-specific anchors.
 - Opening a URL with unrelated query parameters now restores saved settings normally. Editing a tuning preserves those parameters.
+- LinnStrument: the Control Port stays visible in Bypass, with the User Firmware Mode status (active or disabled) right below it. The Sequential row follows Input Mode, and the MPE channel and bend fields appear below `Enable MPE Input` only while it is on.
+- LinnStrument User Firmware: a new note waits up to 15 ms for the pad's first X position, so Follow Scale and Geometry Row glides start on pitch instead of scooping.
+- MIDI In has its own MPE Manager channel (1, 16 or Off), separate from MIDI Out. LinnStrument defaults to Manager Off with channels 1–16.
+- BIND: Listen no longer learns a release, a duplicate assignment runs once, and held bindings end on disconnect, PANIC and focus loss. MIDI notes trigger commands at any velocity.
+- MIDI fader fine adjustment now uses Ctrl instead of Shift, and picks up values changed elsewhere.
+- Faster sound and tuning navigation. Knob sweeps through instruments and SoundFont programs settle on the last choice without overriding a newer menu pick or sound recall, and fader displays redraw once per frame.
 
 ### 3.3.4 _(11 December 2026)_
 

@@ -2,7 +2,7 @@ import RestoreOnReload from "./shared/ui/restore-on-reload.jsx";
 import MasterOutputBar from "./shared/ui/master-output-bar.jsx";
 import { registerWorkspaceSource } from "./shared/workspace/workspace-source.js";
 import { restoresOnReload, subscribeRestorePreferences } from "./shared/persistence/restore-preferences.js";
-import { soundSelector } from "./shared/audio/sound-selector.js";
+import { createSoundSelector } from "./shared/audio/sound-selector.js";
 import { useLaunchControlXL } from "./shared/controllers/use-launch-control-xl.js";
 import { rememberFilterSelection, resolveFilterBinding, resolveSnapshotFilter } from "./shared/controllers/filter-keybindings.js";
 import { controllerDegreeFilter, includeZeroFor } from "./shared/controllers/active-degree-filter.js";
@@ -4618,6 +4618,9 @@ const App = () => {
       ![...(keysRef.current?._soundingSnapshotHexes ?? [])].some(note => !note.release) &&
       canLoadColdSoundfont(keysRef.current),
   }, settings.output_fluidsynth);
+  // Knob sweeps through sound menus. A pending step dies with its engine.
+  const [soundSelector] = useState(createSoundSelector);
+  useEffect(() => soundSelector.cancel, [soundSelector, settings.output_sample, settings.output_fluidsynth]);
   const setBoundEngine = useBoundEngineSwitches({ settings, keysRef, soundRecall, onChange, setSettings,
     onError: error => audioRecovery.startupFailed("FluidSynth", error) });
   const onStepModulationRoute = useCallback((routeIndex, delta) => {
@@ -4709,7 +4712,7 @@ const App = () => {
     setMidiSetting(id, value) {
       applyMidiBindingSetting(id, value, onChange, exquisLedsRef.current);
     },
-    selectSoundOption: (id, value) => soundSelector(id, settings, soundRecall, onChange, value),
+    selectSoundOption: (id, value) => soundSelector.step(id, settings, soundRecall, onChange, value),
     layerEnabled: index => oscLayerSwitches.read(index),
     setLayerEnabled(index, on) {
       if (on && !settings.output_osc) {

@@ -553,6 +553,41 @@ describe("held gestures and routing ownership", () => {
     expect(apply).toHaveBeenCalledTimes(1);
   });
 
+  it("runs a note command at every nonzero velocity, once per press", () => {
+    localStorage.clear();
+    const apply = vi.fn();
+    const manager = createKeybindings(localStorage, apply, () => 0);
+    const octaveDown = { id: "recall:canvas:octave-down", label: "Octave Down", min: 0, max: 1, step: 1 };
+    const softNote = (velocity) => midiBindingInput({ id: "A", name: "Port A" }, [0x90, 40, velocity]);
+    learn(manager, octaveDown, softNote(1));
+    expect(manager.bindings).toHaveLength(1);
+    for (const velocity of [1, 63, 64, 127]) {
+      apply.mockClear();
+      expect(manager.input(softNote(velocity))).toBe(true);
+      expect(manager.input(softNote(velocity))).toBe(true);
+      expect(apply.mock.calls.filter(([id]) => id === octaveDown.id)).toHaveLength(1);
+      manager.input(noteOff("A", 40));
+    }
+  });
+
+  it("holds Play Current Snapshot for a soft MIDI note until its note-off", () => {
+    const { manager, apply, release } = snapshotSetup();
+    learn(manager, snapshot, noteOn("A", 36));
+    const soft = midiBindingInput({ id: "A", name: "Port A" }, [0x90, 36, 10]);
+    expect(manager.input(soft)).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+    manager.input(noteOff("A", 36));
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the midpoint switch rule for continuous controls", () => {
+    const { manager } = setup();
+    manager.open(timbre, "listen");
+    expect(manager.input(ccOn("A", 64, 40))).toBe(false);
+    expect(manager.draft.phase).toBe("listen");
+  });
+
   it("holds Play Current Snapshot for a MIDI note until its note-off", () => {
     const { manager, apply, release } = snapshotSetup();
     learn(manager, snapshot, noteOn("A", 36));

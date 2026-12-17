@@ -5,7 +5,7 @@ import { masterVolume, masterMute, masterFloor, migrateMasterDb } from "../audio
 import { midiSettingBindings } from "./midi-setting-bindings.js";
 import { transportButtons } from "./workspace-bindings.js";
 import { exquisPanelButtons } from "./exquis-control-bindings.js";
-import { createBindingRouter, sourceId } from "./keybinding-router.js";
+import { createBindingRouter, isRelease, sourceId } from "./keybinding-router.js";
 import { isSoundParameter } from "../audio/sound-session.js";
 import { BINDINGS_FILE, fileTypeTag } from "../persistence/file-types.js";
 import { isReservedName, uniqueLibraryName } from "../persistence/library-io.js";
@@ -372,11 +372,12 @@ export function createKeybindings(storage, apply, read) {
     remove(binding) { commit(bindings.filter(b => b !== binding)); },
     input({ source, value }) {
       if (draft) {
-        if (value < 0.5) router.release(source);
+        const released = isRelease(source, value);
+        if (released) router.release(source);
         if (draft.phase !== "listen") return false;
         // Learn takes a new gesture, never the end of one already held: a
         // note-off, keyup or pedal release goes on to its owner.
-        if (value < 0.5 && (source.type === "Note" || source.type === "Key" || this.isSustainPedal(source))) return false;
+        if (released && (source.type === "Note" || source.type === "Key" || this.isSustainPedal(source))) return false;
         draft = { ...draft, source, phase: "edit",
           mode: draft.target.id.startsWith("recall:") ? "recall" :
             isSwitchBinding(draft.target.id) ? "toggle" : draft.source?.type === source.type ? draft.mode : ["Key", "Program", "Exquis button"].includes(source.type) ? "toggle" : "linear" };

@@ -10,6 +10,11 @@ const continuousTypes = new Set(["CC", "Pressure", "Poly pressure", "Pitch bend"
 // press started and never runs a command itself.
 const pressReleaseTypes = new Set(["Note", "Key"]);
 
+// A note or key is pressed at any nonzero velocity and released only by
+// note-off (velocity 0) or keyup. A continuous control (pedal, CC switch)
+// counts as pressed from its midpoint.
+export const isRelease = (source, value) => pressReleaseTypes.has(source.type) ? !(value > 0) : value < 0.5;
+
 const centeredRatio = value => Math.max(0, Math.min(100, Math.round(value * 127) - 14)) / 100;
 
 // A bipolar MIDI control has 64 increments below neutral and 63 above it.
@@ -109,7 +114,8 @@ export function createBindingRouter(apply, read) {
       const wasPressed = pressed.has(id);
       const continuous = continuousTypes.has(source.type);
       const momentary = continuous || pressReleaseTypes.has(source.type);
-      if (momentary && value < 0.5) {
+      const released = isRelease(source, value);
+      if (momentary && released) {
         releaseId(id);
         if (!continuous) return true;
       } else if (momentary) pressed.add(id);
@@ -124,7 +130,7 @@ export function createBindingRouter(apply, read) {
         let ratio = scale(value);
         if (mode === "reverse") ratio = 1 - ratio;
         if (mode === "toggle" || mode === "recall") {
-          if (momentary && (wasPressed || value < 0.5)) continue;
+          if (momentary && (wasPressed || released)) continue;
           if (mode === "recall") {
             const release = apply(target.id, 1);
             if (momentary && target.id === "recall:transport:play-snapshot" && typeof release === "function") heldSnapshots.set(id, release);

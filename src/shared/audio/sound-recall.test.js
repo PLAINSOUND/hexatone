@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { setFluidSynthDeclined, ACTIVE_SOUND_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { BUILTIN_USER_SOUNDS } from "../persistence/user-sounds.js";
-import { selectActiveProgram } from "./sound-selector.js";
+import { createSoundSelector, selectActiveProgram } from "./sound-selector.js";
+import { instruments } from "./sample/instruments.js";
 import { createSoundRecall } from "./sound-recall.js";
 
 const fluid = vi.hoisted(() => ({ engine: null, load: vi.fn(), stop: vi.fn() }));
@@ -316,4 +317,23 @@ it("changes only the sample layer when no recalled bank is loading", () => {
   expect([updates, bankReady, mix, scope]).toEqual([{ instrument: "piano" }, null, null, "sample"]);
   recall.applyInstrumentChange({ instrument: "harp" });
   expect(signal.aborted).toBe(true);
+});
+
+it("keeps a recalled sound when a knob sweep's last instrument step was still pending", async () => {
+  vi.useFakeTimers();
+  try {
+    setFluidSynthDeclined(true);
+    const beginPatch = vi.fn();
+    const recall = createSoundRecall(() => ({ beginPatch, discardEdits: vi.fn(), canLoadColdBank: () => false }));
+    const selector = createSoundSelector();
+    const samples = instruments.flatMap(group => group.instruments.map(instrument => instrument.fileName));
+    const settings = { output_sample: true, instrument: samples[0] };
+    for (const index of [1, 2, 3]) selector.step("select:instrument", settings, recall, vi.fn(), index * 127 / (samples.length - 1));
+    const record = sound("Harpsichord");
+    await recall.recall(record);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(beginPatch.mock.calls.map(([updates]) => updates.instrument)).toEqual([samples[1], record.settings.instrument]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

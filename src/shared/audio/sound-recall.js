@@ -43,12 +43,16 @@ export function createSoundRecall(getBindings) {
   let manualProgress = null;
   let revision = 0;
   let dismissedBankNotice = null;
+  // Counts sound choices (menu picks, recalls) and cancellations, so a
+  // knob sweep's pending step can tell that a newer choice owns the sound.
+  let selectionRevision = 0;
 
   const publish = next => {
     state = { ...next, revision };
     changes.dispatchEvent(new Event("change"));
   };
   const cancel = ({ quiet = false } = {}) => {
+    selectionRevision++;
     if (!pending) return;
     const request = pending;
     pending = null;
@@ -84,8 +88,11 @@ export function createSoundRecall(getBindings) {
       selectionChanges.dispatchEvent(new Event("saved"));
     },
     get state() { return state; },
+    get selectionRevision() { return selectionRevision; },
+    noteSelection() { selectionRevision++; },
     cancel,
     recall(record) {
+      selectionRevision++;
       const sound = normalizeUserSound(record);
       const bindings = getBindings();
       const outputs = { ...sound.settings, fluidsynth_preset: sound.soundfont.preset };
