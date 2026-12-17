@@ -6,6 +6,9 @@ export const sourceId = s => s.type === "Key" ? `key:${s.code}` : `midi:${s.port
 export const usesSoftPickup = binding => binding.softPickup ?? (binding.target?.id !== "dsf_partials");
 
 const continuousTypes = new Set(["CC", "Pressure", "Poly pressure", "Pitch bend"]);
+// Sources with a separate release (note-off, keyup). The release ends what the
+// press started and never runs a command itself.
+const pressReleaseTypes = new Set(["Note", "Key"]);
 
 const centeredRatio = value => Math.max(0, Math.min(100, Math.round(value * 127) - 14)) / 100;
 
@@ -55,33 +58,47 @@ export function createBindingRouter(apply, read) {
     const retained = new Set(bindings);
     for (const binding of fineValues.keys()) if (!retained.has(binding)) fineValues.delete(binding);
   };
+  const releaseId = id => {
+    pressed.delete(id);
+    if (heldSnapshots.has(id)) {
+      const release = heldSnapshots.get(id);
+      heldSnapshots.delete(id);
+      release();
+    }
+  };
+  // Ends every gesture whose source id matches: held snapshots stop, presses
+  // and fader positions are forgotten, so a reconnected control starts fresh.
+  const releaseWhere = matches => {
+    for (const id of [...pressed, ...heldSnapshots.keys()]) if (matches(id)) releaseId(id);
+    for (const id of [...positions.keys()]) if (matches(id)) positions.delete(id);
+    for (const [id, bindings] of routes) {
+      if (!matches(id)) continue;
+      for (const binding of bindings) {
+        fineValues.delete(binding);
+        handoffs.delete(binding);
+      }
+    }
+  };
   return {
     index,
     setFine(active) { fine = active; },
     // A release while the binding editor is open: end what an accepted press
     // started, so the next press is not taken for a repeat. Starts nothing.
-    release(source) {
-      const id = sourceId(source);
-      pressed.delete(id);
-      if (heldSnapshots.has(id)) {
-        heldSnapshots.get(id)();
-        heldSnapshots.delete(id);
-      }
-    },
+    release(source) { releaseId(sourceId(source)); },
+    releasePort(port) { releaseWhere(id => id.startsWith(`midi:${port}:`)); },
+    releaseKeys() { releaseWhere(id => id.startsWith("key:")); },
+    releaseAll() { releaseWhere(() => true); },
     input(source, value) {
       const id = sourceId(source);
       const matches = routes.get(id);
       if (!matches) return false;
       const wasPressed = pressed.has(id);
       const continuous = continuousTypes.has(source.type);
-      if (continuous) {
-        if (value >= 0.5) pressed.add(id);
-        else pressed.delete(id);
-      }
-      if (continuous && value < 0.5 && heldSnapshots.has(id)) {
-        heldSnapshots.get(id)();
-        heldSnapshots.delete(id);
-      }
+      const momentary = continuous || pressReleaseTypes.has(source.type);
+      if (momentary && value < 0.5) {
+        releaseId(id);
+        if (!continuous) return true;
+      } else if (momentary) pressed.add(id);
       const previous = positions.get(id);
       if (source.type === "CC") positions.set(id, value);
       for (const binding of matches) {
@@ -93,10 +110,10 @@ export function createBindingRouter(apply, read) {
         let ratio = scale(value);
         if (mode === "reverse") ratio = 1 - ratio;
         if (mode === "toggle" || mode === "recall") {
-          if (continuous && (wasPressed || value < 0.5)) continue;
+          if (momentary && (wasPressed || value < 0.5)) continue;
           if (mode === "recall") {
             const release = apply(target.id, 1);
-            if (continuous && target.id === "recall:transport:play-snapshot" && typeof release === "function") heldSnapshots.set(id, release);
+            if (momentary && target.id === "recall:transport:play-snapshot" && typeof release === "function") heldSnapshots.set(id, release);
             continue;
           }
           const current = read(target.id);

@@ -48,11 +48,16 @@ export function midiBindingInput(port, data) {
   const [status, a, b] = data;
   const kind = status >> 4;
   const type = midiTypes[kind];
-  if (!type || a == null || (kind === 9 && !b)) return;
+  if (a == null) return;
+  const channel = (status & 15) + 1;
+  // Note-off (or note-on at velocity 0) is the release of a Note source.
+  if (kind === 8 || (kind === 9 && !b))
+    return { source: { port: port.id, device: port.name || port.id, channel, type: "Note", number: a }, value: 0 };
+  if (!type) return;
   const numbered = [9, 10, 11, 12].includes(kind);
   const value = kind === 14 ? (a + 128 * b) / 16383 : kind === 12 ? 1 : (kind === 13 ? a : b) / 127;
   if (!Number.isFinite(value)) return;
-  return { source: { port: port.id, device: port.name || port.id, channel: (status & 15) + 1,
+  return { source: { port: port.id, device: port.name || port.id, channel,
     type, ...(numbered ? { number: a } : {}) }, value };
 }
 
@@ -230,12 +235,23 @@ export function createKeybindings(storage, apply, read) {
     (id, value) => (id === computerKeyboard ? setKeyboardPlays(Boolean(value)) : apply(id, value)),
     id => (id === computerKeyboard ? Number(keyboardPlays) : read(id)));
   const sourcePort = source => source.port ?? ((source.type === "Exquis button" || source.controller === "exquis") ? exquisPort : xlInputs[source.controller]?.id);
-  const indexBindings = () => router.index(bindings.flatMap(binding => {
-    const { source } = binding;
-    const port = sourcePort(source);
-    if (port === source.port) return [binding];
-    return [{ ...binding, source: { ...source, port } }];
-  }));
+  // A source as routed: a controller role (XL3, Exquis) resolves to its port.
+  const resolvedSourceId = source => sourceId({ ...source, port: sourcePort(source) });
+  // One route per physical source and target: a learned binding that resolves to
+  // the same port as a built-in one replaces it, so a press runs once. The
+  // later binding wins.
+  const indexBindings = () => {
+    const routed = new Map();
+    for (const binding of bindings) {
+      const { source } = binding;
+      const port = sourcePort(source);
+      const resolved = port === source.port ? binding : { ...binding, source: { ...source, port } };
+      const key = `${resolvedSourceId(source)}>${binding.target.id}`;
+      routed.delete(key);
+      routed.set(key, resolved);
+    }
+    router.index([...routed.values()]);
+  };
   indexBindings();
   const store = (next, library, name, isBuiltin, fields, plays) => {
     const factory = isBuiltin && builtinKeybindings.find(record => record.name === name);
@@ -336,6 +352,10 @@ export function createKeybindings(storage, apply, read) {
       commit(bindings, [], builtin ? selected : "", builtin);
     },
     setFine: router.setFine,
+    // End held gestures: a disconnected port, keys lost to focus, or PANIC.
+    releasePort: router.releasePort,
+    releaseKeys: router.releaseKeys,
+    releaseAll: router.releaseAll,
     open(target, phase = "menu", position, existing) {
       if (!supported(target.id)) return;
       draft = { ...(existing ?? { target, low: target.min, high: target.max, mode: "linear" }), position, phase, original: existing };
@@ -347,13 +367,16 @@ export function createKeybindings(storage, apply, read) {
       if (!valid(draft)) return;
       const { target, source, low, high, mode, softPickup, curve } = draft;
       commit([...bindings.filter(b => b !== draft.original &&
-        !(b.target.id === target.id && sourceId(b.source) === sourceId(source))), { target, source, low, high, mode, softPickup, ...(curve ? { curve } : {}) }]);
+        !(b.target.id === target.id && resolvedSourceId(b.source) === resolvedSourceId(source))), { target, source, low, high, mode, softPickup, ...(curve ? { curve } : {}) }]);
     },
     remove(binding) { commit(bindings.filter(b => b !== binding)); },
     input({ source, value }) {
       if (draft) {
         if (value < 0.5) router.release(source);
         if (draft.phase !== "listen") return false;
+        // Learn takes a new gesture, never the end of one already held: a
+        // note-off, keyup or pedal release goes on to its owner.
+        if (value < 0.5 && (source.type === "Note" || source.type === "Key" || this.isSustainPedal(source))) return false;
         draft = { ...draft, source, phase: "edit",
           mode: draft.target.id.startsWith("recall:") ? "recall" :
             isSwitchBinding(draft.target.id) ? "toggle" : draft.source?.type === source.type ? draft.mode : ["Key", "Program", "Exquis button"].includes(source.type) ? "toggle" : "linear" };

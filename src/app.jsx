@@ -810,6 +810,7 @@ const App = () => {
   const [textEntryActive, setTextEntryActive] = useState(false);
   const [viewportKeyboardOpen, setViewportKeyboardOpen] = useState(false);
   const keysRef = useRef(null); // live Keys instance for imperative color updates
+  const keybindingsRef = useRef(null); // binding manager; PANIC ends held binding gestures
   const [keysReadyRevision, setKeysReadyRevision] = useState(0);
   const activeInputControllerIdRef = useRef(null);
   const getActiveControllerId = useCallback(() => activeInputControllerIdRef.current ?? undefined, []);
@@ -4348,6 +4349,7 @@ const App = () => {
     presentSnapshotPalette(snapshotPaletteBodyRef.current, null);
     guardianPanic();
     keysRef.current?.panic();
+    keybindingsRef.current?.releaseAll();
   }, [guardianPanic, onStopSnapshot, cancelManualSnapshotGestures, cancelPendingManualCueUiCommit]);
   const panicPlayback = useCallback(() => {
     stopPlaybackAndVoices();
@@ -4738,6 +4740,7 @@ const App = () => {
       (builtin ? onLoadBuiltinPreset : onLoadCustomPreset)(target);
     },
   });
+  keybindingsRef.current = keybindings;
   const latchTakesPedal = useCallback((port, channel, cc) => keybindings.latchTakesPedal(port, channel, cc), [keybindings]);
 
   const exquisBindingPort = useMemo(() => {

@@ -102,9 +102,16 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
         if (e.type === "keydown" && !e.repeat) manager.setKeyboardPlays(!manager.keyboardPlays);
         return;
       }
-      manager.setFine(e.shiftKey);
+      // Ctrl, not Shift, puts MIDI faders into fine adjustment: Shift latches
+      // notes and plays commands, and must not change a controller's response.
+      manager.setFine(e.ctrlKey);
+      const release = () => manager.input({ source: { type: "Key", code: e.code }, value: 0 });
+      // A fresh press of a key still marked as held means its keyup was lost
+      // (for example to a native menu): end that gesture, then take this press.
+      if (e.type === "keydown" && !e.repeat && consumed.delete(e.code)) release();
       if (e.type === "keyup") {
         if (!consumed.delete(e.code)) return;
+        release();
       } else if (!consumed.has(e.code)) {
         if (!manager.draft && !manager.bindings.length) return;
         if (e.key === "Escape" && manager.draft) manager.cancel();
@@ -129,7 +136,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
       e.stopImmediatePropagation();
     };
     trackFocusOrigin();
-    const clear = () => { consumed.clear(); manager.setFine(false); };
+    const clear = () => { consumed.clear(); manager.releaseKeys(); manager.setFine(false); };
     window.addEventListener("blur", clear);
     for (const type of ["pointerdown", "click", "contextmenu"]) window.addEventListener(type, open, true);
     for (const type of ["keydown", "keyup"]) window.addEventListener(type, key, true);
@@ -139,6 +146,14 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
       for (const type of ["keydown", "keyup"]) window.removeEventListener(type, key, true);
     };
   }, [manager]);
+  // Ports seen connected, so a port that goes away ends its held gestures.
+  const connectedPorts = useRef(new Set());
+  useEffect(() => {
+    const connected = new Set([...(midi?.inputs?.values() ?? [])]
+      .filter(port => port.state !== "disconnected").map(port => port.id));
+    for (const id of connectedPorts.current) if (!connected.has(id)) manager.releasePort(id);
+    connectedPorts.current = connected;
+  }, [manager, midi, midiTick]);
   useEffect(() => {
     const subscriptions = new Map();
     const sync = () => {

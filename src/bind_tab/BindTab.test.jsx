@@ -239,3 +239,76 @@ it("warns before a sustain pedal replaces its pedal action with the SUSTAIN latc
     localStorage.removeItem("hexatone_keybindings_v1");
   }
 });
+
+it("ends held binding gestures on keyup, a lost keyup, and a disconnected port", () => {
+  const port = Object.assign(new EventTarget(), { id: "pads", name: "Pads", state: "connected" });
+  const release = vi.fn();
+  const run = vi.fn(() => release);
+  const transport = { current: { run } };
+  const snapshot = { id: "recall:transport:play-snapshot", label: "Play Current Snapshot", min: 0, max: 1, step: 1 };
+  localStorage.setItem("hexatone_keybindings_v1", JSON.stringify([
+    { target: snapshot, source: { type: "Key", code: "KeyP" }, low: 0, high: 1, mode: "recall" },
+    { target: snapshot, source: { type: "CC", number: 20, port: port.id, channel: 1 }, low: 0, high: 1, mode: "recall" },
+  ]));
+  function Harness({ midi, tick }) {
+    useKeybindings({}, {}, midi, tick, null, null, { transport });
+    return null;
+  }
+  const view = render(<Harness midi={{ inputs: new Map([[port.id, port]]) }} tick={0} />);
+  try {
+    fireEvent.keyDown(window, { key: "p", code: "KeyP" });
+    expect(run).toHaveBeenCalledTimes(1);
+    fireEvent.keyUp(window, { key: "p", code: "KeyP" });
+    expect(release).toHaveBeenCalledTimes(1);
+
+    // A native menu took the keyup: the next real press still plays.
+    fireEvent.keyDown(window, { key: "p", code: "KeyP" });
+    fireEvent.keyDown(window, { key: "p", code: "KeyP" });
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(run).toHaveBeenCalledTimes(3);
+    fireEvent.keyUp(window, { key: "p", code: "KeyP" });
+
+    act(() => port.dispatchEvent(Object.assign(new Event("midimessage"), { data: [176, 20, 127] })));
+    expect(run).toHaveBeenCalledTimes(4);
+    view.rerender(<Harness midi={{ inputs: new Map() }} tick={1} />);
+    expect(release).toHaveBeenCalledTimes(4);
+  } finally {
+    view.unmount();
+    localStorage.removeItem("hexatone_keybindings_v1");
+  }
+});
+
+it("fine-adjusts MIDI faders while Ctrl is held, and Shift leaves them alone", () => {
+  const port = Object.assign(new EventTarget(), { id: "knobs", name: "Knobs" });
+  const midi = { inputs: new Map([[port.id, port]]) };
+  let current = 0;
+  const session = { setParameter: vi.fn((id, value) => { current = value; }), readParameter: () => current };
+  localStorage.setItem("hexatone_keybindings_v1", JSON.stringify([{
+    target: { id: "dsf_timbre", label: "DSF Timbre", min: 0, max: 1, step: 0.001 },
+    source: { type: "CC", number: 74, port: port.id, channel: 1 }, low: 0, high: 1, mode: "linear", softPickup: false,
+  }]));
+  function Harness() {
+    useKeybindings(session, {}, midi, 0);
+    return null;
+  }
+  const send = value => act(() => port.dispatchEvent(Object.assign(new Event("midimessage"), { data: [176, 74, value] })));
+  const view = render(<Harness />);
+  try {
+    send(64);
+    const start = current;
+    fireEvent.keyDown(window, { key: "Shift", code: "ShiftLeft", shiftKey: true });
+    send(84); // Shift held: an ordinary, full-size move
+    expect(current - start).toBeGreaterThan(0.1);
+    fireEvent.keyUp(window, { key: "Shift", code: "ShiftLeft" });
+
+    const before = current;
+    fireEvent.keyDown(window, { key: "Control", code: "ControlLeft", ctrlKey: true });
+    send(104); // Ctrl held: a tenth of the move
+    expect(current - before).toBeGreaterThan(0);
+    expect(current - before).toBeLessThan(0.03);
+    fireEvent.keyUp(window, { key: "Control", code: "ControlLeft" });
+  } finally {
+    view.unmount();
+    localStorage.removeItem("hexatone_keybindings_v1");
+  }
+});

@@ -89,7 +89,7 @@ export function KeybindingDialog({ manager, midi }) {
       <label>Mapping <select value={mode} onChange={e => manager.edit({ mode: e.currentTarget.value })}>
         <option value="linear">Linear</option><option value="reverse">Reverse</option><option value="toggle">Toggle endpoints</option>
       </select></label>
-      {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">{target.id === masterVolume ? "Hold Shift for 0.1 dB steps." : "Hold Shift while moving for fine adjustment."}</p>}
+      {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">{target.id === masterVolume ? "Hold Ctrl for 0.1 dB steps." : "Hold Ctrl while moving for fine adjustment."}</p>}
       {[["From", "low", low], ["To", "high", high]].map(([label, field, value]) =>
         <label key={field}>{label} <input required type="text" inputMode="decimal" name={field}
           defaultValue={value} onInput={e => e.currentTarget.setCustomValidity("")}

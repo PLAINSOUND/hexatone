@@ -78,7 +78,11 @@ it("recalls once per pedal press and ignores realtime MIDI and note releases dur
   const { manager, apply } = setup();
   manager.open({ id: "recall:builtin:Hammond", label: "Recall Hammond", min: 0, max: 0 }, "listen");
   expect(midiBindingInput({}, [0xf8])).toBeUndefined();
-  expect(midiBindingInput({}, [0x90, 60, 0])).toBeUndefined();
+  // A velocity-0 note-on is a note release: it reaches its owner and is not learned.
+  expect(midiBindingInput({ id: "p" }, [0x90, 60, 0])).toMatchObject({ source: { type: "Note", number: 60 }, value: 0 });
+  expect(manager.input(midiBindingInput({ id: "p" }, [0x90, 60, 0]))).toBe(false);
+  expect(manager.input(midiBindingInput({ id: "p" }, [0x80, 60, 0]))).toBe(false);
+  expect(manager.draft.phase).toBe("listen");
   manager.input(cc(127));
   manager.confirm();
   for (const value of [0, 70, 127, 0, 127]) manager.input(cc(value));
@@ -405,9 +409,13 @@ describe("computer keyboard switch", () => {
     manager.input({ source: { type: "Key", code: "F9" }, value: 1 });
     expect(manager.draft.mode).toBe("toggle");
     manager.confirm();
-    manager.input({ source: { type: "Key", code: "F9" }, value: 1 });
+    const tap = () => {
+      manager.input({ source: { type: "Key", code: "F9" }, value: 1 });
+      manager.input({ source: { type: "Key", code: "F9" }, value: 0 });
+    };
+    tap();
     expect(manager.keyboardPlays).toBe(false);
-    manager.input({ source: { type: "Key", code: "F9" }, value: 1 });
+    tap();
     expect(manager.keyboardPlays).toBe(true);
     expect(apply).not.toHaveBeenCalled();
   });
@@ -477,5 +485,111 @@ describe("built-in key conflicts", () => {
   it("says nothing for free keys and MIDI", () => {
     expect(builtinKeyConflict(key("F9"))).toBe("");
     expect(builtinKeyConflict({ type: "CC", number: 1 })).toBe("");
+  });
+});
+
+describe("held gestures and routing ownership", () => {
+  const ccOn = (port, number, value, channel = 1) =>
+    midiBindingInput({ id: port, name: "Port " + port }, [0xb0 + channel - 1, number, value]);
+  const noteOn = (port, number) => midiBindingInput({ id: port, name: "Port " + port }, [0x90, number, 100]);
+  const noteOff = (port, number) => midiBindingInput({ id: port, name: "Port " + port }, [0x80, number, 0]);
+  const snapshot = { id: "recall:transport:play-snapshot", label: "Play Current Snapshot", min: 0, max: 1, step: 1 };
+  function snapshotSetup() {
+    localStorage.clear();
+    const release = vi.fn();
+    const apply = vi.fn(id => (id === snapshot.id ? release : undefined));
+    const manager = createKeybindings(localStorage, apply, () => 0);
+    return { manager, apply, release };
+  }
+  function learn(manager, target, input) {
+    manager.open(target, "listen");
+    manager.input(input);
+    manager.confirm();
+  }
+
+  it("lets a pedal release reach the MIDI input while BIND listens, without learning it", () => {
+    const { manager } = setup();
+    manager.open(timbre, "listen");
+    expect(manager.input(ccOn("A", 64, 0))).toBe(false);
+    expect(manager.draft.phase).toBe("listen");
+    expect(manager.input(ccOn("A", 64, 127))).toBe(true);
+    expect(manager.draft.source).toMatchObject({ type: "CC", number: 64 });
+  });
+
+  it("runs a command once when a learned source and a built-in role resolve to the same port", () => {
+    localStorage.clear();
+    const apply = vi.fn();
+    const manager = createKeybindings(localStorage, apply, () => 0);
+    const daw = launchControlPreset(true);
+    const octaveDown = daw.bindings.find(b => b.target.id === "recall:canvas:octave-down");
+    manager.setPresets([{ ...daw, name: "XL3" }]);
+    manager.selectPreset("XL3");
+    manager.setXlPorts({ "xl3-daw": { id: "D" } });
+    const press = () => {
+      manager.input(ccOn("D", octaveDown.source.number, 127, octaveDown.source.channel));
+      manager.input(ccOn("D", octaveDown.source.number, 0, octaveDown.source.channel));
+    };
+    learn(manager, octaveDown.target, ccOn("D", octaveDown.source.number, 127, octaveDown.source.channel));
+    apply.mockClear();
+    press();
+    expect(apply.mock.calls.filter(([id]) => id === "recall:canvas:octave-down")).toHaveLength(1);
+    expect(manager.bindings.filter(b => b.target.id === "recall:canvas:octave-down")).toHaveLength(1);
+  });
+
+  it("routes a learned duplicate once even when its port is resolved later", () => {
+    localStorage.clear();
+    const apply = vi.fn();
+    const manager = createKeybindings(localStorage, apply, () => 0);
+    const daw = launchControlPreset(true);
+    const octaveDown = daw.bindings.find(b => b.target.id === "recall:canvas:octave-down");
+    manager.setPresets([{ ...daw, name: "XL3" }]);
+    manager.selectPreset("XL3");
+    learn(manager, octaveDown.target, ccOn("D", octaveDown.source.number, 127, octaveDown.source.channel));
+    manager.setXlPorts({ "xl3-daw": { id: "D" } });
+    apply.mockClear();
+    manager.input(ccOn("D", octaveDown.source.number, 127, octaveDown.source.channel));
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds Play Current Snapshot for a MIDI note until its note-off", () => {
+    const { manager, apply, release } = snapshotSetup();
+    learn(manager, snapshot, noteOn("A", 36));
+    expect(manager.input(noteOn("A", 36))).toBe(true);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+    expect(manager.input(noteOff("A", 36))).toBe(true);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds Play Current Snapshot for a key until keyup", () => {
+    const { manager, release } = snapshotSetup();
+    learn(manager, snapshot, { source: { type: "Key", code: "KeyP" }, value: 1 });
+    manager.input({ source: { type: "Key", code: "KeyP" }, value: 1 });
+    expect(release).not.toHaveBeenCalled();
+    manager.input({ source: { type: "Key", code: "KeyP" }, value: 0 });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends a disconnected port's held gestures, so its first press after reconnecting works", () => {
+    const { manager, apply, release } = snapshotSetup();
+    learn(manager, snapshot, ccOn("A", 20, 127));
+    manager.input(ccOn("A", 20, 127));
+    expect(apply).toHaveBeenCalledTimes(1);
+    manager.releasePort("A"); // unplugged while held
+    expect(release).toHaveBeenCalledTimes(1);
+    manager.input(ccOn("A", 20, 127));
+    expect(apply).toHaveBeenCalledTimes(2);
+  });
+
+  it("PANIC ends held binding gestures, and keys lost to focus are released", () => {
+    const { manager, release } = snapshotSetup();
+    learn(manager, snapshot, { source: { type: "Key", code: "KeyP" }, value: 1 });
+    manager.input({ source: { type: "Key", code: "KeyP" }, value: 1 });
+    manager.releaseKeys();
+    expect(release).toHaveBeenCalledTimes(1);
+    manager.input({ source: { type: "Key", code: "KeyP" }, value: 1 });
+    manager.releaseAll();
+    expect(release).toHaveBeenCalledTimes(2);
   });
 });
