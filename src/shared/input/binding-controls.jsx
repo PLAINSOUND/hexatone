@@ -2,7 +2,7 @@ import { usesSoftPickup } from "./keybinding-router.js";
 import { masterVolume } from "../audio/master-output.js";
 import { bindingLabel } from "./workspace-bindings.js";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { isSwitchBinding, describeSource } from "./keybindings.js";
+import { builtinKeyConflict, isSwitchBinding, describeSource } from "./keybindings.js";
 import { useBindingChanges } from "./use-binding-changes.js";
 
 // A scoped variable also reaches controls mounted after the binding is recalled.
@@ -81,12 +81,13 @@ export function KeybindingDialog({ manager, midi }) {
     {phase === "listen" && <p role="status">{midi?.inputs?.size ? "Move a MIDI control or press a keyboard key." : "Press a keyboard key. For MIDI, enable Web MIDI and connect an input."}</p>}
     {phase === "edit" && <form onSubmit={confirm}>
       <p>{describeSource(source)}</p>
+      {builtinKeyConflict(source, manager.keyboardPlays) && <p class="settings-form__helper-text" role="note">{builtinKeyConflict(source, manager.keyboardPlays)}</p>}
       <button type="button" onClick={listen}>Listen again</button>
       {mode !== "recall" && !isSwitchBinding(target.id) && <>
       <label>Mapping <select value={mode} onChange={e => manager.edit({ mode: e.currentTarget.value })}>
         <option value="linear">Linear</option><option value="reverse">Reverse</option><option value="toggle">Toggle endpoints</option>
       </select></label>
-      {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">{target.id === masterVolume ? "Hold SHIFT for 0.1 dB steps." : "Hold SHIFT while moving for fine adjustment."}</p>}
+      {source.type === "CC" && mode !== "toggle" && <p class="settings-form__intro-copy">{target.id === masterVolume ? "Hold Shift for 0.1 dB steps." : "Hold Shift while moving for fine adjustment."}</p>}
       {[["From", "low", low], ["To", "high", high]].map(([label, field, value]) =>
         <label key={field}>{label} <input required type="text" inputMode="decimal" name={field}
           defaultValue={value} onInput={e => e.currentTarget.setCustomValidity("")}

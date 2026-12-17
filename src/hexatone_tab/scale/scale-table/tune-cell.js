@@ -243,8 +243,8 @@ const TuneCell = ({
     dragStart.current = null;
     if (keysRef && keysRef.current && keysRef.current.setTuneDragging) {
       keysRef.current.setTuneDragging(false);
-      // If Escape is still physically held, re-engage sustain now drag is done
-      if (keysRef.current.state && keysRef.current.state.escHeld) {
+      // If the sustain key (Shift+Space) is still held, re-engage sustain now the drag is done
+      if (keysRef.current.state && keysRef.current.state.sustainKeyHeld) {
         keysRef.current.sustainOn();
       }
     }

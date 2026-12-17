@@ -1,15 +1,62 @@
 import { isTextEntryElement } from "./text-entry.js";
 
-// Sound, MIDI and Scale Settings controls can retain an activated playing keyboard.
-// Select menus are choices here; text and numeric fields still own typing.
-export function isCanvasKeyboardControl(element) {
-  if (!(element instanceof HTMLElement) || !element.closest("[data-canvas-keyboard-controls]")) return false;
-  return !isTextEntryElement(element);
+// A key pressed in a text or number field, or in an open dialog, belongs to
+// typing. Decide by where the key was pressed: a field that commits on Enter
+// may give up focus in its own handler before the canvas sees the key.
+export function isTypingKey(event) {
+  if (event?.isComposing || event?.keyCode === 229) return true;
+  const target = event?.target instanceof Element ? event.target : null;
+  return isTextEntryElement(target) || !!target?.closest("dialog[open]");
 }
 
-export function blocksCanvasKeyboard(element = document.activeElement) {
-  if (isCanvasKeyboardControl(element)) return false;
-  return isTextEntryElement(element) || element?.tagName === "INPUT" || element?.tagName === "SELECT";
+// Menus, faders, checkboxes and buttons.
+export function isFormControl(element) {
+  return element instanceof Element &&
+    element.matches('select, input, button, [role="slider"], [role="button"], [role="checkbox"]');
+}
+
+const FADER = 'input[type=range], [role="slider"]';
+const NAVIGATION = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
+
+// Whether each control got focus from the mouse or touch, or from the keyboard (Tab).
+const focusOrigins = new WeakMap();
+let lastInput = "pointer";
+let tracking = false;
+export function trackFocusOrigin(doc = globalThis.document) {
+  if (tracking || !doc) return;
+  tracking = true;
+  for (const type of ["pointerdown", "mousedown", "touchstart"])
+    doc.addEventListener(type, () => { lastInput = "pointer"; }, true);
+  doc.addEventListener("keydown", () => { lastInput = "keyboard"; }, true);
+  doc.addEventListener("focusin", event => { focusOrigins.set(event.target, lastInput); }, true);
+}
+
+export function focusedByKeyboard(element) {
+  return focusOrigins.get(element) === "keyboard";
+}
+
+// The focused control the key goes to, if it keeps that key. Faders always
+// keep their arrows, Home and End. A control reached with Tab also keeps its
+// arrows, Space and Enter. A control clicked or touched keeps none of them:
+// those keys play, and the control is not changed by them.
+export function controlKeepsKey(event) {
+  const control = isFormControl(event?.target) ? event.target : globalThis.document?.activeElement;
+  if (!isFormControl(control) || isTextEntryElement(control)) return false;
+  if (event.code === "Tab") return true;
+  const navigation = NAVIGATION.includes(event.code);
+  if (control.matches(FADER)) return navigation;
+  if (!focusedByKeyboard(control)) return false;
+  return navigation || ["Space", "Enter", "NumpadEnter"].includes(event.code);
+}
+
+// Esc gives up focus from a control that is not a text field.
+export function releaseControlFocus(event) {
+  if (event.code !== "Escape" || event.repeat || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return false;
+  const focused = globalThis.document?.activeElement;
+  if (!isFormControl(focused) || isTextEntryElement(focused)) return false;
+  event.preventDefault?.();
+  focused.blur();
+  return true;
 }
 
 export function releaseFaderFocus(event) {

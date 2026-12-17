@@ -10,6 +10,7 @@ import { isSoundParameter } from "../audio/sound-session.js";
 import { BINDINGS_FILE, fileTypeTag } from "../persistence/file-types.js";
 import { isReservedName, uniqueLibraryName } from "../persistence/library-io.js";
 import { replaceInLibrary } from "../persistence/library-order.js";
+import noteKeys from "../keyboard/keycodes.js";
 
 const midiTypes = { 9: "Note", 10: "Poly pressure", 11: "CC", 12: "Program", 13: "Pressure", 14: "Pitch bend" };
 const storageKey = "hexatone_keybindings_v1";
@@ -18,6 +19,24 @@ export const isEngineBinding = id => engines.has(id);
 // The switch that lets the computer keyboard play the canvas. Each keybinding
 // set stores it; a set without the field plays.
 export const computerKeyboard = "computer_keyboard";
+// F8 always switches the computer keyboard on or off, ahead of user bindings.
+export const isKeyboardSwitchKey = e => e.code === "F8" && !e.metaKey && !e.ctrlKey && !e.altKey;
+// Built-in computer-keyboard keys. A user binding runs first and overrides them.
+const builtinKeys = {
+  Space: "the sustain pedal (Shift+Space toggles sustain)", ArrowUp: "Octave Up", ArrowDown: "Octave Down",
+  ArrowLeft: "OCT on the next note", ArrowRight: "OCT immediately", Enter: "Snapshot", NumpadEnter: "Snapshot",
+  Backspace: "PANIC", Delete: "PANIC", Backquote: "MOD", IntlBackslash: "MOD",
+};
+// Explains what a user binding on this key replaces, or "" for a free key.
+export function builtinKeyConflict(source, keyboardPlays = true) {
+  if (source?.type !== "Key") return "";
+  const role = builtinKeys[source.code] ?? (Object.hasOwn(noteKeys, source.code) ? "a note on the canvas" : "");
+  if (!role) return "";
+  // Delete is always PANIC; Shift+Backspace too, and a binding on Backspace also takes it.
+  const always = source.code === "Delete" || source.code === "Backspace";
+  if (!always && !keyboardPlays) return `While Computer Keyboard Plays Canvas is on, this key plays ${role}. Your binding will override it.`;
+  return `This key plays ${role}${always ? "" : " while Computer Keyboard Plays Canvas is on"}. Your binding will override it.`;
+}
 const keyboardField = plays => (plays === false ? { keyboardPlays: false } : {});
 export const isSwitchBinding = id => id === computerKeyboard || isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap" || id === masterMute || layerSwitches.includes(id);
 const supported = id => typeof id === "string" && (isSoundSelector(id) || id === masterVolume || Object.hasOwn(midiSettingBindings, id) || isSwitchBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
@@ -89,8 +108,8 @@ const engineSwitches = [...engines].map((id, index) => ({
 export const builtinKeybindings = [
   { name: "Built-in Commands", description: [
     "On screen, play the canvas by touch or mouse and use OCT, MOD, SUSTAIN, PANIC and Snapshot.",
-    "On the computer keyboard, note keys play the canvas. Hold Space to sustain and use Shift + ↑ or ↓ to change octave.",
-    "PANIC — Shift + Backspace (Shift + Delete ⌫ on Mac). Snapshot — Shift + Enter. MOD — Shift + Backquote (the key left of 1), or Shift + the extra key beside left Shift on ISO keyboards.",
+    "While Computer Keyboard Plays Canvas is on, note keys play the canvas (H is the central degree) and Shift+note latches a note. Hold Space to sustain. ↑ or ↓ changes octave; ← retunes the next note, → retunes immediately. Enter captures a snapshot. Backspace is PANIC. MOD — Backquote (the key left of 1), or the extra key beside left Shift on ISO keyboards.",
+    "Always active: F8 switches Computer Keyboard Plays Canvas on and off, Shift+Space toggles the sustain latch, and Delete or Shift+Backspace (Shift+Delete ⌫ on Mac) is PANIC.",
     "MIDI notes, pitch bend, pressure and pedals follow the selected input’s settings, including controller-specific features such as the Haken Continuum raster pedal.",
   ].join("\n"), bindings: [] },
   { name: "Engine Switches", description: "In addition to the built-in commands, F1 toggles the DSF Oscillator, F2 toggles Internal Sounds, F3 toggles FluidSynth, and F4 toggles SuperCollider.",

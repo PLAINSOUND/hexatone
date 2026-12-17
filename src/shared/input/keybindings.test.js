@@ -1,6 +1,6 @@
 import { exquisButtonInput } from "./exquis-control-bindings.js";
 import { describe, expect, it, vi } from "vitest";
-import { BINDINGS_LIBRARY, builtinKeybindings, computerKeyboard, createKeybindings, describeSource, midiBindingInput, normalizeBindingPreset, resetKeybindingSelection, shortDeviceName } from "./keybindings.js";
+import { BINDINGS_LIBRARY, builtinKeyConflict, builtinKeybindings, computerKeyboard, createKeybindings, isKeyboardSwitchKey, describeSource, midiBindingInput, normalizeBindingPreset, resetKeybindingSelection, shortDeviceName } from "./keybindings.js";
 import { addToLibrary } from "../persistence/library-io.js";
 import { launchControlPreset } from "../controllers/launch-control-xl.js";
 
@@ -391,6 +391,14 @@ describe("computer keyboard switch", () => {
     expect(normalizeBindingPreset(off).keyboardPlays).toBe(false);
   });
 
+  it("is switched by F8, with or without Shift, but not with Cmd, Ctrl or Alt", () => {
+    expect(isKeyboardSwitchKey({ code: "F8" })).toBe(true);
+    expect(isKeyboardSwitchKey({ code: "F8", shiftKey: true })).toBe(true);
+    for (const modifier of ["metaKey", "ctrlKey", "altKey"])
+      expect(isKeyboardSwitchKey({ code: "F8", [modifier]: true })).toBe(false);
+    expect(isKeyboardSwitchKey({ code: "F9" })).toBe(false);
+  });
+
   it("can be bound, and a bound key switches it both ways", () => {
     const { manager, apply } = setup();
     manager.open({ id: computerKeyboard, label: "Computer Keyboard Plays Canvas", min: 0, max: 1, step: 1 }, "listen");
@@ -402,5 +410,21 @@ describe("computer keyboard switch", () => {
     manager.input({ source: { type: "Key", code: "F9" }, value: 1 });
     expect(manager.keyboardPlays).toBe(true);
     expect(apply).not.toHaveBeenCalled();
+  });
+});
+
+describe("built-in key conflicts", () => {
+  const key = code => ({ type: "Key", code });
+  it("names the built-in command or note a binding overrides", () => {
+    expect(builtinKeyConflict(key("Enter"))).toBe("This key plays Snapshot while Computer Keyboard Plays Canvas is on. Your binding will override it.");
+    expect(builtinKeyConflict(key("KeyH"))).toContain("a note on the canvas");
+    expect(builtinKeyConflict(key("Delete"))).toBe("This key plays PANIC. Your binding will override it.");
+    expect(builtinKeyConflict(key("Delete"), false)).toBe("This key plays PANIC. Your binding will override it.");
+    expect(builtinKeyConflict(key("Enter"), false)).toMatch(/^While Computer Keyboard Plays Canvas is on/);
+    expect(builtinKeyConflict(key("Backspace"), false)).toBe("This key plays PANIC. Your binding will override it.");
+  });
+  it("says nothing for free keys and MIDI", () => {
+    expect(builtinKeyConflict(key("F9"))).toBe("");
+    expect(builtinKeyConflict({ type: "CC", number: 1 })).toBe("");
   });
 });

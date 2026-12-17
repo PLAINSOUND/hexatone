@@ -98,7 +98,7 @@ const FundamentalTuneCell = ({
     dragStart.current = null;
     if (dragKeysInstance.current?.setTuneDragging) {
       dragKeysInstance.current.setTuneDragging(false);
-      if (dragKeysInstance.current.state?.escHeld) dragKeysInstance.current.sustainOn();
+      if (dragKeysInstance.current.state?.sustainKeyHeld) dragKeysInstance.current.sustainOn();
     }
   }, []);
 

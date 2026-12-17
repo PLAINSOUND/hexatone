@@ -9,7 +9,7 @@
 
 import { render, screen, fireEvent } from "@testing-library/preact";
 import Scale from "./index.js";
-import { bindCanvasInputFocus } from "../../shared/keyboard/keys-browser-input.js";
+import { bindCanvasFocus } from "../../shared/keyboard/keys-browser-input.js";
 
 beforeEach(() => sessionStorage.setItem("hexatone_scale_collapsed", "false"));
 
@@ -39,13 +39,13 @@ const minimalSettings = {
 };
 
 describe("Scale panel — default state", () => {
-  it("retains the activated canvas keyboard through TuneCell drags and suspends it for pitch typing", () => {
+  it("keeps held notes through TuneCell drags and pitch typing", () => {
     const canvas = document.createElement("canvas");
     document.body.append(canvas);
-    const keys = { state: { canvas, canvasInputFocused: false },
+    const keys = { state: { canvas },
       releaseAllKeyboardNotes: vi.fn(), sustainOff: vi.fn(), setTuneDragging: vi.fn(),
       updateScaleDegree: vi.fn(), previewDegree0: vi.fn() };
-    const unbind = bindCanvasInputFocus(keys);
+    const unbind = bindCanvasFocus(keys);
     try {
       const { container } = render(<Scale settings={minimalSettings} onChange={() => {}}
         onImport={() => {}} keysRef={{ current: keys }} />);
@@ -54,15 +54,13 @@ describe("Scale panel — default state", () => {
       fireEvent.pointerDown(handle, { pointerId: 1, clientX: 100 });
       fireEvent.pointerMove(handle, { pointerId: 1, clientX: 105 });
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 105 });
-      expect(keys.state.canvasInputFocused).toBe(true);
       expect(keys.releaseAllKeyboardNotes).not.toHaveBeenCalled();
       expect(keys.setTuneDragging).toHaveBeenCalledWith(true);
       expect(keys.setTuneDragging).toHaveBeenCalledWith(false);
       expect(keys.updateScaleDegree).toHaveBeenCalled();
       screen.getByLabelText("pitch value 0").focus();
-      expect(keys.state.canvasInputFocused).toBe(false);
-      expect(keys.releaseAllKeyboardNotes).toHaveBeenCalled();
-      expect(keys.sustainOff).toHaveBeenCalledWith(true, { releaseShiftLatches: true });
+      expect(keys.releaseAllKeyboardNotes).not.toHaveBeenCalled();
+      expect(keys.sustainOff).not.toHaveBeenCalled();
     } finally { unbind(); canvas.remove(); }
   });
 

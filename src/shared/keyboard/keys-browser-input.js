@@ -7,7 +7,7 @@ import Point from "./point.js";
 import { withTouchTiming, markInputHandler } from "../audio/runtime-diagnostics.js";
 import { getTouchInputMode, setTouchInputMode } from "./touch-input-mode.js";
 import { recordAudioRuntime } from "../audio/runtime-diagnostics.js";
-import { blocksCanvasKeyboard, isCanvasKeyboardControl } from "../ui/canvas-keyboard-focus.js";
+import { controlKeepsKey, isFormControl, isTypingKey, releaseControlFocus, trackFocusOrigin } from "../ui/canvas-keyboard-focus.js";
 import { isAppleTouchDevice } from "../ui/device.js";
 
 // Windows benefits from Pointer Events plus pointer capture: preventDefault and
@@ -55,19 +55,43 @@ function isModulationToggleKeyCode(code) {
   return code === "Backquote" || code === "IntlBackslash";
 }
 
+// Commands use plain keys: Shift means latch, and Cmd, Ctrl or Alt leave the
+// key to the browser.
+function isPlainKey(e) {
+  return !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
+}
+
 function isPanicKeyEvent(e) {
-  if (e.repeat) return false;
-  if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && e.code === "Backspace") return true;
-  return e.metaKey && e.key === "Delete";
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return false;
+  return e.code === "Delete" ? !e.shiftKey : e.code === "Backspace";
 }
 
-function isShiftOnlyShortcut(e) {
-  return e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
+// Delete and Shift+Backspace are PANIC at all times; plain Backspace, the
+// editing key, only while the computer keyboard plays the canvas.
+function isAlwaysPanic(e) {
+  return e.code === "Delete" || e.shiftKey;
 }
 
+function isSnapshotKeyEvent(e) {
+  return !e.repeat && isPlainKey(e) && (e.code === "Enter" || e.code === "NumpadEnter");
+}
+
+// Arrows: octave up and down, OCT mode on the next note or at once.
+const octaveCommands = { ArrowUp: "octave-up", ArrowDown: "octave-down", ArrowLeft: "octave-next", ArrowRight: "octave-now" };
+export function resolveOctaveShortcut(e) {
+  if (!isPlainKey(e) || e.repeat) return null;
+  return octaveCommands[e.code] ?? null;
+}
+
+// Keyboard commands run the same app actions as the on-screen buttons.
+function runCommand(keys, id, fallback) {
+  if (keys.onCanvasCommand) keys.onCanvasCommand(id);
+  else fallback?.();
+}
+
+// Shift+Space latches sustain, as Shift+note latches a note.
 function isSustainToggleShortcut(e) {
-  if (e.code === "Escape") return isShiftOnlyShortcut(e);
-  return e.code === "F8" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
+  return e.code === "Space" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
 function keyboardCoordsForCode(keys, code) {
@@ -130,38 +154,59 @@ function toggleLatchedAt(keys, coords) {
     : releaseSustainedAt(keys, coords);
 }
 
-export function inputIsFocused() {
-  return blocksCanvasKeyboard();
+export function isTypingKeyEvent(event) {
+  return isTypingKey(event);
 }
 
-export function bindCanvasInputFocus(keys) {
-  const update = event => {
-    const canvas = keys.state.canvas;
-    if (event.target === canvas) {
-      keys.state.canvasInputFocused = true;
-      // A previous button focus must not receive Space's native activation.
-      document.activeElement?.blur?.();
+// The computer keyboard plays the canvas whenever the BIND switch is on,
+// except in text fields. Touching the canvas takes focus from a control, so
+// Space cannot press it. Key releases always reach the canvas, so moving into
+// a field leaves held and latched notes sounding.
+// The page is about to lose the keyboard: a native menu list opens, or the
+// window loses focus. Key releases would never reach the canvas, so release
+// the notes held by keys now (Shift-latched notes stay), and ignore those keys
+// until they are pressed afresh.
+export function releaseHeldKeys(keys) {
+  const state = keys.state;
+  state.sustainKeyHeld = false;
+  for (const code of [...state.pressedKeys]) {
+    state.typingKeys.add(code);
+    state.pressedKeys.delete(code);
+    if (state.shiftSustainedKeys.has(code)) continue;
+    const hex = state.activeKeyboard.get(code);
+    if (!hex) continue;
+    keys.noteOff(hex, 0);
+    state.activeKeyboard.delete(code);
+    keys._settleModulationAfterActiveRelease?.();
+    if (!state.sustain) keys.hexOff(keyboardCoordsForCode(keys, code));
+  }
+  if (state.spaceSustainHeld) {
+    state.spaceSustainHeld = false;
+    state.spaceSustainReleasePending = true;
+    keys.sustainOff(!state.latch, { releaseShiftLatches: !state.latch });
+  }
+}
+
+export function bindCanvasFocus(keys) {
+  trackFocusOrigin();
+  const pointer = event => {
+    if (keys.keyboardPlays === false) return;
+    if (event.target instanceof Element && event.target.closest("select")) {
+      releaseHeldKeys(keys);
       return;
     }
-    if (keys.state.canvasInputFocused && isCanvasKeyboardControl(event.target)) return;
-    keys.state.canvasInputFocused = false;
-    keys.releaseAllKeyboardNotes();
-    if (event.target instanceof HTMLElement &&
-        event.target.closest("[data-canvas-keyboard-controls]") && blocksCanvasKeyboard(event.target)) {
-      keys.sustainOff(true, { releaseShiftLatches: true });
-    }
+    if (event.target !== keys.state.canvas) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) active.blur?.();
   };
-  const events = ["pointerdown", "mousedown", "touchstart", "focusin"];
-  for (const type of events) document.addEventListener(type, update, true);
+  const blur = () => releaseHeldKeys(keys);
+  const pointerEvents = ["pointerdown", "mousedown", "touchstart"];
+  for (const type of pointerEvents) document.addEventListener(type, pointer, true);
+  window.addEventListener("blur", blur);
   return () => {
-    for (const type of events) document.removeEventListener(type, update, true);
+    for (const type of pointerEvents) document.removeEventListener(type, pointer, true);
+    window.removeEventListener("blur", blur);
   };
-}
-
-function canvasKeyboardActive(keys) {
-  // Sidebar visibility supplies the initial default; subsequent clicks and
-  // keyboard focus changes own input independently of the sidebar layout.
-  return keys.state.canvasInputFocused ?? keys.typing;
 }
 
 export function setTuneDragging(active) {
@@ -177,24 +222,54 @@ function keyDown(e) {
   if (e.code === "Space") {
     // Own the entire press, even after opening the sidebar clears the pedal.
     // Otherwise repeats/key-up can activate the newly focused sidebar button.
-    if (e.repeat && this.state.spaceSustainReleasePending) {
+    if (e.repeat && (this.state.spaceSustainReleasePending || this.state.sustainKeyHeld)) {
       e.preventDefault();
       return;
     }
     // A fresh key-down also recovers from a key-up lost outside the browser.
     if (!e.repeat) this.state.spaceSustainReleasePending = false;
   }
+  // A fresh physical press proves a previous key-up was lost (e.g. to
+  // an OS picker). Retire that voice before accepting the next attack.
+  if (!e.repeat && this.state.pressedKeys.has(e.code)) releaseNoteKey(this, e.code);
+  // A key pressed in a field stays with typing until it is released, even
+  // after the field gives up focus. A fresh press means its release was lost.
+  const typingKeys = this.state.typingKeys;
+  if (typingKeys.has(e.code)) {
+    if (e.repeat) return;
+    typingKeys.delete(e.code);
+  }
+  if (this.isTypingKey(e)) {
+    // Repeats of a note key held before focus moved here still end with its release.
+    if (!e.repeat) typingKeys.add(e.code);
+    return;
+  }
+  // The sustain latch and PANIC on Delete work with the switch off too.
+  // The press decides: releasing Shift before Space leaves the latch as set.
+  if (!e.repeat && isSustainToggleShortcut(e)) {
+    e.preventDefault?.();
+    this.state.sustainKeyHeld = true;
+    this.latchToggle();
+    return;
+  }
+  if (isPanicKeyEvent(e) && (isAlwaysPanic(e) || this.keyboardPlays !== false)) {
+    e.preventDefault?.();
+    runCommand(this, "panic", () => this.panic());
+    return;
+  }
+  // Esc gives up focus from a menu, fader, checkbox or button, and does nothing else.
+  if (releaseControlFocus(e)) return;
   if (this.keyboardPlays === false) return;
-  if (this.inputIsFocused()) return;
-  const control = isCanvasKeyboardControl(e.target) ? e.target : document.activeElement;
-  if (isCanvasKeyboardControl(control) &&
-      (["Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.code) ||
-        (e.code === "Enter" && !e.shiftKey))) return;
-  const nativeSelect = control?.tagName === "SELECT";
-  if (nativeSelect && e.code === "Escape" && !e.shiftKey) return;
+  // Faders keep their arrows; a control reached with Tab keeps arrows, Space and Enter.
+  if (controlKeepsKey(e)) return;
+  const octave = resolveOctaveShortcut(e);
+  if (octave) {
+    e.preventDefault();
+    runCommand(this, octave);
+    return;
+  }
 
   if (e.code === "Space" && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    if (!canvasKeyboardActive(this)) return;
     e.preventDefault();
     if (!e.repeat && !this.state.spaceSustainHeld) {
       this.state.spaceSustainReleasePending = true;
@@ -205,46 +280,35 @@ function keyDown(e) {
     return;
   }
 
-  if (isPanicKeyEvent(e)) {
-    e.preventDefault?.();
-    this.panic();
-    return;
-  }
-
-  if (!e.repeat && isSustainToggleShortcut(e)) {
-    e.preventDefault?.();
-    this.state.escHeld = true;
-    this.latchToggle();
-    return;
-  }
-
-  if (e.code === "Enter" && !e.repeat && isShiftOnlyShortcut(e)) {
+  if (isSnapshotKeyEvent(e)) {
     const hasNotes =
       this.state.activeMouse !== null ||
       this.state.activeTouch.size > 0 ||
       this.state.activeKeyboard.size > 0 ||
       this.state.activeMidi.size > 0 ||
       this.state.sustainedNotes.length > 0;
-    if (hasNotes && this.onTakeSnapshot) {
+    if (hasNotes && (this.onCanvasCommand || this.onTakeSnapshot)) {
       e.preventDefault?.();
-      this.onTakeSnapshot();
+      runCommand(this, "snapshot", () => this.onTakeSnapshot());
       return;
     }
-  }
-
-  if (isModulationToggleKeyCode(e.code) && !e.repeat && isShiftOnlyShortcut(e)) {
-    e.preventDefault();
-    this.toggleModulationArm();
+    // A clicked button or menu must not take Enter meant for a snapshot.
+    if (isFormControl(document.activeElement)) e.preventDefault?.();
     return;
   }
 
-  if (!canvasKeyboardActive(this)) return;
+  if (isModulationToggleKeyCode(e.code) && !e.repeat && isPlainKey(e)) {
+    e.preventDefault();
+    runCommand(this, "mod", () => this.toggleModulationArm());
+    return;
+  }
+
   if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-  const mappedKey = Object.hasOwn(this.settings?.keyCodeToCoords ?? {}, e.code);
-  if (nativeSelect && !mappedKey) return;
+  // Only note keys are taken; Tab, F-keys and every other key reach the page.
+  if (!Object.hasOwn(this.settings?.keyCodeToCoords ?? {}, e.code)) return;
   e.preventDefault();
-  if (e.repeat || !mappedKey) return;
+  if (e.repeat) return;
 
   if (e.shiftKey) {
     const coords = keyboardCoordsForCode(this, e.code);
@@ -272,8 +336,6 @@ function keyDown(e) {
     return;
   }
 
-  if (this.state.pressedKeys.has(e.code)) return;
-
   const coords = keyboardCoordsForCode(this, e.code);
   if (toggleLatchedAt(this, coords)) return;
 
@@ -283,6 +345,7 @@ function keyDown(e) {
 }
 
 export function onKeyUp(e) {
+  this.state.typingKeys.delete(e.code);
   // Release a pedal we started even if focus, modifiers or input mode changed.
   if (e.code === "Space" &&
       (this.state.spaceSustainReleasePending || this.state.spaceSustainHeld)) {
@@ -294,32 +357,23 @@ export function onKeyUp(e) {
     }
     return;
   }
-  if ((e.code === "Escape" || e.code === "F8") && this.state.escHeld) {
-    this.state.escHeld = false;
+  if (e.code === "Space" && this.state.sustainKeyHeld) {
+    e.preventDefault?.();
+    this.state.sustainKeyHeld = false;
     return;
   }
-  if (this.keyboardPlays === false) return;
+  releaseNoteKey(this, e.code);
+}
 
-  if (isModulationToggleKeyCode(e.code)) return;
-  if (!canvasKeyboardActive(this)) return;
-  if (this.inputIsFocused()) return;
-
-  if (!(e.code in this.settings.keyCodeToCoords)) return;
-  if (this.state.shiftSustainedKeys.has(e.code)) {
-    this.state.pressedKeys.delete(e.code);
-    return;
-  }
-  if (!this.state.pressedKeys.has(e.code)) return;
-
-  this.state.pressedKeys.delete(e.code);
-  const coords = keyboardCoordsForCode(this, e.code);
-  const hex = this.state.activeKeyboard.get(e.code);
-  if (hex) {
-    this.noteOff(hex, 0);
-    this.state.activeKeyboard.delete(e.code);
-    this._settleModulationAfterActiveRelease();
-  }
-  if (!this.state.sustain) this.hexOff(coords);
+function releaseNoteKey(keys, code) {
+  const state = keys.state;
+  if (!state.pressedKeys.delete(code) || state.shiftSustainedKeys.has(code)) return;
+  const hex = state.activeKeyboard.get(code);
+  if (!hex) return;
+  state.activeKeyboard.delete(code);
+  keys.noteOff(hex, 0);
+  keys._settleModulationAfterActiveRelease();
+  if (!state.sustain) keys.hexOff(hex.coords);
 }
 
 export function mouseUp(_e) {
@@ -337,7 +391,7 @@ export function mouseUp(_e) {
     if (!this.state.sustain) this.hexOff(coords);
   }
 
-  if (!this.state.escHeld && !this.state.spaceSustainHeld && this.state.sustain && !this.state.isTuneDragging) {
+  if (!this.state.sustainKeyHeld && !this.state.spaceSustainHeld && this.state.sustain && !this.state.isTuneDragging) {
     this.sustainOff();
   }
 }

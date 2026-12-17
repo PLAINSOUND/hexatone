@@ -161,7 +161,7 @@ const Scale = (props) => {
   const showEditScala = !collapsed && !importing;
 
   return (
-    <fieldset data-canvas-keyboard-controls class={hasMusicalSurface ? undefined : "settings-fieldset--blank-surface"}>
+    <fieldset class={hasMusicalSurface ? undefined : "settings-fieldset--blank-surface"}>
       <legend>
         <b>Scale Settings</b>
         <button

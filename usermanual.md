@@ -37,7 +37,7 @@ To explore scales, compare tunings, and build and recall chords:
 - in HEXATONE, open the toggle beside `Scale Settings` to show the scale table
   - drag to retune individual scale degrees while sustaining
   - click the arrow for suggested rational pitches
-- capture sounding notes as a snapshot with the on-screen button or *Shift+Enter*
+- capture sounding notes as a snapshot with the on-screen button or *Enter*
 - in SEQUENCER, choose a built-in sequence and scroll down to `Edit & Play`
 - use `PLAY FROM` to step through it, or `TIMED PLAYBACK` to play it automatically
 - in SOUNDS, try different sound combinations while the sequencer plays:
@@ -49,7 +49,7 @@ To explore scales, compare tunings, and build and recall chords:
 
 ## Sequencing
 
-- Capture sounding or sustained notes with *Shift+Enter*. A collapsible palette appears: click a snapshot to play it, drag to reorder, x to delete; `Snap to current tuning` compares the chord in different tunings.
+- Capture sounding or sustained notes with *Enter*. A collapsible palette appears: click a snapshot to play it, drag to reorder, x to delete; `Snap to current tuning` compares the chord in different tunings.
 - In SEQUENCER, edit the pitch, note positions, and expression of each snapshot. A step sequence of cues is generated from the positions automatically.
 - A sequence is an ordered, numbered collection of snapshots, together with the positions of individual events (cues), bars with time signatures, tempo markers, and repeat markers. Sequences are kept in browser storage, where they can be reloaded from the menu to switch between sections or pieces, and can be saved and loaded as .json files.
 - A snapshot is a captured chord or note collection with its momentary expression data. It can be replayed as a whole sonority or arpeggiated automatically. Snapshots are renumbered when reordered. For example, step through the arpeggiated snapshots of the built-in sequence “Seeds of Skies, Alibis”.
@@ -122,20 +122,20 @@ For key labels and colours, see [Key Labels](#manual-key-labels) and [Key Colour
 
 ### Performance Controls
 
-Buttons along the bottom of the app, also mapped to key commands:
+Buttons along the bottom of the app, also mapped to key commands (see [Mouse, Touch, Computer Keyboard](#manual-mouse-touch-computer-keyboard)):
 
-- `SNAPSHOT` (*Shift+Enter*) captures the notes being played or sustained
+- `SNAPSHOT` (*Enter*) captures the notes being played or sustained
   - the `SNAPSHOTS` palette lists them with controls to play or stop each; drag to reorder, x to delete
   - `Snap to current tuning` fits the chord to the nearest notes of the current scale, taking the whole chord into account
   - edit snapshots into a score for timed playback in SEQUENCER
-- `OCT` works while the canvas has focus
-  - *Shift+↑/↓* changes octave
-  - click OCT or press *Shift+←/→* to switch between retuning the next played note and (darker colour) retuning all sounds immediately
-- `SUSTAIN` (*Shift+Esc* or *F8*) toggles hands-free sustain; playing a sustained note again turns it off rather than adding another voice
-  - after clicking the canvas, hold *Space* for momentary pedal sustain, even with the sidebar open; the on-screen control lights while pressed. Playing a note again adds a voice while earlier voices keep sounding, layering the same pitch. Releasing *Space* clears sustained notes, including Shift latches; physically held notes continue until released.
+- `OCT` changes the octave
+  - *↑/↓* changes octave
+  - click OCT to switch between retuning the next played note and (darker colour) retuning all sounds immediately; *←* selects the next note, *→* immediately
+- `SUSTAIN` (*Shift+Space*) toggles hands-free sustain; playing a sustained note again turns it off rather than adding another voice
+  - hold *Space* for momentary pedal sustain, even with the sidebar open; the on-screen control lights while pressed. Playing a note again adds a voice while earlier voices keep sounding, layering the same pitch. Releasing *Space* clears sustained notes, including Shift latches; physically held notes continue until released.
   - *Shift+note key* sustains one note on its own; play it again or click its hex to release it
-- `MOD` (*Shift+Backquote*, or *Shift+°* on some keyboards) switches modulation mode on and off; see [Modulation](#manual-modulation)
-- `PANIC` (*Shift+Backspace* or *Delete*) stops all sounding notes as gently as possible
+- `MOD` (*Backquote*, or *°* on some keyboards) switches modulation mode on and off; see [Modulation](#manual-modulation)
+- `PANIC` (*Backspace*, *Delete* or *Shift+Backspace*) stops all sounding notes as gently as possible
 - the bar above these controls sets Master Volume for all output (double-click the fader for 0 dB); `MUTE` silences all output until clicked again. Right-click either to map it to a controller.
 
 ## HEXATONE tab
@@ -146,9 +146,25 @@ Hexatone supports various controllers and uses a 2D hexagonal layout to represen
 
 ### Mouse, Touch, Computer Keyboard
 
-Click or tap the hexes to play. Click the canvas to use the computer keyboard as a simple isomorphic controller, even with the sidebar open; *H* plays the central degree. *Shift* plus a note key alternately latches and releases that note, for note-by-note sustain.
+Click or tap the hexes to play. The computer keyboard plays the canvas as a simple isomorphic controller, even with the sidebar open; *H* plays the central degree. *Shift* plus a note key alternately latches and releases that note, for note-by-note sustain.
 
-Faders and other non-typing controls in SOUNDS, MIDI, and Scale Settings leave the keyboard active. Clicking a field that takes typing suspends the keyboard and releases sustained notes; click the canvas or close the sidebar to resume.
+`Computer Keyboard Plays Canvas`, at the bottom of Built-in & User Keybindings in BIND, switches this on and off; *F8* toggles it at any time. When a keyboard is attached, a keyboard icon above the snapshot button ◉ in the left margin shows the state (struck through when off); click it to toggle, or right-click it to bind the switch. The setting is saved with each keybinding setup.
+
+| Key | While on |
+| --- | --- |
+| note keys | play; *Shift+note* latches or releases |
+| *Space* | hold for momentary sustain |
+| *↑/↓* | octave |
+| *←/→* | OCT for the next note / immediately |
+| *Enter* | snapshot, while notes sound |
+| *Backspace* | PANIC |
+| *Backquote*, ISO key beside left *Shift* | MOD |
+
+When the switch is off, the keyboard is free for your own bindings and plays nothing. These stay active in both states: *F8* (the switch), *Shift+Space* (sustain latch), and *Delete* or *Shift+Backspace* (PANIC). Binding a built-in key in BIND shows a warning; your binding overrides it. On a Mac, function keys may need *Fn* unless they are set as standard function keys in System Settings.
+
+Typing in a text or number field, or in an open dialog, never plays notes. A key pressed in a field stays with the field until it is released. Menus, checkboxes and buttons clicked with the mouse or touched leave the keyboard playing; reached with *Tab*, they keep *Space*, *Enter* and the arrows for themselves. A focused fader keeps the arrows, *Home* and *End*. *Esc* releases focus from a control.
+
+Pressing on a menu, or switching to another window, releases notes held on the computer keyboard. Shift-latched notes, the SUSTAIN latch, and MIDI, mouse and touch notes keep sounding.
 
 ### Presets
 
@@ -176,7 +192,7 @@ Hexatone includes built-in tunings and supports user presets. Import a Scala fil
 
 ### Modulation
 
-`MOD` (*Shift+Backquote*, or *Shift+°* on some keyboards) starts a modulation:
+`MOD` (*Backquote*, or *°* on some keyboards) starts a modulation:
 
 - a single played or already sounding note becomes the source
 - a second, overlapping note selects the target; it does not sound
@@ -412,7 +428,7 @@ Cue playback follows repeats: crossing an end repeat jumps back to its start as 
 
 ## SOUNDS and MIDI tabs
 
-SOUNDS holds the Built-in & User Sounds fieldset and four built-in engines, which can be used alone or layered. MIDI holds MIDI Setup, MIDI Input, and MIDI Output. Live and sequenced playback continue when switching tabs, and a loaded sequence has the same transport controls here as in SEQUENCER. The computer keyboard stays active while you use faders (see [Mouse, Touch, Computer Keyboard](#manual-mouse-touch-computer-keyboard)).
+SOUNDS holds the Built-in & User Sounds fieldset and four built-in engines, which can be used alone or layered. MIDI holds MIDI Setup, MIDI Input, and MIDI Output. Live and sequenced playback continue when switching tabs, and a loaded sequence has the same transport controls here as in SEQUENCER. The computer keyboard keeps playing while you use faders and menus (see [Mouse, Touch, Computer Keyboard](#manual-mouse-touch-computer-keyboard)).
 
 ### Built-in & User Sounds
 
@@ -678,7 +694,7 @@ In both Novation Launch Control XL 3 setups, button 14 is bound to `Pause playba
 
 ### Save, Recall, and Reassign
 
-`Built-in & User Keybindings` selects a setup. `No bindings` starts empty. `Engine switches` assigns F1–F4 to the DSF, sample, SoundFont, and SuperCollider engines, in that order. Name your setup in `Name and Description`, then choose `Save` or `Save as copy`; use Save as copy to keep a variation of a built-in setup. A star marks unsaved edits, and ⟳ recalls the saved version. The working setup persists on reload. `Export .json` and `Open File(s)…` move setups between browsers.
+`Built-in & User Keybindings` selects a setup. `Built-in Commands` holds only the built-in keys. `Engine Switches` assigns F1–F4 to the DSF, sample, SoundFont, and SuperCollider engines, in that order. Name your setup in `Name and Description`, then choose `Save` or `Save as copy`; use Save as copy to keep a variation of a built-in setup. A star marks unsaved edits, and ⟳ recalls the saved version. The working setup persists on reload. `Export .json` and `Open File(s)…` move setups between browsers.
 
 The `Keybindings` list groups assignments by destination tab, in fieldset order. Each row shows the destination, source, and range or action; click a row to edit it. If a MIDI device is disconnected or replaced, click its row, choose `Listen again`, move the replacement control, and confirm. `×` at the end of a row, or `Delete` in the binding editor, clears an assignment.
 

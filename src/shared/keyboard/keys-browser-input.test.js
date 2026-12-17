@@ -18,6 +18,7 @@ function makeKeys() {
     _settleModulationAfterActiveRelease: vi.fn(),
     _onFirstInteraction: vi.fn(),
     sustainOff: vi.fn(),
+    isTypingKey: () => false,
   };
   keys._touchStartOnCoords = input.touchStartOnCoords.bind(keys);
   keys.mouseActive = input.mouseActive.bind(keys);
@@ -48,8 +49,6 @@ describe("browser input latency attribution", () => {
   it("records computer keyboard attacks and excludes held-key repeats", () => {
     setLatencyMeasurementEnabled(true);
     const keys = makeKeys();
-    keys.typing = true;
-    keys.inputIsFocused = () => false;
     keys.settings = { centerHexOffset: new Point(0, 0), keyCodeToCoords: { KeyA: new Point(0, 0) } };
     keys.hexOn.mockImplementation(coords => {
       recordTouchAudio("fluidsynth", { state: "running" });
@@ -64,12 +63,27 @@ describe("browser input latency attribution", () => {
   });
 });
 
+describe("keyboard releases during sound selection", () => {
+  it("recovers a lost release on the next press but never on auto-repeat", () => {
+    const keys = makeKeys();
+    keys.settings = { centerHexOffset: new Point(0, 0), keyCodeToCoords: { KeyA: new Point(0, 0) } };
+    const press = { code: "KeyA", repeat: false, preventDefault: vi.fn() };
+    input.onKeyDown.call(keys, press);
+    const first = keys.state.activeKeyboard.get("KeyA");
+    input.onKeyDown.call(keys, { ...press, repeat: true });
+    expect(first.noteOff).not.toHaveBeenCalled();
+    input.onKeyDown.call(keys, press);
+    expect(first.noteOff).toHaveBeenCalledOnce();
+    expect(keys.hexOn).toHaveBeenCalledTimes(2);
+    input.onKeyUp.call(keys, press);
+    expect(keys.state.activeKeyboard.size).toBe(0);
+  });
+});
+
 describe("computer keyboard switch", () => {
   it("leaves note keys and Space to the page when off", () => {
     const keys = makeKeys();
-    keys.typing = true;
     keys.keyboardPlays = false;
-    keys.inputIsFocused = () => false;
     keys.sustainOn = vi.fn();
     keys.settings = { centerHexOffset: new Point(0, 0), keyCodeToCoords: { KeyA: new Point(0, 0) } };
     for (const code of ["KeyA", "Space"]) {
@@ -79,6 +93,53 @@ describe("computer keyboard switch", () => {
     }
     expect(keys.hexOn).not.toHaveBeenCalled();
     expect(keys.sustainOn).not.toHaveBeenCalled();
+  });
+});
+
+describe("keyboard commands", () => {
+  const key = (code, extra = {}) => ({ code, shiftKey: false, repeat: false, preventDefault: vi.fn(), ...extra });
+
+  it("maps plain arrows to octave commands and ignores other forms", () => {
+    expect(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map(code => input.resolveOctaveShortcut(key(code))))
+      .toEqual(["octave-up", "octave-down", "octave-next", "octave-now"]);
+    expect(input.resolveOctaveShortcut(key("ArrowUp", { shiftKey: true }))).toBeNull();
+    expect(input.resolveOctaveShortcut(key("ArrowUp", { repeat: true }))).toBeNull();
+    for (const modifier of ["metaKey", "ctrlKey", "altKey"])
+      expect(input.resolveOctaveShortcut(key("ArrowUp", { [modifier]: true }))).toBeNull();
+    expect(input.resolveOctaveShortcut(key("KeyA"))).toBeNull();
+  });
+
+  it("runs PANIC, MOD, Snapshot and octave through the app's on-screen actions", () => {
+    const keys = makeKeys();
+    keys.settings = { centerHexOffset: new Point(0, 0), keyCodeToCoords: {} };
+    keys.onCanvasCommand = vi.fn();
+    keys.panic = vi.fn();
+    keys.toggleModulationArm = vi.fn();
+    keys.state.activeMidi.set(60, {});
+    for (const event of [key("Backspace"), key("Backquote"), key("Enter"), key("ArrowUp"), key("ArrowLeft")])
+      input.onKeyDown.call(keys, event);
+    expect(keys.onCanvasCommand.mock.calls.map(([id]) => id))
+      .toEqual(["panic", "mod", "snapshot", "octave-up", "octave-next"]);
+    expect(keys.panic).not.toHaveBeenCalled();
+    expect(keys.toggleModulationArm).not.toHaveBeenCalled();
+  });
+
+  it("leaves arrows to a focused fader and follows the switch", () => {
+    const keys = makeKeys();
+    keys.settings = { centerHexOffset: new Point(0, 0), keyCodeToCoords: {} };
+    keys.onCanvasCommand = vi.fn();
+    const fader = document.createElement("div");
+    fader.setAttribute("role", "slider");
+    fader.tabIndex = 0;
+    document.body.append(fader);
+    try {
+      fader.focus();
+      input.onKeyDown.call(keys, key("ArrowUp", { target: fader }));
+      fader.blur();
+      keys.keyboardPlays = false;
+      input.onKeyDown.call(keys, key("ArrowUp"));
+      expect(keys.onCanvasCommand).not.toHaveBeenCalled();
+    } finally { fader.remove(); }
   });
 });
 

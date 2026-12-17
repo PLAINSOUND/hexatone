@@ -123,7 +123,7 @@ class Keys {
     canvas,
     settings,
     synth,
-    typing,
+    _typing, // Unused: the BIND switch, not the sidebar, decides keyboard playing.
     onLatchChange,
     onModulationArmChange,
     onTakeSnapshot = null,
@@ -214,9 +214,10 @@ class Keys {
     // 2. Bind environment/runtime dependencies and initialize ephemeral live
     //    state that should survive outside React render cycles.
     this.synth = synth; // use built-in sounds and/or send MIDI out (MTS, MPE, or MTS bulk dump) to an external synth
-    this.typing = typing;
     // The BIND switch: when false the computer keyboard is left to bindings and the page.
     this.keyboardPlays = true;
+    // The app's on-screen actions (canvas commands), so keys and buttons share them.
+    this.onCanvasCommand = null;
     this.onLatchChange = onLatchChange || null;
     this.onModulationArmChange = onModulationArmChange || null;
     this.onModulationStateChange = onModulationStateChange || null;
@@ -430,10 +431,10 @@ class Keys {
 
     // Set up keyboard, touch and mouse event handlers
     this._unbindCanvasRecovery = bindCanvasRecovery(this);
-    this._unbindCanvasInputFocus = KeysBrowserInput.bindCanvasInputFocus(this);
-    // Key listeners always on window — ESC key sustain must work even when sidebar is closed.
+    this._unbindCanvasFocus = KeysBrowserInput.bindCanvasFocus(this);
     window.addEventListener("keydown", this.onKeyDown, false);
-    window.addEventListener("keyup", this.onKeyUp, false);
+    // Release held notes before a focused menu can stop propagation.
+    window.addEventListener("keyup", this.onKeyUp, true);
     this.configureTouchInput();
     this.state.canvas.addEventListener("mousedown", this.mouseDown, false);
     window.addEventListener("mouseup", this.mouseUp, false);
@@ -1884,7 +1885,7 @@ class Keys {
   };
 
   /**
-   * Keep Shift+Enter snapshot capture connected to the latest App callback.
+   * Keep Enter snapshot capture connected to the latest App callback.
    * The Keys instance survives sequence loads, while that callback closes over
    * sequence-local preferences such as automatic bar creation.
    */
@@ -2330,14 +2331,14 @@ class Keys {
 
     window.removeEventListener("resize", this.windowResizeHandler, false);
     this._unbindCanvasRecovery?.();
-    this._unbindCanvasInputFocus?.();
+    this._unbindCanvasFocus?.();
     window.removeEventListener("orientationchange", this.orientationChangeHandler, false);
     if (window.visualViewport) {
       window.visualViewport.removeEventListener("resize", this.visualViewportResizeHandler, false);
     }
 
     window.removeEventListener("keydown", this.onKeyDown, false);
-    window.removeEventListener("keyup", this.onKeyUp, false);
+    window.removeEventListener("keyup", this.onKeyUp, true);
     KeysBrowserInput.removeTouchInputListeners(this);
     this.state.canvas.removeEventListener("mousedown", this.mouseDown, false);
     window.removeEventListener("mouseup", this.mouseUp, false);
@@ -2729,8 +2730,8 @@ class Keys {
     });
   };
 
-  inputIsFocused = () => {
-    return KeysBrowserInput.inputIsFocused.call(this);
+  isTypingKey = (e) => {
+    return KeysBrowserInput.isTypingKeyEvent(e);
   };
 
   onKeyDown = (e) => {

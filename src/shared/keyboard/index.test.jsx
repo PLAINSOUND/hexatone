@@ -124,15 +124,6 @@ describe("Keyboard settings-impact boundary", () => {
     expect(canvas.height).toBe(777);
   });
 
-  it("returns keyboard playing to the canvas when the sidebar closes after editing", () => {
-    const { rerender } = render(<Keyboard {...baseProps} active={false} />);
-    const keys = keysState.instances[0];
-    keys.state.canvasInputFocused = false;
-    rerender(<Keyboard {...baseProps} active />);
-    expect(keys.state.canvasInputFocused).toBe(true);
-    expect(keys.typing).toBe(true);
-  });
-
   it("gives the switch to Keys and releases held keys when it turns off", () => {
     const { rerender } = render(<Keyboard {...baseProps} />);
     const keys = keysState.instances[0];

@@ -9,7 +9,6 @@ import {
   hasExplicitPresetControllerAnchor,
   deriveTuningRuntime,
   resolveReservedHakenOutputId,
-  resolveOctaveShortcutAction,
   resolveBidirectionalControllerOutputPort,
   resolveControllerPrefsTarget,
   resolveInputController,
@@ -184,51 +183,6 @@ describe("use-synth-wiring runtime derivation", () => {
     localStorage.removeItem("osc_volume_buzz");
     localStorage.removeItem("osc_volume_formant");
     localStorage.removeItem("osc_volume_saw");
-  });
-});
-
-describe("use-synth-wiring octave shortcuts", () => {
-  it("maps Shift+up/down arrows to octave shifts", () => {
-    expect(resolveOctaveShortcutAction({ code: "ArrowUp", shiftKey: true }, false)).toEqual({
-      type: "shift",
-      dir: 1,
-    });
-    expect(resolveOctaveShortcutAction({ code: "ArrowDown", shiftKey: true }, false)).toEqual({
-      type: "shift",
-      dir: -1,
-    });
-  });
-
-  it("maps Shift+left/right arrows to deferred/immediate OCT mode", () => {
-    expect(resolveOctaveShortcutAction({ code: "ArrowLeft", shiftKey: true }, false)).toEqual({
-      type: "mode",
-      deferred: true,
-    });
-    expect(resolveOctaveShortcutAction({ code: "ArrowRight", shiftKey: true }, false)).toEqual({
-      type: "mode",
-      deferred: false,
-    });
-  });
-
-  it("ignores octave shortcuts while typing or using modified/browser shortcuts", () => {
-    expect(resolveOctaveShortcutAction({ code: "ArrowUp", shiftKey: true }, true)).toBeNull();
-    expect(resolveOctaveShortcutAction({ code: "ArrowUp" }, false)).toBeNull();
-    expect(
-      resolveOctaveShortcutAction({ code: "ArrowUp", shiftKey: true, ctrlKey: true }, false),
-    ).toBeNull();
-    expect(
-      resolveOctaveShortcutAction({ code: "ArrowRight", shiftKey: true, metaKey: true }, false),
-    ).toBeNull();
-    expect(
-      resolveOctaveShortcutAction({ code: "ArrowLeft", shiftKey: true, altKey: true }, false),
-    ).toBeNull();
-    expect(
-      resolveOctaveShortcutAction({ code: "ArrowDown", shiftKey: true, repeat: true }, false),
-    ).toBeNull();
-  });
-
-  it("ignores unrelated keys", () => {
-    expect(resolveOctaveShortcutAction({ code: "KeyA" }, false)).toBeNull();
   });
 });
 

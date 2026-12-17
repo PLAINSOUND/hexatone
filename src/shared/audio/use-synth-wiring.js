@@ -22,7 +22,6 @@ import { traceAudioImport } from "./runtime-diagnostics.js";
 import { dsfControlsFromSettings } from "./dsf/controls.js";
 import { readSampleVolume } from "./sample-volume.js";
 import { sampleEnvelopeControlsFromSettings } from "./sample/envelope.js";
-import { blocksCanvasKeyboard } from "../ui/canvas-keyboard-focus.js";
 import { detectController, getControllerById } from "../controllers/registry.js";
 import {
   applyControllerPresetAnchor,
@@ -465,26 +464,6 @@ export const deriveOutputRuntime = (settings, midi, tuningRuntime) => {
     fluidsynthOutputObj,
     mtsPortIsFluidsynth,
   };
-};
-
-export const resolveOctaveShortcutAction = (event, inputFocused = false) => {
-  if (inputFocused) return null;
-  if (!event.shiftKey) return null;
-  if (event.metaKey || event.ctrlKey || event.altKey) return null;
-  if (event.repeat) return null;
-
-  switch (event.code) {
-    case "ArrowUp":
-      return { type: "shift", dir: 1 };
-    case "ArrowDown":
-      return { type: "shift", dir: -1 };
-    case "ArrowLeft":
-      return { type: "mode", deferred: true };
-    case "ArrowRight":
-      return { type: "mode", deferred: false };
-    default:
-      return null;
-  }
 };
 
 /**
@@ -1868,28 +1847,6 @@ const useSynthWiring = (
     setOctaveDeferredMode(!octaveDeferred, e);
   };
 
-  useEffect(() => {
-    const inputIsFocused = () => {
-      // Arrow keys continue to edit focused faders and choice menus.
-      return blocksCanvasKeyboard() || !!document.activeElement?.matches?.("select, input[type=range], [role=slider]");
-    };
-
-    const handleOctaveKeys = (e) => {
-      if (keysRef.current?.keyboardPlays === false) return;
-      const action = resolveOctaveShortcutAction(e, inputIsFocused());
-      if (!action) return;
-      e.preventDefault();
-      if (action.type === "shift") {
-        shiftOctave(action.dir);
-      } else if (action.type === "mode") {
-        setOctaveDeferredMode(action.deferred);
-      }
-    };
-
-    window.addEventListener("keydown", handleOctaveKeys, false);
-    return () => window.removeEventListener("keydown", handleOctaveKeys, false);
-  }, [keysRef, shiftOctave, setOctaveDeferredMode]);
-
   // ── Per-controller prefs: single derived-state owner ────────────────────────
   // Fires whenever the resolved controller identity or controller mode changes.
   // For Exquis, controller mode is geometry-scoped (layout2d vs bypass), so
@@ -2169,6 +2126,7 @@ const useSynthWiring = (
     shiftOctave,
     resetOctave,
     toggleOctaveDeferred,
+    setOctaveDeferredMode,
     onVolumeChange,
     applyDsfControls,
     applySampleEnvelope,

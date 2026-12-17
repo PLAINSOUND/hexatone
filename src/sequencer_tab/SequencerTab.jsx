@@ -3181,7 +3181,7 @@ const Sequencer = ({
         </legend>
         <p class="settings-form__helper-text">
           <em>
-            SHIFT+ENTER captures currently sounding notes. Add an Empty Snapshot to create a rest.
+            Enter captures currently sounding notes. Add an Empty Snapshot to create a rest.
             The panels below allow snapshots to be played, re-ordered, copied, and edited into a
             musical score.
           </em>

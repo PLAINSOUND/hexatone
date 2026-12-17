@@ -17,6 +17,8 @@ import { loadUserTunings } from "./hexatone_tab/user-tunings.js";
 import { handleSidebarMenuClick } from "./shared/ui/sidebar-menu-focus.js";
 import { useBoundEngineSwitches } from "./shared/audio/use-bound-engine-switches.js";
 import { useKeybindings } from "./shared/input/use-keybindings.js";
+import { computerKeyboard } from "./shared/input/keybindings.js";
+import { useKeyboardPresent } from "./shared/ui/keyboard-presence.js";
 import { BoundControlColors, KeybindingDialog } from "./shared/input/binding-controls.jsx";
 import { isTextEntryElement } from "./shared/ui/text-entry.js";
 import { isAppleTouchDevice } from "./shared/ui/device.js";
@@ -1208,6 +1210,7 @@ const App = () => {
     shiftOctave,
     resetOctave,
     toggleOctaveDeferred,
+    setOctaveDeferredMode,
     onVolumeChange,
     applyDsfControls,
     applySampleEnvelope,
@@ -4629,7 +4632,14 @@ const App = () => {
     },
     panic: panicPlayback,
     snapshot: onTakeSnapshot,
+    // Keyboard only: ← and → choose the OCT mode directly.
+    "octave-next": () => setOctaveDeferredMode(true),
+    "octave-now": () => setOctaveDeferredMode(false),
   };
+  const canvasActionsRef = useRef(canvas);
+  canvasActionsRef.current = canvas;
+  // Keyboard commands run the same actions as the on-screen buttons.
+  const onCanvasCommand = useCallback(id => canvasActionsRef.current[id]?.(), []);
   function canvasControlProps(id) {
     return {
       "data-binding-target": "recall:canvas:" + id,
@@ -4738,6 +4748,7 @@ const App = () => {
   useLayoutEffect(() => keybindings.setExquisPort(exquisBindingPort), [keybindings, exquisBindingPort]);
   // BIND's switch: whether the computer keyboard plays the canvas.
   const [keyboardPlays, setKeyboardPlays] = useState(keybindings.keyboardPlays);
+  const keyboardPresent = useKeyboardPresent();
   useEffect(() => {
     const sync = () => setKeyboardPlays(keybindings.keyboardPlays);
     keybindings.changes.addEventListener("change", sync);
@@ -6169,6 +6180,7 @@ const App = () => {
           expressionYCenter={oscBrightness}
           onTakeSnapshot={onTakeSnapshot}
           keyboardPlays={keyboardPlays}
+          onCanvasCommand={onCanvasCommand}
           active={active}
           midiLearnActive={midiLearnActive}
           onAnchorLearn={onAnchorLearn}
@@ -6319,8 +6331,8 @@ const App = () => {
               modulationMode === "pending_settlement"
                 ? `Modulation pending settlement${modulationSummary ? `: ${modulationSummary}` : ""}`
                 : modulationSummary
-                  ? `Arm modulation target selection (Shift+Backquote): ${modulationSummary}`
-                  : "Arm modulation target selection (Shift+Backquote)"
+                  ? `Arm modulation target selection (Backquote): ${modulationSummary}`
+                  : "Arm modulation target selection (Backquote)"
             }
             {...canvasControlProps("mod")}
           >
@@ -6363,6 +6375,34 @@ const App = () => {
             ⟳
           </span>
         </button>
+        {keyboardPresent && (
+          <button
+            id="keyboard-switch-button"
+            type="button"
+            role="switch"
+            aria-checked={keyboardPlays}
+            aria-label="Computer Keyboard Plays Canvas"
+            className={keyboardPlays ? "" : "keyboard-off"}
+            title={keyboardPlays
+              ? "Computer keyboard plays the canvas (F8 to switch off)"
+              : "Computer keyboard is off for the canvas (F8 to switch on)"}
+            data-binding-target={computerKeyboard}
+            data-binding-label="Computer Keyboard Plays Canvas"
+            // Never takes focus: not by Tab, and not by mouse or touch.
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.stopPropagation();
+              keybindings.setKeyboardPlays(!keybindings.keyboardPlays);
+            }}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 16" width="1.1em" height="0.75em" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="1" y="1" width="22" height="14" rx="2.5" />
+              <path d="M5 5h1M9 5h1M13 5h1M17 5h2M5 8.5h1M9 8.5h1M13 8.5h1M17 8.5h2M7 12h10" stroke-linecap="round" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* ── Snapshot palette — floating overlay, visible without opening the sidebar ── */}
@@ -6727,7 +6767,6 @@ const App = () => {
             type="button"
             role="tab"
             aria-selected={workspaceTab === "hexatone"}
-            data-canvas-keyboard-controls
             class={`workspace-tab${workspaceTab === "hexatone" ? " workspace-tab--active" : ""}`}
             onClick={() => switchWorkspaceTab("hexatone")}
           >
@@ -6745,7 +6784,6 @@ const App = () => {
           {["sounds", "midi", "bind"].map(tab => <button key={tab}
             type="button"
             role="tab"
-            data-canvas-keyboard-controls
             aria-selected={workspaceTab === tab}
             class={`workspace-tab${workspaceTab === tab ? " workspace-tab--active" : ""}`}
             onClick={() => switchWorkspaceTab(tab)}
@@ -6834,7 +6872,7 @@ const App = () => {
         ) : workspaceTab === "hexatone" ? (
           <p class="sidebar-intro settings-form__helper-text">
             <em>
-              To play, choose a built-in tuning, click or touch notes. Build your own scale by opening the "Scale Settings" toggle and editing the table; try changing "Scale Size" or clicking on "Add Scale Degree"; drag to retune notes; rationalise; modulate. SHIFT+ESC or F8 toggles sustain. SHIFT+ENTER captures notes into snapshots you can edit in SEQUENCER. Visit SOUNDS to choose built-in sounds, or MIDI to connect a keyboard or an isomorphic controller like Lumatone or Exquis, or retune external synths.{" "}
+              To play, choose a built-in tuning, click or touch notes. Build your own scale by opening the "Scale Settings" toggle and editing the table; try changing "Scale Size" or clicking on "Add Scale Degree"; drag to retune notes; rationalise; modulate. Shift+Space toggles sustain. F8 switches computer-keyboard playing on and off. Enter captures notes into snapshots you can edit in SEQUENCER. Visit SOUNDS to choose built-in sounds, or MIDI to connect a keyboard or an isomorphic controller like Lumatone or Exquis, or retune external synths.{" "}
               <button
                 type="button"
                 className="app-shell__intro-more"
@@ -7048,7 +7086,7 @@ const App = () => {
           <legend><b>Sequencer Transport</b></legend>
           <div id="io-sequencer-transport-host" ref={ioTransportTargetRef} />
         </fieldset>
-        {workspaceTab === "bind" && !activeManualView && <div data-canvas-keyboard-controls class="keybinding-library">
+        {workspaceTab === "bind" && !activeManualView && <div class="keybinding-library">
           <Suspense fallback={<SidebarLoadingFallback />}><BindTab manager={keybindings} midi={midi} /></Suspense>
         </div>}
         <div id="sidebar-spacer"></div>

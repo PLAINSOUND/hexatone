@@ -5,8 +5,9 @@ import { midiSettingBindings, readMidiBindingSetting } from "./midi-setting-bind
 import { adjacentRecord, bindingMenuNames, menuTargets } from "./workspace-bindings.js";
 import { orderedLibrary } from "../persistence/library-order.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
+import { controlKeepsKey, trackFocusOrigin } from "../ui/canvas-keyboard-focus.js";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { createKeybindings, isEngineBinding, midiBindingInput, resetKeybindingSelection } from "./keybindings.js";
+import { createKeybindings, isEngineBinding, isKeyboardSwitchKey, midiBindingInput, resetKeybindingSelection } from "./keybindings.js";
 import { restoresOnReload } from "../persistence/restore-preferences.js";
 import { BUILTIN_USER_SOUNDS, findSound, restoreSelection, loadUserSounds } from "../persistence/user-sounds.js";
 
@@ -87,12 +88,19 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
         return;
       }
       const trigger = slider.dataset.bindingTarget.startsWith("recall:");
+      const onOff = slider.type === "checkbox" || slider.getAttribute("role") === "switch";
       manager.open({ id: slider.dataset.bindingTarget, label: slider.dataset.bindingLabel || midiSettingBindings[slider.dataset.bindingTarget]?.label || slider.getAttribute("aria-label"),
-        min: Number(slider.getAttribute("aria-valuemin")), max: trigger || slider.type === "checkbox" ? 1 : Number(slider.getAttribute("aria-valuemax")),
-        step: trigger || slider.type === "checkbox" ? 1 : Number(slider.dataset.bindingStep) }, "menu", { x: e.clientX, y: e.clientY });
+        min: Number(slider.getAttribute("aria-valuemin")), max: trigger || onOff ? 1 : Number(slider.getAttribute("aria-valuemax")),
+        step: trigger || onOff ? 1 : Number(slider.dataset.bindingStep) }, "menu", { x: e.clientX, y: e.clientY });
     };
     const consumed = new Set();
     const key = e => {
+      if (isKeyboardSwitchKey(e)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.type === "keydown" && !e.repeat) manager.setKeyboardPlays(!manager.keyboardPlays);
+        return;
+      }
       manager.setFine(e.shiftKey);
       if (e.type === "keyup") {
         if (!consumed.delete(e.code)) return;
@@ -106,7 +114,8 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
             if (isTextEntryElement(e.target) || e.target.closest?.("select,dialog")) return;
             const control = e.target.closest?.('input,button,[role="slider"]');
             if (control?.matches('[role="slider"]') && e.key === "Escape") return;
-            if (control && [" ", "Enter", "Home", "End", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+            // The same rule as the canvas: a clicked control leaves these keys to bindings.
+            if (controlKeepsKey(e)) return;
           }
           if (!manager.input({ source: { type: "Key", code: e.code }, value: 1 })) return;
         }
@@ -115,6 +124,7 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
       e.preventDefault();
       e.stopImmediatePropagation();
     };
+    trackFocusOrigin();
     const clear = () => { consumed.clear(); manager.setFine(false); };
     window.addEventListener("blur", clear);
     for (const type of ["pointerdown", "click", "contextmenu"]) window.addEventListener(type, open, true);

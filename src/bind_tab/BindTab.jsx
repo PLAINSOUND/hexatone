@@ -85,11 +85,6 @@ function UserKeybindings({ manager }) {
       {manager.selected && !manager.builtin && <button type="button" class="delete-btn preset-utility-btn"
         onClick={() => attempt(() => manager.deletePreset())}>Delete</button>}
     </div>
-    <label title="On: note keys, Space and the built-in commands play the canvas. Off: the computer keyboard is left to your own keybindings and the page.">
-      Computer Keyboard Plays Canvas
-      <input type="checkbox" data-binding-target={computerKeyboard} data-binding-label="Computer Keyboard Plays Canvas"
-        checked={manager.keyboardPlays} onChange={e => attempt(() => manager.setKeyboardPlays(e.currentTarget.checked))} />
-    </label>
     <div class="settings-form__action-row settings-form__action-row--top">
       <span class="settings-form__action-group settings-form__action-group--wrap">
         <button type="button" class="preset-action-btn" disabled={!name.trim() || manager.builtin} onClick={() => save(false)}>Save</button>
@@ -102,6 +97,12 @@ function UserKeybindings({ manager }) {
       </span>
     </div>
     <LibraryMessage message={message} />
+    <label class="settings-form__checkbox-row settings-form__checkbox-row--md"
+      title="On: note keys, Space and the built-in commands play the canvas. Off: the computer keyboard is left to your own keybindings and the page. F8 switches it at any time.">
+      <input type="checkbox" data-binding-target={computerKeyboard} data-binding-label="Computer Keyboard Plays Canvas"
+        checked={manager.keyboardPlays} onChange={e => attempt(() => manager.setKeyboardPlays(e.currentTarget.checked))} />
+      Computer Keyboard Plays Canvas
+    </label>
   </fieldset>
   <fieldset><legend><b>Name and Description</b></legend>
     <label><input type="text" aria-label="Keybinding preset name" placeholder="Built-in & User Keybindings"

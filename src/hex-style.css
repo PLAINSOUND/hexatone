@@ -598,6 +598,10 @@ label.dsf-pressure-off {
   #redraw-button {
     bottom: 5.6rem !important; /* above the Master Volume bar */
   }
+
+  #keyboard-switch-button {
+    bottom: calc(5.6rem + 2.6em) !important;
+  }
 }
 
 /* Phone landscape: keep panic button clear of right edge */
@@ -1590,6 +1594,40 @@ label.dsf-pressure-off {
   background-color: #ddd0d0;
 }
 
+/* ── 5d-2. Computer keyboard switch ───────────────────────── */
+/* → app.jsx. Shown only when a keyboard is attached; struck through when off. */
+
+#keyboard-switch-button {
+  position: fixed;
+  bottom: calc(1.25em + 2.6em);
+  left: 0.6em;
+  z-index: 11;
+  width: 2.2em;
+  height: 2.2em;
+  border-radius: 50%;
+  background-color: var(--color-bg-btn);
+  border: 1px solid var(--color-border);
+  color: var(--bound-control-color, var(--color-accent));
+  font-size: 1.1em;
+  line-height: 1;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: var(--btn-transition);
+}
+
+#keyboard-switch-button:hover {
+  background-color: var(--color-bg-btn-hover);
+}
+
+#keyboard-switch-button.keyboard-off {
+  color: var(--color-text-help);
+  background:
+    linear-gradient(to top right, transparent calc(50% - 1px), currentcolor calc(50% - 1px),
+      currentcolor calc(50% + 1px), transparent calc(50% + 1px)),
+    var(--color-bg-btn);
+}
+
 /* ── 5e. Panic button ─────────────────────────────────────── */
 /* → app.jsx */
 
@@ -1758,7 +1796,8 @@ label.dsf-pressure-off {
   #modulation-island,
   #panic-button,
   #snapshot-button,
-  #redraw-button {
+  #redraw-button,
+  #keyboard-switch-button {
     z-index: 9 !important;
   }
 

@@ -8,7 +8,7 @@ export default function IOSettings({ panel = "sounds", snapshots, fallback, ...p
   // Retain visited panels across I/O tab switches so edits and loads survive.
   const visited = useRef(new Set());
   if (panel) visited.current.add(panel);
-  return <div class={`io-settings${snapshots?.length ? " io-settings--with-transport" : ""}`} data-canvas-keyboard-controls
+  return <div class={`io-settings${snapshots?.length ? " io-settings--with-transport" : ""}`}
     autoComplete="off" role="group" aria-label={panel === "midi" ? "MIDI settings" : "Sound settings"}>
     {visited.current.has("sounds") && <Suspense fallback={panel === "sounds" ? fallback : null}>
       <SoundsTab {...props} visible={panel === "sounds"} />
