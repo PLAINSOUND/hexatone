@@ -313,8 +313,11 @@ export function mpeInputManagerChannel(settings) {
 
 export function acceptsMpeInputChannel(channel, { includeManager = false } = {}) {
   if (!this.inputRuntime.mpeInput) return true;
-  const lo = this.settings.midiin_mpe_lo_ch ?? 2;
-  const hi = this.settings.midiin_mpe_hi_ch ?? 15;
+  // A controller with fixed voice channels (Exquis: 2–15) uses its own range,
+  // never a zone stored for another controller.
+  const fixed = this.controller?.mpeVoiceChannels;
+  const lo = fixed?.lo ?? this.settings.midiin_mpe_lo_ch ?? 2;
+  const hi = fixed?.hi ?? this.settings.midiin_mpe_hi_ch ?? 15;
   if (channel >= lo && channel <= hi) return true;
   if (!includeManager) return false;
   return channel === mpeInputManagerChannel(this.settings);
@@ -710,8 +713,12 @@ export function midinoteOn(event) {
 }
 
 export function midinoteOff(event) {
-  if (!this._acceptsMpeInputChannel(event.message.channel)) return;
   const notePlayed = event.note.number + 128 * (event.message.channel - 1);
+  // A release ends a note that was accepted, even after its channel left the
+  // MPE zone (Lowest/Highest Member Channel changed while it was held).
+  const started = this.state.activeMidi.has(notePlayed) || this._suppressedMidiNotes?.has(notePlayed) ||
+    this._pendingRasterAutoReleases?.has(event.message.channel);
+  if (!started && !this._acceptsMpeInputChannel(event.message.channel)) return;
   flushPendingRasterReleases(this, event.message.channel, notePlayed);
   if (this._suppressedMidiNotes?.has(notePlayed)) {
     this._suppressedMidiNotes.delete(notePlayed);

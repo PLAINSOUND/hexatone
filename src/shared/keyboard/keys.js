@@ -62,6 +62,7 @@ import * as KeysMidiInput from "./keys-midi-input.js";
 import * as LiveHexRuntime from "./live-hex-runtime.js";
 import * as PanicRuntime from "./panic-runtime.js";
 import { transitionBendBypass } from "../input/bend-bypass.js";
+import { usesPerChannelPitchBend } from "../input/expression-routing.js";
 import * as InputMidiListeners from "../input/keys-midi-listeners.js";
 import * as InputExpressionRuntime from "../input/keys-expression-runtime.js";
 import * as SequencerSnapshots from "../../sequencer_tab/snapshots.js";
@@ -118,6 +119,12 @@ function cssPx(value) {
   const parsed = parseFloat(String(value ?? "").trim());
   return Number.isFinite(parsed) ? parsed : 0;
 }
+
+// What turns a wheel position into cents for non-MPE input.
+const wheelMappingKey = runtime => JSON.stringify([
+  !!runtime?.wheelToRecent, runtime?.wheelRange,
+  runtime?.wheelSemitones, !!runtime?.wheelUsesInterval,
+]);
 
 class Keys {
   constructor(
@@ -195,14 +202,12 @@ class Keys {
       hakenRasterFilter: controllerDegreeFilter(settings, "hakenaudio").filter,
       hakenApplyRasterInPitchBending: settings.hakenaudio_apply_raster_in_pitch_bending ?? false,
       hakenShapeXGlideToRaster: settings.hakenaudio_shape_x_glide_to_raster ?? false,
-      pitchBendMode: "recency",
       pressureMode: "recency",
       wheelToRecent: settings.wheel_to_recent,
       wheelPortamento: settings.wheel_portamento ?? true,
       wheelPortamentoTime: settings.wheel_portamento_time ?? 60,
       // wheelRange and bendRange both use midiin_bend_range — unified with Pitch Bend Interval UI.
       wheelRange: settings.midiin_bend_range ?? "28/27",
-      wheelScaleAware: settings.wheel_scale_aware,
       wheelSemitones: settings.midi_wheel_semitones ?? 2,
       // Pitch bend range for incoming hardware controller bend messages.
       // Applies to MPE per-note bend and single-channel pitch wheel.
@@ -1985,6 +1990,9 @@ class Keys {
       target: this.inputRuntime?.target,
       layoutMode: this.inputRuntime?.layoutMode,
       mpeInput: !!this.inputRuntime?.mpeInput,
+      // Per-channel bends (LinnStrument Channel Per Row) and one shared wheel
+      // own pitch differently: switching between them is a new route.
+      perChannelPitch: usesPerChannelPitchBend(this.inputRuntime),
     });
     const nextRouteKey = JSON.stringify({
       device: nextSettings?.midiin_device ?? this.settings.midiin_device,
@@ -1995,12 +2003,37 @@ class Keys {
       target: nextRuntime?.target ?? this.inputRuntime?.target,
       layoutMode: nextRuntime?.layoutMode ?? this.inputRuntime?.layoutMode,
       mpeInput: !!(nextRuntime?.mpeInput ?? this.inputRuntime?.mpeInput),
+      perChannelPitch: usesPerChannelPitchBend(nextRuntime ?? this.inputRuntime),
     });
-    if (previousRouteKey !== nextRouteKey) this.allnotesOff({ disconnect: true });
+    if (previousRouteKey !== nextRouteKey) {
+      // A LinnStrument attack still waiting for its first X belongs to the old route.
+      InputMidiListeners.cancelLinnstrumentUfPendingNotes(this);
+      this.allnotesOff({ disconnect: true });
+    }
+    // Same controller, new wheel mapping (Most Recent Note, range, interval):
+    // keep the physical wheel position, take the old mapping's bends off the
+    // notes and the MIDI output, then apply the position under the new mapping.
+    const wheelHeld = previousRouteKey === nextRouteKey && nextRuntime &&
+      !usesPerChannelPitchBend(nextRuntime) && wheelMappingKey(this.inputRuntime) !== wheelMappingKey(nextRuntime)
+      ? this._wheelValue14 ?? 8192 : 8192;
+    if (wheelHeld !== 8192) {
+      this._applyWheelInputNow(8192);
+      if ((this._audibleWheelValue14 ?? 8192) !== 8192) this._passthroughPitchBend(8192);
+      this._audibleWheelValue14 = 8192;
+    }
     if (nextRuntime) {
-      nextRuntime.hakenPedalGlideFlip = !!this.inputRuntime?.hakenPedalGlideFlip;
+      // A held glide-flip pedal stays down across setting changes, not across
+      // a new input route (its release may never arrive).
+      nextRuntime.hakenPedalGlideFlip = previousRouteKey === nextRouteKey && !!this.inputRuntime?.hakenPedalGlideFlip;
       this.inputRuntime = nextRuntime;
       if (this.coordResolver) this.coordResolver.inputRuntime = nextRuntime;
+    }
+    if (wheelHeld !== 8192) {
+      this._applyWheelInputNow(wheelHeld);
+      if (!this.inputRuntime.wheelToRecent && !this.inputRuntime.bypassBend && !this._bendBypassWheelGlide) {
+        this._passthroughPitchBend(wheelHeld);
+        this._audibleWheelValue14 = wheelHeld;
+      }
     }
     if (nextSettings) {
       Object.assign(this.settings, nextSettings);
@@ -2946,18 +2979,9 @@ class Keys {
   //     directly using the semitone range (inputRuntime.wheelSemitones).
   //     No recency-stack logic — all voices move together.
   //
-  //   Recency/all mode (wheelToRecent = true):
-  //     Two sub-modes (inputRuntime.pitchBendMode):
-  //
-  //     'recency' (default): target the front of the recency stack.
-  //       _updateWheelTarget keeps the target in sync as notes change.
-  //       Scale-aware asymmetric bend is available in this mode only.
-  //
-  //     'all': apply the same bend offset to every currently sounding hex.
-  //       Each hex is shifted by the same number of cents from its own base pitch.
-  //       For MPE output the host receives a manager-channel PB (zone-wide, one
-  //       message) via _passthroughPitchBend — individual voice channels are not
-  //       also retuned to avoid doubling the bend.
+  //   Most Recent Note (wheelToRecent = true):
+  //     Bends the front of the recency stack by the Pitch Bending Interval.
+  //     _updateWheelTarget keeps the target in sync as notes change.
   //
   // _wheelBend stores the current offset in cents (0 at rest).  It is used by
   // _updateWheelTarget to apply an in-flight bend when the recency front changes.

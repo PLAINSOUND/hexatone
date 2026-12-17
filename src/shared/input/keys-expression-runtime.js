@@ -6,7 +6,7 @@
 import { WebMidi } from "../midi/webmidi-runtime.js";
 import { applyInputBend, tickBendBypassGlides, tickBypassWheel } from "./bend-bypass.js";
 import { shapeExquisExpressionY } from "./exquis-expression-y.js";
-import { usesPerChannelPitchBend } from "./expression-routing.js";
+import { suppressesMpePitchBend, usesPerChannelPitchBend } from "./expression-routing.js";
 import { allowsForwardedCC } from "../controllers/forwarded-cc-policy.js";
 import { scalaToCentsCached as scalaToCents } from "../tuning/parse-scale.js";
 import { publishEaganBrightness, publishEaganTiltEq } from "../audio/mpe/eagan-matrix.js";
@@ -382,6 +382,12 @@ export function applyMpePitchBend(entry, channel, value14, value21 = null) {
       ? normalizePitchBend21(this._hakenMpeBend21ByChannel.get(channel))
       : null;
   this._mpeInputBendByChannel.set(channel, bend14);
+  if (suppressesMpePitchBend(this.inputRuntime)) {
+    const baseCents = entry.hex._baseCents ?? entry.baseCents ?? entry.hex.cents;
+    entry.baseCents = baseCents;
+    applyInputBend(this, entry.hex, baseCents, { value14: 8192, mpe: true });
+    return;
+  }
   const hakenXGlideMode = resolveHakenXGlideMode(this.inputRuntime);
   const isContinuumMpe = this.controller?.id === "hakenaudio" && this.inputRuntime.mpeInput;
   const continuumRasterMode =
@@ -425,21 +431,18 @@ export function activeHexesForInputChannel(channel) {
 export function currentWheelPitchStateForHex(hex) {
   if (this.inputRuntime.bypassBend) return { value14: 8192, cents: hex?._baseCents ?? hex?.cents };
   if (!hex || this.inputRuntime.mpeInput || this._wheelValue14 === 8192) return null;
-  if (!this.inputRuntime.wheelToRecent || this.inputRuntime.pitchBendMode === "all") {
+  if (!this.inputRuntime.wheelToRecent) {
     const baseCents = hex._baseCents ?? hex.cents ?? 0;
     return {
       value14: this._wheelValue14,
       cents: baseCents + this._wheelBend,
     };
   }
-  if (this.inputRuntime.pitchBendMode === "recency") {
-    const { bentCents } = this._resolveRecencyWheelTarget(hex, this._wheelValue14);
-    return {
-      value14: this._wheelValue14,
-      cents: this._retuneGlides.get(hex)?.wheelHandoff ? hex.cents : bentCents,
-    };
-  }
-  return null;
+  const { bentCents } = this._resolveRecencyWheelTarget(hex, this._wheelValue14);
+  return {
+    value14: this._wheelValue14,
+    cents: this._retuneGlides.get(hex)?.wheelHandoff ? hex.cents : bentCents,
+  };
 }
 
 export function syncTransferredWheelBend(hex) {
@@ -512,7 +515,6 @@ export function handleWheelBend(val14) {
         hex.release ||
         !this.inputRuntime.wheelPortamento ||
         !this.inputRuntime.wheelToRecent ||
-        this.inputRuntime.pitchBendMode !== "recency" ||
         usesPerChannelPitchBend(this.inputRuntime))
     )
       this._retuneGlides.delete(hex);
@@ -529,19 +531,6 @@ export function handleWheelBend(val14) {
       if (hex.standardWheelPassthroughOnly) continue;
       applyInputBend(this, hex, (hex._baseCents ?? hex.cents) + offsetCents,
         { standard: true, value14: val14 });
-    }
-    this._syncTransferredWheelBends();
-    return;
-  }
-
-  const norm = (val14 - 8192) / 8192;
-
-  if (this.inputRuntime.pitchBendMode === "all") {
-    const rangeCents = scalaToCents(this.inputRuntime.wheelRange ?? "28/27");
-    const offsetCents = norm * rangeCents;
-    this._wheelBend = offsetCents;
-    for (const hex of this._allActiveHexes()) {
-      applyInputBend(this, hex, (hex._baseCents ?? hex.cents) + offsetCents, { value14: val14 });
     }
     this._syncTransferredWheelBends();
     return;
@@ -615,45 +604,23 @@ export function resolveRecencyWheelTarget(target, val14 = this._wheelValue14) {
   const baseCents = target?._baseCents ?? target?.cents ?? 0;
   const norm = (val14 - 8192) / 8192;
 
-  let bentCents;
-  if (
-    this.inputRuntime.wheelScaleAware &&
-    target?.cents_prev != null &&
-    target?.cents_next != null
-  ) {
-    if (norm < 0) {
-      bentCents = baseCents + norm * (baseCents - target.cents_prev);
-    } else {
-      bentCents = baseCents + norm * (target.cents_next - baseCents);
-    }
-  } else {
-    const rangeCents = scalaToCents(this.inputRuntime.wheelRange ?? "28/27");
-    bentCents = baseCents + norm * rangeCents;
-  }
-
-  return { baseCents, bentCents };
+  const rangeCents = scalaToCents(this.inputRuntime.wheelRange ?? "28/27");
+  return { baseCents, bentCents: baseCents + norm * rangeCents };
 }
 
 export function applyCurrentWheelToHex(hex) {
   if (!hex || this._wheelValue14 === 8192) return;
   if (hex.standardWheelPassthroughOnly) return;
-  if (this.inputRuntime.wheelToRecent && this.inputRuntime.pitchBendMode === "recency") {
-    return;
-  }
+  // Most Recent Note bends only the front note, through its own path.
+  if (this.inputRuntime.wheelToRecent) return;
   const baseCents = hex._baseCents ?? hex.cents;
-  if (!this.inputRuntime.wheelToRecent) {
-    applyInputBend(this, hex, baseCents + this._wheelBend, { value14: this._wheelValue14 });
-    return;
-  }
-  if (this.inputRuntime.pitchBendMode === "all") {
-    applyInputBend(this, hex, baseCents + this._wheelBend, { value14: this._wheelValue14 });
-  }
+  applyInputBend(this, hex, baseCents + this._wheelBend, { value14: this._wheelValue14 });
 }
 
 export function reapplyCurrentWheelBend() {
   if (this.inputRuntime.mpeInput) return;
   if (this._wheelValue14 === 8192) return;
-  if (this.inputRuntime.wheelToRecent && this.inputRuntime.pitchBendMode === "recency") {
+  if (this.inputRuntime.wheelToRecent) {
     this._wheelTarget = null;
     this._wheelBaseCents = null;
   }
@@ -715,8 +682,7 @@ export function tickRetuneGlides() {
         hex !== this._wheelTarget ||
         !this.inputRuntime.wheelPortamento ||
         usesPerChannelPitchBend(this.inputRuntime) ||
-        !this.inputRuntime.wheelToRecent ||
-        this.inputRuntime.pitchBendMode !== "recency"
+        !this.inputRuntime.wheelToRecent
       ) {
         this._retuneGlides.delete(hex);
         continue;
@@ -810,7 +776,7 @@ export function updateWheelTarget(smoothReturn = false) {
 
   if (newFront) {
     this._wheelBaseCents = newFront._baseCents ?? newFront.cents;
-    if (this.inputRuntime.wheelToRecent && this.inputRuntime.pitchBendMode === "recency") {
+    if (this.inputRuntime.wheelToRecent) {
       const { baseCents, bentCents } = this._resolveRecencyWheelTarget(
         newFront,
         this._wheelValue14,

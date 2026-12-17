@@ -11,10 +11,8 @@ const MANAGER_LABELS = { 1: "Channel 1", 16: "Channel 16", off: "Off" };
 const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16"], defaultLo, defaultHi, onChange }) => {
   const hakenContinuumActive = settings.midiin_controller_override === "hakenaudio";
   const visibleBendRange = settings.midiin_scale_bend_range ?? (hakenContinuumActive ? 96 : 48);
-  const save = (key, value) => {
-    onChange(key, value);
-    sessionStorage.setItem(key, String(value));
-  };
+  // Saved per controller by the settings handler.
+  const save = (key, value) => onChange(key, value);
   const manager = managerChoices.includes(settings.midiin_mpe_input_manager_ch)
     ? settings.midiin_mpe_input_manager_ch : "1";
 
@@ -48,10 +46,8 @@ const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16
             const nextLo = parseInt(e.target.value, 10);
             const nextHi = Math.max(settings.midiin_mpe_hi_ch ?? defaultHi, nextLo);
             onChange("midiin_mpe_lo_ch", nextLo);
-            sessionStorage.setItem("midiin_mpe_lo_ch", String(nextLo));
             if (nextHi !== (settings.midiin_mpe_hi_ch ?? defaultHi)) {
               onChange("midiin_mpe_hi_ch", nextHi);
-              sessionStorage.setItem("midiin_mpe_hi_ch", String(nextHi));
             }
           }}
         >
@@ -72,10 +68,8 @@ const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16
             const nextHi = parseInt(e.target.value, 10);
             const nextLo = Math.min(settings.midiin_mpe_lo_ch ?? defaultLo, nextHi);
             onChange("midiin_mpe_hi_ch", nextHi);
-            sessionStorage.setItem("midiin_mpe_hi_ch", String(nextHi));
             if (nextLo !== (settings.midiin_mpe_lo_ch ?? defaultLo)) {
               onChange("midiin_mpe_lo_ch", nextLo);
-              sessionStorage.setItem("midiin_mpe_lo_ch", String(nextLo));
             }
           }}
         >

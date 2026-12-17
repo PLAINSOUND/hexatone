@@ -422,10 +422,9 @@ describe("loadAnchorSettingsUpdate", () => {
     expect(update).not.toHaveProperty("lumatone_center_channel");
   });
 
-  it("does not set mpe channel range for controllers with mpeVoiceChannels=null", () => {
-    const update = loadAnchorSettingsUpdate(LINNSTRUMENT);
-    expect(update).not.toHaveProperty("midiin_mpe_lo_ch");
-    expect(update).not.toHaveProperty("midiin_mpe_hi_ch");
+  it("loads LinnStrument's own MPE zone rather than keeping another controller's", () => {
+    const update = loadAnchorSettingsUpdate(getControllerById("linnstrument"), { midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 8 });
+    expect(update).toMatchObject({ midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });
   });
 
   it("applies controller-specific configurable MPE member-channel defaults for Haken Continuum", () => {
@@ -447,13 +446,12 @@ describe("loadAnchorSettingsUpdate", () => {
     expect(prefs.hakenaudio_raster_stability).toBe(50);
   });
 
-  it("preserves in-range user-configured Haken member channels", () => {
-    const update = loadAnchorSettingsUpdate(HAKEN, {
-      midiin_mpe_lo_ch: 3,
-      midiin_mpe_hi_ch: 12,
-    });
-    expect(update).not.toHaveProperty("midiin_mpe_lo_ch");
-    expect(update).not.toHaveProperty("midiin_mpe_hi_ch");
+  it("restores Haken's saved member channels, not another controller's", () => {
+    saveControllerPref(HAKEN, "midiin_mpe_lo_ch", 3);
+    saveControllerPref(HAKEN, "midiin_mpe_hi_ch", 12);
+    const update = loadAnchorSettingsUpdate(HAKEN, { midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });
+    expect(update.midiin_mpe_lo_ch).toBe(3);
+    expect(update.midiin_mpe_hi_ch).toBe(12);
   });
 
   it("forces Haken Continuum MPE on even if a saved false value exists", () => {
@@ -513,10 +511,19 @@ describe("loadAnchorSettingsUpdate", () => {
     expect(update.linnstrument_pitch_bend_shape).toBe(60);
   });
 
-  it("preserves a saved shared pitch bend interval for LinnStrument", () => {
-    localStorage.setItem("midiin_bend_range", "64/63");
-    const update = loadAnchorSettingsUpdate(getControllerById("linnstrument"));
-    expect(update.midiin_bend_range).toBe("64/63");
+  it("keeps each controller's own Pitch Bending Interval and wheel settings, per mode", () => {
+    const linn = getControllerById("linnstrument");
+    const lumatone = getControllerById("lumatone");
+    const bypass = { midi_passthrough: true };
+    saveControllerPref(linn, "midiin_bend_range", "64/63", bypass);
+    saveControllerPref(linn, "wheel_to_recent", false, bypass);
+    saveControllerPref(lumatone, "midi_wheel_semitones", 12, { midi_passthrough: false });
+    expect(loadAnchorSettingsUpdate(linn, bypass)).toMatchObject({ midiin_bend_range: "64/63", wheel_to_recent: false });
+    // LinnStrument 2D keeps its own default; the old shared value is not used.
+    localStorage.setItem("midiin_bend_range", "9/8");
+    expect(loadAnchorSettingsUpdate(linn, { midi_passthrough: false }).midiin_bend_range).toBe("1/1");
+    expect(loadAnchorSettingsUpdate(lumatone, { midi_passthrough: false }))
+      .toMatchObject({ midiin_bend_range: "28/27", wheel_to_recent: true, midi_wheel_semitones: 12 });
   });
 
   it("preserves a saved LinnStrument UF pitch bend mode", () => {
@@ -861,18 +868,18 @@ describe("LinnStrument first-connect defaults", () => {
 
 describe("LinnStrument MPE input zone", () => {
   const linn = getControllerById("linnstrument");
-  it("accepts every channel with no manager when the zone is still stock", () => {
-    for (const zone of [{}, { midiin_mpe_input_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 },
-      { midiin_mpe_input_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 8 }]) {
+  it("accepts every channel with no manager until the player sets a zone", () => {
+    for (const zone of [{}, { midiin_mpe_input_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 }]) {
       expect(loadAnchorSettingsUpdate(linn, { midi_passthrough: true, ...zone }))
         .toMatchObject({ midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });
     }
   });
-  it("keeps a zone the player has set", () => {
-    const update = loadAnchorSettingsUpdate(linn, { midi_passthrough: true,
-      midiin_mpe_input_manager_ch: "16", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 10 });
-    expect(update).not.toHaveProperty("midiin_mpe_input_manager_ch");
-    expect(update).not.toHaveProperty("midiin_mpe_lo_ch");
+  it("restores a zone the player has set for LinnStrument", () => {
+    const bypass = { midi_passthrough: true };
+    saveControllerPref(linn, "midiin_mpe_input_manager_ch", "16", bypass);
+    saveControllerPref(linn, "midiin_mpe_hi_ch", 10, bypass);
+    expect(loadAnchorSettingsUpdate(linn, bypass))
+      .toMatchObject({ midiin_mpe_input_manager_ch: "16", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 10 });
   });
   it("never touches the MPE output manager channel", () => {
     expect(loadAnchorSettingsUpdate(linn, { midi_passthrough: true })).not.toHaveProperty("midiin_mpe_manager_ch");

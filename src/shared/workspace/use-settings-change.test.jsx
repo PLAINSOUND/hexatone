@@ -296,6 +296,68 @@ describe("useSettingsChange", () => {
     expect(toOther.midiin_bend_bypass).toBe(false);
   });
 
+  it("remembers MPE Pitch Bend Range per controller", () => {
+    localStorage.clear();
+    const setSettings = vi.fn();
+    let handlers = null;
+    const midi = {
+      inputs: new Map([
+        ["haken", { id: "haken", name: "Haken Audio Continuum" }],
+        ["exquis", { id: "exquis", name: "Exquis" }],
+      ]),
+      outputs: new Map(),
+    };
+    render(
+      <HookHarness settings={{ midiin_device: "haken", midiin_controller_override: "auto" }}
+        setSettings={setSettings} midi={midi} capture={value => { handlers = value; }} />,
+    );
+    handlers.onChange("midiin_scale_bend_range", 24);
+    expect(Object.entries(localStorage).some(([key, value]) =>
+      key.startsWith("hakenaudio") && key.endsWith("midiin_scale_bend_range") && value === "24")).toBe(true);
+    handlers.onChange("midiin_device", "exquis");
+    handlers.onChange("midiin_device", "haken");
+    const toHaken = setSettings.mock.calls.at(-1)[0]({ midiin_device: "exquis", midiin_scale_bend_range: 48 });
+    expect(toHaken.midiin_scale_bend_range).toBe(24);
+  });
+
+  it("remembers bend interval, wheel routing and MPE zone per controller", () => {
+    localStorage.clear();
+    const setSettings = vi.fn();
+    let handlers = null;
+    const midi = {
+      inputs: new Map([
+        ["haken", { id: "haken", name: "Haken Audio Continuum" }],
+        ["other", { id: "other", name: "Some Keyboard" }],
+      ]),
+      outputs: new Map(),
+    };
+    render(
+      <HookHarness settings={{ midiin_device: "haken", midiin_controller_override: "auto" }}
+        setSettings={setSettings} midi={midi} capture={value => { handlers = value; }} />,
+    );
+    const edits = { midiin_bend_range: "9/8", wheel_to_recent: false, wheel_portamento: false,
+      wheel_portamento_time: 90, midi_wheel_semitones: 12, midiin_mpe_lo_ch: 3, midiin_mpe_hi_ch: 9,
+      midiin_mpe_input_manager_ch: "16" };
+    for (const [key, value] of Object.entries(edits)) handlers.onChange(key, value);
+    handlers.onChange("midiin_device", "other");
+    handlers.onChange("midiin_device", "haken");
+    const toHaken = setSettings.mock.calls.at(-1)[0]({ midiin_device: "other" });
+    expect(toHaken).toMatchObject(edits);
+  });
+
+  it("saves wheel settings for an unrecognised keyboard under Generic Keyboard", () => {
+    localStorage.clear();
+    let handlers = null;
+    const midi = { inputs: new Map([["other", { id: "other", name: "Some Keyboard" }]]), outputs: new Map() };
+    render(
+      <HookHarness settings={{ midiin_device: "other", midiin_controller_override: "auto" }}
+        setSettings={vi.fn()} midi={midi} capture={value => { handlers = value; }} />,
+    );
+    handlers.onChange("wheel_to_recent", false);
+    expect(Object.entries(localStorage).some(([key, value]) =>
+      key.startsWith("generic") && key.endsWith("wheel_to_recent") && value === "false")).toBe(true);
+  });
+
   it("updates the live settings ref during atomic colour commits so a following spectrum toggle uses the committed state", () => {
     const setSettings = vi.fn();
     const updateColors = vi.fn();

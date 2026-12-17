@@ -34,7 +34,6 @@ export const IO_SETTING_KEYS = new Set(
         "tuning_map_number",
         "controller_anchor_note",
         "wheel_to_recent",
-        "wheel_scale_aware",
         "tonalplexus_input_mode",
       ].includes(key),
   ).map(({ key }) => key),

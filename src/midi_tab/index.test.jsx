@@ -33,12 +33,10 @@ const makeProps = (settings = {}) => ({
     midi_passthrough: false,
     midiin_mpe_input: false,
     midiin_steps_per_channel: 0,
-    midiin_pitchbend_mode: "recency",
     midiin_pressure_mode: "all",
     midiin_bend_range: "28/27",
     midi_wheel_semitones: 2,
     wheel_to_recent: false,
-    wheel_scale_aware: false,
     linnstrument_led_sync: true,
     linnstrument_channel_allocation: "single_channel",
     ...settings,
@@ -179,7 +177,6 @@ it("defaults wheel handoff portamento to on at 60 ms", () => {
 it.each([
   { midiin_controller_override: "generic_mpe", midiin_mpe_input: true },
   { wheel_to_recent: false },
-  { midiin_pitchbend_mode: "all" },
 ])("hides wheel portamento outside non-MPE most-recent wheel mode (%j)", (settings) => {
   render(
     <MIDIio
@@ -925,4 +922,16 @@ it("leaves Pitch Wheel → Most Recent Note alone when LinnStrument enters bypas
   expect(props.onChange).toHaveBeenCalledWith("midiin_channel_legacy", false);
   expect(props.onChange).not.toHaveBeenCalledWith("wheel_to_recent", expect.anything());
   expect(sessionStorage.getItem("wheel_to_recent")).not.toBe("false");
+});
+
+it("leaves the bend interval to bypass's own saved value when LinnStrument enters bypass", () => {
+  for (const mpe of [true, false]) {
+    const props = makeProps({ midiin_controller_override: "linnstrument", midi_passthrough: false,
+      midiin_mpe_input: mpe, midiin_bend_range: "1/1" });
+    const view = render(<MIDIio {...props} />);
+    fireEvent.click(screen.getByLabelText("Sequential mode (bypass 2D geometry)"));
+    expect(props.onChange).toHaveBeenCalledWith("midi_passthrough", true);
+    expect(props.onChange).not.toHaveBeenCalledWith("midiin_bend_range", expect.anything());
+    view.unmount();
+  }
 });

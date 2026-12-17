@@ -10,3 +10,9 @@ export function usesPerChannelPitchBend(runtime) {
   return !!(runtime?.mpeInput ||
     (runtime?.perChannelExpression && runtime?.perChannelPitchBend !== false));
 }
+
+// MPE Pitch Bend Range 0 means the controller's pitch bend is ignored: notes
+// stay on their degree whatever the mapping or controller.
+export function suppressesMpePitchBend(runtime) {
+  return !!runtime?.mpeInput && Number(runtime?.scaleBendRange) === 0;
+}

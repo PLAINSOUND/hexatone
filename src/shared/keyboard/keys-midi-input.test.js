@@ -139,7 +139,6 @@ function createKeys(
       perChannelExpression: false,
       scaleBendRange: 48,
       wheelUsesInterval: false,
-      wheelScaleAware: false,
       wheelSemitones: 2,
       bendRange: "28/27",
       ...inputRuntimeOverrides,
@@ -246,6 +245,118 @@ describe("Keys MIDI input integration", () => {
     expect(keys.state.activeMidiByChannel.has(4)).toBe(true);
     expect(keys.state.activeMidiByChannel.has(5)).toBe(true);
     keys.deconstruct();
+  });
+
+  it("keeps a held Haken glide-flip pedal across setting changes but not across a new input", () => {
+    const runtime = { layoutMode: "sequential", wheelToRecent: false };
+    const { keys } = wheelSetup(runtime);
+    try {
+      keys.inputRuntime.hakenPedalGlideFlip = true;
+      keys.updateInputRuntime({ ...runtime, wheelSemitones: 7 });
+      expect(keys.inputRuntime.hakenPedalGlideFlip).toBe(true);
+      keys.updateInputRuntime({ ...runtime }, { midiin_device: "input-2" });
+      expect(keys.inputRuntime.hakenPedalGlideFlip).toBe(false);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("does not glide a shared wheel output when Bend Bypass changes on per-row bends", () => {
+    const row = { layoutMode: "sequential", wheelToRecent: false, perChannelExpression: true, perChannelPitchBend: true };
+    const { listeners, keys } = wheelSetup(row);
+    try {
+      listeners.noteon(makeMidiEvent(60, 3));
+      listeners.pitchbend(makePitchBendEvent(half, 3));
+      keys.updateInputRuntime({ ...row, bypassBend: true });
+      expect(keys._bendBypassWheelGlide ?? null).toBeNull();
+    } finally { keys.deconstruct(); }
+  });
+
+  function wheelSetup(runtime, settings = {}) {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic Keyboard",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const synth = { makeHex: vi.fn((coords, cents) => ({
+      coords, cents, retune(next) { this.cents = next; },
+      noteOn() { this.onsetCents = this.cents; }, noteOff: vi.fn(),
+    })) };
+    const keys = createKeys({ midiin_device: "input-1", midiin_controller_override: "generic",
+      midi_device: "out-1", midi_channel: 0, ...settings }, runtime, synth);
+    const sendPitchBend = vi.fn();
+    keys.midiout_data = { sendPitchBend, sendControlChange: vi.fn(), sendNoteOff: vi.fn(), sendNoteOn: vi.fn() };
+    const offset = (note, channel = 1) => {
+      const v = keys.state.activeMidi.get(note + 128 * (channel - 1));
+      return v.cents - v._baseCents;
+    };
+    return { listeners, keys, sendPitchBend, offset };
+  }
+  const half = 8192 + 4096;
+
+  it.each(["hex_layout", "scale"])("ignores MPE pitch bend when MPE Pitch Bend Range is 0 (%s)", (target) => {
+    const runtime = { layoutMode: "sequential", mpeInput: true, target, scaleBendRange: 0, bendRange: "2/1" };
+    const { listeners, keys, offset } = wheelSetup(runtime, { midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 });
+    try {
+      listeners.noteon(makeMidiEvent(60, 2));
+      listeners.pitchbend(makePitchBendEvent(half, 2));
+      expect(offset(60, 2)).toBeCloseTo(0);
+      keys.updateInputRuntime({ ...runtime, scaleBendRange: 48 });
+      listeners.pitchbend(makePitchBendEvent(half, 2));
+      expect(Math.abs(offset(60, 2))).toBeGreaterThan(1);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("re-maps held bends when Most Recent Note is switched on mid-bend", () => {
+    const runtime = { layoutMode: "sequential", wheelToRecent: false, pitchBendMode: "recency",
+      wheelPortamento: false, wheelSemitones: 2 };
+    const { listeners, keys, sendPitchBend, offset } = wheelSetup(runtime);
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      listeners.noteon(makeMidiEvent(64, 1));
+      listeners.pitchbend(makePitchBendEvent(half, 1));
+      expect(offset(60)).toBeCloseTo(100);
+      expect(offset(64)).toBeCloseTo(100);
+      sendPitchBend.mockClear();
+      keys.updateInputRuntime({ ...runtime, wheelToRecent: true });
+      expect(sendPitchBend).toHaveBeenCalledWith(0, { channels: 1 });
+      expect(offset(60)).toBeCloseTo(0);
+      listeners.pitchbend(makePitchBendEvent(8192, 1));
+      expect(offset(60)).toBeCloseTo(0);
+      expect(offset(64)).toBeCloseTo(0);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("applies a new wheel range to a held bend at once", () => {
+    const runtime = { layoutMode: "sequential", wheelToRecent: false, pitchBendMode: "recency",
+      wheelPortamento: false, wheelSemitones: 2 };
+    const { listeners, keys, sendPitchBend, offset } = wheelSetup(runtime);
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      listeners.pitchbend(makePitchBendEvent(half, 1));
+      expect(offset(60)).toBeCloseTo(100);
+      keys.updateInputRuntime({ ...runtime, wheelSemitones: 12 });
+      expect(offset(60)).toBeCloseTo(600);
+      expect(keys._wheelBend).toBeCloseTo(600);
+      expect(sendPitchBend).toHaveBeenLastCalledWith(0.5, { channels: 1 });
+      // Back to Most Recent Note: the held wheel now bends by the 28/27 interval.
+      keys.updateInputRuntime({ ...runtime, wheelSemitones: 12, wheelToRecent: true });
+      expect(sendPitchBend).toHaveBeenLastCalledWith(0, { channels: 1 });
+      expect(offset(60)).toBeCloseTo(1200 * Math.log2(28 / 27) / 2);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("drops row bends when LinnStrument changes between Channel Per Row and Single Channel", () => {
+    const row = { layoutMode: "sequential", wheelToRecent: false, pitchBendMode: "recency",
+      perChannelExpression: true, perChannelPitchBend: true, wheelRange: "2/1", wheelUsesInterval: false };
+    const single = { ...row, perChannelExpression: false, perChannelPitchBend: false, wheelUsesInterval: true };
+    const { listeners, keys, offset } = wheelSetup(row);
+    try {
+      listeners.noteon(makeMidiEvent(60, 3));
+      listeners.pitchbend(makePitchBendEvent(half, 3));
+      keys.updateInputRuntime({ ...single });
+      listeners.pitchbend(makePitchBendEvent(8192, 3));
+      keys.updateInputRuntime({ ...row });
+      expect(keys._mpeInputBendByChannel.size).toBe(0);
+      listeners.noteon(makeMidiEvent(62, 3));
+      expect(offset(62, 3)).toBeCloseTo(0);
+    } finally { keys.deconstruct(); }
   });
 
   it.each([
@@ -1057,7 +1168,6 @@ describe("Keys MIDI input integration", () => {
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
       },
@@ -1965,7 +2075,6 @@ describe("Keys MIDI input integration", () => {
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
       },
@@ -2016,7 +2125,6 @@ describe("Keys MIDI input integration", () => {
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
       },
@@ -2067,7 +2175,6 @@ describe("Keys MIDI input integration", () => {
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
       },
@@ -2114,7 +2221,6 @@ describe("Keys MIDI input integration", () => {
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
       },
@@ -2155,7 +2261,6 @@ describe("Keys MIDI input integration", () => {
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
       },
@@ -3259,7 +3364,6 @@ describe("Keys MIDI input integration", () => {
         pressureMode: "recency",
         wheelToRecent: false,
         wheelRange: "64/63",
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "64/63",
       },
@@ -7101,8 +7205,8 @@ describe("Keys MIDI input integration", () => {
     const initialMap = keys.controllerMap;
 
     keys.updateInputRuntime(
-      { ...keys.inputRuntime, pitchBendMode: "all" },
-      { midiin_pitchbend_mode: "all" },
+      { ...keys.inputRuntime, wheelPortamentoTime: 90 },
+      { wheel_portamento_time: 90 },
     );
 
     expect(keys.controllerMap).toBe(initialMap);
@@ -7739,7 +7843,7 @@ describe("Keys MIDI input integration", () => {
     expect(createdHex.retune.mock.calls[0][1]).toBe(true);
   });
 
-  it.each([false, true])("primes a held recency wheel before fresh attacks (scale-aware: %s)", (wheelScaleAware) => {
+  it("primes a held recency wheel before fresh attacks", () => {
     const onsets = [];
     const synth = {
       makeHex: vi.fn((coords, cents) => ({
@@ -7750,7 +7854,7 @@ describe("Keys MIDI input integration", () => {
       })),
     };
     const keys = createKeys({}, {
-      wheelToRecent: true, pitchBendMode: "recency", wheelScaleAware,
+      wheelToRecent: true,
       wheelRange: "2/1", mpeInput: false,
     }, synth);
     keys._handleWheelBend(12288);
@@ -9730,7 +9834,6 @@ describe("Keys MIDI input integration", () => {
         perChannelExpression: false,
         scaleBendRange: 48,
         wheelUsesInterval: false,
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "28/27",
       },
@@ -9788,7 +9891,6 @@ describe("Keys MIDI input integration", () => {
         perChannelExpression: false,
         scaleBendRange: 48,
         wheelUsesInterval: false,
-        wheelScaleAware: false,
         wheelSemitones: 2,
         bendRange: "28/27",
       },
@@ -10462,6 +10564,17 @@ describe("LinnStrument 2D attack waits for the first finger position", () => {
     return { keys, voices, makeHex, noteOn, pressure, sendX, noteOff };
   }
 
+  it("drops an attack still waiting for X when the input route changes", () => {
+    vi.useFakeTimers();
+    const { keys, makeHex, noteOn, sendX } = setup();
+    noteOn();
+    keys.updateInputRuntime({ ...keys.inputRuntime, layoutMode: "sequential" }, { midi_passthrough: true });
+    sendX(64, 0);
+    vi.advanceTimersByTime(50);
+    expect(makeHex).not.toHaveBeenCalled();
+    keys.deconstruct();
+  });
+
   it("starts the note only when the X pair arrives, already at the finger pitch, with its pressure", () => {
     const { voices, makeHex, noteOn, pressure, sendX } = setup();
     noteOn();
@@ -10535,6 +10648,30 @@ describe("MIDI In MPE manager channel", () => {
     const { listeners, hexOn } = setup({ midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });
     for (const channel of [1, 2, 9, 16]) listeners.noteon(makeMidiEvent(60, channel));
     expect(hexOn).toHaveBeenCalledTimes(4);
+  });
+
+  it("uses Exquis' fixed voice channels, not a zone stored for another controller", () => {
+    const { keys } = setup({ midiin_controller_override: "exquis", midiin_mpe_lo_ch: 3, midiin_mpe_hi_ch: 4 });
+    expect(keys.controller?.id).toBe("exquis");
+    expect(keys._acceptsMpeInputChannel(9)).toBe(true);
+    expect(keys._acceptsMpeInputChannel(15)).toBe(true);
+    expect(keys._acceptsMpeInputChannel(16)).toBe(false);
+  });
+
+  it("releases a note and a pedal whose channel left the zone while held", () => {
+    const { listeners, keys } = setup({ midiin_mpe_input_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 });
+    const cc = (channel, number, value) => listeners.controlchange({ message: { channel, dataBytes: [number, value] } });
+    listeners.noteon(makeMidiEvent(60, 2));
+    cc(2, 64, 127);
+    expect(keys.state.activeMidi.size).toBe(1);
+    expect(keys._midiSustainActive).toBe(true);
+    keys.settings.midiin_mpe_lo_ch = 3;
+    listeners.noteon(makeMidiEvent(62, 2));
+    expect(keys.state.activeMidi.size).toBe(1);
+    listeners.noteoff(makeMidiEvent(60, 2));
+    cc(2, 64, 0);
+    expect(keys.state.activeMidi.size).toBe(0);
+    expect(keys._midiSustainActive).toBe(false);
   });
 
   it("follows MIDI In's own manager, not MPE output's", () => {

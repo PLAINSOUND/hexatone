@@ -1,4 +1,5 @@
 import { applyTransferredPitchBend } from "../keyboard/note-transfer-runtime.js";
+import { usesPerChannelPitchBend } from "./expression-routing.js";
 
 export function writeInputBend(hex, cents, { value14 = 8192, value21 = null, standard = false, mpe = false } = {}) {
   hex._lastPitchBendCents = cents;
@@ -49,7 +50,9 @@ export function transitionBendBypass(keys) {
       fromOffset: hex.cents - base, toOffset: keys.inputRuntime.bypassBend ? 0 : desired.offset ?? desired.cents - base,
       expression: desired, startAt: now, duration });
   }
-  if (!keys.inputRuntime.mpeInput && !keys.inputRuntime.wheelToRecent) {
+  // Only one shared standard wheel has a raw output bend to glide; per-channel
+  // bends (MPE, LinnStrument Channel Per Row) glide on their own notes above.
+  if (!usesPerChannelPitchBend(keys.inputRuntime) && !keys.inputRuntime.wheelToRecent) {
     keys._bendBypassWheelGlide = { from: keys._audibleWheelValue14 ?? keys._wheelValue14 ?? 8192,
       startAt: now, duration };
   }

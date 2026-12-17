@@ -229,7 +229,6 @@ const LinnstrumentSettings = ({
               allowNegative
               onChange={(str) => {
                 onChange("midiin_bend_range", str);
-                saveControllerPref(null, "midiin_bend_range", str);
               }}
               showCanonicalOnCommit
               wrapperClass="sidebar-input"
@@ -251,7 +250,6 @@ const LinnstrumentSettings = ({
               allowNegative
               onChange={(str) => {
                 onChange("midiin_bend_range", str);
-                saveControllerPref(null, "midiin_bend_range", str);
               }}
               showCanonicalOnCommit
               wrapperClass="sidebar-input"
@@ -272,7 +270,6 @@ const LinnstrumentSettings = ({
                 const parsed = parseInt(e.target.value, 10);
                 const v = Math.max(0, Math.min(48, Number.isNaN(parsed) ? 2 : parsed));
                 onChange("midi_wheel_semitones", v);
-                sessionStorage.setItem("midi_wheel_semitones", v);
               }}
             />
           </label>

@@ -264,7 +264,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   // wheel before starting audio, rather than retuning its unbent onset.
   if (
     !usesPerChannelPitchBend(keys.inputRuntime) &&
-    keys.inputRuntime.wheelToRecent && keys.inputRuntime.pitchBendMode === "recency" &&
+    keys.inputRuntime.wheelToRecent &&
     keys._wheelValue14 !== 8192 && hex.retune && !hex.standardWheelPassthroughOnly
   ) {
     hex.cents_prev = cents_prev;

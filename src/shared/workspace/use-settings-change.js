@@ -33,6 +33,11 @@ const COLOR_KEYS = new Set([
   "auto_colors",
   "prime_family_colors",
 ]);
+const LIVE_CONTROLLER_PREF_KEYS = new Set([
+  "midiin_bend_bypass", "midiin_scale_bend_range", "midiin_bend_range",
+  "wheel_to_recent", "wheel_portamento", "wheel_portamento_time", "midi_wheel_semitones",
+  "midiin_mpe_lo_ch", "midiin_mpe_hi_ch", "midiin_mpe_input_manager_ch",
+]);
 const CONTROLLER_OUTPUT_OVERRIDE_KEYS = {
   exquis: "exquis_out_port",
   hakenaudio: "hakenaudio_out_port",
@@ -187,10 +192,14 @@ const useSettingsChange = (
 
     // When the MIDI input device is selected, load the per-controller saved anchor note
     // (or fall back to the controller's built-in default on first use).
-    // Bypass Bend is remembered per controller and restored on connect.
-    if (key === "midiin_bend_bypass") {
-      const ctrl = getConnectedController(s.midiin_device, m, s.midiin_controller_override);
-      if (ctrl) saveControllerPref(ctrl, key, !!value, s);
+    // Bend, wheel and MPE zone settings are remembered per controller (and
+    // mode) and restored on connect.
+    if (LIVE_CONTROLLER_PREF_KEYS.has(key)) {
+      // An unrecognised input loads the Generic Keyboard profile, so save there too.
+      const connected = s.midiin_device && s.midiin_device !== "OFF" && m?.inputs?.has?.(s.midiin_device);
+      const ctrl = getConnectedController(s.midiin_device, m, s.midiin_controller_override) ??
+        (connected ? getControllerById("generic") : null);
+      if (ctrl) saveControllerPref(ctrl, key, key === "midiin_bend_bypass" ? !!value : value, s);
     }
 
     if (key === "midiin_device") {

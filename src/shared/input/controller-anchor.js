@@ -15,7 +15,7 @@
  *   Cross-controller — keyed as plain `key` in localStorage.
  *                     One value shared across all controllers.
  *                     Defined in settings-registry.js with `perController: false`.
- *                     Example: midiin_bend_range.
+ *                     Example: degree_filter.
  *
  * ## Special anchor keys (not in the registry):
  *
@@ -77,8 +77,7 @@ function getLegacyStorageKey(controller, key) {
 
 export function clearControllerProfiles(storage) {
   const keys = [...PER_CONTROLLER_ENTRIES, ...MODE_SCOPED_URL_PREFS].map(entry => entry.key);
-  // Bend range was formerly stored per controller.
-  keys.push("anchor", "anchor_channel", "midiin_bend_range");
+  keys.push("anchor", "anchor_channel");
   for (const controller of CONTROLLER_REGISTRY) {
     storage.removeItem(getModeStorageKey(controller));
     for (const key of keys) {
@@ -144,6 +143,17 @@ export function saveControllerMode(controller, modeKey) {
 
 // ── Generic registry-driven load/save ─────────────────────────────────────────
 
+// A controller's own MPE input zone before the player has set one: its
+// preferred zone (LinnStrument: manager Off, 1–16) or its member bounds.
+function controllerZoneDefault(controller, key) {
+  const zone = controller?.mpeInputZoneDefault;
+  const bounds = controller?.mpeMemberChannelBounds;
+  if (key === "midiin_mpe_input_manager_ch") return zone?.manager;
+  if (key === "midiin_mpe_lo_ch") return zone?.lo ?? bounds?.defaultLo ?? bounds?.min;
+  if (key === "midiin_mpe_hi_ch") return zone?.hi ?? bounds?.defaultHi ?? bounds?.max;
+  return undefined;
+}
+
 /**
  * Parse a raw localStorage string value according to a registry entry type.
  *
@@ -205,8 +215,11 @@ export function loadControllerPrefs(controller, settings = null, { preferStored 
       const modeDefault = getModeDefault(controller, modeKey, entry.key);
       // First-connect fallbacks: use device capability rather than registry default
       // when nothing has been explicitly saved for this controller yet.
+      const zoneDefault = controllerZoneDefault(controller, entry.key);
       if (modeDefault !== undefined) {
         update[entry.key] = modeDefault;
+      } else if (zoneDefault !== undefined) {
+        update[entry.key] = zoneDefault;
       } else if (entry.key === "midiin_mpe_input") {
         update[entry.key] = controllerRequiresMpeInput(controller);
       } else if (entry.key === "midi_passthrough" && controller.id === "hakenaudio") {
@@ -391,19 +404,6 @@ export function saveAnchorChannel(controller, channel, settings = null, override
  * @param {object} controller  Registry entry
  * @returns {object}  Partial settings update
  */
-// The zone before anyone changed it: the session default (manager 1, members
-// 2–15) or the earlier LinnStrument menu default (2–8).
-export function isStockMpeInputZone(settings) {
-  const manager = settings?.midiin_mpe_input_manager_ch ?? "1";
-  const lo = settings?.midiin_mpe_lo_ch ?? 2;
-  const hi = settings?.midiin_mpe_hi_ch ?? 15;
-  return manager === "1" && lo === 2 && (hi === 15 || hi === 8);
-}
-
-export function mpeInputZoneUpdate({ manager, lo, hi }) {
-  return { midiin_mpe_input_manager_ch: manager, midiin_mpe_lo_ch: lo, midiin_mpe_hi_ch: hi };
-}
-
 export function loadAnchorSettingsUpdate(controller, settings = null) {
   // When live settings are available, resolve the mode from them (e.g. from
   // midi_passthrough) rather than from the stored active mode, which may
@@ -451,12 +451,6 @@ export function loadAnchorSettingsUpdate(controller, settings = null) {
     update.midiin_anchor_channel = 1;
   }
 
-  // A controller's preferred MPE input zone replaces only a stock zone, so a
-  // zone the player has set stays as it is.
-  if (controller.mpeInputZoneDefault && isStockMpeInputZone(settings)) {
-    Object.assign(update, mpeInputZoneUpdate(controller.mpeInputZoneDefault));
-  }
-
   // Auto-apply fixed MPE voice channel range for controllers that define one.
   if (controller.mpeVoiceChannels) {
     update.midiin_mpe_lo_ch = controller.mpeVoiceChannels.lo;
@@ -468,8 +462,9 @@ export function loadAnchorSettingsUpdate(controller, settings = null) {
       defaultLo = min,
       defaultHi = max,
     } = controller.mpeMemberChannelBounds;
-    const currentLo = settings?.midiin_mpe_lo_ch;
-    const currentHi = settings?.midiin_mpe_hi_ch;
+    // The zone just loaded for this controller, kept inside its bounds.
+    const currentLo = update.midiin_mpe_lo_ch;
+    const currentHi = update.midiin_mpe_hi_ch;
 
     if (!Number.isFinite(currentLo) || currentLo < min || currentLo > max) {
       update.midiin_mpe_lo_ch = defaultLo;

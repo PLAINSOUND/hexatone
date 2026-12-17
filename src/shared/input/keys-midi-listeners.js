@@ -671,6 +671,8 @@ export function teardownMidiInput() {
   this._linnUfXAppliedState = new Map();
   this._linnUfXInitPending = new Set();
   cancelLinnstrumentUfPendingNotes(this);
+  // The glide-flip pedal of a gone input cannot send its release.
+  if (this.inputRuntime) this.inputRuntime.hakenPedalGlideFlip = false;
 }
 
 export function syncControllerAutoColors() {
@@ -949,8 +951,11 @@ export function setupMidiInput() {
               this._setHakenPedalGlideFlip?.(value >= 64);
               return;
             }
+            // A pedal pressed before its channel left the MPE zone still releases.
+            const releasesHeldPedal = value < 64 && [...(this._midiPedals ?? [])].some(id =>
+              id.startsWith(midiPedalId(this.settings.midiin_device, e.message.channel, "")));
             if (
-              this.inputRuntime.mpeInput &&
+              this.inputRuntime.mpeInput && !releasesHeldPedal &&
               !this._acceptsMpeInputChannel(e.message.channel, { includeManager: true })
             )
               return;

@@ -180,8 +180,8 @@ export const SETTINGS_REGISTRY = [
     tier: "local",
     type: "string",
     default: "28/27",
-    perController: false,
-    description: "Pitch bend interval (shared across controllers)",
+    perController: true,
+    description: "Pitch Bending Interval (remembered per controller and mode)",
   },
   {
     key: "linnstrument_pitch_bend_mode",
@@ -380,12 +380,12 @@ export const SETTINGS_REGISTRY = [
   // midiin_mpe_input and midiin_bend_range are 'local' tier (see above).
   // MPE input voice channel range. Channels 1 and 16 are typically reserved
   // (manager/global channel per MPE spec), so the default voice range is 2–15.
-  { key: "midiin_mpe_lo_ch", tier: "session", type: "int", default: 2 },
-  { key: "midiin_mpe_hi_ch", tier: "session", type: "int", default: 15 },
+  // The MPE input zone is remembered per controller and mode.
+  { key: "midiin_mpe_lo_ch", tier: "local", type: "int", default: 2, perController: true },
+  { key: "midiin_mpe_hi_ch", tier: "local", type: "int", default: 15, perController: true },
   // MIDI In's own MPE manager channel: "1", "16" or "off" (every channel is a
   // member). MPE output keeps midiin_mpe_manager_ch, which it has always used.
-  { key: "midiin_mpe_input_manager_ch", tier: "session", type: "string", default: "1" },
-  { key: "midiin_pitchbend_mode", tier: "session", type: "string", default: "recency" },
+  { key: "midiin_mpe_input_manager_ch", tier: "local", type: "string", default: "1", perController: true },
   { key: "midiin_pressure_mode", tier: "session", type: "string", default: "all" },
   {
     key: "midiin_modwheel_value",
@@ -552,11 +552,11 @@ export const SETTINGS_REGISTRY = [
   // These are computed from the detected controller at startup; persisting them
   // would cause stale values if the user swaps controllers between sessions.
   { key: "axis49_center_note", tier: "runtime", type: "int", default: 53 },
-  { key: "wheel_to_recent", tier: "session", type: "bool", default: true },
-  { key: "wheel_portamento", tier: "session", type: "bool", default: true },
-  { key: "wheel_portamento_time", tier: "session", type: "float", default: 60 },
-  { key: "wheel_scale_aware", tier: "session", type: "bool", default: false },
-  { key: "midi_wheel_semitones", tier: "session", type: "int", default: 2 },
+  // Pitch wheel routing is remembered per controller and mode.
+  { key: "wheel_to_recent", tier: "local", type: "bool", default: true, perController: true },
+  { key: "wheel_portamento", tier: "local", type: "bool", default: true, perController: true },
+  { key: "wheel_portamento_time", tier: "local", type: "float", default: 60, perController: true },
+  { key: "midi_wheel_semitones", tier: "local", type: "int", default: 2, perController: true },
 
   // ── LED sync ─────────────────────────────────────────────────────────
   {

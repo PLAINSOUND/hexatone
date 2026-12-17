@@ -570,7 +570,7 @@ Input Mode has two settings:
 - `MIDI to Hex Layout` treats the controller as a surface where position matters: consecutive MIDI notes play successive scale degrees
 - `MIDI to Nearest Scale Degree` treats incoming pitch, with MPE X, as material to map onto the scale, always taking the nearest degree however far it is
 
-Input Mode is remembered per controller. 2D controllers default to MIDI to Hex Layout; Haken Continuum (1D pitch glissando) defaults to MIDI to Nearest Scale Degree.
+Input Mode is remembered per controller. 2D controllers default to MIDI to Hex Layout; Haken Continuum (1D pitch glissando) defaults to MIDI to Nearest Scale Degree. Each controller also keeps its own pitch bend and wheel settings: Pitch Bending Interval, MPE Pitch Bend Range, Bypass Bend, the MPE member channels and manager channel, Pitch Wheel → Most Recent Note, the handoff portamento and its time, and the Pitch Wheel Range. On controllers with separate modes, such as LinnStrument 2D and bypass, each mode keeps its own values. A keyboard Hexatone does not recognise uses the Generic Keyboard settings.
 
 ### Controllers
 
@@ -642,7 +642,7 @@ Button assignments and lighting are restored when App Mode resumes after the bro
 
 `Continuum Raster Filters` shows the active Scale Degree Filter (see the HEXATONE tab); choosing from this menu changes the filter for all controllers. With `Apply Filter to Raster` on, the filter constrains attacks and retriggers in Rastered Notes. `Include Degree 0` adds degree 0 to the Continuum's snapshot filters. `Apply Raster in Pitch Bending Mode` also applies the filter to attacks in Rastered Attack + Pitch Bend. Separately, `Shape X Glide to Raster` uses the filtered degrees, rather than every degree, as the stability centres for X Glide Shaping.
 
-The MIDI Input `MPE Pitch Bend Range` sets the incoming scaling; for Continuum it defaults to 96 semitones and keeps explicit edits, including 0 for no incoming bend. Input is expected in MPE+ format: normally a bend range of 96, with CC87 giving a one-shot high-resolution LSB for pitch bend, CC74, and channel pressure (X, Y, Z). Optional MPE+ pitch-bend output adds high-resolution CC87 data; turn it off if an older MIDI connection can’t handle the extra messages.
+The MIDI Input `MPE Pitch Bend Range` sets the incoming scaling; for Continuum it defaults to 96 semitones and keeps explicit edits. On any MPE controller, 0 means no incoming bend. Input is expected in MPE+ format: normally a bend range of 96, with CC87 giving a one-shot high-resolution LSB for pitch bend, CC74, and channel pressure (X, Y, Z). Optional MPE+ pitch-bend output adds high-resolution CC87 data; turn it off if an older MIDI connection can’t handle the extra messages.
 
 ### MIDI Output
 

@@ -5010,7 +5010,6 @@ const App = () => {
       stepsPerChannelDefault: settings.equivSteps,
       channelGroupSize: settings.midiin_channel_group_size ?? 1,
       legacyChannelMode: settings.midiin_channel_legacy,
-      pitchBendMode: settings.midiin_pitchbend_mode || "recency",
       pressureMode: settings.midiin_pressure_mode || "recency",
       // Wheel settings kept here for Keys to use alongside routing mode.
       // wheelRange and bendRange both read from midiin_bend_range — the UI
@@ -5027,7 +5026,6 @@ const App = () => {
       // Lumatone's global wheel is independent of layout-encoded channels.
       perChannelPitchBend: linnstrumentBypassChannelPerRow,
       wheelUsesInterval: linnstrumentBypassSingleChannel,
-      wheelScaleAware: settings.wheel_scale_aware,
       wheelSemitones: settings.midi_wheel_semitones ?? 2,
       // Pitch bend range for incoming hardware controller bend messages.
       bendRange: settings.midiin_bend_range ?? "28/27",
@@ -5060,7 +5058,6 @@ const App = () => {
       settings.equivSteps,
       settings.midiin_channel_group_size,
       settings.midiin_channel_legacy,
-      settings.midiin_pitchbend_mode,
       settings.midiin_pressure_mode,
       settings.wheel_to_recent,
       settings.wheel_portamento,
@@ -5068,7 +5065,6 @@ const App = () => {
       settings.midiin_bend_range,
       linnstrumentBypassChannelPerRow,
       linnstrumentBypassSingleChannel,
-      settings.wheel_scale_aware,
       linnstrumentBypassNonMpe,
       settings.midi_wheel_semitones,
       settings.midiin_bend_bypass,
