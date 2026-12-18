@@ -120,10 +120,12 @@ export default function useSequencerAutoscroll({
     (targetNodes) => {
       if (!autoScrollEnabledRef.current) return;
       const scrollPanel = scrollPanelRef.current;
-      const nodes = (Array.isArray(targetNodes) ? targetNodes : [targetNodes]).filter(
-        (node) => node instanceof HTMLElement,
+      // A target may be a resolver, read when the frame runs: a row that is
+      // re-rendered in between is then still found instead of silently dropped.
+      const targets = (Array.isArray(targetNodes) ? targetNodes : [targetNodes]).filter(
+        (node) => node instanceof HTMLElement || typeof node === "function",
       );
-      if (!(scrollPanel instanceof HTMLElement) || nodes.length === 0) return;
+      if (!(scrollPanel instanceof HTMLElement) || targets.length === 0) return;
 
       if (pendingAutoScrollFrameRef.current != null) {
         window.cancelAnimationFrame(pendingAutoScrollFrameRef.current);
@@ -131,7 +133,9 @@ export default function useSequencerAutoscroll({
       pendingAutoScrollFrameRef.current = window.requestAnimationFrame(() => {
         pendingAutoScrollFrameRef.current = null;
         if (!autoScrollEnabledRef.current) return;
-        const liveNodes = nodes.filter((node) => isLiveSequencerScrollTarget(node, scrollPanel));
+        const liveNodes = targets
+          .map((target) => (typeof target === "function" ? target() : target))
+          .filter((node) => isLiveSequencerScrollTarget(node, scrollPanel));
         if (liveNodes.length === 0) return;
         const scrollStartMs = performance.now();
         const visiblePanel = visibleElementBounds(scrollPanel);

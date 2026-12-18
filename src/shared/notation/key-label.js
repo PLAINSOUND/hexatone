@@ -117,6 +117,24 @@ function deviationStr(deviation, options = {}) {
 }
 
 /**
+ * The cents suffix a key label shows for a spelling (letter + base accidental)
+ * at a pitch given in cents from the frame anchor: "", "+N" or "−N" (whole
+ * cents from the anchor's 12-EDO grid, ignoring higher-prime arrows).
+ */
+export function hejiDeviationSuffix(frame, letter, baseId, centsFromAnchor, options = {}) {
+  const baseChromatic = BASE_BY_ID[baseId]?.chromatic ?? "natural";
+  const anchorChromatic = BASE_BY_ID[frame?.anchor?.baseId]?.chromatic ?? "natural";
+  const dev = chromaticDeviation(
+    centsFromAnchor,
+    letter ?? frame?.anchor?.letter ?? "A",
+    baseChromatic,
+    frame?.anchor?.letter ?? "A",
+    anchorChromatic,
+  );
+  return deviationStr(dev, options);
+}
+
+/**
  * Returns the tempered fallback label for a pitch given in cents relative to
  * the frame anchor.  Uses the nearest 12-EDO semitone from the anchor to pick
  * letter + tempered accidental glyph, then appends the cents deviation.
@@ -193,17 +211,8 @@ export function spelledHejiLabel(frame, ratioText, centsFromAnchor, options = {}
         // Derive the 12-EDO reference from the letter + chromatic accidental
         // of the spelled note, ignoring all higher-prime arrows.
         // `spelled` is the monzoToHeji result: letter and baseId are top-level.
-        const baseLetter = spelled.letter ?? frame.anchor?.letter ?? "A";
-        const baseChromatic = BASE_BY_ID[spelled.baseId]?.chromatic ?? "natural";
-        const anchorChromatic = BASE_BY_ID[frame.anchor?.baseId]?.chromatic ?? "natural";
-        const dev = chromaticDeviation(
-          centsFromAnchor,
-          baseLetter,
-          baseChromatic,
-          frame.anchor?.letter ?? "A",
-          anchorChromatic,
-        );
-        return `${spelled.pitchClassGlyphs}${suppressDeviation ? "" : deviationStr(dev)}`;
+        const suffix = hejiDeviationSuffix(frame, spelled.letter, spelled.baseId, centsFromAnchor);
+        return `${spelled.pitchClassGlyphs}${suppressDeviation ? "" : suffix}`;
       }
     } catch {
       // Fall through to tempered fallback.

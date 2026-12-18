@@ -261,6 +261,8 @@ const SequenceControls = ({
   onSequencePlayRepeatsChange,
   autoScrollEnabled,
   onAutoScrollEnabledChange,
+  alwaysIncludeCents = false,
+  onAlwaysIncludeCentsChange,
   snapSequenceToCurrentTuning,
   chordDrift = 33,
   onChordDriftChange,
@@ -706,6 +708,18 @@ const SequenceControls = ({
           type="checkbox"
           checked={autoScrollEnabled}
           onChange={(e) => onAutoScrollEnabledChange?.(e.currentTarget.checked)}
+        />
+      </label>
+
+      <label
+        class="sequencer-option-row sequencer-option-row--mobile-inline"
+        title="Show each HEJI name with its deviation in cents from the HEJI Anchor's tempered grid"
+      >
+        <span>Always Include Cents</span>
+        <input
+          type="checkbox"
+          checked={alwaysIncludeCents === true}
+          onChange={(e) => onAlwaysIncludeCentsChange?.(e.currentTarget.checked)}
         />
       </label>
 

@@ -44,6 +44,10 @@ import {
   loadSequencerAutoScrollPreference,
   saveSequencerAutoScrollPreference,
 } from "./editor/autoscroll-preference.js";
+import {
+  loadSequencerHejiCentsPreference,
+  saveSequencerHejiCentsPreference,
+} from "./editor/heji-cents-preference.js";
 import useDraftEditingController from "./editor/draft-editing-controller.js";
 import useEditCommitTransportController from "./transport/edit-commit-transport-controller.js";
 import useSequencerPostCommitDiagnostics from "./post-commit-diagnostics.js";
@@ -74,6 +78,7 @@ import {
   tempoBarRelativeDraftKey,
 } from "./editor/sequence-drafts.js";
 import useEventEditingController from "./editor/event-editing-controller.js";
+import { applySequencePitchFrameEdit } from "./pitch-frame-edit.js";
 import { normalizeManualArpeggiation } from "./manual-snapshot-arpeggiation.js";
 import { normalizeSequenceLegatoMode } from "./legato.js";
 import {
@@ -243,6 +248,7 @@ const Sequencer = ({
   const [dragRenderSettling, setDragRenderSettling] = useState(false);
   const [eventPane, setEventPane] = useState("timing");
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(loadSequencerAutoScrollPreference);
+  const [alwaysIncludeCents, setAlwaysIncludeCents] = useState(loadSequencerHejiCentsPreference);
   const [cueViewportTransaction, setCueViewportTransaction] = useState(null);
   const [copyRangeStart, setCopyRangeStart] = useState("1");
   const [copyRangeEnd, setCopyRangeEnd] = useState("1");
@@ -280,6 +286,7 @@ const Sequencer = ({
     cancelFrame: (id) => window.cancelAnimationFrame(id),
   }), []);
   const navigationAutoscrollIntentRef = useRef(null);
+  const manualStepRevealRef = useRef(null);
   const workspaceMutationViewportRef = useRef(null);
   const previousSnapshotIdsRef = useRef(new Set(snapshots.map((snapshot) => snapshot.id)));
   const copyRangeSelectionKeyRef = useRef(null);
@@ -305,6 +312,9 @@ const Sequencer = ({
   useEffect(() => {
     saveSequencerAutoScrollPreference(autoScrollEnabled);
   }, [autoScrollEnabled]);
+  useEffect(() => {
+    saveSequencerHejiCentsPreference(alwaysIncludeCents);
+  }, [alwaysIncludeCents]);
 
   // Canonical derived sequence/timeline state. A supplied App runtime model is
   // reused; the fallback keeps isolated tests and embedders self-contained.
@@ -1267,7 +1277,7 @@ const Sequencer = ({
   );
 
   const presentManualSnapshot = useCallback(
-    (snapshotIndex) => {
+    (snapshotIndex, { autoScroll = true } = {}) => {
       const numericSnapshotIndex = Number(snapshotIndex);
       if (!Number.isInteger(numericSnapshotIndex)) return;
       const snapshotId = snapshots[numericSnapshotIndex]?.id ?? null;
@@ -1287,6 +1297,7 @@ const Sequencer = ({
         mode: "manual",
       });
       timedReadoutPresenterRef.current?.present({ snapshotIndex: numericSnapshotIndex });
+      if (!autoScroll) return;
       timedAutoscrollPresenterRef.current?.enqueue({
         scrollSnapshotId: snapshotId,
         scrollSnapshotIndex: numericSnapshotIndex,
@@ -1827,8 +1838,9 @@ const Sequencer = ({
       const snapshotRow = snapshotRowRefs.current.get(snapshotId) ?? null;
       if (snapshotRow instanceof HTMLElement) {
         // This presenter measures the usable panel and is a no-op while the
-        // complete target is already visible.
-        scrollNodeIntoPanel(snapshotRow);
+        // complete target is already visible. The row is looked up again when
+        // the frame runs, in case a commit re-rendered it in between.
+        scrollNodeIntoPanel(() => snapshotRowRefs.current.get(snapshotId) ?? null);
         return;
       }
       const renderedIndex = renderedSnapshotIndexById.get(snapshotId);
@@ -1906,26 +1918,46 @@ const Sequencer = ({
   const stepSequenceWithAutoscroll = useCallback(
     (direction) => {
       transportScrollTargetRef.current = "snapshot";
+      // A step is the newest navigation target: an alignment or virtual anchor
+      // left by an earlier stop, selection or jump must not pull the viewport
+      // back once its layout settles.
+      cancelNavigationAutoscroll();
+      cancelVirtualSequenceAnchor();
+      timedAutoscrollPresenterRef.current?.cancel();
+      manualStepRevealRef.current = null;
       armNavigationAutoscrollIntent("snapshot", activeSnapshotId);
       const nextSnapshotIndex = onStepSequence?.(direction);
       if (Number.isInteger(nextSnapshotIndex)) {
         // Audio has already been dispatched by App. Present and reveal the
-        // target now, then discard the intent that would otherwise repeat the
-        // viewport move after App's deferred editor-state commit.
-        presentManualSnapshot(nextSnapshotIndex);
+        // target now (one scroll owner), and reveal it again after App's
+        // deferred editor-state commit has rendered, when the layout is final.
+        presentManualSnapshot(nextSnapshotIndex, { autoScroll: false });
         revealManualSnapshotIfNeeded(nextSnapshotIndex);
         navigationAutoscrollIntentRef.current = null;
+        manualStepRevealRef.current = snapshots[nextSnapshotIndex]?.id ?? null;
       }
     },
     [
       activeSnapshotId,
       armNavigationAutoscrollIntent,
+      cancelNavigationAutoscroll,
+      cancelVirtualSequenceAnchor,
       onStepSequence,
       presentManualSnapshot,
       revealManualSnapshotIfNeeded,
+      snapshots,
       transportScrollTargetRef,
     ],
   );
+  // Second, post-commit reveal for a manual step (a no-op if already visible).
+  useLayoutEffect(() => {
+    const targetId = manualStepRevealRef.current;
+    if (targetId == null || timedPlaybackOwnsViewport) return;
+    if (activeSnapshotId !== targetId) return;
+    manualStepRevealRef.current = null;
+    const index = snapshots.findIndex((snapshot) => snapshot.id === targetId);
+    if (index >= 0) revealManualSnapshotIfNeeded(index);
+  }, [activeSnapshotId, revealManualSnapshotIfNeeded, snapshots, timedPlaybackOwnsViewport]);
   const jumpSequenceSnapshotWithAutoscroll = useCallback(
     (snapshotIndex, ...options) => {
       transportScrollTargetRef.current = "snapshot";
@@ -2900,8 +2932,10 @@ const Sequencer = ({
       firstSnapshotCueEventIds,
       currentEventPane,
       sequenceLegatoMode: normalizeSequenceLegatoMode(sequenceLegato),
+      alwaysIncludeCents,
     }),
     [
+      alwaysIncludeCents,
       activeCueIndex,
       activeNavigationMode,
       activeSnapshotId,
@@ -3063,6 +3097,20 @@ const Sequencer = ({
     ],
   );
 
+  // Frame edits rewrite every snapshot of the edited frame's run: a Reference
+  // Frequency change transposes, a HEJI Anchor or Anchor Ratio change respells.
+  const onEditPitchFrame = useCallback(
+    (snapshotIndex, field, value) => {
+      if (snapSequenceToCurrentTuning) return false;
+      const result = applySequencePitchFrameEdit(snapshots, snapshotIndex, field, value);
+      if (!result) return false;
+      for (const { id, ...updates } of result.snapshots) onUpdateSnapshot(id, updates);
+      notifyEditCommitted({});
+      return true;
+    },
+    [notifyEditCommitted, onUpdateSnapshot, snapSequenceToCurrentTuning, snapshots],
+  );
+
   const sharedActions = useMemo(
     () => ({
       resolveDropSide,
@@ -3074,6 +3122,7 @@ const Sequencer = ({
       onSelectSnapshot: selectSnapshotForEditing,
       onDeleteSnapshot: handleDeleteSnapshot,
       onUpdateSnapshot,
+      onEditPitchFrame,
       onResetSnapshotDescription,
       onPlaySnapshot,
       onStopSnapshot,
@@ -3085,6 +3134,7 @@ const Sequencer = ({
       handleDeleteSnapshot,
       onDuplicateSnapshot,
       onMoveSnapshot,
+      onEditPitchFrame,
       onPlaySnapshot,
       onResetSnapshotDescription,
       selectSnapshotForEditing,
@@ -3532,6 +3582,8 @@ const Sequencer = ({
           onSequencePlayRepeatsChange={onSequencePlayRepeatsChange}
           autoScrollEnabled={autoScrollEnabled}
           onAutoScrollEnabledChange={setAutoScrollEnabled}
+          alwaysIncludeCents={alwaysIncludeCents}
+          onAlwaysIncludeCentsChange={setAlwaysIncludeCents}
           snapSequenceToCurrentTuning={snapSequenceToCurrentTuning}
           chordDrift={chordDrift}
           onChordDriftChange={onChordDriftChange}
@@ -3627,6 +3679,7 @@ const Sequencer = ({
                       actions={sharedActions}
                       virtualMeasure={measureVirtualSequenceItem}
                       previousPitchFrame={snapshots[row.index - 1]?.pitchFrame ?? null}
+                      pitchFrameLocked={snapSequenceToCurrentTuning}
                     />
                   ),
                 )}

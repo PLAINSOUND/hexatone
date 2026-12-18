@@ -7,6 +7,12 @@ import {
   formatSequenceHejiNameForDisplay,
   formatSequenceScalaInterval,
   formatSequencePitchFrameCompact,
+  captureSequenceNoteHejiName,
+  sequenceDisplayHejiName,
+  sequencePitchFrameReferenceName,
+  sequencePitchFrameUnison,
+  formatSequencePitchFrameUnison,
+  formatSequenceHejiNameWithCents,
   hydrateSequencePitchFrames,
   normalizeSequenceHejiName,
   resolveSequenceScalaInterval,
@@ -45,7 +51,7 @@ describe("sequence pitch frames", () => {
       hejiAnchorInterval: "27/16",
     });
     expect(formatSequencePitchFrameCompact(fallFrame)).toBe(
-      "Reference A4 = 441 Hz = 27/16 | HEJI Anchor A (0¢)",
+      "Reference \uE261A4 = 441 Hz = 27/16 | 1/1 \uE261C4−6 = 261.333 Hz | HEJI Anchor A (0¢)",
     );
     const a = resolveSequenceHejiName("*nA4", fallFrame);
     const e = resolveSequenceHejiName("*nE4", fallFrame);
@@ -70,8 +76,174 @@ describe("sequence pitch frames", () => {
 
   it("describes the compact and expanded frame data without an octave on the anchor", () => {
     expect(formatSequencePitchFrameCompact(frame)).toBe(
-      "Reference A4 = 441 Hz = 27/16 | HEJI Anchor E (0¢)",
+      "Reference \uE261A4−2 = 441 Hz = 27/16 | 1/1 \uE261C4−8 = 261.333 Hz | HEJI Anchor E (0¢)",
     );
+  });
+
+  it("spells the reference in the frame's HEJI notation, with a tempered fallback", () => {
+    const harmonicFrame = {
+      id: "frame-1",
+      referenceLabel: "B3",
+      referenceFrequency: 240,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "11/6",
+    };
+    // 1/1 = A4 · 6/11: B3 with the 11-limit lowering arrow, not the 12-EDO "B3".
+    expect(sequencePitchFrameReferenceName(harmonicFrame)).toBe("\uE2E2B3−49");
+    expect(formatSequencePitchFrameCompact(harmonicFrame)).toBe(
+      "Reference \uE2E2B3−49 = 240 Hz = 1/1 | 1/1 \uE2E2B3−49 = 240 Hz | HEJI Anchor \uE261A (0¢)",
+    );
+    // A cents anchor has no ratio to spell from: tempered natural with deviation.
+    expect(
+      sequencePitchFrameReferenceName({ ...harmonicFrame, hejiAnchorInterval: "1049.362941" }),
+    ).toBe("\uE2F2B3−49");
+  });
+
+  it("derives where 1/1 sounds and how it is spelled", () => {
+    // 441 Hz = 27/16 with anchor E = 81/64: 1/1 is C4 at 261.33 Hz.
+    const unison = sequencePitchFrameUnison(frame);
+    expect(unison.frequency).toBeCloseTo((441 * 16) / 27, 9);
+    // 1/1 is a Pythagorean major third (81/64) below the E anchor: −8 cents,
+    // formatted by the Key Label code.
+    expect(unison.label).toBe("\uE261C4−8");
+    expect(formatSequencePitchFrameUnison(frame)).toBe("\uE261C4−8 = 261.333 Hz");
+  });
+
+  it("spells a reference below octave 0 (10 Hz = 1/24, anchor A = 11/6)", () => {
+    const deepFrame = {
+      id: "frame-1",
+      referenceLabel: "Eb-1",
+      referenceFrequency: 10,
+      referenceInterval: "1/24",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "11/6",
+    };
+    expect(sequencePitchFrameReferenceName(deepFrame)).toBe("\uE2E2E-1−51");
+    expect(formatSequencePitchFrameUnison(deepFrame)).toBe("\uE2E2B3−49 = 240 Hz");
+    expect(splitOctaveHejiName("\uE2E2E-1")).toMatchObject({ octave: -1, deviationCents: 0 });
+    expect(splitOctaveHejiName("E4-1")).toBeNull();
+    expect(resolveSequenceHejiName("\uE2E2E-1", deepFrame).midicents).toBeCloseTo(
+      69 + 12 * Math.log2(10 / 440),
+      9,
+    );
+  });
+
+  it("formats a HEJI name with its cents from the anchor's tempered grid", () => {
+    // Anchor E = 81/64 at 441 · 16/27 · 81/64 Hz; 1/1 is C4, 7.8¢ low.
+    const unisonMidicents = 69 + 12 * Math.log2((441 * 16) / 27 / 440);
+    expect(formatSequenceHejiNameWithCents("\uE261C4", unisonMidicents, frame)).toBe(
+      "\uE261C4−8",
+    );
+    // The anchor itself is at 0¢.
+    const anchorMidicents = unisonMidicents + (1200 * Math.log2(81 / 64)) / 100;
+    expect(formatSequenceHejiNameWithCents("\uE261E4", anchorMidicents, frame)).toBe(
+      "\uE261E4",
+    );
+    expect(formatSequenceHejiNameWithCents("32°", unisonMidicents, frame)).toBe("32°");
+  });
+
+  it("numbers octaves from where the HEJI anchor sounds", () => {
+    const lowFrame = {
+      id: "frame-1",
+      referenceLabel: "A3",
+      referenceFrequency: 220,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "1/1",
+    };
+    expect(sequencePitchFrameReferenceName(lowFrame)).toBe("\uE261A3");
+    expect(resolveSequenceHejiName("A3", lowFrame).midicents).toBeCloseTo(57, 9);
+    expect(resolveSequenceScalaInterval("3/2", lowFrame).hejiName).toBe("\uE261E4");
+  });
+
+  it("corrects names saved with the anchor assumed in octave 4", () => {
+    const lowFrame = {
+      id: "frame-1",
+      referenceLabel: "A3",
+      referenceFrequency: 220,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "1/1",
+    };
+    const [snapshot] = hydrateSequencePitchFrames([
+      {
+        id: 1,
+        pitchFrame: lowFrame,
+        notes: [
+          { id: "a", midicents: 57, hejiName: "\uE261A4", ratioText: "1/1" },
+          { id: "b", midicents: 57, hejiName: "\uE261A3", ratioText: "1/1" },
+        ],
+      },
+    ]);
+    expect(snapshot.notes.map((note) => note.hejiName)).toEqual(["\uE261A3", "\uE261A3"]);
+  });
+
+  it("fills a captured note's HEJI name from its ratio instead of a scale label", () => {
+    const harmonicFrame = {
+      id: "frame-1",
+      referenceLabel: "B3",
+      referenceFrequency: 240,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "11/6",
+    };
+    const note = {
+      midicents: 69 + 12 * Math.log2(40 / 440),
+      ratioText: "1/6",
+      displayLabel: "32°",
+    };
+    const captured = captureSequenceNoteHejiName(note, harmonicFrame);
+    expect(captured.displayLabel).toBe("32°");
+    expect(captured.hejiName).toBe("\uE2E2E1");
+    expect(formatSequenceHejiNameForDisplay(captured.hejiName)).toBe("\uE2E2E1");
+    // A stored name is kept only when it sounds at the note's pitch.
+    const matching = { ...note, hejiName: "\uE2E2E1" };
+    expect(captureSequenceNoteHejiName(matching, harmonicFrame)).toBe(matching);
+    const foreign = { ...note, hejiName: "E1" };
+    expect(captureSequenceNoteHejiName(foreign, harmonicFrame).hejiName).toBe("\uE2E2E1");
+  });
+
+  it("falls back to a tempered accidental with cents from the HEJI anchor", () => {
+    const harmonicFrame = {
+      id: "frame-1",
+      referenceLabel: "B3",
+      referenceFrequency: 240,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "11/6",
+    };
+    // No ratio: 240 Hz · 2^(435.08/1200) spelled from A4 = 440 Hz.
+    expect(
+      captureSequenceNoteHejiName(
+        { midicents: 58.506 + 4.3508, displayLabel: "33°" },
+        harmonicFrame,
+      ).hejiName,
+    ).toMatch(/^\uE2F1E4−14\.\d+$/u);
+    // A prime beyond HEJI's range is tempered as well.
+    expect(resolveSequenceScalaInterval("59/32", harmonicFrame).hejiName).toMatch(
+      /^\uE2F2A4\+9\.\d+$/u,
+    );
+  });
+
+  it("shows a frame-derived HEJI name for notes stored with a scale label", () => {
+    const harmonicFrame = {
+      id: "frame-1",
+      referenceLabel: "B3",
+      referenceFrequency: 240,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "11/6",
+    };
+    const note = { midicents: 69 + 12 * Math.log2(40 / 440), ratioText: "1/6", displayLabel: "32°" };
+    expect(sequenceDisplayHejiName(note, harmonicFrame)).toBe("\uE2E2E1");
+    expect(sequenceDisplayHejiName(note, null)).toBe("32°");
+    expect(sequenceDisplayHejiName({ ...note, hejiName: "\uE261E1" }, harmonicFrame)).toBe(
+      "\uE261E1",
+    );
+    expect(
+      sequenceDisplayHejiName({ ...note, displayLabel: "x", displayLabelEdited: true }, harmonicFrame),
+    ).toBe("x");
   });
 
   it("uses scientific octave names and resolves rational pitches", () => {

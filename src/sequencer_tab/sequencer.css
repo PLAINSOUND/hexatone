@@ -1730,15 +1730,15 @@
 
 .sequencer-pitch-frame__details {
   display: grid;
-  gap: 0.2rem;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 0.75rem;
+  align-items: center;
   margin: 0;
   padding: 0 0.5rem 0.45rem;
 }
 
 .sequencer-pitch-frame__details > div {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(5rem, auto);
-  gap: 0.75rem;
+  display: contents;
 }
 
 .sequencer-pitch-frame__details dt,
@@ -1747,8 +1747,21 @@
 }
 
 .sequencer-pitch-frame__details dd {
-  text-align: right;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   font-family: "Plainsound Sans", sans-serif;
+}
+
+#sidebar input[type="text"].sequencer-pitch-frame__input {
+  flex: 0 0 auto;
+  width: 6.5em;
+  font: inherit;
+  text-align: right;
+}
+
+.sequencer-pitch-frame__unit {
+  white-space: nowrap;
 }
 
 .sequencer-events-grid__header,

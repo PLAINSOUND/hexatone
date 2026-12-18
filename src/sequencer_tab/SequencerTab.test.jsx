@@ -73,6 +73,120 @@ describe("Sequencer", () => {
     view.unmount();
   });
 
+  it("reveals a stepped snapshot again once App's deferred commit has rendered", () => {
+    localStorage.setItem("hexatone_sequencer_auto_scroll_enabled", "true");
+    const originalRaf = window.requestAnimationFrame;
+    const originalCancelRaf = window.cancelAnimationFrame;
+    window.requestAnimationFrame = (callback) => {
+      callback(0);
+      return 1;
+    };
+    window.cancelAnimationFrame = () => {};
+    try {
+      const props = {
+        snapshots: [
+          { id: 10, length: 1, notes: [{ id: "a", midicents: 69, start: 0, end: 1 }] },
+          { id: 11, length: 1, notes: [{ id: "b", midicents: 71, start: 0, end: 1 }] },
+        ],
+        bars: [],
+        tempi: [],
+        repeats: [],
+        onStepSequence: vi.fn(() => 1),
+        playhead: { barIndex: 0, stepIndex: 0, markerIndex: null, stopped: false },
+        playingSnapshotId: 10,
+      };
+      const view = render(<Sequencer {...props} />);
+      const panel = view.container.querySelector(".sequencer-scroll-panel");
+      Object.defineProperty(panel, "clientHeight", { configurable: true, value: 200 });
+      Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 2000 });
+      panel.getBoundingClientRect = () => ({ top: 0, bottom: 200, height: 200 });
+      const rowFor = (index) =>
+        screen.getByLabelText(`snapshot ${index} description`).closest(".sequencer-item");
+      rowFor(2).getBoundingClientRect = () => ({
+        top: 500 - panel.scrollTop,
+        bottom: 600 - panel.scrollTop,
+      });
+      fireEvent.click(screen.getByLabelText("next sequence step"));
+      expect(props.onStepSequence).toHaveBeenCalledWith(1);
+      expect(panel.scrollTop).toBeGreaterThan(0);
+      // The layout moves before App's deferred commit lands.
+      panel.scrollTop = 0;
+      view.rerender(
+        <Sequencer
+          {...props}
+          playhead={{ barIndex: 0, stepIndex: 1, markerIndex: null, stopped: false }}
+          playingSnapshotId={11}
+        />,
+      );
+      rowFor(2).getBoundingClientRect = () => ({
+        top: 500 - panel.scrollTop,
+        bottom: 600 - panel.scrollTop,
+      });
+      view.rerender(
+        <Sequencer
+          {...props}
+          playhead={{ barIndex: 0, stepIndex: 1, markerIndex: null, stopped: false }}
+          playingSnapshotId={11}
+          selectedSnapshotId={11}
+        />,
+      );
+      expect(panel.scrollTop).toBeGreaterThan(0);
+      view.unmount();
+    } finally {
+      window.requestAnimationFrame = originalRaf;
+      window.cancelAnimationFrame = originalCancelRaf;
+    }
+  });
+
+  it("shows HEJI names with cents when Always Include Cents is on", () => {
+    localStorage.removeItem("hexatone_sequencer_always_include_cents");
+    const onUpdateSnapshot = vi.fn();
+    render(
+      <Sequencer
+        snapshots={[
+          {
+            id: 10,
+            length: 1,
+            pitchFrame: {
+              id: "frame-1",
+              referenceLabel: "A4",
+              referenceFrequency: 441,
+              referenceInterval: "27/16",
+              hejiAnchorLabel: "*nE",
+              hejiAnchorInterval: "81/64",
+            },
+            notes: [
+              {
+                id: "a",
+                midicents: 69 + 12 * Math.log2(441 / 440),
+                ratioText: "27/16",
+                hejiName: "\uE261A4",
+                start: 0,
+                end: 1,
+              },
+            ],
+          },
+        ]}
+        bars={[{ id: 1, position: 1 }]}
+        tempi={[]}
+        repeats={[]}
+        onUpdateSnapshot={onUpdateSnapshot}
+      />,
+    );
+    const nameInput = () => screen.getByLabelText("snapshot 1 attack name");
+    expect(nameInput().value).toBe("\uE261A4");
+    fireEvent.click(screen.getByLabelText("Always Include Cents"));
+    expect(localStorage.getItem("hexatone_sequencer_always_include_cents")).toBe("true");
+    // A is a 4/3 above the E anchor: 2.0¢ below the tempered A.
+    expect(nameInput().value).toBe("\uE261A4−2");
+    fireEvent.focus(nameInput());
+    expect(nameInput().value).toBe("\uE261A4");
+    fireEvent.blur(nameInput());
+    expect(nameInput().value).toBe("\uE261A4−2");
+    expect(onUpdateSnapshot).not.toHaveBeenCalled();
+    localStorage.removeItem("hexatone_sequencer_always_include_cents");
+  });
+
   it("keeps notes open and highlights timed playback with editing controls closed", async () => {
     sessionStorage.removeItem("hexatone_sequencer_edit_play_expanded");
     render(<Sequencer
@@ -3931,6 +4045,72 @@ describe("Sequencer", () => {
     } finally {
       window.matchMedia = originalMatchMedia;
     }
+  });
+
+  it("transposes the frame's snapshots when the Reference Frequency is edited", () => {
+    const onUpdateSnapshot = vi.fn();
+    const pitchFrame = {
+      id: "frame-1",
+      referenceLabel: "A4",
+      referenceFrequency: 440,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "1/1",
+    };
+    const note = (id) => ({ id, midicents: 69, ratioText: "1/1", hejiName: "\uE261A4" });
+    render(
+      <Sequencer
+        snapshots={[
+          { id: 10, length: 1, description: "A", pitchFrame, notes: [note("a")] },
+          { id: 11, length: 1, description: "A", pitchFrame, notes: [note("b")] },
+        ]}
+        bars={[{ id: 1, position: 1 }]}
+        snapshotLabelMode="labels"
+        selectedSnapshotId={10}
+        selectedMarker={null}
+        playingSnapshotId={null}
+        playhead={{ barIndex: 0, stepIndex: 0, markerIndex: null, stopped: true }}
+        onTakeSnapshot={vi.fn()}
+        onLoadSequence={vi.fn()}
+        onSequenceNameChange={vi.fn()}
+        onSequenceDescriptionChange={vi.fn()}
+        onSequenceLegatoChange={vi.fn()}
+        onSetSnapshotLabelMode={vi.fn()}
+        onSelectSnapshot={vi.fn()}
+        onSelectMarker={vi.fn()}
+        onPlaySnapshot={vi.fn()}
+        onStopSnapshot={vi.fn()}
+        onSelectSequenceBar={vi.fn()}
+        onStepSequence={vi.fn()}
+        onStepSequenceMarker={vi.fn()}
+        onPlaySequence={vi.fn()}
+        onPlayCue={vi.fn()}
+        onResetSequencePlayhead={vi.fn()}
+        onAddBar={vi.fn()}
+        onAddTempo={vi.fn()}
+        onAddBarsBeforeSnapshots={vi.fn()}
+        onDeleteBar={vi.fn()}
+        onDeleteTempo={vi.fn()}
+        onUpdateBar={vi.fn()}
+        onUpdateTempo={vi.fn()}
+        onMoveBar={vi.fn()}
+        onDeleteSnapshot={vi.fn()}
+        onMoveSnapshot={vi.fn()}
+        onUpdateSnapshot={onUpdateSnapshot}
+        onResetSnapshotDescription={vi.fn()}
+        activeSequenceName=""
+        activeSequenceDescription=""
+        sequenceLegato
+      />,
+    );
+    const input = screen.getByLabelText("Reference Frequency (Hz)");
+    fireEvent.input(input, { target: { value: "392" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onUpdateSnapshot.mock.calls.map(([id]) => id)).toEqual([10, 11]);
+    const [, updates] = onUpdateSnapshot.mock.calls[0];
+    expect(updates.pitchFrame.referenceFrequency).toBe(392);
+    expect(updates.notes[0].midicents).toBeCloseTo(69 + 12 * Math.log2(392 / 440), 9);
+    expect(updates.notes[0].hejiName).toBe("\uE261A4");
   });
 
   it("renders snapshots as auto-numbered rows and expands derived event groups", () => {

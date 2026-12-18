@@ -17,7 +17,44 @@ import {
   appendPersistedSequencerCrashDiagnostic,
   readSequencerDiagnosticMemory,
 } from "../debug/sequencer-crash-diagnostics.js";
-import { formatSequencePitchFrameCompact, sequencePitchFrameKey } from "./pitch-frame.js";
+import {
+  sequencePitchFrameSummaryParts,
+  sequencePitchFrameKey,
+} from "./pitch-frame.js";
+
+// One editable frame value. Enter or leaving the field commits a changed value;
+// an invalid value is restored from the frame.
+const PitchFrameField = ({ value, label, onCommit, disabled }) => {
+  const text = String(value ?? "");
+  const commit = (target) => {
+    if (target.value.trim() === text) {
+      target.value = text;
+      return;
+    }
+    if (!onCommit(target.value)) target.value = text;
+  };
+  return (
+    <input
+      key={text}
+      type="text"
+      class="sequencer-pitch-frame__input"
+      defaultValue={text}
+      aria-label={label}
+      disabled={disabled}
+      onFocus={(event) => event.currentTarget.select()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit(event.currentTarget);
+        } else if (event.key === "Escape") {
+          event.currentTarget.value = text;
+          event.currentTarget.blur();
+        }
+      }}
+      onBlur={(event) => commit(event.currentTarget)}
+    />
+  );
+};
 
 const SnapshotSequenceItem = ({
   snapshot,
@@ -32,6 +69,7 @@ const SnapshotSequenceItem = ({
   actions,
   virtualMeasure,
   previousPitchFrame = null,
+  pitchFrameLocked = false,
 }) => {
   const isPlaying = snapshot.id === playingSnapshotId || playingSnapshotIds.includes(snapshot.id);
   const isSelected = snapshot.id === selectedSnapshotId;
@@ -90,23 +128,65 @@ const SnapshotSequenceItem = ({
     >
       {pitchFrameChanged && (
         <details class="sequencer-pitch-frame">
-          <summary>{formatSequencePitchFrameCompact(snapshot.pitchFrame)}</summary>
+          <summary>
+            {sequencePitchFrameSummaryParts(snapshot.pitchFrame).map(({ label, value }, part) => (
+              <span key={label}>
+                {part > 0 ? " | " : ""}
+                <strong>{label}</strong> {value}
+              </span>
+            ))}
+          </summary>
           <dl class="sequencer-pitch-frame__details">
             <div>
               <dt>Reference Frequency</dt>
-              <dd>{snapshot.pitchFrame.referenceFrequency} Hz</dd>
+              <dd>
+                <PitchFrameField
+                  value={snapshot.pitchFrame.referenceFrequency}
+                  label="Reference Frequency (Hz)"
+                  disabled={pitchFrameLocked}
+                  onCommit={(value) =>
+                    actions.onEditPitchFrame?.(index, "referenceFrequency", value)
+                  }
+                />
+                <span class="sequencer-pitch-frame__unit">Hz</span>
+              </dd>
             </div>
             <div>
               <dt>Reference Ratio/Cents from 1/1</dt>
-              <dd>{snapshot.pitchFrame.referenceInterval}</dd>
+              <dd>
+                <PitchFrameField
+                  value={snapshot.pitchFrame.referenceInterval}
+                  label="Reference Ratio/Cents from 1/1"
+                  disabled={pitchFrameLocked}
+                  onCommit={(value) =>
+                    actions.onEditPitchFrame?.(index, "referenceInterval", value)
+                  }
+                />
+              </dd>
             </div>
             <div>
               <dt>HEJI Anchor (0¢ deviation)</dt>
-              <dd>{snapshot.pitchFrame.hejiAnchorLabel}</dd>
+              <dd>
+                <PitchFrameField
+                  value={snapshot.pitchFrame.hejiAnchorLabel}
+                  label="HEJI Anchor spelling"
+                  disabled={pitchFrameLocked}
+                  onCommit={(value) => actions.onEditPitchFrame?.(index, "hejiAnchorLabel", value)}
+                />
+              </dd>
             </div>
             <div>
               <dt>HEJI Anchor Ratio/Cents from 1/1</dt>
-              <dd>{snapshot.pitchFrame.hejiAnchorInterval}</dd>
+              <dd>
+                <PitchFrameField
+                  value={snapshot.pitchFrame.hejiAnchorInterval}
+                  label="HEJI Anchor Ratio/Cents from 1/1"
+                  disabled={pitchFrameLocked}
+                  onCommit={(value) =>
+                    actions.onEditPitchFrame?.(index, "hejiAnchorInterval", value)
+                  }
+                />
+              </dd>
             </div>
           </dl>
         </details>

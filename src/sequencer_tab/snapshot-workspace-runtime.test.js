@@ -43,6 +43,30 @@ describe("snapshot workspace runtime", () => {
     expect(result.ids).toEqual({ snapshotId: 2, barId: 2 });
   });
 
+  it("gives captured notes HEJI names from the snapshot's pitch frame", () => {
+    const pitchFrame = {
+      id: "frame-1",
+      referenceLabel: "B3",
+      referenceFrequency: 240,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "A",
+      hejiAnchorInterval: "11/6",
+    };
+    const result = appendSnapshotToWorkspace({
+      notes: [
+        { midicents: 69 + 12 * Math.log2(80 / 440), ratioText: "1/3", displayLabel: "16°" },
+        { midicents: 69 + 12 * Math.log2(440 / 440), ratioText: "11/6", displayLabel: "A" },
+      ],
+      nextSnapshotId: 1,
+      pitchFrame,
+    });
+    expect(result.snapshots[0].notes.map((note) => note.hejiName)).toEqual([
+      "\uE2E2E2",
+      "\uE261A4",
+    ]);
+    expect(result.snapshots[0].notes[0].displayLabel).toBe("16°");
+  });
+
   it("appends a snapshot without creating a bar when automatic bars are disabled", () => {
     const existingBars = [{ id: 1, position: 1, numerator: 3, denominator: 4 }];
     const result = appendSnapshotToWorkspace({

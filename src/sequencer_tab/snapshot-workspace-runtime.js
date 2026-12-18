@@ -3,6 +3,7 @@
 // keeping bars, tempi, repeats, and related workspace state aligned.
 
 import { buildSnapshotDescription } from "./labels.js";
+import { captureSequenceNoteHejiName } from "./pitch-frame.js";
 import { cloneJsonValue } from "../shared/persistence/clone-json-value.js";
 import {
   normalizeManualArpeggiation,
@@ -718,7 +719,9 @@ export function appendSnapshotToWorkspace({
   nextBarId = 0,
   pitchFrame = null,
 } = {}) {
-  const snapshotNotes = Array.isArray(notes) ? notes : [];
+  const snapshotNotes = (Array.isArray(notes) ? notes : []).map((note) =>
+    pitchFrame ? captureSequenceNoteHejiName(note, pitchFrame) : note,
+  );
   const snapshot = {
     id: nextSnapshotId,
     length: 1,

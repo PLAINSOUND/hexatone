@@ -2,7 +2,7 @@
 // sequences deduplicate these records; open workspaces also keep the resolved
 // frame on each snapshot so that moves and copies remain self-contained.
 
-import { spelledHejiLabel } from "../shared/notation/key-label.js";
+import { hejiDeviationSuffix, spelledHejiLabel } from "../shared/notation/key-label.js";
 import { parseHejiToStructure, pitchStructureToBaseId } from "../shared/notation/pitch-structure.js";
 import { createReferenceFrame } from "../shared/notation/reference-frame.js";
 import {
@@ -28,8 +28,38 @@ function normalizedInterval(value, fallback = "1/1") {
   return parsed.valid ? parsed.normalized : fallback;
 }
 
+// Frames are immutable values, so normalisation and the notation setup derived
+// from them are cached: a respelling pass resolves hundreds of notes against
+// the same one or two frames.
+const normalizedFrameCache = new WeakMap();
+const DERIVED_CACHE_LIMIT = 64;
+
+function boundedCacheGet(cache, key, compute) {
+  if (cache.has(key)) return cache.get(key);
+  const value = compute();
+  if (cache.size >= DERIVED_CACHE_LIMIT) cache.delete(cache.keys().next().value);
+  cache.set(key, value);
+  return value;
+}
+
 export function normalizeSequencePitchFrame(frame, fallbackId = "frame-1") {
   if (!frame || typeof frame !== "object") return null;
+  let byFallback = normalizedFrameCache.get(frame);
+  if (!byFallback) {
+    byFallback = new Map();
+    normalizedFrameCache.set(frame, byFallback);
+  }
+  if (byFallback.has(fallbackId)) return byFallback.get(fallbackId);
+  const normalized = computeNormalizedSequencePitchFrame(frame, fallbackId);
+  byFallback.set(fallbackId, normalized);
+  // A normalised frame normalises to itself.
+  if (normalized && normalized !== frame) {
+    normalizedFrameCache.set(normalized, new Map([[fallbackId, normalized], [normalized.id, normalized]]));
+  }
+  return normalized;
+}
+
+function computeNormalizedSequencePitchFrame(frame, fallbackId) {
   const referenceFrequency = Number(frame.referenceFrequency);
   const hejiAnchorLabel = canonicalHejiAnchorLabelInput(
     frame.hejiAnchorLabel ?? frame.anchorLabel ?? "*nA",
@@ -64,10 +94,124 @@ export function sequencePitchFrameKey(frame) {
   ]);
 }
 
-export function formatSequencePitchFrameCompact(frame) {
+// A HEJI name with the cents suffix the Key Labels show for it (same code):
+// whole cents from the HEJI anchor's 12-EDO grid, nothing at 0. The pitch is
+// given as its interval from 1/1 in cents. Display only.
+function sequenceHejiLabelWithCents(name, intervalCents, normalized) {
+  const parsed = splitOctaveHejiName(name);
+  const anchor = parseCalculatorInterval(normalized?.hejiAnchorInterval);
+  if (!parsed || !anchor.valid || !Number.isFinite(Number(intervalCents))) return null;
+  try {
+    const structure = parseHejiToStructure(parsed.spelling);
+    const suffix = hejiDeviationSuffix(
+      sequenceNotationFrame(normalized),
+      structure?.letter,
+      pitchStructureToBaseId(structure),
+      Number(intervalCents) - anchor.cents,
+    );
+    return `${parsed.spelling}${parsed.octave}${suffix}`;
+  } catch {
+    return null;
+  }
+}
+
+// A frame pitch (given by its interval from 1/1): its label and frequency.
+function sequencePitchFramePitch(normalized, intervalText) {
+  const interval = parseCalculatorInterval(intervalText);
+  const reference = parseCalculatorInterval(normalized?.referenceInterval);
+  if (!normalized || !interval.valid || !reference.valid) return null;
+  const frequency =
+    normalized.referenceFrequency * Math.pow(2, (interval.cents - reference.cents) / 1200);
+  const name = resolveSequenceScalaInterval(intervalText, normalized)?.hejiName;
+  return {
+    frequency,
+    label: sequenceHejiLabelWithCents(name, interval.cents, normalized) ?? "",
+  };
+}
+
+function formatSequenceFramePitch(pitch, { withFrequency = true } = {}) {
+  if (!pitch) return "";
+  const hz = `${pitch.frequency.toLocaleString(undefined, { maximumFractionDigits: 3 })} Hz`;
+  if (!withFrequency) return pitch.label;
+  return pitch.label ? `${pitch.label} = ${hz}` : hz;
+}
+
+// The reference pitch spelled in the frame's own HEJI notation, with cents.
+// Falls back to the stored 12-EDO label only if the frame cannot be spelled.
+export function sequencePitchFrameReferenceName(frame) {
   const normalized = normalizeSequencePitchFrame(frame);
   if (!normalized) return "";
-  return `Reference ${normalized.referenceLabel} = ${Number(normalized.referenceFrequency).toLocaleString(undefined, { maximumFractionDigits: 6 })} Hz = ${normalized.referenceInterval} | HEJI Anchor ${normalized.hejiAnchorLabel} (0¢)`;
+  return (
+    formatSequenceFramePitch(sequencePitchFramePitch(normalized, normalized.referenceInterval), {
+      withFrequency: false,
+    }) || normalized.referenceLabel
+  );
+}
+
+// Where 1/1 sounds in the frame and how it is spelled (display only).
+export function sequencePitchFrameUnison(frame) {
+  return sequencePitchFramePitch(normalizeSequencePitchFrame(frame), "1/1");
+}
+
+export function formatSequencePitchFrameUnison(frame) {
+  return formatSequenceFramePitch(sequencePitchFrameUnison(frame));
+}
+
+// A note's HEJI name with its cents, as on the Key Labels: "♮A4−2". Display only.
+export function formatSequenceHejiNameWithCents(name, midicents, frame) {
+  const normalized = normalizeSequencePitchFrame(frame);
+  const label = normalized
+    ? sequenceHejiLabelWithCents(
+        name,
+        sequenceIntervalCentsFromMidicents(midicents, normalized),
+        normalized,
+      )
+    : null;
+  return label ?? formatSequenceHejiNameForDisplay(name) ?? String(name ?? "");
+}
+
+// Fill a captured note's HEJI name (with octave) from the frame. A canvas label
+// that is already a HEJI spelling is kept when it matches the pitch; scale
+// labels such as "32°" are replaced by the spelling of the note's interval.
+export function captureSequenceNoteHejiName(note, frame) {
+  if (!note) return note;
+  const normalized = normalizeSequencePitchFrame(frame);
+  if (!normalized) return note;
+  // An existing name is kept only if it sounds at the note's pitch in this
+  // frame (it may come from another notation context).
+  if (splitOctaveHejiName(note.hejiName)) {
+    const named = resolveSequenceHejiName(note.hejiName, normalized);
+    const pitch = Number(note.midicents);
+    if (named && Number.isFinite(pitch) && Math.abs(named.midicents - pitch) * 100 <= 0.01) {
+      return note;
+    }
+  }
+  const fromLabel = inferSequenceHejiName(note, normalized);
+  if (fromLabel) return { ...note, hejiName: fromLabel };
+  const scalaInterval = deriveSequenceScalaInterval(note, normalized);
+  const hejiName = resolveSequenceScalaInterval(scalaInterval, normalized)?.hejiName;
+  return hejiName ? { ...note, hejiName } : note;
+}
+
+// The frame summary as labelled parts, so the title bar can set labels apart.
+export function sequencePitchFrameSummaryParts(frame) {
+  const normalized = normalizeSequencePitchFrame(frame);
+  if (!normalized) return [];
+  const unison = formatSequencePitchFrameUnison(normalized);
+  return [
+    {
+      label: "Reference",
+      value: `${sequencePitchFrameReferenceName(normalized)} = ${Number(normalized.referenceFrequency).toLocaleString(undefined, { maximumFractionDigits: 6 })} Hz = ${normalized.referenceInterval}`,
+    },
+    ...(unison ? [{ label: "1/1", value: unison }] : []),
+    { label: "HEJI Anchor", value: `${normalized.hejiAnchorLabel} (0¢)` },
+  ];
+}
+
+export function formatSequencePitchFrameCompact(frame) {
+  return sequencePitchFrameSummaryParts(frame)
+    .map(({ label, value }) => `${label} ${value}`)
+    .join(" | ");
 }
 
 export function buildSequencePitchFrameRegistry(snapshots = [], existingFrames = []) {
@@ -78,9 +222,24 @@ export function buildSequencePitchFrameRegistry(snapshots = [], existingFrames =
   }
   const frames = [];
   const idByKey = new Map();
-  const canonicalSnapshots = (snapshots ?? []).map((snapshot) => {
+  const resolvedFrames = (snapshots ?? []).map((snapshot) => {
     const embedded = normalizeSequencePitchFrame(snapshot?.pitchFrame, snapshot?.pitchFrameId);
-    const resolved = embedded ?? knownById.get(String(snapshot?.pitchFrameId ?? "")) ?? null;
+    return embedded ?? knownById.get(String(snapshot?.pitchFrameId ?? "")) ?? null;
+  });
+  // A frame keeps its requested id unless a different frame already took it.
+  // A replacement id is never one that a later frame requests, so ids stay
+  // unique and recurring frames (A–B–A) keep their own values.
+  const requestedIds = new Set(
+    resolvedFrames.map((frame) => String(frame?.id ?? "").trim()).filter(Boolean),
+  );
+  const usedIds = new Set();
+  const freshId = () => {
+    let counter = 1;
+    while (usedIds.has(`frame-${counter}`) || requestedIds.has(`frame-${counter}`)) counter += 1;
+    return `frame-${counter}`;
+  };
+  const canonicalSnapshots = (snapshots ?? []).map((snapshot, index) => {
+    const resolved = resolvedFrames[index];
     if (!resolved) {
       const { pitchFrame: _pitchFrame, ...rest } = snapshot;
       return rest;
@@ -89,10 +248,8 @@ export function buildSequencePitchFrameRegistry(snapshots = [], existingFrames =
     let id = idByKey.get(key);
     if (!id) {
       const requestedId = String(resolved.id ?? "").trim();
-      id =
-        requestedId && !frames.some((frame) => frame.id === requestedId)
-          ? requestedId
-          : `frame-${frames.length + 1}`;
+      id = requestedId && !usedIds.has(requestedId) ? requestedId : freshId();
+      usedIds.add(id);
       frames.push({ ...resolved, id });
       idByKey.set(key, id);
     }
@@ -115,6 +272,43 @@ export function buildSequencePitchFrameRegistry(snapshots = [], existingFrames =
   return { pitchFrames: frames, snapshots: snapshotsWithScala };
 }
 
+// Names saved before the anchor octave followed the frame were written as if
+// the anchor sounded in octave 4. Shift such a name by the anchor's octave
+// offset when that, and only that, makes it match the note's pitch.
+function shiftedLegacyHejiName(name, midicents, frame, shift) {
+  const parsed = splitOctaveHejiName(name);
+  const pitch = Number(midicents);
+  if (!shift || !parsed || !Number.isFinite(pitch)) return null;
+  const matches = (candidate) => {
+    const resolved = resolveSequenceHejiName(candidate, frame);
+    return resolved && Math.abs(resolved.midicents - pitch) * 100 <= 0.01;
+  };
+  if (matches(name)) return null;
+  const deviation = parsed.hasDeviation
+    ? `${parsed.deviationCents < 0 ? "−" : "+"}${Math.abs(parsed.deviationCents)}`
+    : "";
+  const candidate = `${parsed.spelling}${parsed.octave + shift}${deviation}`;
+  return matches(candidate) ? candidate : null;
+}
+
+function correctLegacyHejiOctave(note, frame, shift) {
+  const hejiName = shiftedLegacyHejiName(note?.hejiName, note?.midicents, frame, shift);
+  const originalHejiName = shiftedLegacyHejiName(
+    note?.originalHejiName,
+    note?.originalMidicents ?? note?.midicents,
+    frame,
+    shift,
+  );
+  if (!hejiName && !originalHejiName) return note;
+  const next = { ...note };
+  if (hejiName) {
+    if (note.displayLabel === note.hejiName) next.displayLabel = hejiName;
+    next.hejiName = hejiName;
+  }
+  if (originalHejiName) next.originalHejiName = originalHejiName;
+  return next;
+}
+
 export function hydrateSequencePitchFrames(snapshots = [], pitchFrames = []) {
   const byId = new Map(
     (pitchFrames ?? [])
@@ -127,15 +321,17 @@ export function hydrateSequencePitchFrames(snapshots = [], pitchFrames = []) {
       normalizeSequencePitchFrame(snapshot?.pitchFrame, snapshot?.pitchFrameId) ??
       byId.get(String(snapshot?.pitchFrameId ?? ""));
     if (!frame) return snapshot;
+    const octaveShift = sequenceAnchorOctave(frame) - 4;
     return {
       ...snapshot,
       pitchFrameId: frame.id,
       pitchFrame: frame,
-      notes: (snapshot.notes ?? []).map((note) =>
-        note?.scalaInterval
+      notes: (snapshot.notes ?? []).map((rawNote) => {
+        const note = correctLegacyHejiOctave(rawNote, frame, octaveShift);
+        return note?.scalaInterval
           ? note
-          : { ...note, scalaInterval: deriveSequenceScalaInterval(note, frame) },
-      ),
+          : { ...note, scalaInterval: deriveSequenceScalaInterval(note, frame) };
+      }),
     };
   });
 }
@@ -169,7 +365,16 @@ export function splitOctaveHejiName(value, { fallbackOctave = null, fallbackName
     const octave = Number(source);
     return fallback && Number.isInteger(octave) ? { ...fallback, octave } : null;
   }
-  const deviationMatch = source.match(/([+\-−]\d+(?:\.\d+)?)¢?$/u);
+  // "E-1" is octave −1, not E with a −1¢ deviation: a deviation needs an
+  // octave before it (or a tempered spelling with a fallback octave).
+  return (
+    splitOctaveHejiSource(source, fallbackOctave, true) ??
+    (/\D-\d+$/u.test(source) ? splitOctaveHejiSource(source, fallbackOctave, false) : null)
+  );
+}
+
+function splitOctaveHejiSource(source, fallbackOctave, allowDeviation) {
+  const deviationMatch = allowDeviation ? source.match(/([+\-−]\d+(?:\.\d+)?)¢?$/u) : null;
   const deviationText = deviationMatch?.[1] ?? "";
   const withoutDeviation = deviationMatch ? source.slice(0, deviationMatch.index) : source;
   const octaveMatch = withoutDeviation.match(/(-?\d+)$/);
@@ -232,7 +437,8 @@ export function resolveSequenceHejiName(value, frame, options = {}) {
     anchorLabel: normalizedFrame.hejiAnchorLabel,
     anchorInterval: normalizedFrame.hejiAnchorInterval,
     deviationCents: parsedName.deviationCents,
-    octave: parsedName.octave,
+    // The calculator places the anchor in octave 4.
+    octave: parsedName.octave - (sequenceAnchorOctave(normalizedFrame) - 4),
   });
   const noteInterval = parseCalculatorInterval(resolved?.interval);
   const referenceInterval = parseCalculatorInterval(normalizedFrame.referenceInterval);
@@ -275,7 +481,7 @@ function sequenceStructureSemitone(structure) {
   return LETTER_SEMITONES[structure?.letter] + (CHROMATIC_SEMITONES[chromatic] ?? 0);
 }
 
-function sequenceOctaveForSpelling(spelling, centsFromAnchor, anchorLabel) {
+function sequenceOctaveForSpelling(spelling, centsFromAnchor, anchorLabel, anchorOctave = 4) {
   const structure = parseHejiToStructure(spelling);
   const anchorStructure = parseHejiToStructure(anchorLabel);
   const semitone = sequenceStructureSemitone(structure);
@@ -287,7 +493,7 @@ function sequenceOctaveForSpelling(spelling, centsFromAnchor, anchorLabel) {
   ) {
     return null;
   }
-  const anchorAbsoluteSemitone = (4 + 1) * 12 + anchorSemitone;
+  const anchorAbsoluteSemitone = (anchorOctave + 1) * 12 + anchorSemitone;
   const octave = Math.round(
     (anchorAbsoluteSemitone + centsFromAnchor / 100 - (12 + semitone)) / 12,
   );
@@ -303,6 +509,31 @@ function formatSequenceDeviation(value) {
   const normalized = Math.abs(Number(value)) < SCALA_PITCH_EPSILON_CENTS ? 0 : Number(value);
   const magnitude = Number(Math.abs(normalized).toFixed(6)).toString();
   return `${normalized < 0 ? "−" : "+"}${magnitude}`;
+}
+
+// Octave of the HEJI anchor where it actually sounds in this frame (the
+// anchor ratio placed against the reference frequency), e.g. A3 at 220 Hz.
+const anchorOctaveCache = new Map();
+
+export function sequenceAnchorOctave(frame) {
+  const normalizedFrame = normalizeSequencePitchFrame(frame);
+  if (!normalizedFrame) return 4;
+  return boundedCacheGet(anchorOctaveCache, sequencePitchFrameKey(normalizedFrame), () =>
+    computeSequenceAnchorOctave(normalizedFrame),
+  );
+}
+
+function computeSequenceAnchorOctave(normalizedFrame) {
+  const anchor = parseCalculatorInterval(normalizedFrame?.hejiAnchorInterval);
+  if (!normalizedFrame || !anchor.valid) return 4;
+  const anchorMidicents = sequenceMidicentsFromIntervalCents(anchor.cents, normalizedFrame);
+  if (!Number.isFinite(anchorMidicents)) return 4;
+  const data = sequenceOctaveForSpelling(
+    normalizedFrame.hejiAnchorLabel,
+    (anchorMidicents - 60) * 100,
+    "*nC",
+  );
+  return Number.isInteger(data?.octave) ? data.octave : 4;
 }
 
 // Canvas labels are pitch classes; sequencer notation also needs the sounded
@@ -323,41 +554,65 @@ export function sequenceHejiNameAtMidicents(label, midicents) {
   }
 }
 
+// JI spelling when the interval is a supported ratio; otherwise (or if the JI
+// spelling fails) a tempered accidental with its cent deviation measured from
+// the HEJI anchor.
+const notationFrameCache = new Map();
+
+function sequenceNotationFrame(normalizedFrame) {
+  return boundedCacheGet(
+    notationFrameCache,
+    `${normalizedFrame.hejiAnchorLabel}|${normalizedFrame.hejiAnchorInterval}`,
+    () =>
+      createReferenceFrame({
+        anchorLabel: normalizedFrame.hejiAnchorLabel,
+        anchorRatio: normalizedFrame.hejiAnchorInterval,
+        anchorOctave: 4,
+      }),
+  );
+}
+
 function sequenceHejiNameFromScalaInterval(resolved, frame) {
   const normalizedFrame = normalizeSequencePitchFrame(frame);
   const anchor = parseCalculatorInterval(normalizedFrame?.hejiAnchorInterval);
   if (!normalizedFrame || !anchor.valid) return null;
-  try {
-    const notationFrame = createReferenceFrame({
-      anchorLabel: normalizedFrame.hejiAnchorLabel,
-      anchorRatio: normalizedFrame.hejiAnchorInterval,
-      anchorOctave: 4,
-    });
-    const rawLabel = spelledHejiLabel(
-      notationFrame,
-      resolved.ratioText ?? null,
-      resolved.cents - anchor.cents,
-      {
-        suppressDeviation: Boolean(resolved.ratioText),
+  const centsFromAnchor = resolved.cents - anchor.cents;
+  const spell = (ratioText) => {
+    try {
+      const notationFrame = sequenceNotationFrame(normalizedFrame);
+      const rawLabel = spelledHejiLabel(notationFrame, ratioText, centsFromAnchor, {
+        suppressDeviation: Boolean(ratioText),
         forceShowZeroDeviation: true,
-      },
-    );
-    const spelling = rawLabel.replace(/[+\-−]\d+(?:\.\d+)?¢?$/u, "");
-    const centsFromAnchor = resolved.cents - anchor.cents;
-    const octaveData = sequenceOctaveForSpelling(
-      spelling,
-      centsFromAnchor,
-      normalizedFrame.hejiAnchorLabel,
-    );
-    if (!octaveData) return null;
-    if (octaveData.structure.useTemperedAccidentals !== true) {
-      return `${spelling}${octaveData.octave}`;
+        temperedOnly: !ratioText,
+      });
+      const spelling = rawLabel.replace(/[+\-−]\d+(?:\.\d+)?¢?$/u, "");
+      const octaveData = sequenceOctaveForSpelling(
+        spelling,
+        centsFromAnchor,
+        normalizedFrame.hejiAnchorLabel,
+        sequenceAnchorOctave(normalizedFrame),
+      );
+      if (!octaveData) return null;
+      if (octaveData.structure.useTemperedAccidentals !== true) {
+        return `${spelling}${octaveData.octave}`;
+      }
+      const deviation = centsFromAnchor - octaveData.relativeTemperedCents;
+      return `${spelling}${octaveData.octave}${formatSequenceDeviation(deviation)}`;
+    } catch {
+      return null;
     }
-    const deviation = centsFromAnchor - octaveData.relativeTemperedCents;
-    return `${spelling}${octaveData.octave}${formatSequenceDeviation(deviation)}`;
-  } catch {
-    return null;
-  }
+  };
+  return (resolved.ratioText ? spell(resolved.ratioText) : null) ?? spell(null);
+}
+
+// Name shown in a HEJI cell: the stored HEJI name, or, for a scale label such
+// as "32°", the spelling derived from the note's pitch in its snapshot frame.
+export function sequenceDisplayHejiName(note, frame) {
+  const stored = note?.hejiName || note?.displayLabel || "";
+  const formatted = formatSequenceHejiNameForDisplay(stored);
+  if (formatted || !frame || note?.displayLabelEdited === true) return formatted ?? stored;
+  const derived = captureSequenceNoteHejiName({ ...note, hejiName: undefined }, frame)?.hejiName;
+  return (derived && formatSequenceHejiNameForDisplay(derived)) || stored;
 }
 
 export function sequenceIntervalCentsFromMidicents(midicents, frame) {

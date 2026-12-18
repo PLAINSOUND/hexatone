@@ -31,6 +31,8 @@ import {
   formatSequenceHejiNameForDisplay,
   formatSequenceScalaInterval,
   resolveSequenceScalaInterval,
+  formatSequenceHejiNameWithCents,
+  sequenceDisplayHejiName,
   splitOctaveHejiName,
 } from "../pitch-frame.js";
 
@@ -167,16 +169,39 @@ const EventRow = ({
     event.perNoteLegatoCandidate === true;
   const kindText = isLegatoContinuation ? "…" : event.kind === "attack" ? "on" : "off";
   const kindClass = `${isSoundingAttack ? " sequencer-event__kind--active" : ""}${event.forceReattack === true && canToggleReattack ? " sequencer-event__kind--forced-reattack" : ""}`;
+  const displayedHejiName = useMemo(
+    () => sequenceDisplayHejiName(event, sourceSnapshot.pitchFrame),
+    [event, sourceSnapshot.pitchFrame],
+  );
+  // With Always Include Cents the idle field also shows the deviation; the
+  // editable value (on focus) is the name alone.
+  const showCents =
+    view.alwaysIncludeCents === true &&
+    sourceSnapshot.pitchFrame != null &&
+    event.displayLabelEdited !== true;
+  const idleHejiName = useMemo(
+    () =>
+      showCents
+        ? formatSequenceHejiNameWithCents(
+            displayedHejiName,
+            event.midicents,
+            sourceSnapshot.pitchFrame,
+          )
+        : displayedHejiName,
+    [displayedHejiName, event.midicents, showCents, sourceSnapshot.pitchFrame],
+  );
   const normalizeNameInput = (eventArg) => {
-    const previousName = event.hejiName || event.displayLabel || "";
+    const previousName = displayedHejiName;
     const fallbackOctave = splitOctaveHejiName(previousName)?.octave ?? 4;
-    eventArg.currentTarget.value =
+    const normalized =
       formatSequenceHejiNameForDisplay(eventArg.currentTarget.value, {
         fallbackOctave,
         fallbackName: previousName,
       }) ??
       formatSequenceHejiNameForDisplay(previousName) ??
       previousName;
+    eventArg.currentTarget.value =
+      showCents && normalized === previousName ? idleHejiName : normalized;
   };
   const resolveNameInput = (eventArg) =>
     editing.updateEventField(sourceSnapshot, noteRef, "displayLabel", eventArg.currentTarget.value);
@@ -500,17 +525,14 @@ const EventRow = ({
         ) : (
           <span class="sequencer-event__content sequencer-event__heji-wrap">
             <input
-              key={`${event.eventId}-displayLabel-${event.hejiName ?? event.displayLabel ?? ""}-${event.displayLabelEdited ? "edited" : "captured"}`}
+              key={`${event.eventId}-displayLabel-${idleHejiName}-${event.displayLabelEdited ? "edited" : "captured"}`}
               type="text"
               class={`sequencer-event__input sequencer-event__heji${event.displayLabelEdited ? " sequencer-event__heji--edited sequencer-event__input--draft sequencer-event__pitch-draft" : ""}`}
-              defaultValue={
-                formatSequenceHejiNameForDisplay(event.hejiName || event.displayLabel || "") ??
-                (event.hejiName || event.displayLabel || "")
-              }
+              defaultValue={idleHejiName}
               aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} name`}
               {...stopProps}
               disabled={editing.snapSequenceToCurrentTuning}
-              onFocus={buildSelectOnFocus({ stop: true, clearCommitted: true })}
+              onFocus={buildSelectOnFocus({ stop: true, clearCommitted: true, setValue: () => displayedHejiName })}
               onKeyDown={(eventArg) => {
                 if (eventArg.key !== "Enter") return;
                 eventArg.preventDefault();
