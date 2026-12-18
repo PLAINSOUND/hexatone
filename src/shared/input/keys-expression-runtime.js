@@ -630,7 +630,10 @@ export function retuneHexFromBase(hex, baseCents, bendOnly = false) {
     hex._inputChannel != null
   ) {
     const channel = hex._inputChannel;
-    const entry = this.state.activeMidiByChannel.get(channel) ?? { hex, baseCents };
+    // Channel Per Row can hold several notes. Only the channel's current
+    // voice owns the shared entry; retune other notes on their own base.
+    const current = this.state.activeMidiByChannel.get(channel);
+    const entry = current?.hex === hex ? current : { hex, baseCents };
     entry.baseCents = baseCents;
     this._applyMpePitchBend(entry, channel, this._mpeInputBendByChannel.get(channel) ?? 8192);
     return;

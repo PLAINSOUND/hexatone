@@ -222,17 +222,17 @@ class Keys {
       hakenRasterFilter: controllerDegreeFilter(settings, "hakenaudio").filter,
       hakenApplyRasterInPitchBending: settings.hakenaudio_apply_raster_in_pitch_bending ?? false,
       hakenShapeXGlideToRaster: settings.hakenaudio_shape_x_glide_to_raster ?? false,
-      pressureMode: settings.pressure_to_recent && !settings.midiin_mpe_input ? "recency" : "all",
+      // This fallback has MPE input off, so Most Recent Note pressure applies.
+      pressureMode: settings.pressure_to_recent ? "recency" : "all",
       pressureFadeTime: settings.pressure_fade_time ?? 100,
       wheelToRecent: settings.wheel_to_recent,
       wheelPortamento: settings.wheel_portamento ?? true,
       wheelPortamentoTime: settings.wheel_portamento_time ?? 60,
-      // wheelRange and bendRange both use midiin_bend_range — unified with Pitch Bend Interval UI.
+      // wheelRange and bendRange both use midiin_bend_range — set by the Pitch Bending Interval field.
       wheelRange: settings.midiin_bend_range ?? "28/27",
       wheelSemitones: settings.midi_wheel_semitones ?? 2,
-      // Pitch bend range for incoming hardware controller bend messages.
-      // Applies to MPE per-note bend and single-channel pitch wheel.
-      // Must match the range configured on the hardware device.
+      // The musical interval at full bend for per-channel input. App passes
+      // null for MPE without Custom Pitch Bending Interval (hardware range).
       bendRange: settings.midiin_bend_range ?? "28/27",
       bypassBend: !!settings.midiin_bend_bypass,
     };

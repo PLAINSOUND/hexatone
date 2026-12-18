@@ -102,11 +102,10 @@ import { useSoundRecall, useSoundSession } from "./shared/audio/use-sound-sessio
 import useSettingsChange from "./shared/workspace/use-settings-change.js";
 import sessionDefaults from "./shared/persistence/session-defaults.js";
 import {
-  controllerRequiresMpeInput,
   linnstrumentBypassAllocation,
+  resolveMpeInputEnabled,
   detectController,
   getControllerById,
-  getControllerMpeInputPolicy,
 } from "./shared/controllers/registry.js";
 import Credits from "./credits.js";
 import LoadingIcon from "./loading-icon.jsx";
@@ -4939,13 +4938,10 @@ const App = () => {
     !settings.midi_passthrough &&
     !!settings.midiin_device &&
     settings.midiin_device !== "OFF";
-  // In LinnStrument 2D mode channels carry pad rows, so MPE input does not apply.
   const bypassAllocation = linnstrumentBypassAllocation(inputController, settings);
-  const effectiveMpeInput = bypassAllocation
-    ? bypassAllocation === "channel_per_note"
-    : !linnstrumentUserFirmwareEligible &&
-      (controllerRequiresMpeInput(inputController) ||
-        (getControllerMpeInputPolicy(inputController) !== "never" && !!settings.midiin_mpe_input));
+  const effectiveMpeInput = resolveMpeInputEnabled(inputController, settings, {
+    userFirmwareEligible: linnstrumentUserFirmwareEligible,
+  });
   const linnstrumentBypassNonMpe = !!bypassAllocation && !effectiveMpeInput &&
     !!settings.midiin_device && settings.midiin_device !== "OFF";
   const linnstrumentBypassChannelPerRow =

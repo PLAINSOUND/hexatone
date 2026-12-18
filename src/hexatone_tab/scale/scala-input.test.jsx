@@ -10,11 +10,11 @@ describe("ScalaInput", () => {
         value="64/63"
         context="interval"
         onChange={onChange}
-        aria-label="Pitch Bend Interval (Scala)"
+        aria-label="Pitch Bending Interval (ratio/cents)"
       />,
     );
 
-    const input = screen.getByLabelText("Pitch Bend Interval (Scala)");
+    const input = screen.getByLabelText("Pitch Bending Interval (ratio/cents)");
     fireEvent.input(input, { target: { value: "4" } });
     fireEvent.blur(input);
 
@@ -61,11 +61,11 @@ describe("ScalaInput", () => {
         context="interval"
         allowNegative
         onChange={onChange}
-        aria-label="Pitch Bend Interval (Scala)"
+        aria-label="Pitch Bending Interval (ratio/cents)"
       />,
     );
 
-    const input = screen.getByLabelText("Pitch Bend Interval (Scala)");
+    const input = screen.getByLabelText("Pitch Bending Interval (ratio/cents)");
     fireEvent.input(input, { target: { value: "-28/27" } });
 
     expect(input.style.border).not.toContain("c0392b");

@@ -232,6 +232,7 @@ vi.mock("./shared/controllers/linnstrument-user-firmware.js", () => ({
 }));
 vi.mock("./shared/controllers/registry.js", async importOriginal => ({
   linnstrumentBypassAllocation: (await importOriginal()).linnstrumentBypassAllocation,
+  resolveMpeInputEnabled: (await importOriginal()).resolveMpeInputEnabled,
   detectController: () => mockDetectedController,
   getControllerById: () => mockControllerById,
   getControllerMpeInputPolicy: (controller) => controller?.mpeInputPolicy ?? "never",
@@ -973,13 +974,14 @@ describe("App input runtime", () => {
     },
   );
 
-  it("keeps configured wheel semitones and forces standard wheel mode for LinnStrument bypass with MPE input off", async () => {
+  it.each(["single_channel", "channel_per_row"])("routes LinnStrument bypass by allocation %s despite a stale MPE flag", async allocation => {
     Object.assign(settings, {
       midiin_device: "input-1",
       midiin_controller_override: "auto",
       midiin_mapping_target: "hex_layout",
       midi_passthrough: true,
-      midiin_mpe_input: false,
+      midiin_mpe_input: true,
+      linnstrument_channel_allocation: allocation,
       midi_wheel_semitones: 12,
       wheel_to_recent: true,
     });
@@ -997,8 +999,14 @@ describe("App input runtime", () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByTestId("keyboard")).not.toBeNull());
-    expect(lastKeyboardProps.inputRuntime.wheelSemitones).toBe(12);
-    expect(lastKeyboardProps.inputRuntime.wheelToRecent).toBe(false);
+    expect(lastKeyboardProps.inputRuntime).toMatchObject({
+      mpeInput: false,
+      wheelSemitones: 12,
+      wheelToRecent: false,
+      wheelUsesInterval: allocation === "single_channel",
+      perChannelPitchBend: allocation === "channel_per_row",
+      perChannelExpression: allocation === "channel_per_row",
+    });
   });
 
   it.each([false, true])("uses the LinnStrument hardware range unless custom is enabled (%s)", async custom => {

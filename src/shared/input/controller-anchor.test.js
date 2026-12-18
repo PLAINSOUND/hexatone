@@ -422,6 +422,22 @@ describe("loadAnchorSettingsUpdate", () => {
     expect(update).not.toHaveProperty("lumatone_center_channel");
   });
 
+  it("keeps an interval saved before Custom Pitch Bending Interval existed", () => {
+    const exquis = getControllerById("exquis");
+    expect(loadControllerPrefs(exquis).midiin_custom_bend_interval).toBe(false);
+    localStorage.setItem("exquis_midiin_bend_range", "9/8");
+    expect(loadControllerPrefs(exquis)).toMatchObject({ midiin_bend_range: "9/8", midiin_custom_bend_interval: true });
+    // An explicit choice wins, and the default interval is not a choice.
+    localStorage.setItem("exquis_midiin_custom_bend_interval", "false");
+    expect(loadControllerPrefs(exquis).midiin_custom_bend_interval).toBe(false);
+    localStorage.clear();
+    localStorage.setItem("exquis_midiin_bend_range", "28/27");
+    expect(loadControllerPrefs(exquis).midiin_custom_bend_interval).toBe(false);
+    // Controllers without MPE input never need it.
+    localStorage.setItem("generic_midiin_bend_range", "9/8");
+    expect(loadControllerPrefs(GENERIC).midiin_custom_bend_interval).toBe(false);
+  });
+
   it("loads LinnStrument's own MPE zone rather than keeping another controller's", () => {
     const update = loadAnchorSettingsUpdate(getControllerById("linnstrument"), { midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 8 });
     expect(update).toMatchObject({ midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });

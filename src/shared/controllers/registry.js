@@ -1118,6 +1118,18 @@ export function linnstrumentBypassAllocation(controller, settings) {
   return settings.linnstrument_channel_allocation ?? "channel_per_note";
 }
 
+// Whether MIDI In plays as MPE. LinnStrument bypass follows its channel
+// allocation; LinnStrument 2D (User Firmware) never does, since its channels
+// carry pad rows. Otherwise the controller's policy and Enable MPE Input decide.
+export function resolveMpeInputEnabled(controller, settings, {
+  userFirmwareEligible = false, policy = getControllerMpeInputPolicy(controller),
+} = {}) {
+  const allocation = linnstrumentBypassAllocation(controller, settings);
+  if (allocation) return allocation === "channel_per_note";
+  if (userFirmwareEligible) return false;
+  return policy === "always" || (policy !== "never" && !!settings.midiin_mpe_input);
+}
+
 export function controllerRequiresMpeInput(controller) {
   return getControllerMpeInputPolicy(controller) === "always";
 }

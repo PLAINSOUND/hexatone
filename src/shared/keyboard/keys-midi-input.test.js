@@ -512,6 +512,22 @@ describe("Keys MIDI input integration", () => {
     } finally { keys.deconstruct(); }
   });
 
+  it("retunes the intended note when two LinnStrument notes share a bent row", () => {
+    const { listeners, keys, offset } = wheelSetup({
+      layoutMode: "sequential", perChannelExpression: true, perChannelPitchBend: true, bendRange: "1600.",
+    }, { midiin_controller_override: "linnstrument", midi_passthrough: true });
+    try {
+      listeners.noteon(makeMidiEvent(60, 2));
+      listeners.noteon(makeMidiEvent(64, 2));
+      listeners.pitchbend(makePitchBendEvent(half, 2));
+      for (const note of [60, 64]) {
+        const hex = keys.state.activeMidi.get(note + 128);
+        keys._retuneHexFromBase(hex, hex._baseCents + 25);
+        expect(offset(note, 2)).toBeCloseTo(800);
+      }
+    } finally { keys.deconstruct(); }
+  });
+
   it("rejects LinnStrument lift spikes per row without delaying pre-bends or ordinary glides", () => {
     const { listeners, keys, offset } = wheelSetup({
       layoutMode: "sequential", perChannelExpression: true, perChannelPitchBend: true, bendRange: "1600.",

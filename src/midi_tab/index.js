@@ -7,8 +7,8 @@
 import PropTypes from "prop-types";
 import { useState } from "preact/hooks";
 import {
-  controllerRequiresMpeInput,
   linnstrumentBypassAllocation,
+  resolveMpeInputEnabled,
   detectController,
   getControllerMpeInputPolicy,
   getControllerById,
@@ -73,8 +73,6 @@ const MIDIio = (props) => {
   const controllerOverrideId = props.settings.midiin_controller_override || "auto";
   // Detect 2D controller (null when device is disconnected or unrecognised).
   const detectedController = detectController(deviceName);
-  const autoUnknownController =
-    controllerOverrideId === "auto" && !!connectedDevice && !detectedController;
   const ctrl = resolveControllerDisplay(controllerOverrideId, detectedController, connectedDevice);
   const resendAnchor = (update) => {
     const keys = props.keysRef?.current;
@@ -98,7 +96,9 @@ const MIDIio = (props) => {
       resendAnchor({ midiin_anchor_note: value });
     }
   };
-  const mpeInputPolicy = autoUnknownController ? "optional" : getControllerMpeInputPolicy(ctrl);
+  // An unrecognised device plays as Generic Keyboard, which has no MPE input:
+  // an MPE controller Hexatone does not recognise is set to Generic MPE.
+  const mpeInputPolicy = getControllerMpeInputPolicy(ctrl);
   const tonalPlexus41Mode =
     ctrl?.id === "tonalplexus" && getTonalPlexusInputMode(props.settings) === "blocks_41";
   const tonalPlexus205Mode =
@@ -169,13 +169,10 @@ const MIDIio = (props) => {
     midiPassthrough: !!props.settings.midi_passthrough,
     midiinDevice: props.settings.midiin_device,
   });
-  // In LinnStrument 2D mode channels carry pad rows, so MPE input does not apply.
   const bypassAllocation = linnstrumentBypassAllocation(ctrl, props.settings);
-  const mpeInputEnabled = bypassAllocation
-    ? bypassAllocation === "channel_per_note"
-    : !linnstrumentUserFirmwareEligible &&
-      (controllerRequiresMpeInput(ctrl) ||
-        (mpeInputPolicy !== "never" && !!props.settings.midiin_mpe_input));
+  const mpeInputEnabled = resolveMpeInputEnabled(ctrl, props.settings, {
+    userFirmwareEligible: linnstrumentUserFirmwareEligible, policy: mpeInputPolicy,
+  });
   const linnstrumentChannelAllocation = bypassAllocation ??
     (mpeInputEnabled ? "channel_per_note" : "single_channel");
   const showChannelTransposeLinnstrumentOverride =
@@ -257,45 +254,12 @@ const MIDIio = (props) => {
         );
   const configurableMpeDefaultLo = configurableMpeMemberChannelBounds?.defaultLo ?? 2;
   const configurableMpeDefaultHi = configurableMpeMemberChannelBounds?.defaultHi ?? 8;
-  const LINN_BEND_RANGE_SINGLE_DEFAULT = "1/1";
-  const LINN_BEND_RANGE_MULTI_DEFAULT = "28/27";
-  const seedLinnstrumentBendRange = (target) => {
-    const current = props.settings.midiin_bend_range;
-    if (target === LINN_BEND_RANGE_SINGLE_DEFAULT) {
-      if (!current || current === LINN_BEND_RANGE_MULTI_DEFAULT) {
-        props.onChange("midiin_bend_range", LINN_BEND_RANGE_SINGLE_DEFAULT);
-      }
-      return;
-    }
-    if (!current || current === LINN_BEND_RANGE_SINGLE_DEFAULT) {
-      props.onChange("midiin_bend_range", LINN_BEND_RANGE_MULTI_DEFAULT);
-    }
-  };
-  // Channel Per Note. The MPE zone is LinnStrument's own (manager Off, 1–16
-  // until the player changes it). Entering bypass from 2D loads bypass's own
-  // saved bend interval, so only an allocation change seeds it.
-  const applyLinnstrumentMpeDefaults = ({ seedBend = true } = {}) => {
-    if (seedBend) seedLinnstrumentBendRange(LINN_BEND_RANGE_MULTI_DEFAULT);
-  };
-  // Bypass without MPE never routes the wheel to the most recent note (the
-  // input runtime overrides it), so the shared Pitch Wheel setting is left as is.
-  const applyLinnstrumentBypassNonMpeDefaults = ({ seedBend = true } = {}) => {
+  // The bypass profile owns the interval across all three allocations.
+  const resetLinnstrumentChannelTranspose = () => {
     props.onChange("midiin_steps_per_channel", 0);
     sessionStorage.setItem("midiin_steps_per_channel", "0");
     props.onChange("midiin_channel_legacy", false);
     sessionStorage.setItem("midiin_channel_legacy", "false");
-    if (seedBend) seedLinnstrumentBendRange(LINN_BEND_RANGE_SINGLE_DEFAULT);
-  };
-  const applyLinnstrumentBypassRowDefaults = () => {
-    props.onChange("midiin_steps_per_channel", 0);
-    sessionStorage.setItem("midiin_steps_per_channel", "0");
-    props.onChange("midiin_channel_legacy", false);
-    sessionStorage.setItem("midiin_channel_legacy", "false");
-    if (!Number.isFinite(props.settings.midiin_anchor_channel)) {
-      props.onChange("midiin_anchor_channel", 1);
-      sessionStorage.setItem("midiin_anchor_channel", "1");
-    }
-    seedLinnstrumentBendRange(LINN_BEND_RANGE_MULTI_DEFAULT);
   };
   const applyConfigurableMpeDefaults = () => {
     const currentLo = props.settings.midiin_mpe_lo_ch;
@@ -324,15 +288,11 @@ const MIDIio = (props) => {
     saveControllerPref(mpeInputPrefsController, "midiin_mpe_input", mpeEnabled, props.settings, {
       midiin_mpe_input: mpeEnabled,
     });
-    if (nextMode === "single_channel") {
-      applyLinnstrumentBypassNonMpeDefaults();
-      return;
+    if (!mpeEnabled) resetLinnstrumentChannelTranspose();
+    if (nextMode === "channel_per_row" && !Number.isFinite(props.settings.midiin_anchor_channel)) {
+      props.onChange("midiin_anchor_channel", 1);
+      sessionStorage.setItem("midiin_anchor_channel", "1");
     }
-    if (nextMode === "channel_per_row") {
-      applyLinnstrumentBypassRowDefaults();
-      return;
-    }
-    applyLinnstrumentMpeDefaults();
   };
 
   // mpeSetupOpen removed — MPE options are shown flat when MPE is enabled.
@@ -467,11 +427,7 @@ const MIDIio = (props) => {
                     if (linnstrumentUserFirmwareEligible && e.target.checked) {
                       deactivateLinnstrumentUserFirmwareNow();
                     }
-                    // MPE input is off in 2D, so read the saved choice for bypass.
-                    if (ctrl?.id === "linnstrument" && checked) {
-                      if (props.settings.midiin_mpe_input) applyLinnstrumentMpeDefaults({ seedBend: false });
-                      else applyLinnstrumentBypassNonMpeDefaults({ seedBend: false });
-                    }
+                    if (isLinnstrument && checked) resetLinnstrumentChannelTranspose();
                     if (ctrl?.id === "lumatone" && e.target.checked) {
                       // The generated bypass layout encodes equave
                       // shifts in channels 1–16, so receive that map
@@ -953,11 +909,12 @@ const MIDIio = (props) => {
           )}
 
           {/* ── Pitch Bending Interval ───────────────────────────────────────────
-              Form A (Scala): LinnStrument non-MPE, custom MPE, or wheel-to-recent.
-                midiin_bend_range — ±full deflection maps to this interval.
-                Set hardware to max range (e.g. Exquis encoder2=48) for resolution.
-              Form B (12edo semitones): MPE off AND wheel-to-recent off AND not LinnStrument.
-                midi_wheel_semitones — raw PB passthrough; sample synth retuned directly.
+              Ratio/cents (midiin_bend_range, ±full deflection maps to it):
+                LinnStrument Single Channel and Channel Per Row, Pitch Wheel →
+                Most Recent Note, and MPE with Custom Pitch Bending Interval
+                (MpeBendSettings). Set hardware to max range for resolution.
+              12edo semitones (midi_wheel_semitones): MPE off, wheel-to-recent
+                off, not LinnStrument; raw PB passthrough.
               See claude-context/midi-input-ux.md for full spec. */}
           {isLinnstrument && (
             <LinnstrumentSettings

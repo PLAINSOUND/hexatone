@@ -46,6 +46,8 @@ import {
   getControllerMpeInputPolicy,
 } from "../controllers/registry.js";
 
+const BEND_RANGE_DEFAULT = PER_CONTROLLER_ENTRIES.find(entry => entry.key === "midiin_bend_range")?.default;
+
 const MODE_SCOPED_URL_PREFS = [
   {
     key: "midi_passthrough",
@@ -198,6 +200,7 @@ function parseLocalValue(raw, type) {
  */
 export function loadControllerPrefs(controller, settings = null, { preferStored = true } = {}) {
   const update = {};
+  const stored = new Set();
   const modeKey = getControllerMode(controller, settings, null, { preferStored });
 
   for (const entry of [...PER_CONTROLLER_ENTRIES, ...MODE_SCOPED_URL_PREFS]) {
@@ -211,6 +214,7 @@ export function loadControllerPrefs(controller, settings = null, { preferStored 
       update[entry.key] = forcedValue;
     } else if (raw !== null) {
       update[entry.key] = parseLocalValue(raw, entry.type);
+      stored.add(entry.key);
     } else {
       const modeDefault = getModeDefault(controller, modeKey, entry.key);
       // First-connect fallbacks: use device capability rather than registry default
@@ -233,6 +237,13 @@ export function loadControllerPrefs(controller, settings = null, { preferStored 
     if (forcedValue !== undefined) {
       update[entry.key] = forcedValue;
     }
+  }
+  // Before Custom Pitch Bending Interval existed, MPE bends always used the
+  // saved interval. A player who set one keeps it until they untick Custom.
+  if (!stored.has("midiin_custom_bend_interval") && stored.has("midiin_bend_range") &&
+      getControllerMpeInputPolicy(controller) !== "never" &&
+      update.midiin_bend_range !== BEND_RANGE_DEFAULT) {
+    update.midiin_custom_bend_interval = true;
   }
 
   for (const entry of CROSS_CONTROLLER_ENTRIES) {

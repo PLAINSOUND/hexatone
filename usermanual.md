@@ -570,9 +570,9 @@ Input Mode has two settings:
 - `MIDI to Hex Layout` treats the controller as a surface where position matters: consecutive MIDI notes play successive scale degrees
 - `MIDI to Nearest Scale Degree` treats incoming pitch, with MPE X, as material to map onto the scale, always taking the nearest degree however far it is
 
-Input Mode is remembered per controller. 2D controllers default to MIDI to Hex Layout; Haken Continuum (1D pitch glissando) defaults to MIDI to Nearest Scale Degree. Each controller also keeps its own pitch bend and wheel settings: Pitch Bending Interval, MPE Pitch Bend Range, Bypass Bend, the MPE member channels and manager channel, Channel Pressure → Most Recent Note and its Pressure Fade, Pitch Wheel → Most Recent Note, the handoff portamento and its time, and the Pitch Wheel Range. On controllers with separate modes, such as LinnStrument 2D and bypass, each mode keeps its own values. A keyboard Hexatone does not recognise uses the Generic Keyboard settings.
+Input Mode is remembered per controller. 2D controllers default to MIDI to Hex Layout; Haken Continuum (1D pitch glissando) defaults to MIDI to Nearest Scale Degree. Each controller also keeps its own pitch bend and wheel settings: Pitch Bending Interval, MPE Pitch Bend Range, Bypass Bend, the MPE member channels and manager channel, Channel Pressure → Most Recent Note and its Pressure Fade, Pitch Wheel → Most Recent Note, the handoff portamento and its time, and the Pitch Wheel Range. On controllers with separate modes, such as LinnStrument 2D and bypass, each mode keeps its own values. A keyboard Hexatone does not recognise plays as Generic Keyboard, without MPE input; for an MPE controller it does not recognise, choose `Generic MPE` under `Controller Geometry`.
 
-Set `MPE Pitch Bend Range` to match your controller in semitones. At 48, a quarter of the positive bend range raises the pitch by 12 semitones. For a different musical span, enable `Custom Pitch Bending Interval` and enter a ratio or cents value. Nearest Scale Degree still uses the hardware range to identify the starting note. A range of 0 disables both ordinary and custom bends. Continuum uses its own glide controls.
+Set `MPE Pitch Bend Range` to match your controller in semitones. At 48, a quarter of the positive bend range raises the pitch by 12 semitones. For a different musical span, enable `Custom Pitch Bending Interval` and enter a ratio or cents value. A controller that already had its own interval saved starts with this option on. Nearest Scale Degree still uses the hardware range to identify the starting note. A range of 0 disables both ordinary and custom bends. Continuum uses its own glide controls.
 
 ### Controllers
 
@@ -616,7 +616,9 @@ With LinnStrument 2D geometry bypassed, `X Spike Reduction` filters isolated pit
 
 LinnStrument User Firmware mode adds `Row Glide Shaping`, `X Spike Reduction`, and `X Input Smoothing` to steady expressive pitch input under light pressure. Spike reduction preserves full 14-bit X resolution at every setting. With row glide following scale/geometry, each note starts at the pitch where the finger lands: Hexatone waits for the pad's first finger position, which the LinnStrument sends about 4 ms after the note, and starts the note at the pad centre if none arrives within 15 ms.
 
-In sequential (bypass) mode with `Enable MPE Input`, MIDI In accepts notes on every channel by default (`Manager Channel` Off, members 1–16), so the LinnStrument plays whatever its own MIDI settings are. A zone you set yourself is kept. MIDI In’s `Manager Channel` is separate from the MPE output’s.
+In sequential (bypass) mode, `Channel Allocation` controls MPE automatically. The default `Channel Per Note (MPE)` uses a 48-semitone hardware range and a custom 1600-cent interval. Uncheck `Custom Pitch Bending Interval` to follow the hardware range directly. Single Channel and Channel Per Row turn MPE off.
+
+With Channel Per Note selected, MIDI In accepts notes on every channel by default (`Manager Channel` Off, members 1–16), so the LinnStrument plays whatever its own MIDI settings are. A zone you set yourself is kept. MIDI In’s `Manager Channel` is separate from the MPE output’s.
 
 ### Exquis
 

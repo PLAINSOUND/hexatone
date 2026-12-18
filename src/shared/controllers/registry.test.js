@@ -5,6 +5,8 @@ import {
   controllerSupportsOptionalMpeInput,
   detectController,
   getControllerMpeInputPolicy,
+  getControllerById,
+  resolveMpeInputEnabled,
   normalizeTonalPlexus41Input,
   normalizeTonalPlexus41InputWithSettings,
   normalizeTonalPlexus205Degree,
@@ -285,5 +287,21 @@ describe("controller registry", () => {
     expect(tonalPlexus.resolveScaleInputPitchCents(9, 7, settings)).toBe(500);
     expect(tonalPlexus.resolveScaleInputPitchCents(7, 7, settings)).toBe(-700);
     expect(tonalPlexus.resolveScaleInputPitchCents(11, 7, settings)).toBe(1700);
+  });
+});
+
+describe("resolveMpeInputEnabled", () => {
+  const linn = getControllerById("linnstrument");
+  it("follows the LinnStrument bypass allocation, not a stale Enable MPE Input", () => {
+    const bypass = { midi_passthrough: true, midiin_mapping_target: "hex_layout" };
+    expect(resolveMpeInputEnabled(linn, { ...bypass, linnstrument_channel_allocation: "single_channel", midiin_mpe_input: true })).toBe(false);
+    expect(resolveMpeInputEnabled(linn, { ...bypass, linnstrument_channel_allocation: "channel_per_note", midiin_mpe_input: false })).toBe(true);
+  });
+  it("is off in LinnStrument 2D and follows each controller's policy otherwise", () => {
+    expect(resolveMpeInputEnabled(linn, { midi_passthrough: false, midiin_mpe_input: true }, { userFirmwareEligible: true })).toBe(false);
+    expect(resolveMpeInputEnabled(getControllerById("generic"), { midiin_mpe_input: true })).toBe(false);
+    expect(resolveMpeInputEnabled(getControllerById("generic"), { midiin_mpe_input: true }, { policy: "optional" })).toBe(true);
+    expect(resolveMpeInputEnabled(getControllerById("exquis"), { midiin_mpe_input: false })).toBe(false);
+    expect(resolveMpeInputEnabled(getControllerById("exquis"), { midiin_mpe_input: true })).toBe(true);
   });
 });

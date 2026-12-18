@@ -468,28 +468,18 @@ describe("MIDIio LinnStrument controller selection", () => {
     expect(props.onChange).toHaveBeenCalledWith("hakenaudio_glide_flip_cc", 67);
   });
 
-  it("offers manager and member channel controls for undetected controllers when MPE input is enabled", () => {
-    const props = makeProps({
-      midiin_controller_override: "auto",
-      midiin_mpe_input: true,
-    });
+  it("plays an unrecognised device as Generic Keyboard, without MPE input", () => {
+    const props = makeProps({ midiin_controller_override: "auto", midiin_mpe_input: true });
     props.midi = {
       inputs: new Map([["input-1", { id: "input-1", name: "USB MIDI Interface" }]]),
       outputs: new Map(),
     };
-
     render(<MIDIio {...props} />);
-
-    expect(screen.getByLabelText("Manager Channel")).toBeTruthy();
-    const memberSelects = screen.getAllByLabelText(/Member Channel/);
-    expect(memberSelects).toHaveLength(2);
-    expect(screen.getByDisplayValue("Channel 1")).toBeTruthy();
-    expect(screen.getByDisplayValue("2")).toBeTruthy();
-    expect(screen.getByDisplayValue("8")).toBeTruthy();
-    expect(screen.getByLabelText("MPE Pitch Bend Range")).toBeTruthy();
-    expect(screen.getByDisplayValue("48")).toBeTruthy();
-    expect(screen.getByText(/Anchor Key → Central Degree/)).toBeTruthy();
-    expect(screen.queryByTitle("Single-channel controller (ch 1)")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Enable MPE Input" })).toBeNull();
+    expect(screen.queryByLabelText("Manager Channel")).toBeNull();
+    expect(screen.queryByLabelText("MPE Pitch Bend Range")).toBeNull();
+    // A stale MPE flag does not hide Generic Keyboard's own options.
+    expect(screen.getByRole("checkbox", { name: "Channel Pressure → Most Recent Note" })).toBeTruthy();
   });
 
   it("shows Pitch Wheel → Most Recent Note with the unknown-controller options when MPE input is off", () => {
@@ -524,44 +514,6 @@ describe("MIDIio LinnStrument controller selection", () => {
 
     expect(label?.classList.contains("center-degree-row")).toBe(true);
     expect(label?.classList.contains("center-degree-label")).toBe(true);
-  });
-
-  it("hides the unknown-controller anchor channel field when MPE input is enabled in MIDI to Hex Layout", () => {
-    const props = makeProps({
-      midiin_controller_override: "auto",
-      midiin_mapping_target: "hex_layout",
-      midiin_mpe_input: true,
-    });
-    props.midi = {
-      inputs: new Map([["input-1", { id: "input-1", name: "USB MIDI Interface" }]]),
-      outputs: new Map(),
-    };
-
-    render(<MIDIio {...props} />);
-
-    expect(
-      screen.queryByTitle("MIDI channel of anchor note (other channels shift by stepsPerChannel)"),
-    ).toBeNull();
-  });
-
-  it("reseeds unknown-controller MPE defaults to member channels 2-8 when enabling from the generic 2-15 session default", () => {
-    const props = makeProps({
-      midiin_controller_override: "auto",
-      midiin_mpe_input: false,
-      midiin_mpe_lo_ch: 2,
-      midiin_mpe_hi_ch: 15,
-    });
-    props.midi = {
-      inputs: new Map([["input-1", { id: "input-1", name: "USB MIDI Interface" }]]),
-      outputs: new Map(),
-    };
-
-    render(<MIDIio {...props} />);
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Enable MPE Input" }));
-
-    expect(props.onChange).toHaveBeenCalledWith("midiin_mpe_input", true);
-    expect(props.onChange).toHaveBeenCalledWith("midiin_mpe_hi_ch", 8);
   });
 
   it("keeps Controller Geometry visible in nearest-scale input mode", () => {
@@ -955,6 +907,19 @@ it("leaves Pitch Wheel → Most Recent Note alone when LinnStrument enters bypas
   expect(props.onChange).toHaveBeenCalledWith("midiin_channel_legacy", false);
   expect(props.onChange).not.toHaveBeenCalledWith("wheel_to_recent", expect.anything());
   expect(sessionStorage.getItem("wheel_to_recent")).not.toBe("false");
+});
+
+it.each([
+  ["channel_per_note", "single_channel", "28/27"],
+  ["single_channel", "channel_per_row", "1/1"],
+  ["single_channel", "channel_per_note", "1/1"],
+])("preserves the LinnStrument interval when switching %s to %s", (from, to, interval) => {
+  const props = makeProps({ midiin_controller_override: "linnstrument", midi_passthrough: true,
+    linnstrument_channel_allocation: from, midiin_bend_range: interval });
+  render(<MIDIio {...props} />);
+  fireEvent.change(screen.getByLabelText("Channel Allocation"), { target: { value: to } });
+  expect(props.onChange).toHaveBeenCalledWith("linnstrument_channel_allocation", to);
+  expect(props.onChange).not.toHaveBeenCalledWith("midiin_bend_range", expect.anything());
 });
 
 it("leaves the bend interval to bypass's own saved value when LinnStrument enters bypass", () => {

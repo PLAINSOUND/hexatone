@@ -66,6 +66,7 @@ import {
   oscOutputConfig,
   mpeOutputConfig,
   fluidSynthOutputConfig,
+  fluidSynthPitchBendRange,
 } from "./output-config.js";
 
 // Backend teardown must not prevent graph replacement, unmount cleanup or MIDI
@@ -969,6 +970,9 @@ const useSynthWiring = (
   // Candidate requests own pending work, lifecycle helpers own cache teardown,
   // and completeOutputBuild guards publication. Runs only after app readiness.
 
+  // Only the FluidSynth headroom the bend settings produce rebuilds outputs:
+  // typing an interval within it changes nothing here.
+  const fluidPitchBendRange = fluidSynthPitchBendRange(settings);
   useEffect(() => {
     if (!ready) return;
     setEngineStartupErrors([]);
@@ -1584,8 +1588,7 @@ const useSynthWiring = (
     settings.midi_mapping,
     settings.midi_velocity,
     settings.midi_wheel_semitones,
-    settings.midiin_scale_bend_range,
-    settings.midiin_bend_range,
+    fluidPitchBendRange,
     settings.device_id,
     settings.tuning_map_number,
     settings.output_dsf,
