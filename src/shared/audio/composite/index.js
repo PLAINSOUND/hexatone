@@ -10,8 +10,27 @@ import { stopRetiredSuperSonicOutputs } from "../supersonic/transport.js";
 import { PATCH_FADE_MS, stopFadingOutputToggles } from "../output-toggle.js";
 
 import { outputAttackGroup } from "../../midi/output-transaction.js";
+import { errorLog } from "../../../debug/logging.js";
 import { engineTimingDelays } from "../engine-timing.js";
 import { expressionToMidi, MIDI_EXPRESSION_14_MAX, hasSnapshotPressure, readSnapshotExpression, snapshotMidiExpression } from "../../../sequencer_tab/snapshot-expression.js";
+
+// One failing output (a disconnected MIDI port throws on send) must not keep
+// the others from their attack, release or panic. Each failure is reported
+// once, not on every expression message.
+const reportedFailures = new Set();
+function reportOutputFailure(error) {
+  const key = `${error?.name}:${error?.message}`;
+  if (reportedFailures.has(key)) return;
+  if (reportedFailures.size >= 64) reportedFailures.clear();
+  reportedFailures.add(key);
+  errorLog("Hexatone output failed; other outputs continue", error);
+}
+function isolatedEach(items, action) {
+  items.forEach((item, index) => {
+    try { action(item, index); }
+    catch (error) { reportOutputFailure(error); }
+  });
+}
 
 const expressionStateBySynths = new WeakMap();
 const pitchReferenceBySynth = new WeakMap();
@@ -83,9 +102,13 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
   },
 
   makeHex: (...args) => {
-    let hexSynths = [...synths];
+    const created = [];
+    isolatedEach(synths, (s) => {
+      created.push([s, s.makeHex(...snapshotArgs(s, args, args[11]?.absoluteMidicents))]);
+    });
+    let hexSynths = created.map(([s]) => s);
     const hexPitchReferences = hexSynths.map((s) => pitchReferenceBySynth.get(s));
-    const hexes = hexSynths.map((s) => s.makeHex(...snapshotArgs(s, args, args[11]?.absoluteMidicents)));
+    const hexes = created.map(([, hex]) => hex);
     const firstHex = hexes[0] ?? {
       coords: args[0] ?? null,
       cents: Number(args[1]) || 0,
@@ -290,7 +313,7 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         this._attackGroup = outputAttackGroup();
         const delays = engineTimingDelays(hexSynths);
         const base = delays ? timingBase(timestamp) : timestamp;
-        hexes.forEach((h, index) => {
+        isolatedEach(hexes, (h, index) => {
           h._attackGroup = this._attackGroup;
           const delay = delays?.[index] ?? 0;
           h._timingDelay = delay;
@@ -301,7 +324,7 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
       noteOff(release_velocity, timestamp) {
         this._compositeSounding = false;
         this.release = true;
-        hexes.forEach((h) => {
+        isolatedEach(hexes, (h) => {
           // A delayed attack releases with the same delay, keeping its length.
           const delay = h._timingDelay ?? 0;
           if (delay) h.noteOff(release_velocity, timingBase(Number(timestamp)) + delay);
@@ -313,14 +336,14 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
       retune(newCents, bendOnly = false, bend21 = null) {
         // Update our own cents so keys.js sustain logic stays in sync
         this.cents = newCents;
-        hexes.forEach((h) => h.retune && h.retune(newCents, bendOnly, bend21));
+        isolatedEach(hexes, (h) => h.retune && h.retune(newCents, bendOnly, bend21));
       },
 
       sequenceRetune(newCents) {
         // Sequencer PITCH is an absolute playback transform, not controller
         // wheel expression. Preserve the absolute pitch across child references.
         this.cents = newCents;
-        hexes.forEach((h, index) => {
+        isolatedEach(hexes, (h, index) => {
           const target = snapshotCents(hexSynths[index], this._snapshotMidicents, newCents, hexPitchReferences[index]);
           if (h.sequenceRetune) h.sequenceRetune(target);
           else if (h.retune) h.retune(target, true);
@@ -329,7 +352,7 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
 
       retuneSnapshot(newCents, bendOnly, midicents) {
         this.cents = newCents;
-        hexes.forEach((h, index) => {
+        isolatedEach(hexes, (h, index) => {
           const target = snapshotCents(hexSynths[index], midicents, newCents, hexPitchReferences[index]);
           if (bendOnly && h.standardWheelRetune) h.standardWheelRetune(target);
           else h.retune?.(target, bendOnly);
@@ -338,7 +361,7 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
 
       standardWheelRetune(newCents, { skipMts = false } = {}) {
         this.cents = newCents;
-        hexes.forEach((h) => {
+        isolatedEach(hexes, (h) => {
           if (h.standardWheelPassthroughOnly) return;
           if (skipMts && h.receivesRawWheel) return;
           if (h.standardWheelRetune) {
@@ -353,29 +376,29 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         this._compositeNormalizedPressure = null;
         this._compositeLastPressure = value;
         this._compositeLastPressure14 = value14;
-        hexes.forEach((h) => h.aftertouch && h.aftertouch(value, value14));
+        isolatedEach(hexes, (h) => h.aftertouch && h.aftertouch(value, value14));
       },
 
       applySnapshotPressure(value, value14 = null) {
         this._compositeNormalizedPressure = null;
         this._compositeLastPressure = value;
         this._compositeLastPressure14 = value14;
-        hexes.forEach((h) => {
+        isolatedEach(hexes, (h) => {
           if (h.applySnapshotPressure) h.applySnapshotPressure(value, value14);
           else h.aftertouch?.(value, value14);
         });
       },
 
       prepareSnapshotPressure(value, value14 = null) {
-        hexes.forEach((h) => h.prepareSnapshotPressure?.(value, value14));
+        isolatedEach(hexes, (h) => h.prepareSnapshotPressure?.(value, value14));
       },
 
       prepareSnapshotExpression(note) {
-        hexes.forEach((h) => h.prepareSnapshotExpression?.(note));
+        isolatedEach(hexes, (h) => h.prepareSnapshotExpression?.(note));
       },
 
       prepareNormalizedSnapshotPressure(value) {
-        hexes.forEach((h) => {
+        isolatedEach(hexes, (h) => {
           if (h.prepareNormalizedSnapshotPressure) h.prepareNormalizedSnapshotPressure(value);
           else h.prepareSnapshotPressure?.(expressionToMidi(value), expressionToMidi(value, MIDI_EXPRESSION_14_MAX));
         });
@@ -385,7 +408,7 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         this._compositeNormalizedPressure = value;
         this._compositeLastPressure = expressionToMidi(value);
         this._compositeLastPressure14 = expressionToMidi(value, MIDI_EXPRESSION_14_MAX);
-        hexes.forEach((h) => {
+        isolatedEach(hexes, (h) => {
           if (h.applyNormalizedSnapshotPressure) h.applyNormalizedSnapshotPressure(value);
           else if (h.applySnapshotPressure) h.applySnapshotPressure(this._compositeLastPressure, this._compositeLastPressure14);
           else h.aftertouch?.(this._compositeLastPressure, this._compositeLastPressure14);
@@ -396,7 +419,7 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         this._compositeNormalizedTimbre = value;
         this._compositeLastTimbre = expressionToMidi(value);
         this._compositeLastTimbre14 = expressionToMidi(value, MIDI_EXPRESSION_14_MAX);
-        hexes.forEach((h) => {
+        isolatedEach(hexes, (h) => {
           if (h.applyNormalizedSnapshotTimbre) h.applyNormalizedSnapshotTimbre(value);
           else if (h.polyTimbre) h.polyTimbre(this._compositeLastTimbre, this._compositeLastTimbre14);
           else h.cc74?.(this._compositeLastTimbre, this._compositeLastTimbre14);
@@ -414,7 +437,7 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
           this._compositeLastTimbre14 = expressionToMidi(canonical.timbre, MIDI_EXPRESSION_14_MAX);
         }
         const midiNote = snapshotMidiExpression(note);
-        hexes.forEach((h) => {
+        isolatedEach(hexes, (h) => {
           if (h.transitionSnapshotExpression?.(midiNote, durationMs) === true) {
             return;
           }
@@ -442,21 +465,21 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
       pressure(value, value14 = null) {
         this._compositeLastPressure = value;
         this._compositeLastPressure14 = value14;
-        hexes.forEach((h) => h.pressure && h.pressure(value, value14));
+        isolatedEach(hexes, (h) => h.pressure && h.pressure(value, value14));
       },
 
       cc74(value, value14 = null) {
         this._compositeNormalizedTimbre = null;
         this._compositeLastTimbre = value;
         this._compositeLastTimbre14 = value14;
-        hexes.forEach((h) => h.cc74 && h.cc74(value, value14));
+        isolatedEach(hexes, (h) => h.cc74 && h.cc74(value, value14));
       },
 
       polyTimbre(value, value14 = null) {
         this._compositeNormalizedTimbre = null;
         this._compositeLastTimbre = value;
         this._compositeLastTimbre14 = value14;
-        hexes.forEach((h) => {
+        isolatedEach(hexes, (h) => {
           if (h.isMtsOutput) return;
           if (h.polyTimbre) h.polyTimbre(value, value14);
           else if (h.cc74) h.cc74(value, value14);
@@ -466,21 +489,21 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
       mpeTimbre(value, value14 = null) {
         this._compositeLastTimbre = value;
         this._compositeLastTimbre14 = value14;
-        hexes.forEach((h) => h.mpeTimbre && h.mpeTimbre(value, value14));
+        isolatedEach(hexes, (h) => h.mpeTimbre && h.mpeTimbre(value, value14));
       },
 
       modwheel(value) {
         const state = expressionState(synths);
         if (value === state.modwheel) return;
         state.modwheel = value;
-        hexes.forEach((h) => h.modwheel && h.modwheel(value));
+        isolatedEach(hexes, (h) => h.modwheel && h.modwheel(value));
       },
 
       expression(value) {
         const state = expressionState(synths);
         if (value === state.expression) return;
         state.expression = value;
-        hexes.forEach((h) => h.expression && h.expression(value));
+        isolatedEach(hexes, (h) => h.expression && h.expression(value));
       },
     };
     return compositeHex;
@@ -522,14 +545,14 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
   },
 
   setVolume(value) {
-    controlledSynths(synths, retiringSynths).forEach((s) => s.setVolume && s.setVolume(value));
+    isolatedEach(controlledSynths(synths, retiringSynths), (s) => s.setVolume && s.setVolume(value));
   },
 
   setMod(value) {
     const state = expressionState(synths);
     if (value === state.onsetMod) return;
     state.onsetMod = value;
-    synths.forEach((s) => s.setMod && s.setMod(value));
+    isolatedEach(synths, (s) => s.setMod && s.setMod(value));
   },
 
   applyZoneModwheel(value) {
@@ -538,15 +561,15 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
     // timbre (or apply a shaped value), which must not be mistaken for an
     // already-sent duplicate.
     expressionState(synths).modwheel = value;
-    synths.forEach((s) => s.applyZoneModwheel?.(value));
+    isolatedEach(synths, (s) => s.applyZoneModwheel?.(value));
   },
 
   rememberControllerState(state) {
-    synths.forEach((s) => s.rememberControllerState && s.rememberControllerState(state));
+    isolatedEach(synths, (s) => s.rememberControllerState && s.rememberControllerState(state));
   },
 
   applyControllerState(state, options) {
-    synths.forEach((s) => {
+    isolatedEach(synths, (s) => {
       if (!s.applyControllerState) return;
       if (options === undefined) s.applyControllerState(state);
       else s.applyControllerState(state, options);
@@ -554,14 +577,14 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
   },
 
   cancelSequenceEvents() {
-    for (const synth of this.getRecoveryOutputs?.() ?? synths) synth.cancelSequenceEvents?.();
+    isolatedEach([...(this.getRecoveryOutputs?.() ?? synths)], synth => synth.cancelSequenceEvents?.());
   },
 
   allSoundOff() {
     stopFadingOutputToggles();
     stopRetiredSuperSonicOutputs();
     const outputs = new Set([...controlledSynths(synths, retiringSynths), ...(this.getRecoveryOutputs?.() ?? [])]);
-    outputs.forEach(s => s.allSoundOff?.());
+    isolatedEach([...outputs], s => s.allSoundOff?.());
     retiringSynths.clear();
   },
 });

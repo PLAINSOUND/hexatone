@@ -13,7 +13,9 @@ export function writeInputBend(hex, cents, {
   if (mpe && applyTransferredPitchBend(hex, { cents, value14, value21 })) return;
   if (standard && hex.standardWheelRetune) hex.standardWheelRetune(cents, { skipMts: rawWheelOwnsMts });
   else if (standard && rawWheelOwnsMts && hex.receivesRawWheel) return;
-  else if (mpe || !hex.standardWheelPassthroughOnly) {
+  // MPE output is passthrough-only for the shared standard wheel (it gets the
+  // raw bend on its manager channel); a Most Recent Note bend retunes it.
+  else if (mpe || !standard || !hex.standardWheelPassthroughOnly) {
     if (value21 != null) hex.retune?.(cents, true, value21);
     else hex.retune?.(cents, true);
   }

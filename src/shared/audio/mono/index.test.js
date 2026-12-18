@@ -295,3 +295,22 @@ describe("monophonic MIDI output on MIDI disable", () => {
     expect(offs()).toEqual([[[0x80, 60, 0]]]);
   });
 });
+
+describe("monophonic MIDI output bend range changes", () => {
+  it("centres a bend left by the previous output when the range becomes 0", () => {
+    const output = { send: vi.fn() };
+    const bent = createMonoSynth({ output, bendRange: 2, schedulerOptions: { worker: false } });
+    const hex = bent.makeHex(null, 50, 0, 0, 0, 0, 0, 69, 90); // a quarter tone up
+    hex.noteOn();
+    vi.advanceTimersByTime(20);
+    hex.noteOff();
+    bent.shutdown();
+    output.send.mockClear();
+    const flat = createMonoSynth({ output, bendRange: 0, schedulerOptions: { worker: false } });
+    expect(output.send.mock.calls).toEqual([[[0xe0, 0, 64]]]);
+    output.send.mockClear();
+    createMonoSynth({ output, bendRange: 0, schedulerOptions: { worker: false } }).shutdown();
+    expect(output.send).not.toHaveBeenCalled(); // already centred
+    flat.shutdown();
+  });
+});

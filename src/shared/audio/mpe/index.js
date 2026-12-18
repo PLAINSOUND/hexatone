@@ -354,7 +354,7 @@ export const create_mpe_synth = async (
       velocity_played,
       _bend,
       _degree0toRef_ratio,
-      playbackOptions,
+      _playbackOptions,
     ) => {
       if (shuttingDown) return silentOutputHex(coords, cents);
       const hex = new MpeHex(
@@ -377,7 +377,6 @@ export const create_mpe_synth = async (
         autoGenerateMpeYzDefault,
         autoMpeYzScheduler,
         scheduleDeferred,
-        playbackOptions?.deferNoteOn === true,
       );
       if (hex._stolenVoiceKey) {
         const victim = [...activeHexes].find(
@@ -492,7 +491,6 @@ function MpeHex(
   autoGenerateMpeYzEnabled,
   autoMpeYzScheduler,
   scheduleDeferred,
-  deferNoteOn,
 ) {
   this.coords = coords;
   this.cents = cents;
@@ -596,7 +594,9 @@ function MpeHex(
   pool.setLastBend(this.channel, this.bend);
   pool.setLastNote(this.channel, this.note);
   pool.setLastPitch(this.channel, midiPitch);
-  if (!deferNoteOn) this.noteOn();
+  // Construction only prepares the voice. The caller commits the attack with
+  // noteOn(timestamp), so the MIDI timing offset applies and any pre-bend
+  // applied in between reaches the channel before the Note On.
 }
 
 MpeHex.prototype.noteOn = function (timestamp) {
@@ -751,8 +751,12 @@ MpeHex.prototype.noteOff = function (release_velocity, timestamp) {
         ? requestedAt
         : Math.max(requestedAt, pendingOnsetGuard);
   const message = [0x80 + c, this.note, vel];
-  if (at == null) this.midi_output.send(message);
-  else this.midi_output.send(message, at);
+  // A failed send (disconnected port) must still free the channel below.
+  let sendError = null;
+  try {
+    if (at == null) this.midi_output.send(message);
+    else this.midi_output.send(message, at);
+  } catch (error) { sendError = error; }
   forgetMpeNote(this.midi_output, c, this.note);
   traceMidiOutput("mpeNoteOff", {
     family: "mpe",
@@ -777,9 +781,11 @@ MpeHex.prototype.noteOff = function (release_velocity, timestamp) {
   const midi_out = this.midi_output;
   this.scheduleDeferred(() => {
     if (pool.completeRelease(channel, allocationToken)) {
-      midi_out.send([0xe0 + c, 0, 64]); // PB centred (8192)
+      try { midi_out.send([0xe0 + c, 0, 64]); } // PB centred (8192)
+      catch { /* the port is gone; nothing left to centre */ }
     }
   }, pool._releaseGuardMs + 10);
+  if (sendError) throw sendError;
 };
 
 /**

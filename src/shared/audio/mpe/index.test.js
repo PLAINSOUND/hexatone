@@ -27,6 +27,7 @@ describe("mpe_synth startup state", () => {
     const output = { send: vi.fn() };
     const synth = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12, "standard", 48);
     const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, 0, 100, 60, 80);
+    hex.noteOn();
     const attack = output.send.mock.calls.map(([data]) => data).find(data => (data[0] & 0xf0) === 0x90);
     output.send.mockClear();
     applyInputBend({ inputRuntime: {} }, hex, hex.cents + 1200, { mpe: true });
@@ -153,6 +154,7 @@ describe("mpe_synth startup state", () => {
       2,
     );
     const soundingHex = firstSynth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, 0, 100, 60, 72, 0, 1);
+    soundingHex.noteOn();
 
     const reloadedOutput = { id: "reload-output", send: vi.fn() };
     await create_mpe_synth(reloadedOutput, "1", 2, 2, 440, 0, 0, 60, scale12, "standard", 12, 2);
@@ -394,7 +396,7 @@ describe("mpe_synth first-note ordering", () => {
 
     midi_output.send.mockClear();
 
-    synth.makeHex({ x: 0, y: 0 }, 37.5, 0, 0, 12, 0, 100, 60, 72, 0, 1);
+    synth.makeHex({ x: 0, y: 0 }, 37.5, 0, 0, 12, 0, 100, 60, 72, 0, 1).noteOn();
 
     expect(midi_output.send).toHaveBeenCalledTimes(2);
     expect(midi_output.send.mock.calls[0][0][0] & 0xf0).toBe(0xe0);
@@ -1020,7 +1022,7 @@ describe("mpe_synth automatic Y/Z output", () => {
     const synth = await createAutoYzSynth(midiOutput);
     midiOutput.send.mockClear();
 
-    synth.makeHex({ x: 0, y: 0 }, 37.5, 0, 0, 12, 0, 100, 60, 100, 0, 1);
+    synth.makeHex({ x: 0, y: 0 }, 37.5, 0, 0, 12, 0, 100, 60, 100, 0, 1).noteOn();
     vi.advanceTimersByTime(2);
 
     const calls = midiOutput.send.mock.calls;
@@ -1188,6 +1190,43 @@ describe("MPE scheduled attack ordering", () => {
     expect(notes(output, 0x80).concat(notes(output, 0x90))).toEqual([]);
     unsent.noteOn();
     expect(notes(output, 0x90)).toEqual([{ note: unsent.note, at: undefined }]);
+    synth.shutdown();
+  });
+});
+
+describe("MPE live attack timing", () => {
+  it("prepares the voice without an attack, so the timed noteOn and a pre-bend come first", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12, "standard", 48);
+    output.send.mockClear();
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80);
+    expect(output.send.mock.calls.some(([m]) => (m[0] & 0xf0) === 0x90)).toBe(false);
+    hex.retune(hex.cents + 600, true); // a controller pre-bend before the attack
+    const at = performance.now() + 20; // the MIDI timing offset
+    hex.noteOn(at);
+    const calls = output.send.mock.calls;
+    const attack = calls.findIndex(([m]) => (m[0] & 0xf0) === 0x90);
+    const bends = calls.map(([m], i) => ((m[0] & 0xf0) === 0xe0 ? i : -1)).filter(i => i >= 0);
+    expect(calls[attack][1]).toBe(at);
+    expect(bends.at(-1)).toBeLessThan(attack);
+    expect(calls[bends.at(-1)][0]).not.toEqual([calls[attack][0][0] - 0x90 + 0xe0, 0, 64]);
+    synth.shutdown();
+  });
+});
+
+describe("MPE release with a failing port", () => {
+  it("frees the member channel even when the Note Off cannot be sent", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 2, 440, 0, 0, 60, scale12, "standard", 48);
+    const first = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80);
+    first.noteOn();
+    output.send.mockImplementation(() => { throw new Error("port disconnected"); });
+    expect(() => first.noteOff(0)).toThrow("port disconnected");
+    expect(first.release).toBe(true);
+    output.send.mockImplementation(() => {});
+    const second = synth.makeHex({ x: 1, y: 0 }, 100, 1, 0, 12, 0, 200, 61, 80);
+    expect(second.channel).toBe(first.channel); // the only member channel is free again
+    expect(second._stolenCoords ?? null).toBeNull();
     synth.shutdown();
   });
 });

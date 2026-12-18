@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   getOutputTransaction,
   outputAudioTime,
@@ -32,5 +32,19 @@ describe("synchronous output transactions", () => {
     expect(flushed).toBe(true);
     expect(getOutputTransaction()).toBeNull();
     expect(outputAudioTime(context)).toBe(2);
+  });
+});
+
+describe("output transaction failure isolation", () => {
+  it("flushes every output even when one output's flush throws", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const flushed = vi.fn();
+    withOutputTransaction(() => {
+      getOutputTransaction().finalizers.set("broken", () => { throw new Error("port disconnected"); });
+      getOutputTransaction().finalizers.set("healthy", flushed);
+    });
+    expect(flushed).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
   });
 });

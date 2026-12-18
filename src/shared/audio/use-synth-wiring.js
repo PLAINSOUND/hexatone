@@ -1314,7 +1314,8 @@ const useSynthWiring = (
         promises.push(
           midiRequestsRef.current(
             JSON.stringify(["mts", mtsKey, permissionGeneration]),
-            () => loadMtsModule().then(({ create_mts_synth }) => create_mts_synth(args)),
+            (_signal, isCurrent) => loadMtsModule().then(({ create_mts_synth }) =>
+              isCurrent() ? create_mts_synth(args) : null),
             {
               isCurrent: () =>
                 isCurrentBuild() && midi?.outputs.get(outputMode.output.id) === outputMode.output,
@@ -1457,7 +1458,8 @@ const useSynthWiring = (
         promises.push(
           midiRequestsRef.current(
             JSON.stringify(["mpe", mpeKey, permissionGeneration]),
-            () => loadMpeModule().then(({ default: create_mpe_synth }) => create_mpe_synth(...args)),
+            (_signal, isCurrent) => loadMpeModule().then(({ default: create_mpe_synth }) =>
+              isCurrent() ? create_mpe_synth(...args) : null),
             {
               isCurrent: () =>
                 isCurrentBuild() && midi.outputs.get(settings.mpe_device) === mpeOutput,

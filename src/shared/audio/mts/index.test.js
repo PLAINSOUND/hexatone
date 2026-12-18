@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { create_mts_synth } from "./index.js";
+import { withOutputTransaction } from "../../midi/output-transaction.js";
 
 const scale12 = [
   "100.",
@@ -632,4 +633,105 @@ describe("MTS output on MIDI disable", () => {
       expect(output.send).toHaveBeenCalledWith([0x82, carrier, 0]);
     },
   );
+});
+
+describe("mts_synth bulk-map lifecycle", () => {
+  const bulkSynth = (output, transportMode) => create_mts_synth({
+    outputMode: { output, channel: 0, midiMapping: "MTS_BULK", transportMode, velocity: 72,
+      sysexType: 126, deviceId: 127, mapNumber: 0, mapName: "test", anchorNote: 60 },
+    tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12,
+      equivInterval: 1200, name: "test" },
+    legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+  });
+  const isDump = ([bytes]) => bytes[0] === 0xf0 && bytes[2] === 0x7f && bytes[3] === 0x08 && bytes[4] === 0x01;
+  const isSingle = ([bytes]) => bytes[0] === 0xf0 && bytes[3] === 0x08 && bytes[4] === 0x02;
+  const playAt = (synth, steps) =>
+    synth.makeHex({ x: steps, y: 0 }, steps * 100, steps, 0, 12, 0, 0, 60 + steps, 72, 0, 1);
+
+  it("restores a static carrier left retuned by sequencer PITCH with its next attack", async () => {
+    const output = { send: vi.fn() };
+    const synth = await bulkSynth(output, "bulk_static_map");
+    const first = playAt(synth, 9);
+    first.noteOn();
+    first.sequenceRetune(1100);
+    first.noteOff(0);
+    output.send.mockClear();
+    const second = playAt(synth, 9);
+    const at = performance.now() + 20;
+    second.noteOn(at);
+    const calls = output.send.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(isSingle(calls[0])).toBe(true);
+    expect(calls[0][0].slice(7, 11)).toEqual(second._mapMts);
+    expect(calls[0][1]).toBe(at);
+    expect(calls[1]).toEqual([[0x90, second.carrier, 72], at]);
+    output.send.mockClear();
+    playAt(synth, 9).noteOn(); // restored once: no further tuning traffic
+    expect(output.send.mock.calls.filter(isSingle)).toHaveLength(0);
+  });
+
+  it("sends one dynamic map for a chord, then its attacks", async () => {
+    const output = { send: vi.fn() };
+    const synth = await bulkSynth(output, "bulk_dynamic_map");
+    output.send.mockClear();
+    const hexes = withOutputTransaction(() => [0, 4, 7, 11].map((steps) => {
+      const hex = playAt(synth, steps);
+      hex.noteOn();
+      return hex;
+    }));
+    const calls = output.send.mock.calls;
+    expect(calls.filter(isDump)).toHaveLength(1);
+    expect(isDump(calls[0])).toBe(true);
+    expect(calls.slice(1).map(([bytes]) => bytes[0])).toEqual([0x90, 0x90, 0x90, 0x90]);
+    for (const hex of hexes) {
+      const offset = 22 + hex.carrier * 3;
+      expect(calls[0][0].slice(offset, offset + 3)).toEqual(hex.mts.slice(1));
+    }
+  });
+
+  it("releases a chord note after its batched attack", async () => {
+    const output = { send: vi.fn() };
+    const synth = await bulkSynth(output, "bulk_dynamic_map");
+    output.send.mockClear();
+    withOutputTransaction(() => {
+      const hex = playAt(synth, 0);
+      hex.noteOn();
+      hex.noteOff(0);
+    });
+    expect(output.send.mock.calls.map(([bytes]) => bytes[0])).toEqual([0xf0, 0x90, 0x80]);
+  });
+
+  it("sends no map after shutdown, even one already scheduled", async () => {
+    const output = { send: vi.fn() };
+    const synth = await bulkSynth(output, "bulk_dynamic_map");
+    const hex = playAt(synth, 0);
+    hex.noteOn();
+    hex.sequenceRetune(50);
+    output.send.mockClear();
+    synth.shutdown();
+    vi.runAllTimers();
+    expect(output.send.mock.calls.filter(isDump)).toHaveLength(0);
+    expect(output.send.mock.calls.map(([bytes]) => bytes[0])).toEqual([0x80]);
+  });
+});
+
+describe("mts_synth release with a failing port", () => {
+  it("returns the carrier and forgets the voice even when the Note Off cannot be sent", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mts_synth({
+      outputMode: { output, channel: 0, midiMapping: "MTS1", transportMode: "single_note_realtime",
+        velocity: 72, sysexType: 127, deviceId: 127, mapNumber: 0, anchorNote: 60 },
+      tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "t" },
+      legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+    });
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, 0, 100, 60, 72, 0, 1);
+    hex.noteOn();
+    output.send.mockImplementation(() => { throw new Error("port disconnected"); });
+    expect(() => hex.noteOff(0)).toThrow("port disconnected");
+    expect(hex._pool.ownsVoice(hex._poolSlot, hex)).toBe(false);
+    output.send.mockImplementation(() => {});
+    output.send.mockClear();
+    synth.releaseAll(); // the failed voice is no longer owned, so nothing is resent
+    expect(output.send).not.toHaveBeenCalled();
+  });
 });

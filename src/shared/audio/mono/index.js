@@ -38,6 +38,18 @@ export function chooseMonoCarrier(pitches, range) {
   return best?.note ?? null;
 }
 
+// Last pitch bend a Mono output sent, by port and channel. It outlives the
+// synth: the receiver keeps it after the output is replaced.
+const channelBends = new WeakMap();
+function rememberChannelBend(output, channel, value) {
+  if (!output || typeof output !== "object") return;
+  if (!channelBends.has(output)) channelBends.set(output, new Map());
+  channelBends.get(output).set(channel, value);
+}
+function leftChannelBend(output, channel) {
+  return (output && typeof output === "object" && channelBends.get(output)?.get(channel)) ?? 8192;
+}
+
 export function createMonoSynth({
   output,
   channel = 0,
@@ -77,6 +89,7 @@ export function createMonoSynth({
     if (lastExpression.get(key) === value) return;
     send(bytes, at);
     lastExpression.set(key, value);
+    if (key === "bend") rememberChannelBend(output, channel, value);
   };
   const ramp = createMonoRamp(
     ([bend, y, z], at) => {
@@ -162,6 +175,12 @@ export function createMonoSynth({
     send([0xd0 + channel, 0], at);
   };
   if (range > 0) sendRpn(output, channel, 0, 0, range);
+  // A 0 range sends no bend, so a bend an earlier Mono output left on this
+  // channel would detune every note: centre it once.
+  else if (leftChannelBend(output, channel) !== 8192) {
+    output?.send([0xe0 + channel, 0, 64]);
+    rememberChannelBend(output, channel, 8192);
+  }
   const synth = {
     family: "mono",
     setExpressionYCc(value) {

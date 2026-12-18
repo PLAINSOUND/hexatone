@@ -265,7 +265,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   if (
     !usesPerChannelPitchBend(keys.inputRuntime) &&
     keys.inputRuntime.wheelToRecent &&
-    keys._wheelValue14 !== 8192 && hex.retune && !hex.standardWheelPassthroughOnly
+    keys._wheelValue14 !== 8192 && hex.retune
   ) {
     hex.cents_prev = cents_prev;
     hex.cents_next = cents_next;

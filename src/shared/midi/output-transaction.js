@@ -1,3 +1,5 @@
+import { errorLog } from "../../debug/logging.js";
+
 // Synchronous chord transactions share clocks and flush recovery state before returning.
 let current = null;
 let attackOrder = 0;
@@ -23,7 +25,11 @@ export function withOutputTransaction(callback) {
     return callback();
   } finally {
     current = null;
-    for (const flush of transaction.finalizers.values()) flush();
+    // Each output flushes its chord even if another output's port fails.
+    for (const flush of transaction.finalizers.values()) {
+      try { flush(); }
+      catch (error) { errorLog("Hexatone output failed; other outputs continue", error); }
+    }
   }
 }
 export function outputAudioTime(context) {

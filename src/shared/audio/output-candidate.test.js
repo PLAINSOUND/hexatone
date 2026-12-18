@@ -54,3 +54,18 @@ it("does not begin construction after a request is cancelled", async () => {
   await expect(request("A", create, { isCurrent: () => false, adopt: vi.fn() })).resolves.toBeNull();
   expect(create).not.toHaveBeenCalled();
 });
+
+it("lets construction check it is still current after a lazy import", async () => {
+  const request = createOutputCandidateRequests();
+  let current = true;
+  let loaded;
+  const moduleLoad = new Promise((resolve) => { loaded = resolve; });
+  const construct = vi.fn(() => ({ shutdown: vi.fn() }));
+  const work = request("mpe", (_signal, isCurrent) =>
+    moduleLoad.then(() => (isCurrent() ? construct() : null)), { isCurrent: () => current, adopt: vi.fn() });
+  await Promise.resolve();
+  current = false; // the output selection changed during the import
+  loaded();
+  await expect(work).resolves.toBeNull();
+  expect(construct).not.toHaveBeenCalled(); // no setup or panic reached the old port
+});

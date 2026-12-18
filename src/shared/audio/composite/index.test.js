@@ -608,3 +608,38 @@ describe("composite_synth controller-state replay", () => {
     expect(fluidsynthRebuild).toHaveBeenCalledOnce();
   });
 });
+
+describe("composite_synth failure isolation", () => {
+  it("keeps every other output's attack, release, expression and panic when one output throws", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fail = () => { throw new Error("port disconnected"); };
+    const broken = { makeHex: () => ({ noteOn: fail, noteOff: fail, aftertouch: fail }), allSoundOff: fail };
+    const voice = { noteOn: vi.fn(), noteOff: vi.fn(), aftertouch: vi.fn() };
+    const healthy = { makeHex: () => voice, allSoundOff: vi.fn() };
+    const synth = create_composite_synth([broken, healthy]);
+    const note = synth.makeHex(null, 0);
+    note.noteOn();
+    note.aftertouch(40);
+    note.aftertouch(41);
+    note.noteOff(0);
+    synth.allSoundOff();
+    expect(voice.noteOn).toHaveBeenCalledTimes(1);
+    expect(voice.aftertouch).toHaveBeenCalledTimes(2);
+    expect(voice.noteOff).toHaveBeenCalledTimes(1);
+    expect(healthy.allSoundOff).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1); // reported once, not per message
+    error.mockRestore();
+  });
+
+  it("still plays the other outputs when one cannot create its voice", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const voice = { noteOn: vi.fn(), noteOff: vi.fn() };
+    const synth = create_composite_synth([
+      { makeHex: () => { throw new Error("no voice for this output"); } },
+      { makeHex: () => voice },
+    ]);
+    synth.makeHex(null, 0).noteOn();
+    expect(voice.noteOn).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+});

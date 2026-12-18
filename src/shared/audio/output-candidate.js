@@ -20,9 +20,12 @@ export function createOutputCandidateRequests() {
     }
     const entry = { options, controller: new AbortController() };
     pending.set(key, entry);
-    entry.promise = Promise.resolve().then(() => entry.options.isCurrent() && !entry.controller.signal.aborted ? create(entry.controller.signal) : null).then(candidate =>
+    const isCurrent = () => !entry.controller.signal.aborted && entry.options.isCurrent();
+    // create(signal, isCurrent): construct only while still current, e.g. after
+    // a lazy import, so an obsolete output never sends setup or panic messages.
+    entry.promise = Promise.resolve().then(() => isCurrent() ? create(entry.controller.signal, isCurrent) : null).then(candidate =>
       adoptOutputCandidate(candidate, {
-        isCurrent: () => !entry.controller.signal.aborted && entry.options.isCurrent(),
+        isCurrent,
         prepare: candidate => entry.options.prepare?.(candidate),
         adopt: candidate => entry.options.adopt(candidate),
       }),

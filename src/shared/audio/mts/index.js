@@ -8,6 +8,7 @@ import { buildTuningMapEntries } from "../../tuning/tuning-map.js";
 import { traceMidiOutput } from "../../../debug/midi-jitter.js";
 import { sendRpn } from "../../midi/rpn.js";
 import { allowsPerformanceCC } from "../../midi/performance-cc-policy.js";
+import { getOutputTransaction } from "../../midi/output-transaction.js";
 function safeSend(midi_output, bytes) {
   if (!midi_output || typeof midi_output.send !== "function") return;
   midi_output.send(bytes);
@@ -101,6 +102,8 @@ export const create_mts_synth = async ({
   }
 
   const activeHexes = new Set();
+  // Static map carriers the sequencer PITCH retuned on the receiver, by carrier.
+  const staticRetunedCarriers = new Map();
   // Note Offs scheduled for later, by carrier: a permission shutdown clears
   // the port's queue, so it sends them again at once.
   const pendingReleases = new Map();
@@ -159,6 +162,7 @@ export const create_mts_synth = async ({
             fundamental,
             sysex_dev_id,
             mapNumber,
+            staticRetunedCarriers,
           );
         }
       } else {
@@ -213,10 +217,13 @@ export const create_mts_synth = async ({
         if (attackAt != null && attackAt > performance.now()) {
           at = Math.max(at ?? performance.now(), attackAt + 1);
         }
-        originalNoteOff(release_velocity, at);
-        const carrier = hex.steps ?? hex.carrier;
-        if (at != null && at > performance.now() && carrier != null) pendingReleases.set(carrier, at);
-        activeHexes.delete(hex);
+        try {
+          originalNoteOff(release_velocity, at);
+          const carrier = hex.steps ?? hex.carrier;
+          if (at != null && at > performance.now() && carrier != null) pendingReleases.set(carrier, at);
+        } finally {
+          activeHexes.delete(hex);
+        }
       };
       return hex;
     },
@@ -256,6 +263,8 @@ export const create_mts_synth = async ({
     shutdown: ({ disconnected = false } = {}) => {
       if (closed) return;
       closed = true;
+      // No map may follow shutdown: it could overwrite the next output's tuning.
+      dynamicTransport?.dispose();
       if (disconnected) {
         const time = performance.now();
         for (const [carrier, at] of pendingReleases) {
@@ -500,8 +509,12 @@ MidiHex.prototype.noteOff = function (release_velocity, timestamp) {
   }
   const velocity = release_velocity != null ? release_velocity : this.velocity;
   const message = [128 + this.channel, this.steps, velocity];
-  if (Number.isFinite(Number(timestamp))) this.midi_output.send(message, Number(timestamp));
-  else this.midi_output.send(message);
+  // A failed send (disconnected port) must still return the slot below.
+  let sendError = null;
+  try {
+    if (Number.isFinite(Number(timestamp))) this.midi_output.send(message, Number(timestamp));
+    else this.midi_output.send(message);
+  } catch (error) { sendError = error; }
   traceMidiOutput("mtsNoteOff", {
     family: "mts",
     channel: this.channel,
@@ -515,6 +528,7 @@ MidiHex.prototype.noteOff = function (release_velocity, timestamp) {
   if (this._pool) {
     this._pool.noteOff(this.coords, this);
   }
+  if (sendError) throw sendError;
 };
 
 // Minimum jump (in cents) that triggers the noteOff → retune → noteOn pattern.
@@ -664,8 +678,19 @@ function createBulkDynamicTransport({
 
   // Pending timer handle for retune coalescing — null when no dump is scheduled.
   let _retunePending = null;
+  let disposed = false;
+  // Attacks of one output transaction (a chord): one map, then every attack.
+  let batch = null;
+  const batchKey = {};
+
+  const cancelRetune = () => {
+    if (_retunePending === null) return;
+    clearTimeout(_retunePending);
+    _retunePending = null;
+  };
 
   const sendBulkDump = () => {
+    if (disposed) return;
     const protectedEntries = getProtectedEntries ? getProtectedEntries() : [];
     const entriesForDump = currentEntries.map((entry) => [...entry]);
     for (const entry of protectedEntries) {
@@ -686,6 +711,33 @@ function createBulkDynamicTransport({
     });
   };
 
+  const sendAttack = ({ carrier, velocity: noteVelocity, timestamp }) => {
+    const noteOnVelocity = noteVelocity > 0 ? noteVelocity : velocity;
+    const at = Number.isFinite(Number(timestamp))
+      ? Number(timestamp)
+      : MTS_BULK_GUARD_MS > 0
+        ? performance.now() + MTS_BULK_GUARD_MS
+        : undefined;
+    const message = [0x90 + channel, carrier, noteOnVelocity];
+    if (at == null) midi_output.send(message);
+    else midi_output.send(message, at);
+    traceMidiOutput("mtsBulkNoteOn", {
+      family: "mts_bulk",
+      channel,
+      carrier,
+      value: noteOnVelocity,
+    });
+  };
+
+  const flushBatch = () => {
+    const attacks = batch;
+    batch = null;
+    if (!attacks || disposed) return;
+    cancelRetune();
+    sendBulkDump();
+    attacks.forEach(sendAttack);
+  };
+
   return {
     allocate(coords, targetMidiFloat, voiceKey) {
       return pool.noteOn(coords, targetMidiFloat, voiceKey);
@@ -696,31 +748,23 @@ function createBulkDynamicTransport({
     owns(slot, voiceKey) {
       return pool.ownsVoice(slot, voiceKey);
     },
-    noteOn({ coords: _coords, carrier, triplet, velocity: noteVelocity, timestamp }) {
-      // Cancel any pending coalesced retune — the noteOn dump supersedes it.
-      if (_retunePending !== null) {
-        clearTimeout(_retunePending);
-        _retunePending = null;
+    noteOn(attack) {
+      if (disposed) return;
+      // Any pending coalesced retune is superseded by the attack's dump.
+      cancelRetune();
+      currentEntries[attack.carrier] = [...attack.triplet];
+      const transaction = getOutputTransaction();
+      if (transaction) {
+        (batch ??= []).push(attack);
+        transaction.finalizers.set(batchKey, flushBatch);
+        return;
       }
-      currentEntries[carrier] = [...triplet];
       sendBulkDump();
-      const noteOnVelocity = noteVelocity > 0 ? noteVelocity : velocity;
-      const at = Number.isFinite(Number(timestamp))
-        ? Number(timestamp)
-        : MTS_BULK_GUARD_MS > 0
-          ? performance.now() + MTS_BULK_GUARD_MS
-          : undefined;
-      const message = [0x90 + channel, carrier, noteOnVelocity];
-      if (at == null) midi_output.send(message);
-      else midi_output.send(message, at);
-      traceMidiOutput("mtsBulkNoteOn", {
-        family: "mts_bulk",
-        channel,
-        carrier,
-        value: noteOnVelocity,
-      });
+      sendAttack(attack);
     },
     noteOff({ carrier, velocity: noteVelocity, timestamp }) {
+      // A release of a carrier still waiting in the chord must follow its attack.
+      if (batch?.some((attack) => attack.carrier === carrier)) flushBatch();
       const message = [0x80 + channel, carrier, noteVelocity != null ? noteVelocity : velocity];
       if (Number.isFinite(Number(timestamp))) midi_output.send(message, Number(timestamp));
       else midi_output.send(message);
@@ -735,6 +779,7 @@ function createBulkDynamicTransport({
       // Update the map immediately so the latest pitch is always in currentEntries,
       // but coalesce the bulk dump to at most one send per timer turn.
       currentEntries[carrier] = [...triplet];
+      if (disposed) return;
       if (_retunePending === null) {
         _retunePending = setTimeout(() => {
           _retunePending = null;
@@ -744,6 +789,12 @@ function createBulkDynamicTransport({
     },
     setEntry({ carrier, triplet }) {
       currentEntries[carrier] = [...triplet];
+    },
+    // Cancels pending maps and attacks; only Note Offs are sent afterwards.
+    dispose() {
+      disposed = true;
+      batch = null;
+      cancelRetune();
     },
   };
 }
@@ -849,8 +900,11 @@ DynamicBulkHex.prototype.noteOff = function (release_velocity, timestamp) {
   if (this.channel >= 0 && this.midi_output && this.transport && this.carrier != null) {
     const vel = release_velocity != null ? release_velocity : this.velocity;
     if (!this.transport.owns(this.carrier, this)) return;
-    this.transport.noteOff({ carrier: this.carrier, velocity: vel, timestamp });
-    this.transport.release(this.coords, this);
+    try {
+      this.transport.noteOff({ carrier: this.carrier, velocity: vel, timestamp });
+    } finally {
+      this.transport.release(this.coords, this);
+    }
   }
 };
 
@@ -949,6 +1003,7 @@ function StaticBulkHex(
   fundamental,
   sysex_dev_id,
   mapNumber,
+  retunedCarriers = null,
 ) {
   this.coords = coords;
   this.cents = cents;
@@ -959,6 +1014,7 @@ function StaticBulkHex(
   this.channel = channel;
   this.velocity = velocity_played > 0 ? velocity_played : velocity;
   this.note_played = note_played;
+  this._retunedCarriers = retunedCarriers;
   this.carrier = Math.max(0, Math.min(anchor + steps, 127));
   this.degree0toRef_ratio = degree0toRef_ratio;
   this.fundamental = fundamental;
@@ -966,6 +1022,8 @@ function StaticBulkHex(
   this.mapNumber = mapNumber != null ? mapNumber & 0x7f : 0;
   this.mts = null;
   this._updateMts(cents);
+  // The carrier's pitch in the installed map, before any bend or PITCH.
+  this._mapMts = this.mts ? [...this.mts] : null;
 }
 
 StaticBulkHex.prototype._updateMts = function (cents) {
@@ -977,8 +1035,25 @@ StaticBulkHex.prototype._updateMts = function (cents) {
   this.mts = [this.carrier, ...triplet];
 };
 
+StaticBulkHex.prototype._sendSingleNoteTuning = function (mts, timestamp) {
+  const message = [0xf0, 127, this.sysex_dev_id, 0x08, 0x02, this.mapNumber, 0x01,
+    mts[0], mts[1], mts[2], mts[3], 0xf7];
+  if (Number.isFinite(Number(timestamp))) this.midi_output.send(message, Number(timestamp));
+  else this.midi_output.send(message);
+  traceMidiOutput("mtsRetuneOut", { family: "mts_bulk", channel: this.channel, carrier: this.carrier });
+};
+
 StaticBulkHex.prototype.noteOn = function (timestamp) {
   if (this.channel >= 0 && this.midi_output) {
+    // A sequencer PITCH left this carrier retuned on the receiver: restore its
+    // map pitch with the attack (sending it earlier would bend a release tail).
+    const retuned = this._retunedCarriers?.get(this.carrier);
+    if (retuned && this._mapMts) {
+      this._retunedCarriers.delete(this.carrier);
+      if (retuned.some((value, index) => value !== this._mapMts[index])) {
+        this._sendSingleNoteTuning(this._mapMts, timestamp);
+      }
+    }
     const message = [0x90 + this.channel, this.carrier, this.velocity];
     if (Number.isFinite(Number(timestamp))) this.midi_output.send(message, Number(timestamp));
     else this.midi_output.send(message);
@@ -1064,30 +1139,14 @@ StaticBulkHex.prototype.retune = function (newCents) {
 
 // A static bulk map normally avoids live map traffic. The sequencer PITCH
 // fader is an explicit exception: send a real-time single-note MTS update for
-// this already-sounding carrier, leaving the static map untouched.
+// this already-sounding carrier. The receiver's map now differs, so the
+// carrier's next attack restores it.
 StaticBulkHex.prototype.sequenceRetune = function (newCents) {
   if (this.release || !Number.isFinite(Number(newCents))) return;
   this.retune(Number(newCents));
   if (!this.midi_output || !Array.isArray(this.mts) || this.mts.length < 4) return;
-  this.midi_output.send([
-    0xf0,
-    127,
-    this.sysex_dev_id,
-    0x08,
-    0x02,
-    this.mapNumber,
-    0x01,
-    this.mts[0],
-    this.mts[1],
-    this.mts[2],
-    this.mts[3],
-    0xf7,
-  ]);
-  traceMidiOutput("mtsRetuneOut", {
-    family: "mts_bulk",
-    channel: this.channel,
-    carrier: this.carrier,
-  });
+  this._sendSingleNoteTuning(this.mts);
+  this._retunedCarriers?.set(this.carrier, [...this.mts]);
 };
 
 // centsToMTS is imported from mts-helpers.js above and re-exported here
