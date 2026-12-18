@@ -22,3 +22,15 @@ export function isTextEntryElement(el) {
     "submit",
   ].includes(type);
 }
+
+// Let the editor handle Enter first (including grouped Sequencer drafts).
+// Blurring then runs the same validation as clicking away. Keep the event
+// bubbling so the canvas can track the original typing key until keyup.
+export function finishSidebarEntry(event) {
+  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || !isTextEntryElement(input) ||
+      input.readOnly || input.closest("dialog")) return;
+  event.preventDefault();
+  if (input === input.ownerDocument.activeElement) input.blur();
+}

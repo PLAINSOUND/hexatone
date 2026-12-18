@@ -97,7 +97,8 @@ export function KeybindingDialog({ manager, midi }) {
           onKeyDown={e => {
             if (e.key !== "Enter" || e.isComposing) return;
             e.preventDefault();
-            if (!commitEndpoint(e.currentTarget)) e.currentTarget.reportValidity();
+            if (commitEndpoint(e.currentTarget)) e.currentTarget.blur();
+            else e.currentTarget.reportValidity();
           }} /></label>)}
       {source.type === "CC" && mode !== "toggle" && <label class="keybinding-pickup"
         title="After fine adjustment, wait until the controller reaches the adjusted value.">

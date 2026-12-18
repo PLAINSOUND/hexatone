@@ -1276,6 +1276,26 @@ describe("App input runtime", () => {
 });
 
 describe("App workspace tabs", () => {
+  it("finishes a sidebar field on Enter without swallowing a composition or a newline", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: "SEQUENCER" }));
+    const field = await screen.findByLabelText("copy snapshot range start");
+    const blur = vi.fn();
+    field.addEventListener("blur", blur);
+    field.focus();
+    fireEvent.input(field, { target: { value: "1" } });
+    fireEvent.keyDown(field, { key: "Enter", code: "Enter", isComposing: true });
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "Enter", code: "Enter" });
+    expect(document.activeElement).not.toBe(field);
+    expect(blur).toHaveBeenCalledOnce();
+    const description = document.querySelector("#sidebar textarea");
+    description.focus();
+    expect(fireEvent.keyDown(description, { key: "Enter", code: "Enter" })).toBe(true);
+    expect(document.activeElement).toBe(description);
+  });
+
   it("clears a silent manual snapshot when Retry restores audio", async () => {
     onTestFinished(() => {
       localStorage.removeItem("hexatone_persist_on_reload");

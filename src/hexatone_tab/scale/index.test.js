@@ -31,6 +31,7 @@ vi.mock("./fundamental-tune-cell.js", () => ({
     </div>
   ),
 }));
+import { finishSidebarEntry } from "../../shared/ui/text-entry.js";
 import Scale from "./index.js";
 
 const minimalSettings = {
@@ -241,6 +242,19 @@ describe("Scale panel — default state", () => {
   it("does not show the scala import textarea initially", () => {
     render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}} />);
     expect(document.querySelector("textarea")).toBeNull();
+  });
+
+  it("commits Assigned Scale Degree once and releases focus on Enter", () => {
+    const onChange = vi.fn();
+    render(<nav onKeyDown={finishSidebarEntry}>
+      <Scale settings={minimalSettings} onChange={onChange} onImport={() => {}} />
+    </nav>);
+    const field = screen.getByLabelText("Assigned Scale Degree");
+    field.focus();
+    fireEvent.input(field, { target: { value: "2" } });
+    fireEvent.keyDown(field, { key: "Enter", code: "NumpadEnter" });
+    expect(document.activeElement).not.toBe(field);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("reference_degree", 2);
   });
 
   it("highlights the Assigned Scale Degree row", () => {

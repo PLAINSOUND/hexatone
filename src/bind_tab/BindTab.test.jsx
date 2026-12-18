@@ -36,12 +36,14 @@ it("assigns from the fader, drives it with the sidebar closed, and edits in MIDI
     expect(apply).not.toHaveBeenCalled();
     const from = screen.getByLabelText("From");
     const to = screen.getByLabelText("To");
+    from.focus();
     for (const text of ["0", "0,", "0,5"]) {
       fireEvent.input(from, { target: { value: text } });
       expect(from.value).toBe(text);
     }
     fireEvent.keyDown(from, { key: "Enter" });
     expect(from.value).toBe("0.5");
+    expect(document.activeElement).not.toBe(from);
     fireEvent.input(to, { target: { value: "0.90" } });
     fireEvent.blur(to);
     expect(to.value).toBe("0.9");
