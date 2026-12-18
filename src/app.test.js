@@ -1294,6 +1294,15 @@ describe("App workspace tabs", () => {
     description.focus();
     expect(fireEvent.keyDown(description, { key: "Enter", code: "Enter" })).toBe(true);
     expect(document.activeElement).toBe(description);
+    fireEvent.keyDown(description, { key: "Escape", code: "Escape" });
+    expect(document.activeElement).not.toBe(description);
+    field.focus();
+    fireEvent.input(field, { target: { value: "35" } });
+    fireEvent.keyDown(field, { key: "Escape", code: "Escape" });
+    expect(document.activeElement).not.toBe(field);
+    expect(field.value).toBe("1");
+    field.focus();
+    expect(field.value).toBe("1");
   });
 
   it("clears a silent manual snapshot when Retry restores audio", async () => {

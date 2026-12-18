@@ -1,3 +1,4 @@
+import { onCancelEdit } from "../ui/text-entry.js";
 // FrequencyInput renders one Hz editor used inside the scale table.
 // It keeps the editable display string local while exposing normalized
 // frequency values back to the parent table on commit.
@@ -58,6 +59,10 @@ const FrequencyInput = ({
       onPointerDown={disabled ? undefined : buildSelectAllOnFirstPointerDown()}
       onFocus={(e) => {
         if (disabled) return;
+        onCancelEdit(e.currentTarget, () => {
+          setEditing(false);
+          setDraft(display);
+        });
         setEditing(true);
         setDraft(editableDisplay);
         replaceAndSelectInputValue(e, editableDisplay);

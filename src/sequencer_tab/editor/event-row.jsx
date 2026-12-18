@@ -3,12 +3,12 @@
 // movement between snapshots, while delegating all mutation policy back up to
 // the sequencer controllers.
 
-import { useMemo } from "preact/hooks";
+import { useMemo, useRef } from "preact/hooks";
 import { absolutePositionToBarBeat } from "../transport/transport.js";
 import { readSnapshotExpression } from "../snapshot-expression.js";
 import {
   buildBlurCommit,
-  buildDraftEnterCommit,
+  buildDraftKeys,
   buildEnterCommit,
   buildSelectAllOnFirstPointerDown,
   buildSelectOnFocus,
@@ -255,6 +255,22 @@ const EventRow = ({
       eventArg.currentTarget.value,
     );
 
+  // Offset is uncontrolled so typing can retain full precision. Cancelling
+  // either placement field must also reset the offset's displayed text.
+  const offsetInput = useRef(null);
+  const cancelPlacement = () => {
+    if (offsetInput.current) offsetInput.current.value = formatDisplaySequenceOffset(event.relativeTime);
+    editing.cancelEventSequenceDraft(eventSequenceKey);
+  };
+  const placementKeys = buildDraftKeys(
+    () => editing.applyEventSequenceDraft(drafts.eventSequenceDrafts[eventSequenceKey]),
+    cancelPlacement,
+  );
+  const timingKeys = buildDraftKeys(
+    () => editing.commitEventBarRelativeDraft(snapshot, noteRef, event.kind, draftKey),
+    () => editing.cancelEventBarRelativeDraft(draftKey),
+  );
+
   return (
     <div
       key={`${event.eventId}:${keySuffix}`}
@@ -354,13 +370,12 @@ const EventRow = ({
               },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.applyEventSequenceDraft(drafts.eventSequenceDrafts[eventSequenceKey]),
-          )}
+          onKeyDown={placementKeys}
         />
       </div>
       <div class="sequencer-event__cell sequencer-grid-offset">
         <input
+          ref={offsetInput}
           key={`${event.eventId}-offset`}
           type="text"
           class={`sequencer-event__input sequencer-event__position${isOutOfSnapshotRange(snapshot, event.relativeTime) ? " sequencer-event__position--out-of-range" : ""}${isEventSequenceDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -389,9 +404,7 @@ const EventRow = ({
               },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.applyEventSequenceDraft(drafts.eventSequenceDrafts[eventSequenceKey]),
-          )}
+          onKeyDown={placementKeys}
           onBlur={(e) => {
             const value = Number(e.currentTarget.value);
             e.currentTarget.value = formatDisplaySequenceOffset(
@@ -582,9 +595,7 @@ const EventRow = ({
                   },
                 )
               }
-              onKeyDown={buildDraftEnterCommit(() =>
-                editing.commitEventBarRelativeDraft(snapshot, noteRef, event.kind, draftKey),
-              )}
+              onKeyDown={timingKeys}
             />
           </div>
           <div
@@ -614,9 +625,7 @@ const EventRow = ({
                   },
                 )
               }
-              onKeyDown={buildDraftEnterCommit(() =>
-                editing.commitEventBarRelativeDraft(snapshot, noteRef, event.kind, draftKey),
-              )}
+              onKeyDown={timingKeys}
             />
           </div>
           <div
@@ -646,9 +655,7 @@ const EventRow = ({
                   },
                 )
               }
-              onKeyDown={buildDraftEnterCommit(() =>
-                editing.commitEventBarRelativeDraft(snapshot, noteRef, event.kind, draftKey),
-              )}
+              onKeyDown={timingKeys}
             />
           </div>
           <div
@@ -678,9 +685,7 @@ const EventRow = ({
                   },
                 )
               }
-              onKeyDown={buildDraftEnterCommit(() =>
-                editing.commitEventBarRelativeDraft(snapshot, noteRef, event.kind, draftKey),
-              )}
+              onKeyDown={timingKeys}
             />
           </div>
         </>
@@ -796,7 +801,7 @@ const EventRow = ({
               title="Cancel snapshot and offset edit"
               onClick={(e) => {
                 e.stopPropagation();
-                editing.cancelEventSequenceDraft(eventSequenceKey);
+                cancelPlacement();
               }}
             >
               ×

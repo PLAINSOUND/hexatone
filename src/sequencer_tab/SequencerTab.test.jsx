@@ -6133,6 +6133,12 @@ describe("Sequencer", () => {
     expect(attackBar.value).toBe("2");
     expect(attackBeat.value).toBe("3");
 
+    attackBeat.focus();
+    fireEvent.keyDown(attackBeat, { key: "Escape", code: "Escape" });
+    expect(document.activeElement).not.toBe(attackBeat);
+    expect(attackBar.value).toBe("1");
+    expect(attackBeat.value).toBe("1");
+    fireEvent.input(attackBar, { target: { value: "2" } });
     fireEvent.click(screen.getByLabelText("cancel snapshot 1 attack bar-relative timing"));
     expect(onUpdateSnapshot).not.toHaveBeenCalled();
     expect(screen.getByLabelText("snapshot 1 attack bar").value).toBe("1");
@@ -6297,11 +6303,17 @@ describe("Sequencer", () => {
     ).toEqual(["1", "2"]);
 
     const positionInputs = screen.getAllByLabelText("snapshot 1 attack offset");
-    fireEvent.focus(positionInputs[1]);
+    positionInputs[1].focus();
     fireEvent.input(positionInputs[1], {
       currentTarget: { value: "0.100000" },
       target: { value: "0.100000" },
     });
+    fireEvent.keyDown(positionInputs[1], { key: "Escape" });
+    expect(document.activeElement).not.toBe(positionInputs[1]);
+    expect(screen.queryByLabelText("commit snapshot 1 attack sequence placement")).toBeNull();
+    expect(screen.getAllByLabelText("snapshot 1 attack offset")[1].value).toBe("0.000");
+    positionInputs[1].focus();
+    fireEvent.input(positionInputs[1], { target: { value: "0.100000" } });
     fireEvent.keyDown(positionInputs[1], { key: "Enter" });
 
     expect(

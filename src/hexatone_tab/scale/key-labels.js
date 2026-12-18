@@ -1,3 +1,4 @@
+import { onCancelEdit } from "../../shared/ui/text-entry.js";
 // KeyLabels renders the label/spelling controls for the current scale.
 // It coordinates HEJI anchor data, label modes, and notation structure editing
 // without owning the underlying tuning workspace or keyboard runtime.
@@ -651,6 +652,10 @@ const KeyLabels = (props) => {
                 onPointerDown={hejiDisabled ? undefined : buildSelectAllOnFirstPointerDown()}
                 onFocus={(e) => {
                   if (hejiDisabled) return;
+                  onCancelEdit(e.currentTarget, () => {
+                    setEditingAnchorFrequency(false);
+                    setAnchorFrequencyDraft(displayedAnchorFrequency);
+                  });
                   setEditingAnchorFrequency(true);
                   setAnchorFrequencyDraft(editableAnchorFrequency);
                   replaceAndSelectInputValue(e, editableAnchorFrequency);

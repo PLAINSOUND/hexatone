@@ -8,7 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import { absolutePositionToBarBeat } from "../transport/transport.js";
 import {
   buildBlurCommit,
-  buildDraftEnterCommit,
+  buildDraftKeys,
   buildEnterCommit,
   buildSelectOnFocus,
 } from "./field-props.js";
@@ -48,6 +48,11 @@ const RepeatRow = ({ repeat, timing, editing }) => {
     setRepeatCountDraft(normalizedValue);
     editing.updateRepeatCount(repeatId, normalizedValue);
   };
+
+  const timingKeys = buildDraftKeys(
+    () => editing.commitRepeatBarRelativeDraft(repeatId, draftKey),
+    () => editing.cancelRepeatBarRelativeDraft(draftKey),
+  );
 
   return (
     <div
@@ -116,9 +121,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
               { repeatId },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.commitRepeatBarRelativeDraft(repeatId, draftKey),
-          )}
+          onKeyDown={timingKeys}
         />
       </div>
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__beat-cell sequencer-grid-offset">
@@ -139,9 +142,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
               { repeatId },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.commitRepeatBarRelativeDraft(repeatId, draftKey),
-          )}
+          onKeyDown={timingKeys}
         />
       </div>
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__num-cell sequencer-grid-offset">
@@ -162,9 +163,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
               { repeatId },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.commitRepeatBarRelativeDraft(repeatId, draftKey),
-          )}
+          onKeyDown={timingKeys}
         />
       </div>
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__den-cell sequencer-grid-offset">
@@ -185,9 +184,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
               { repeatId },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.commitRepeatBarRelativeDraft(repeatId, draftKey),
-          )}
+          onKeyDown={timingKeys}
         />
       </div>
       <div class="sequencer-repeat-row__tail">

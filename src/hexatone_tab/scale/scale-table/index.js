@@ -1,3 +1,4 @@
+import { onCancelEdit } from "../../../shared/ui/text-entry.js";
 // ScaleTable renders the editable per-degree tuning table.
 // It is the main structured editor for scale entries, note names, key colours,
 // rationalisation, and tuning previews around the committed workspace.
@@ -907,6 +908,10 @@ const ScaleTable = (props) => {
                 inputMode="numeric"
                 value={searchPrefs.primeLimit}
                 {...buildAutoSelectInputProps()}
+                onFocus={(event) => {
+                  event.currentTarget.select();
+                  onCancelEdit(event.currentTarget, () => setSearchPrefs(searchPrefs));
+                }}
                 onInput={(e) => {
                   const raw = e.target.value;
                   const newLimit = parseOptionalPositiveInt(raw);

@@ -1,3 +1,4 @@
+import { beginNameEdit } from "../shared/ui/text-entry.js";
 import { layerSwitches } from "../shared/audio/layer-switches.js";
 import { masterVolume, masterMute } from "../shared/audio/master-output.js";
 import { midiSettingBindings } from "../shared/input/midi-setting-bindings.js";
@@ -106,7 +107,7 @@ function UserKeybindings({ manager }) {
   </fieldset>
   <fieldset><legend><b>Name and Description</b></legend>
     <label><input type="text" aria-label="Keybinding preset name" placeholder="Built-in & User Keybindings"
-      value={manager.dirty && !editing ? name + " *" : name} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
+      value={manager.dirty && !editing ? name + " *" : name} onFocus={e => beginNameEdit(e.currentTarget, name, setEditing)} onBlur={() => setEditing(false)}
       onInput={e => attempt(() => manager.editMetadata({ name: e.currentTarget.value }))} /></label>
     <label><textarea rows={Math.min(10, Math.max(2, description.split("\n").length))} aria-label="Keybinding preset description" value={description}
       onInput={e => attempt(() => manager.editMetadata({ description: e.currentTarget.value }))} /></label>

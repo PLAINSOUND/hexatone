@@ -6,7 +6,7 @@ import { absolutePositionToBarBeat } from "../transport/transport.js";
 import { readNumericInput } from "../value-runtime.js";
 import {
   buildBlurCommit,
-  buildDraftEnterCommit,
+  buildDraftKeys,
   buildEnterCommit,
   buildSelectOnFocus,
 } from "./field-props.js";
@@ -79,6 +79,11 @@ const TempoRow = ({ tempo, timing, editing }) => {
     commitFocusedTempoField(event);
     editing.commitTempoBarRelativeDraft(tempoId, draftKey);
   };
+
+  const timingKeys = buildDraftKeys(
+    () => editing.commitTempoBarRelativeDraft(tempoId, draftKey),
+    () => editing.cancelTempoBarRelativeDraft(draftKey),
+  );
 
   return (
     <div
@@ -203,9 +208,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
               { tempoId },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.commitTempoBarRelativeDraft(tempoId, draftKey),
-          )}
+          onKeyDown={timingKeys}
         />
       </div>
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__beat-cell sequencer-grid-offset">
@@ -226,9 +229,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
               { tempoId },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.commitTempoBarRelativeDraft(tempoId, draftKey),
-          )}
+          onKeyDown={timingKeys}
         />
       </div>
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__num-cell sequencer-grid-offset">
@@ -249,9 +250,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
               { tempoId },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.commitTempoBarRelativeDraft(tempoId, draftKey),
-          )}
+          onKeyDown={timingKeys}
         />
       </div>
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__den-cell sequencer-grid-offset">
@@ -272,9 +271,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
               { tempoId },
             )
           }
-          onKeyDown={buildDraftEnterCommit(() =>
-            editing.commitTempoBarRelativeDraft(tempoId, draftKey),
-          )}
+          onKeyDown={timingKeys}
         />
       </div>
       <div class="sequencer-tempo-row__tail">

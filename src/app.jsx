@@ -20,7 +20,7 @@ import { useKeybindings } from "./shared/input/use-keybindings.js";
 import { computerKeyboard } from "./shared/input/keybindings.js";
 import { useKeyboardPresent } from "./shared/ui/keyboard-presence.js";
 import { BoundControlColors, KeybindingDialog } from "./shared/input/binding-controls.jsx";
-import { finishSidebarEntry, isTextEntryElement } from "./shared/ui/text-entry.js";
+import { isTextEntryElement, sidebarEntryProps } from "./shared/ui/text-entry.js";
 import { isAppleTouchDevice } from "./shared/ui/device.js";
 /**
  * src/app.jsx
@@ -6742,7 +6742,8 @@ const App = () => {
         </div>
       )}
 
-      <nav id="sidebar" ref={sidebarRef} onKeyDown={finishSidebarEntry} onClick={handleSidebarMenuClick} onScroll={event => {
+      <nav id="sidebar" ref={sidebarRef}
+        {...sidebarEntryProps} onClick={handleSidebarMenuClick} onScroll={event => {
         if (event.target === sidebarRef.current && !activeManualView) {
           workspaceScrollPositionsRef.current[workspaceTab] = event.currentTarget.scrollTop;
         }

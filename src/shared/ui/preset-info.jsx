@@ -1,3 +1,4 @@
+import { beginNameEdit } from "./text-entry.js";
 import { useEffect, useState } from "preact/hooks";
 
 // Keep text drafts local until blur. The star is a display of buffer state.
@@ -42,7 +43,7 @@ export default function PresetInfo({ name, description, dirty, label, placeholde
           autoCapitalize="off"
           spellCheck={false}
           value={dirty && !editing ? (nameDraft ? nameDraft + " *" : "*") : nameDraft}
-          onFocus={() => setEditing(true)}
+          onFocus={e => beginNameEdit(e.currentTarget, nameDraft, setEditing)}
           onInput={(e) => setNameDraft(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {

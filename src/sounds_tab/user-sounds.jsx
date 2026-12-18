@@ -1,3 +1,4 @@
+import { beginNameEdit } from "../shared/ui/text-entry.js";
 import { countAudioTestEvent } from "../shared/audio/runtime-diagnostics.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BUILTIN_USER_SOUNDS, defaultSound, defaultSelection, findSound, normalizeUserSound, restoreSelection, storeSoundSelection, subscribeUserSounds, availableUserSoundName, captureUserSound, loadUserSounds, saveUserSounds, SOUND_LIBRARY, sameSoundSettings, userSoundHasChanges } from "../shared/persistence/user-sounds.js";
@@ -61,7 +62,7 @@ function SoundName({ name, onInput, selectedSound, capture, soundSession, workin
       aria-describedby={dirty ? "user-sound-unsaved" : undefined}
       autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
       value={dirty && name && !editing ? name + " *" : name}
-      onFocus={() => setEditing(true)} onBlur={() => setEditing(false)} onInput={onInput} />
+      onFocus={e => beginNameEdit(e.currentTarget, name, setEditing)} onBlur={() => setEditing(false)} onInput={onInput} />
   </label>
   {dirty && <span hidden id="user-sound-unsaved" aria-label="Unsaved sound changes">Unsaved sound changes</span>}
   </>;

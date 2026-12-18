@@ -2,6 +2,7 @@
 // It keeps the many row editors consistent about focus selection, blur
 // commits, and Enter-key commits without repeating inline handlers.
 
+import { isEditEscape } from "../../shared/ui/text-entry.js";
 import {
   buildSelectAllOnFirstPointerDown,
   replaceAndSelectInputValue,
@@ -51,8 +52,14 @@ export function buildBlurCommit(editing, onCommit, afterCommit = null) {
     );
 }
 
-export function buildDraftEnterCommit(onCommit) {
+export function buildDraftKeys(onCommit, onCancel) {
   return (event) => {
+    if (isEditEscape(event)) {
+      event.preventDefault();
+      onCancel();
+      event.currentTarget.blur();
+      return;
+    }
     if (event.key !== "Enter") return;
     event.preventDefault();
     onCommit(event);

@@ -31,7 +31,7 @@ vi.mock("./fundamental-tune-cell.js", () => ({
     </div>
   ),
 }));
-import { finishSidebarEntry } from "../../shared/ui/text-entry.js";
+import { sidebarEntryProps } from "../../shared/ui/text-entry.js";
 import Scale from "./index.js";
 
 const minimalSettings = {
@@ -246,7 +246,7 @@ describe("Scale panel — default state", () => {
 
   it("commits Assigned Scale Degree once and releases focus on Enter", () => {
     const onChange = vi.fn();
-    render(<nav onKeyDown={finishSidebarEntry}>
+    render(<nav {...sidebarEntryProps}>
       <Scale settings={minimalSettings} onChange={onChange} onImport={() => {}} />
     </nav>);
     const field = screen.getByLabelText("Assigned Scale Degree");
@@ -255,6 +255,17 @@ describe("Scale panel — default state", () => {
     fireEvent.keyDown(field, { key: "Enter", code: "NumpadEnter" });
     expect(document.activeElement).not.toBe(field);
     expect(onChange).toHaveBeenCalledExactlyOnceWith("reference_degree", 2);
+    onChange.mockClear();
+    for (const label of ["Assigned Scale Degree", "reference frequency", "pitch value 1"]) {
+      const input = screen.getByLabelText(label);
+      const original = input.value;
+      input.focus();
+      fireEvent.input(input, { target: { value: "3" } });
+      fireEvent.keyDown(input, { key: "Escape", code: "Escape" });
+      expect(document.activeElement).not.toBe(input);
+      expect(input.value).toBe(original);
+      expect(onChange).not.toHaveBeenCalled();
+    }
   });
 
   it("highlights the Assigned Scale Degree row", () => {

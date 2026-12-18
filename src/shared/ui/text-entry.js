@@ -23,14 +23,93 @@ export function isTextEntryElement(el) {
   ].includes(type);
 }
 
+// Capture before focus expands rounded values into their editable form.
+// Keep the original value outside the DOM (including for password fields).
+const edits = new WeakMap();
+
+function beginSidebarEntry({ target }) {
+  if (target instanceof HTMLInputElement && isTextEntryElement(target) && !target.readOnly) {
+    edits.set(target, { value: target.value });
+  }
+}
+
+// Editors with additional state, such as a linked set of values, own rollback.
+export function onCancelEdit(input, restore) {
+  const edit = edits.get(input);
+  if (edit) edit.restore = restore;
+}
+
+function restoreInput(input, edit) {
+  // A preset recall or controller may have replaced the value during editing.
+  if (edit.typed === undefined) {
+    if (input.dataset.lastCommittedValue === input.value) input.value = edit.value;
+    return;
+  }
+  if (input.value !== edit.typed || input.value === edit.value) return;
+  input.value = edit.value;
+  // Reuse the current input handler for controlled drafts and live previews.
+  // Never send change, which can commit the field.
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// The unsaved star is only a display suffix. Never restore it into the name.
+export function beginNameEdit(input, name, setEditing) {
+  const edit = edits.get(input);
+  if (edit) {
+    edit.value = name;
+    edit.restore = () => {
+      restoreInput(input, edit);
+      setEditing(false);
+    };
+  }
+  setEditing(true);
+}
+
+function trackSidebarInput({ target }) {
+  const edit = edits.get(target);
+  if (edit) edit.typed = target.value;
+}
+
+function endSidebarEntry(event) {
+  const edit = edits.get(event.target);
+  edits.delete(event.target);
+  // Only skip the editor's blur commit for an explicit cancellation. The
+  // separate focusout event still reaches keyboard and viewport listeners.
+  if (edit?.cancelled) event.stopPropagation();
+}
+
+export function isEditEscape(event) {
+  return event.key === "Escape" && !event.defaultPrevented && !event.isComposing &&
+    event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
+
 // Let the editor handle Enter first (including grouped Sequencer drafts).
 // Blurring then runs the same validation as clicking away. Keep the event
 // bubbling so the canvas can track the original typing key until keyup.
-export function finishSidebarEntry(event) {
-  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+function finishSidebarEntry(event) {
+  if (event.isComposing || event.keyCode === 229) return;
   const input = event.target;
+  if (isEditEscape(event) && isTextEntryElement(input) && !input.closest("dialog")) {
+    event.preventDefault();
+    const edit = edits.get(input);
+    if (edit) {
+      edit.cancelled = true;
+      if (edit.restore) edit.restore();
+      else restoreInput(input, edit);
+    }
+    input.blur();
+    return;
+  }
+  if (event.key !== "Enter") return;
   if (!(input instanceof HTMLInputElement) || !isTextEntryElement(input) ||
       input.readOnly || input.closest("dialog")) return;
   event.preventDefault();
   if (input === input.ownerDocument.activeElement) input.blur();
 }
+
+export const sidebarEntryProps = {
+  onFocusCapture: beginSidebarEntry,
+  onInputCapture: trackSidebarInput,
+  onBlurCapture: endSidebarEntry,
+  onKeyDown: finishSidebarEntry,
+};

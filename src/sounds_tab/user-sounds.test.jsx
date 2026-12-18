@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { beforeEach, expect, it, vi } from "vitest";
+import { sidebarEntryProps } from "../shared/ui/text-entry.js";
 import UserSounds from "./user-sounds.jsx";
 import { toUserSoundFile } from "../shared/persistence/user-sound-format.js";
 import { ACTIVE_SOUND_KEY, applyIOReloadPolicy, SOUND_RESTORE_KEY } from "../shared/persistence/io-reload-policy.js";
@@ -602,4 +603,23 @@ it("names the SoundFont of a sound that uses FluidSynth while FluidSynth is off"
   expect(screen.getByRole("status").textContent).toMatch(/^Uses SoundFont .+; FluidSynth is off\.$/);
   view.rerender(<UserSounds settings={{ ...defaults.settings, output_fluidsynth: true }} onApply={vi.fn()} />);
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("cancels a name edit without undoing a later controller recall", () => {
+  const soundRecall = { selectionChanges: new EventTarget(), changes: new EventTarget(), state: {} };
+  render(<nav {...sidebarEntryProps}>
+    <UserSounds settings={{ dsf_attack: 37 }} soundRecall={soundRecall} onApply={vi.fn()} />
+  </nav>);
+  const name = screen.getByLabelText("Sound name");
+  const original = name.value;
+  act(() => name.focus());
+  fireEvent.input(name, { target: { value: "Replacement" } });
+  fireEvent.keyDown(name, { key: "Escape" });
+  expect(name.value).toBe(original);
+  act(() => name.focus());
+  fireEvent.input(name, { target: { value: "Another edit" } });
+  soundRecall.selection = { selection: builtinValue("Hammond"), name: "Hammond", description: "" };
+  act(() => soundRecall.selectionChanges.dispatchEvent(new Event("change")));
+  fireEvent.keyDown(name, { key: "Escape" });
+  expect(name.value.replace(/ \*$/, "")).toBe("Hammond");
 });
