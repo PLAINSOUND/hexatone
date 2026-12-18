@@ -24,15 +24,20 @@ it("summarizes delays per input source", () => {
 });
 
 it("passes input attacks to listeners on the wall clock", () => {
-  const seen = [];
-  const unsubscribe = subscribeInputAttacks(attack => seen.push(attack));
-  const now = performance.now();
-  notifyInputAttack("midi", now - 5);
-  unsubscribe();
-  notifyInputAttack("midi", now);
-  expect(seen).toHaveLength(1);
-  expect(seen[0].source).toBe("midi");
-  expect(Math.abs(Date.now() - 5 - seen[0].epochMs)).toBeLessThan(3);
+  // Fixed clocks: a loaded CI runner must not move them between the two reads.
+  const perf = vi.spyOn(performance, "now").mockReturnValue(1000);
+  const wall = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+  try {
+    const seen = [];
+    const unsubscribe = subscribeInputAttacks(attack => seen.push(attack));
+    notifyInputAttack("midi", 995);
+    unsubscribe();
+    notifyInputAttack("midi", 1000);
+    expect(seen).toEqual([{ source: "midi", epochMs: 1_700_000_000_000 - 5 }]);
+  } finally {
+    perf.mockRestore();
+    wall.mockRestore();
+  }
 });
 
 describe("onset listener processor", () => {
