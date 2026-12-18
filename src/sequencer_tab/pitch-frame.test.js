@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../shared/tuning/workspace.js";
+import tree from "../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json";
 import fallSequenceFile from "./library/preset-sequences/marc-sabat/fall.json";
 import { decodeSequenceFile, encodeSequenceFile } from "./library/sequence-file.js";
 import {
@@ -9,6 +10,7 @@ import {
   formatSequenceScalaInterval,
   formatSequencePitchFrameCompact,
   captureSequencePitchFrame,
+  displayFrameInterval,
   captureSequenceNoteHejiName,
   sequenceDisplayHejiName,
   sequencePitchFrameReferenceName,
@@ -356,3 +358,22 @@ it.each([[0, "1/1"], [1, "9/8"], [2, "400.000000"], [3, "3/2"]])(
       .toBeCloseTo(tuning.scale[degree], 5);
   },
 );
+
+it("captures The Tree at degree 56 and keeps its ratio through file restore", () => {
+  const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+  const frame = captureSequencePitchFrame({ tuning, settings: { ...tree, scale: tuning.scale } });
+  expect(frame).toMatchObject({ referenceFrequency: 441, referenceInterval: "27/16" });
+  const registry = buildSequencePitchFrameRegistry([{ pitchFrame: frame, notes: [] }]);
+  const file = decodeSequenceFile(JSON.parse(JSON.stringify(encodeSequenceFile(registry))));
+  const [snapshot] = hydrateSequencePitchFrames(file.snapshots, file.pitchFrames);
+  expect(formatSequencePitchFrameCompact(snapshot.pitchFrame)).toContain("441 Hz = 27/16");
+});
+
+it("rounds only displayed frame cents, preserving the stored interval", () => {
+  const frame = { referenceFrequency: 441, referenceInterval: "897.8314195073524" };
+  expect(formatSequencePitchFrameCompact(frame)).toContain("441 Hz = 897.8");
+  expect(displayFrameInterval("400.000000")).toBe("400.0");
+  expect(displayFrameInterval("27/16")).toBe("27/16");
+  expect(buildSequencePitchFrameRegistry([{ pitchFrame: frame, notes: [] }])
+    .pitchFrames[0].referenceInterval).toBe(frame.referenceInterval);
+});

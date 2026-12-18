@@ -38,6 +38,7 @@ import {
   SEQUENCER_VIEWPORT_OWNER_TIMED_PLAYBACK,
 } from "./transport/timed-playback-visual-presenter.js";
 import useSequencerAutoscroll from "./editor/autoscroll-controller.js";
+import { watchSequenceEditVisibility } from "./editor/edit-visibility.js";
 import { bottomOcclusionHeight, visibleElementBounds, sequencerScrollClearance } from "./editor/viewport-geometry.js";
 import { deriveDragAutoscrollVelocity } from "./editor/drag-autoscroll.js";
 import {
@@ -1040,6 +1041,11 @@ const Sequencer = ({
     },
     [scrollPanelRef, scrollPositionRef],
   );
+  useLayoutEffect(() => {
+    const panel = scrollPanelRef.current;
+    if (!controllerOnly && workspaceVisible && panel) return watchSequenceEditVisibility(panel);
+  }, [controllerOnly, workspaceVisible, scrollPanelRef]);
+
   const rememberScrollPosition = useCallback(
     (event) => {
       if (!scrollPositionRef || !workspaceVisible || event.currentTarget?.closest("[hidden]")) return;

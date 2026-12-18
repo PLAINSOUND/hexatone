@@ -1,3 +1,7 @@
+import tree from "../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json";
+import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../tuning/workspace.js";
+import { captureSequencePitchFrame } from "../../sequencer_tab/pitch-frame.js";
+import { buildLoadedSequenceWorkspace } from "../../sequencer_tab/workspace-runtime.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   commitWorkspaceImport, importWorkspaceReport, openWorkspaceSelection, planWorkspaceImport, readWorkspaceFile,
@@ -535,4 +539,31 @@ describe("opening the selected items", () => {
     await openWorkspaceSelection(plan, state);
     expect(state.tuning.onLoadBuiltin).toHaveBeenCalledWith({ name });
   });
+});
+
+it("keeps The Tree tuning and independent snapshot references through workspace export and open", async () => {
+  const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+  const frame = captureSequencePitchFrame({ tuning, settings: { ...tree, scale: tuning.scale } });
+  const old = { ...frame, referenceInterval: String(tuning.scale[55]) };
+  const midi = 69 + 12 * Math.log2(441 / 440);
+  saveUserTunings([normalizeTuningRecord(tree)]);
+  saveUserSequences([normalizeSequenceRecord({
+    name: "Tree snapshots",
+    snapshots: [old, frame].map((pitchFrame, index) => ({
+      id: index + 1, pitchFrame, notes: [{ midicents: midi, ratioText: "27/16" }],
+    })),
+  })]);
+  const state = source();
+  state.sequence.savedName = "Tree snapshots";
+  const file = await readWorkspaceFile(fileOf(workspaceFile(state)));
+  localStorage.clear();
+  const plan = planWorkspaceImport(file, state);
+  commitWorkspaceImport(plan, state);
+  await openWorkspaceSelection(plan, state);
+  expect(loadUserTunings()[0]).toMatchObject({ reference_degree: 56, fundamental: 441 });
+  expect(loadUserTunings()[0].scale[55]).toBe("27/16");
+  const { snapshots } = buildLoadedSequenceWorkspace(state.sequence.onLoad.mock.calls[0][0]);
+  expect(snapshots.map(s => s.pitchFrame.referenceInterval)).toEqual([old.referenceInterval, "27/16"]);
+  expect(snapshots[1].pitchFrame.referenceFrequency).toBe(441);
+  expect(snapshots[1].notes[0].midicents).toBeCloseTo(midi, 9);
 });

@@ -436,8 +436,19 @@
 }
 
 @media (max-width: 480px) {
+  /* Let the transport and save row scroll out of the keyboard's way.
+     Keep their normal flow space so the focused row does not jump. */
+  #sidebar fieldset:has(> .sequencer-scroll-panel input:focus)
+    :is(.sequencer-playback-block, .sequencer-fieldset__save-row) {
+    position: relative;
+    top: auto;
+    bottom: auto;
+  }
+
   .sequencer-scroll-panel {
     max-height: calc(100vh - 14.6rem);
+    /* Continue a vertical swipe into the sidebar at either list edge. */
+    overscroll-behavior-y: auto;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
@@ -1749,8 +1760,8 @@
 
 .sequencer-pitch-frame__details {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.2rem 0.75rem;
+  grid-template-columns: minmax(0, max-content) min(48%, calc(var(--frame-value-width) + 1em)) max-content;
+  gap: 0.2rem 0.4rem;
   align-items: center;
   margin: 0;
   padding: 0 0.5rem 0.45rem;
@@ -1760,23 +1771,26 @@
   display: contents;
 }
 
+.sequencer-pitch-frame__details dt {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+
 .sequencer-pitch-frame__details dt,
 .sequencer-pitch-frame__details dd {
   margin: 0;
 }
 
 .sequencer-pitch-frame__details dd {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
+  display: contents;
   font-family: "Plainsound Sans", sans-serif;
 }
 
 #sidebar input[type="text"].sequencer-pitch-frame__input {
-  flex: 0 0 auto;
-  width: 6.5em;
+  grid-column: 2;
+  width: 100%;
   font: inherit;
-  text-align: right;
+  text-align: left;
 }
 
 .sequencer-pitch-frame__unit {
@@ -3326,7 +3340,8 @@
   font-weight: 700;
 }
 
-@media (max-width: 480px) and (orientation: portrait) {
+/* Keep the event columns stable when the software keyboard reduces viewport height. */
+@media (max-width: 480px) {
   .sequencer-item {
     --sequencer-number-col: 1.35em;
     --sequencer-event-snapshot-col: 2.45em;

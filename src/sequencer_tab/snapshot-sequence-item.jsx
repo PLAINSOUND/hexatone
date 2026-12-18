@@ -19,13 +19,14 @@ import {
 } from "../debug/sequencer-crash-diagnostics.js";
 import {
   sequencePitchFrameSummaryParts,
+  displayFrameInterval,
 } from "./pitch-frame.js";
 
 // One editable frame value. Enter or leaving the field commits a changed value;
 // an invalid value is restored from the frame. Like the event fields, focus
 // records the commit baseline (data-last-committed-value), which the transport
 // reads to resolve a pending edit, and which stops Enter + blur committing twice.
-const PitchFrameField = ({ value, label, onCommit, disabled }) => {
+const PitchFrameField = ({ value, label, onCommit, disabled, interval = false }) => {
   const text = String(value ?? "");
   const commit = (target) => {
     const baseline = target.dataset.lastCommittedValue ?? text;
@@ -34,6 +35,7 @@ const PitchFrameField = ({ value, label, onCommit, disabled }) => {
       return;
     }
     if (onCommit(target.value)) {
+      if (interval) target.value = displayFrameInterval(target.value.trim());
       target.dataset.lastCommittedValue = target.value;
     } else {
       target.value = baseline;
@@ -148,7 +150,20 @@ const SnapshotSequenceItem = ({
               </span>
             ))}
           </summary>
-          <dl class="sequencer-pitch-frame__details">
+          <dl
+            class="sequencer-pitch-frame__details"
+            style={{
+              "--frame-value-width": Math.max(
+                6,
+                ...[
+                  snapshot.pitchFrame.referenceFrequency,
+                  displayFrameInterval(snapshot.pitchFrame.referenceInterval),
+                  snapshot.pitchFrame.hejiAnchorLabel,
+                  displayFrameInterval(snapshot.pitchFrame.hejiAnchorInterval),
+                ].map(value => String(value ?? "").length),
+              ) + "ch",
+            }}
+          >
             <div>
               <dt>Reference Frequency</dt>
               <dd>
@@ -167,7 +182,8 @@ const SnapshotSequenceItem = ({
               <dt>Reference Ratio/Cents from 1/1</dt>
               <dd>
                 <PitchFrameField
-                  value={snapshot.pitchFrame.referenceInterval}
+                  interval
+                  value={displayFrameInterval(snapshot.pitchFrame.referenceInterval)}
                   label="Reference Ratio/Cents from 1/1"
                   disabled={pitchFrameLocked}
                   onCommit={(value) =>
@@ -191,7 +207,8 @@ const SnapshotSequenceItem = ({
               <dt>HEJI Anchor Ratio/Cents from 1/1</dt>
               <dd>
                 <PitchFrameField
-                  value={snapshot.pitchFrame.hejiAnchorInterval}
+                  interval
+                  value={displayFrameInterval(snapshot.pitchFrame.hejiAnchorInterval)}
                   label="HEJI Anchor Ratio/Cents from 1/1"
                   disabled={pitchFrameLocked}
                   onCommit={(value) =>

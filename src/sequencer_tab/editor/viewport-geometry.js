@@ -78,3 +78,17 @@ export function bottomOcclusionHeight(containerBounds, occluder, minimumOcclusio
   // occluded rather than measuring only the button row's border box.
   return Math.max(minimum, containerBottom - Math.max(containerTop, occluderTop));
 }
+
+// Rewinding the inner list cannot uncover rows behind the sticky transport
+// when the outer sidebar has also scrolled.
+export function scrollToSequenceStart(panel, transport) {
+  panel.scrollTop = 0;
+  if (!transport || !window.matchMedia?.("(max-width: 480px)")?.matches) return;
+  const sidebar = panel.closest("#sidebar");
+  if (!sidebar || sidebar.scrollTop <= 0) return;
+  const panelTop = panel.getBoundingClientRect().top;
+  const transportBottom = transport.getBoundingClientRect().bottom;
+  if (panelTop < transportBottom) {
+    sidebar.scrollTop = Math.max(0, sidebar.scrollTop - (transportBottom - panelTop) - sequencerScrollClearance());
+  }
+}

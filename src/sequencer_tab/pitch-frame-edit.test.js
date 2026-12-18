@@ -179,3 +179,12 @@ it("preserves a custom label across respelling and pitch restoration", () => {
   const [changed] = applySequencePitchFrameEdit([snapshot], 0, "hejiAnchorLabel", "Bb").snapshots;
   expect(restoreEventPitchLabelInSnapshot(changed, "a")[0].displayLabel).toBe("Pedal");
 });
+
+it("transposes even when replacing a legacy cents reference, then preserves that pitch on anchor edits", () => {
+  const legacy = { ...otherFrame, referenceInterval: String(1200 * Math.log2(215 / 128)), hejiAnchorLabel: "*nC" };
+  const snapshots = [{ id: 1, pitchFrame: legacy, notes: [{ midicents: mc(441), ratioText: "27/16" }] }];
+  const moved = applySequencePitchFrameEdit(snapshots, 0, "referenceInterval", "27/16");
+  const named = applySequencePitchFrameEdit(moved.snapshots, 0, "hejiAnchorLabel", "*nA");
+  const anchored = applySequencePitchFrameEdit(named.snapshots, 0, "hejiAnchorInterval", "27/16");
+  expect(anchored.snapshots[0].notes[0].midicents).toBeCloseTo(mc(441 * 215 / 216), 9);
+});

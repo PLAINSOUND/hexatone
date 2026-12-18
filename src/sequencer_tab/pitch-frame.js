@@ -194,6 +194,13 @@ export function captureSequenceNoteHejiName(note, frame) {
 }
 
 // The frame summary as labelled parts, so the title bar can set labels apart.
+// Keep the full interval for tuning and export. A decimal point distinguishes
+// Scala cents from integer ratios, including whole-cent values.
+export function displayFrameInterval(value) {
+  const text = String(value ?? "");
+  return text.includes(".") && Number.isFinite(Number(text)) ? Number(text).toFixed(1) : text;
+}
+
 export function sequencePitchFrameSummaryParts(frame) {
   const normalized = normalizeSequencePitchFrame(frame);
   if (!normalized) return [];
@@ -201,7 +208,7 @@ export function sequencePitchFrameSummaryParts(frame) {
   return [
     {
       label: "Reference",
-      value: `${sequencePitchFrameReferenceName(normalized)} = ${Number(normalized.referenceFrequency).toLocaleString(undefined, { maximumFractionDigits: 6 })} Hz = ${normalized.referenceInterval}`,
+      value: `${sequencePitchFrameReferenceName(normalized)} = ${Number(normalized.referenceFrequency).toLocaleString(undefined, { maximumFractionDigits: 6 })} Hz = ${displayFrameInterval(normalized.referenceInterval)}`,
     },
     ...(unison ? [{ label: "1/1", value: unison }] : []),
     { label: "HEJI Anchor", value: `${normalized.hejiAnchorLabel} (0¢)` },

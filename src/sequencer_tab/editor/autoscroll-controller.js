@@ -9,7 +9,7 @@ import {
 } from "../../debug/sequence-runtime-diagnostics.js";
 import { appendPersistedSequencerCrashDiagnostic } from "../../debug/sequencer-crash-diagnostics.js";
 import { deriveCueScrollAnchorTarget, resolveCueAnchorSnapshotId } from "../view-runtime.js";
-import { bottomOcclusionHeight, visibleElementBounds, sequencerScrollClearance } from "./viewport-geometry.js";
+import { scrollToSequenceStart, bottomOcclusionHeight, visibleElementBounds, sequencerScrollClearance } from "./viewport-geometry.js";
 
 export function derivePagedPanelScrollTop({
   scrollTop,
@@ -544,7 +544,7 @@ export default function useSequencerAutoscroll({
       if (!(firstStructuralRow instanceof HTMLElement)) {
         const scrollPanel = scrollPanelRef.current;
         if (scrollPanel instanceof HTMLElement) {
-          scrollPanel.scrollTop = 0;
+          scrollToSequenceStart(scrollPanel, playbackRowRef.current);
         }
         return;
       }
@@ -554,7 +554,7 @@ export default function useSequencerAutoscroll({
     if (pendingTarget === "__top__") {
       const scrollPanel = scrollPanelRef.current;
       if (scrollPanel instanceof HTMLElement) {
-        scrollPanel.scrollTop = 0;
+        scrollToSequenceStart(scrollPanel, playbackRowRef.current);
       }
       return;
     }
@@ -569,7 +569,7 @@ export default function useSequencerAutoscroll({
     pendingResetScrollTargetRef.current = "__first_structural__";
     const scrollPanel = scrollPanelRef.current;
     if (scrollPanel instanceof HTMLElement) {
-      scrollPanel.scrollTop = 0;
+      scrollToSequenceStart(scrollPanel, playbackRowRef.current);
     }
     onResetSequencePlayhead?.();
   }, [onResetSequencePlayhead]);
