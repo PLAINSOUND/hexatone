@@ -45,7 +45,7 @@ describe("Sequencer", () => {
       fireEvent.input(end, { target: { value } });
     }
     expect(start.value).toBe("148");
-    expect(screen.getByText(/Delete: snapshots 148–277/).textContent).toContain("147 remaining");
+    expect(screen.queryByText(/Delete: snapshots/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Delete Selected Range", hidden: true }));
     expect(onDeleteSnapshotRange).toHaveBeenCalledWith(expect.objectContaining({
       startPosition: "148", endPosition: "277",
@@ -73,69 +73,57 @@ describe("Sequencer", () => {
     view.unmount();
   });
 
-  it("reveals a stepped snapshot again once App's deferred commit has rendered", () => {
+  it("reveals a stepped snapshot again once App's deferred commit has rendered", async () => {
     localStorage.setItem("hexatone_sequencer_auto_scroll_enabled", "true");
-    const originalRaf = window.requestAnimationFrame;
-    const originalCancelRaf = window.cancelAnimationFrame;
-    window.requestAnimationFrame = (callback) => {
-      callback(0);
-      return 1;
+    const props = {
+      snapshots: [
+        { id: 10, length: 1, notes: [{ id: "a", midicents: 69, start: 0, end: 1 }] },
+        { id: 11, length: 1, notes: [{ id: "b", midicents: 71, start: 0, end: 1 }] },
+      ],
+      bars: [],
+      tempi: [],
+      repeats: [],
+      onStepSequence: vi.fn(() => 1),
+      playhead: { barIndex: 0, stepIndex: 0, markerIndex: null, stopped: false },
+      playingSnapshotId: 10,
     };
-    window.cancelAnimationFrame = () => {};
-    try {
-      const props = {
-        snapshots: [
-          { id: 10, length: 1, notes: [{ id: "a", midicents: 69, start: 0, end: 1 }] },
-          { id: 11, length: 1, notes: [{ id: "b", midicents: 71, start: 0, end: 1 }] },
-        ],
-        bars: [],
-        tempi: [],
-        repeats: [],
-        onStepSequence: vi.fn(() => 1),
-        playhead: { barIndex: 0, stepIndex: 0, markerIndex: null, stopped: false },
-        playingSnapshotId: 10,
-      };
-      const view = render(<Sequencer {...props} />);
-      const panel = view.container.querySelector(".sequencer-scroll-panel");
-      Object.defineProperty(panel, "clientHeight", { configurable: true, value: 200 });
-      Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 2000 });
-      panel.getBoundingClientRect = () => ({ top: 0, bottom: 200, height: 200 });
-      const rowFor = (index) =>
-        screen.getByLabelText(`snapshot ${index} description`).closest(".sequencer-item");
-      rowFor(2).getBoundingClientRect = () => ({
-        top: 500 - panel.scrollTop,
-        bottom: 600 - panel.scrollTop,
-      });
-      fireEvent.click(screen.getByLabelText("next sequence step"));
-      expect(props.onStepSequence).toHaveBeenCalledWith(1);
-      expect(panel.scrollTop).toBeGreaterThan(0);
-      // The layout moves before App's deferred commit lands.
-      panel.scrollTop = 0;
-      view.rerender(
-        <Sequencer
-          {...props}
-          playhead={{ barIndex: 0, stepIndex: 1, markerIndex: null, stopped: false }}
-          playingSnapshotId={11}
-        />,
-      );
-      rowFor(2).getBoundingClientRect = () => ({
-        top: 500 - panel.scrollTop,
-        bottom: 600 - panel.scrollTop,
-      });
-      view.rerender(
-        <Sequencer
-          {...props}
-          playhead={{ barIndex: 0, stepIndex: 1, markerIndex: null, stopped: false }}
-          playingSnapshotId={11}
-          selectedSnapshotId={11}
-        />,
-      );
-      expect(panel.scrollTop).toBeGreaterThan(0);
-      view.unmount();
-    } finally {
-      window.requestAnimationFrame = originalRaf;
-      window.cancelAnimationFrame = originalCancelRaf;
-    }
+    const view = render(<Sequencer {...props} />);
+    const panel = view.container.querySelector(".sequencer-scroll-panel");
+    Object.defineProperty(panel, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 2000 });
+    panel.getBoundingClientRect = () => ({ top: 0, bottom: 200, height: 200 });
+    const rowFor = (index) =>
+      screen.getByLabelText(`snapshot ${index} description`).closest(".sequencer-item");
+    rowFor(2).getBoundingClientRect = () => ({
+      top: 500 - panel.scrollTop,
+      bottom: 600 - panel.scrollTop,
+    });
+    fireEvent.click(screen.getByLabelText("next sequence step"));
+    expect(props.onStepSequence).toHaveBeenCalledWith(1);
+    await waitFor(() => expect(panel.scrollTop).toBeGreaterThan(0));
+    // The layout moves before App's deferred commit lands.
+    panel.scrollTop = 0;
+    view.rerender(
+      <Sequencer
+        {...props}
+        playhead={{ barIndex: 0, stepIndex: 1, markerIndex: null, stopped: false }}
+        playingSnapshotId={11}
+      />,
+    );
+    rowFor(2).getBoundingClientRect = () => ({
+      top: 500 - panel.scrollTop,
+      bottom: 600 - panel.scrollTop,
+    });
+    view.rerender(
+      <Sequencer
+        {...props}
+        playhead={{ barIndex: 0, stepIndex: 1, markerIndex: null, stopped: false }}
+        playingSnapshotId={11}
+        selectedSnapshotId={11}
+      />,
+    );
+    await waitFor(() => expect(panel.scrollTop).toBeGreaterThan(0));
+    view.unmount();
   });
 
   it("shows HEJI names with cents when Always Include Cents is on", () => {
@@ -1081,6 +1069,54 @@ describe("Sequencer", () => {
     await waitFor(() => expect(onCueSequenceSnapshot).toHaveBeenCalledWith(3));
   });
 
+  it("reports the frozen clipboard and the current auto-create policy before insertion", () => {
+    const props = {
+      snapshots: [1, 2].map(id => ({ id, length: 1, notes: [] })),
+      bars: [{ id: 1, position: 1, numerator: 3, denominator: 8 }],
+      tempi: [{ id: 1, position: 1, bpm: 80 }], repeats: [],
+    };
+    const view = render(<Sequencer {...props} sequenceAutoCreateBars />);
+    const copy = () => fireEvent.click(screen.getByRole("button", { name: "Copy Selection", hidden: true }));
+    copy();
+    expect(screen.getByText("1 snapshot, 0 bars copied. Insert adds a 4/4 bar per snapshot.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Bars"));
+    fireEvent.click(screen.getByLabelText("Tempi"));
+    expect(screen.getByText("1 snapshot, 0 bars copied. Insert adds a 4/4 bar per snapshot.")).toBeTruthy();
+    view.rerender(<Sequencer {...props} sequenceAutoCreateBars={false} />);
+    expect(screen.getByText("1 snapshot, 0 bars copied.")).toBeTruthy();
+    copy();
+    view.rerender(<Sequencer {...props} sequenceAutoCreateBars />);
+    const summary = screen.getByText("2 snapshots, 1 bar, 1 tempo marker copied.");
+    expect(summary.closest(".sequencer-copy-block__summary").nextElementSibling.textContent)
+      .toBe("Copy Selection");
+  });
+
+  it("shows descending copy order and distinguishes the opposite selection", () => {
+    const insert = vi.fn();
+    render(<Sequencer snapshots={[1, 2, 3].map(id => ({ id, length: 1, notes: [] }))}
+      bars={[]} tempi={[]} repeats={[]} onInsertSnapshotCopyBlock={insert} />);
+    const start = screen.getByLabelText("copy snapshot range start");
+    const end = screen.getByLabelText("copy snapshot range end");
+    const reverse = screen.getByLabelText("Reverse Range");
+    expect(reverse.disabled).toBe(true);
+    fireEvent.input(end, { target: { value: "3" } });
+    fireEvent.click(reverse);
+    expect([start.value, end.value, reverse.checked]).toEqual(["3", "1", true]);
+    fireEvent.click(reverse);
+    expect([start.value, end.value, reverse.checked]).toEqual(["1", "3", false]);
+    fireEvent.input(start, { target: { value: "3" } });
+    fireEvent.input(end, { target: { value: "1" } });
+    expect(reverse.checked).toBe(true);
+    const button = name => screen.getByRole("button", { name, hidden: true });
+    fireEvent.click(button("Copy Selection"));
+    expect(screen.getByText("3 snapshots, 0 bars copied in reverse.")).toBeTruthy();
+    fireEvent.input(start, { target: { value: "1" } });
+    fireEvent.input(end, { target: { value: "3" } });
+    expect(button("Move Copied Range").disabled).toBe(true);
+    fireEvent.click(button("Insert Copied Range"));
+    expect(insert.mock.calls[0][0].snapshots.map(row => row.id)).toEqual([3, 2, 1]);
+  });
+
   it("applies articulation to a snapshot range and inserts or moves its copied range", () => {
     const onInsertSnapshotCopyBlock = vi.fn(() => null);
     const onMoveSnapshotRange = vi.fn(() => ({
@@ -1210,7 +1246,7 @@ describe("Sequencer", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Copy Selection" }));
-    expect(screen.getByText("Snapshots 1-2 copied.")).toBeTruthy();
+    expect(screen.getByText("2 snapshots, 0 bars copied.")).toBeTruthy();
     expect(screen.queryByText("Copied 2 snapshots.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Insert Copied Range" }));
 
@@ -1224,7 +1260,8 @@ describe("Sequencer", () => {
     );
     expect(screen.getByLabelText("copy snapshot range start").value).toBe("4");
     expect(screen.getByLabelText("copy snapshot range end").value).toBe("5");
-    expect(screen.getByText("Inserted 2 snapshots at slot 4.")).toBeTruthy();
+    expect(screen.getByText("Inserted 2 snapshots at slot 4.").closest(".sequencer-copy-block__status").nextElementSibling)
+      .toBe(screen.getByRole("button", { name: "Insert Copied Range" }).parentElement);
 
     fireEvent.input(screen.getByLabelText("copy snapshot range start"), {
       currentTarget: { value: "1" },
@@ -1253,7 +1290,8 @@ describe("Sequencer", () => {
     );
     expect(screen.getByLabelText("copy snapshot range start").value).toBe("2");
     expect(screen.getByLabelText("copy snapshot range end").value).toBe("3");
-    expect(screen.getByText("Moved 2 snapshots to slot 2.")).toBeTruthy();
+    expect(screen.getByText("Moved 2 snapshots to slot 2.").closest(".sequencer-copy-block__status").nextElementSibling)
+      .toBe(screen.getByRole("button", { name: "Insert Copied Range" }).parentElement);
   });
 
   it("renders a derived gradual cue and toggles tempo mode by clicking its label", () => {
@@ -1964,6 +2002,31 @@ describe("Sequencer", () => {
 
     expect(screen.getByLabelText("pause timed transport")).toBeTruthy();
     vi.useRealTimers();
+  });
+
+  it("keeps the timed cursor through frame edits but stops on changed event timing", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const stop = vi.fn();
+    const props = {
+      bars: [{ id: 1, position: 1 }], tempi: [], repeats: [],
+      playhead: { stepIndex: -1, markerIndex: null, stopped: true, barIndex: 0 },
+      onStopSnapshot: stop, onPlayTimedCue: vi.fn(), getTimedTransportClockSeconds: () => 0,
+    };
+    const view = (frequency, end) => <Sequencer {...props} snapshots={[{
+      id: 1, length: 1, pitchFrame: { referenceFrequency: frequency, hejiAnchorLabel: "*nA" },
+      notes: [{ id: "n", start: 0, end, midicents: frequency === 440 ? 69 : 57 }],
+    }]} />;
+    const { rerender } = render(view(440, 1));
+    fireEvent.click(screen.getByLabelText("play timed transport"));
+    expect(screen.getByLabelText("pause timed transport")).toBeTruthy();
+    stop.mockClear();
+    rerender(view(220, 1));
+    expect(stop).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("pause timed transport")).toBeTruthy();
+    rerender(view(220, 0.5));
+    expect(stop).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText("play timed transport")).toBeTruthy();
   });
 
   it("stops timed transport when the playback snapshot source changes mid-run", () => {
@@ -4111,6 +4174,197 @@ describe("Sequencer", () => {
     expect(updates.pitchFrame.referenceFrequency).toBe(392);
     expect(updates.notes[0].midicents).toBeCloseTo(69 + 12 * Math.log2(392 / 440), 9);
     expect(updates.notes[0].hejiName).toBe("\uE261A4");
+  });
+
+  it("keeps an opened pitch frame open when its row is unmounted and rendered again", () => {
+    const pitchFrame = {
+      id: "frame-1",
+      referenceLabel: "A4",
+      referenceFrequency: 440,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "1/1",
+    };
+    const note = (id) => ({ id, midicents: 69, ratioText: "1/1", hejiName: "A4" });
+    const sequencer = (shown) => (
+      <Sequencer
+        snapshots={shown ? [{ id: 10, length: 1, description: "A", pitchFrame, notes: [note("a")] }] : []}
+        bars={[{ id: 1, position: 1 }]}
+        snapshotLabelMode="labels"
+        selectedSnapshotId={10}
+        selectedMarker={null}
+        playingSnapshotId={null}
+        playhead={{ barIndex: 0, stepIndex: 0, markerIndex: null, stopped: true }}
+        onTakeSnapshot={vi.fn()}
+        onLoadSequence={vi.fn()}
+        onSequenceNameChange={vi.fn()}
+        onSequenceDescriptionChange={vi.fn()}
+        onSequenceLegatoChange={vi.fn()}
+        onSetSnapshotLabelMode={vi.fn()}
+        onSelectSnapshot={vi.fn()}
+        onSelectMarker={vi.fn()}
+        onPlaySnapshot={vi.fn()}
+        onStopSnapshot={vi.fn()}
+        onSelectSequenceBar={vi.fn()}
+        onStepSequence={vi.fn()}
+        onStepSequenceMarker={vi.fn()}
+        onPlaySequence={vi.fn()}
+        onPlayCue={vi.fn()}
+        onResetSequencePlayhead={vi.fn()}
+        onAddBar={vi.fn()}
+        onAddTempo={vi.fn()}
+        onAddBarsBeforeSnapshots={vi.fn()}
+        onDeleteBar={vi.fn()}
+        onDeleteTempo={vi.fn()}
+        onUpdateBar={vi.fn()}
+        onUpdateTempo={vi.fn()}
+        onMoveBar={vi.fn()}
+        onDeleteSnapshot={vi.fn()}
+        onMoveSnapshot={vi.fn()}
+        onUpdateSnapshot={vi.fn()}
+        onResetSnapshotDescription={vi.fn()}
+        activeSequenceName=""
+        activeSequenceDescription=""
+        sequenceLegato
+      />
+    );
+    const { container, rerender } = render(sequencer(true));
+    const details = container.querySelector("details.sequencer-pitch-frame");
+    expect(details.open).toBe(false);
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    rerender(sequencer(false));
+    expect(container.querySelector("details.sequencer-pitch-frame")).toBeNull();
+    rerender(sequencer(true));
+    expect(container.querySelector("details.sequencer-pitch-frame").open).toBe(true);
+  });
+
+  it("steps with the newly committed pitches when a binding interrupts a frame edit", async () => {
+    const played = vi.fn();
+    const commands = { current: null };
+    function Harness() {
+      const [rows, setRows] = useState(() => [1, 2].map(id => ({
+        id, length: 1, notes: [{ id: "n", midicents: 69, start: 0, end: 1 }],
+        pitchFrame: { id: "frame-1", referenceFrequency: 440, referenceInterval: "1/1",
+          hejiAnchorLabel: "*nA", hejiAnchorInterval: "1/1" },
+      })));
+      return <Sequencer snapshots={rows} bars={[{ id: 1, position: 1 }]} tempi={[]} repeats={[]}
+        transportCommandsRef={commands}
+        onUpdateSnapshots={entries => setRows(rows.map((row, i) => ({ ...row, ...entries[i].updates })))}
+        onStepSequence={() => played(rows[1].notes[0].midicents)} />;
+    }
+    render(<Harness />);
+    const field = screen.getByLabelText("Reference Frequency (Hz)");
+    field.focus();
+    fireEvent.input(field, { target: { value: "220" } });
+    commands.current.run("step-forward");
+    await waitFor(() => expect(played).toHaveBeenCalledOnce());
+    expect(played).toHaveBeenCalledWith(57);
+  });
+
+  it("applies a frame respelling as one inaudible transaction, committing Enter + blur once", () => {
+    const onUpdateSnapshot = vi.fn();
+    const onUpdateSnapshots = vi.fn();
+    const pitchFrame = {
+      id: "frame-1",
+      referenceLabel: "A4",
+      referenceFrequency: 440,
+      referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA",
+      hejiAnchorInterval: "1/1",
+    };
+    const note = (id) => ({ id, midicents: 69, ratioText: "1/1", hejiName: "\uE261A4" });
+    render(
+      <Sequencer
+        snapshots={[
+          { id: 10, length: 1, description: "A", pitchFrame, notes: [note("a")] },
+          { id: 11, length: 1, description: "A", pitchFrame, notes: [note("b")] },
+        ]}
+        bars={[{ id: 1, position: 1 }]}
+        tempi={[]}
+        repeats={[]}
+        onUpdateSnapshot={onUpdateSnapshot}
+        onUpdateSnapshots={onUpdateSnapshots}
+      />,
+    );
+    const input = screen.getByLabelText("HEJI Anchor Ratio/Cents from 1/1");
+    fireEvent.focus(input);
+    fireEvent.input(input, { target: { value: "3/2" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.blur(input);
+    expect(onUpdateSnapshot).not.toHaveBeenCalled();
+    expect(onUpdateSnapshots).toHaveBeenCalledTimes(1);
+    const [entries, options] = onUpdateSnapshots.mock.calls[0];
+    expect(entries.map((entry) => entry.id)).toEqual([10, 11]);
+    expect(options).toEqual({ audible: false });
+    expect(entries[0].updates.notes[0].midicents).toBe(69);
+    expect(entries[0].updates.pitchFrame.hejiAnchorInterval).toBe("3/2");
+  });
+
+  it("tracks the restored and scrolled viewport after controller-only capture and palette reorder", async () => {
+    const snapshots = Array.from({ length: 120 }, (_, index) => ({
+      id: index + 1, length: 1, notes: [{ id: "n", midicents: 60, start: 0, end: 1 }],
+    }));
+    const props = { bars: [], tempi: [], repeats: [], scrollPositionRef: { current: 15000 } };
+    const view = (items, visible) => (
+      <Sequencer {...props} snapshots={items} controllerOnly={!visible} workspaceVisible={visible} />
+    );
+    const { container, rerender } = render(view(snapshots.slice(0, 119), false));
+    const reordered = [snapshots[119], ...snapshots.slice(0, 119)];
+    rerender(view(reordered, false));
+    rerender(view(reordered, true));
+    const panel = container.querySelector(".sequencer-scroll-panel");
+    const first = () => container.querySelector('[data-snapshot-id="120"]');
+    expect(panel.scrollTop).toBe(15000);
+    expect(first()).toBeNull();
+    expect(container.querySelectorAll(".sequencer-virtual-item").length).toBeGreaterThan(1);
+    panel.scrollTop = 0;
+    fireEvent.scroll(panel);
+    await waitFor(() => expect(first()).toBeTruthy());
+    rerender(view(reordered, false));
+    rerender(view(reordered, true));
+    const replacement = container.querySelector(".sequencer-scroll-panel");
+    replacement.scrollTop = 15000;
+    fireEvent.scroll(replacement);
+    await waitFor(() => expect(first()).toBeNull());
+  });
+
+  it("keeps the snapshot holding a focused edit field rendered while scrolled away", async () => {
+    const snapshots = Array.from({ length: 120 }, (_, index) => ({
+      id: index + 1,
+      length: 1,
+      description: `Snapshot ${index + 1}`,
+      notes: [{ id: `note-${index + 1}`, midicents: 60, start: 0, end: 1 }],
+    }));
+    const { container } = render(
+      <Sequencer
+        snapshots={snapshots}
+        bars={[{ id: 1, position: 1 }]}
+        tempi={[]}
+        repeats={[]}
+        selectedSnapshotId={1}
+        onUpdateSnapshot={vi.fn()}
+      />,
+    );
+    const scrollPanel = container.querySelector(".sequencer-scroll-panel");
+    Object.defineProperty(scrollPanel, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(scrollPanel, "scrollHeight", { configurable: true, value: 20000 });
+    const description = (n) => container.querySelector(`[aria-label="snapshot ${n} description"]`);
+    expect(description(2)).toBeTruthy();
+    const field = container.querySelector(
+      '[data-snapshot-id="2"] input.sequencer-event__input',
+    );
+    expect(field).toBeTruthy();
+    fireEvent.focus(field);
+
+    scrollPanel.scrollTop = 15000;
+    fireEvent.scroll(scrollPanel);
+
+    await waitFor(() => expect(description(3)).toBeNull());
+    expect(description(2)).toBeTruthy();
+
+    fireEvent.blur(field);
+    await waitFor(() => expect(description(2)).toBeNull());
   });
 
   it("renders snapshots as auto-numbered rows and expands derived event groups", () => {

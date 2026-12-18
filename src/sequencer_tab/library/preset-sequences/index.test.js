@@ -48,7 +48,9 @@ describe("buildPresetSequenceGroups", () => {
       },
     });
 
-    expect(groups[0].sequences[0].name).toBe("Seeds of skies, alibis");
+    // Other registry categories (possibly still empty) may come first.
+    const [sequence] = groups.flatMap((group) => group.sequences);
+    expect(sequence.name).toBe("Seeds of skies, alibis");
   });
 
   it("keeps each registry menu name identical to the loaded sequence name", async () => {

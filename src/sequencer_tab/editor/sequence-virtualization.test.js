@@ -67,6 +67,15 @@ describe("sequence virtualization", () => {
     );
   });
 
+  it("adds the pitch frame header, and its open fields, to the estimate", () => {
+    const base = estimateSequenceGroupHeight({ eventCount: 4 });
+    const collapsed = estimateSequenceGroupHeight({ eventCount: 4, frameHeader: "collapsed" });
+    const expanded = estimateSequenceGroupHeight({ eventCount: 4, frameHeader: "expanded" });
+    expect(collapsed).toBeGreaterThan(base);
+    expect(expanded).toBeGreaterThan(collapsed);
+    expect(estimateSequenceGroupHeight({ eventCount: 4, frameHeader: "none" })).toBe(base);
+  });
+
   it("keeps the render window centered on an explicit index regardless of physical scrollTop", () => {
     const items = Array.from({ length: 100 }, (_, index) => ({
       key: `item-${index}`,

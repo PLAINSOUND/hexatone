@@ -14,7 +14,7 @@ import SnapshotSequenceItem from "./snapshot-sequence-item.jsx";
 import BarRow from "./editor/bar-row.jsx";
 import TempoRow from "./editor/tempo-row.jsx";
 import RepeatRow from "./editor/repeat-row.jsx";
-import { buildSnapshotCopyBlock, resolveSnapshotCopyRange } from "./snapshot-workspace-runtime.js";
+import { buildSnapshotCopyBlock, resolveSnapshotCopyRange, shouldCreateInsertionBars } from "./snapshot-workspace-runtime.js";
 import { absolutePositionToBarBeat } from "./transport/transport.js";
 import {
   barDisplayBucket,
@@ -28,7 +28,7 @@ import {
 } from "./transport/timeline-runtime.js";
 import { derivePlayheadNavigationState } from "./transport/playhead-runtime.js";
 import { deriveTempoAtSequencePosition } from "./transport/playback-timeline.js";
-import { buildDependencyToken } from "./dependency-token.js";
+import { buildDependencyToken, sameSnapshotTimeline } from "./dependency-token.js";
 import { buildSequenceRuntimeModel } from "./runtime-model.js";
 import useTimedTransportController from "./transport/timed-transport-controller.js";
 import { createVisualUpdateController } from "./visual-update-controller.js";
@@ -49,7 +49,10 @@ import {
   saveSequencerHejiCentsPreference,
 } from "./editor/heji-cents-preference.js";
 import useDraftEditingController from "./editor/draft-editing-controller.js";
-import useEditCommitTransportController from "./transport/edit-commit-transport-controller.js";
+import useEditCommitTransportController, {
+  SEQUENCER_EDIT_INPUT_SELECTOR,
+  useCommittedTransportHandlers,
+} from "./transport/edit-commit-transport-controller.js";
 import useSequencerPostCommitDiagnostics from "./post-commit-diagnostics.js";
 import useTimedUiDiagnostics from "./timed-ui-diagnostics.js";
 import {
@@ -79,6 +82,7 @@ import {
 } from "./editor/sequence-drafts.js";
 import useEventEditingController from "./editor/event-editing-controller.js";
 import { applySequencePitchFrameEdit } from "./pitch-frame-edit.js";
+import { sequencePitchFrameKey } from "./pitch-frame.js";
 import { normalizeManualArpeggiation } from "./manual-snapshot-arpeggiation.js";
 import { normalizeSequenceLegatoMode } from "./legato.js";
 import {
@@ -87,6 +91,16 @@ import {
   readSequencerDiagnosticMemory,
 } from "../debug/sequencer-crash-diagnostics.js";
 import { buildAutoSelectInputProps } from "../shared/ui/input-selection.js";
+
+function copiedBlockSummary(block, autoCreateBars) {
+  const count = (items, label) => `${items.length} ${label}${items.length === 1 ? "" : "s"}`;
+  const parts = [count(block.snapshots, "snapshot"), count(block.bars, "bar")];
+  if (block.includeRepeats) parts.push(count(block.repeats, "repeat marker"));
+  if (block.includeTempi) parts.push(count(block.tempi, "tempo marker"));
+  const automatic = shouldCreateInsertionBars(block, autoCreateBars);
+  return `${parts.join(", ")} copied${block.range.reversed ? " in reverse" : ""}.` +
+    (automatic ? " Insert adds a 4/4 bar per snapshot." : "");
+}
 
 // Expanding a cue mounts its complete editable note grid. During a trigger
 // burst, keep audio/navigation current but only mount the final grid once the
@@ -192,6 +206,7 @@ const Sequencer = ({
   onRestoreSnapshotRangeChanges,
   onDeleteSnapshotRange,
   onUpdateSnapshot,
+  onUpdateSnapshots,
   onResetSnapshotDescription,
 }) => {
   const normalizedManualArpeggiation = useMemo(
@@ -259,7 +274,10 @@ const Sequencer = ({
   const [copyIncludeRepeats, setCopyIncludeRepeats] = useState(false);
   const [copiedSnapshotBlock, setCopiedSnapshotBlock] = useState(null);
   const [copiedSelectionSignature, setCopiedSelectionSignature] = useState(null);
-  const [copyInsertStatus, setCopyInsertStatus] = useState("");
+  const [copyStatus, setCopyStatus] = useState(null);
+  const setCopyInsertStatus = useCallback((message, location = "selection") => {
+    setCopyStatus(message ? { message, location } : null);
+  }, []);
   const [rangeEditUndo, setRangeEditUndo] = useState(null);
   // Interaction refs intentionally avoid render-time updates during pointer
   // movement, scroll presentation, and timed playback animation frames.
@@ -346,13 +364,21 @@ const Sequencer = ({
   // The stored snapshots define timed-transport structure. `playbackSnapshots`
   // may be a live pitch-remapped view of the same events, so changing that
   // view must not invalidate a running transport.
+  const committedTimeline = useRef(null);
+  const timeline = useMemo(() => {
+    const previous = committedTimeline.current;
+    const token = previous && sameSnapshotTimeline(previous.snapshots, snapshots)
+      ? previous.token : buildDependencyToken([snapshots]);
+    return { snapshots, token };
+  }, [snapshots]);
+  useLayoutEffect(() => { committedTimeline.current = timeline; }, [timeline]);
   const playbackRuntimeToken = useMemo(
-    () => buildDependencyToken([snapshots, bars, tempi, repeats]),
-    [bars, repeats, snapshots, tempi],
+    () => buildDependencyToken([timeline.token, bars, tempi, repeats]),
+    [bars, repeats, timeline.token, tempi],
   );
   const timedTriggerToken = useMemo(
-    () => buildDependencyToken([playbackRuntimeToken, sequenceLegato]),
-    [playbackRuntimeToken, sequenceLegato],
+    () => buildDependencyToken([playbackRuntimeToken, snapshots, sequenceLegato]),
+    [playbackRuntimeToken, snapshots, sequenceLegato],
   );
   const sortedBars = sequenceRuntime.sortedBars;
   const suggestedBarPosition = useMemo(() => {
@@ -588,7 +614,7 @@ const Sequencer = ({
       if (parsed >= 1 && parsed <= snapshots.length + 1) return prev;
       return String(snapshots.length + 1);
     });
-  }, [selectedSnapshotPosition, snapshots.length]);
+  }, [setCopyInsertStatus, selectedSnapshotPosition, snapshots.length]);
 
   useEffect(() => {
     const selectedIndex = snapshots.findIndex((snapshot) => snapshot.id === selectedSnapshotId);
@@ -675,6 +701,7 @@ const Sequencer = ({
     () =>
       JSON.stringify({
         snapshotIds: resolvedCopyRangeSnapshotIds,
+        reversed: resolvedCopyRange?.reversed,
         startPosition: resolvedCopyRange?.startPosition ?? null,
         endPosition: resolvedCopyRange?.endPosition ?? null,
         includeBars: copyIncludeBars,
@@ -685,6 +712,7 @@ const Sequencer = ({
       copyIncludeBars,
       copyIncludeRepeats,
       copyIncludeTempi,
+      resolvedCopyRange?.reversed,
       resolvedCopyRange?.endPosition,
       resolvedCopyRange?.startPosition,
       resolvedCopyRangeSnapshotIds,
@@ -706,32 +734,23 @@ const Sequencer = ({
   }, [bars, copyInsertPosition, snapshots.length]);
 
   const copySummaryText = useMemo(() => {
-    if (!resolvedCopyRange?.valid) {
-      return "";
+    if (copiedSnapshotBlock) {
+      return copiedBlockSummary(copiedSnapshotBlock, sequenceAutoCreateBars) +
+        (copiedSnapshotBlock.includeBars && !copyInsertAtBarBoundary
+          ? " Insert position must be at a bar marker, the beginning, or the end."
+          : "");
     }
-    const action =
-      copiedSelectionSignature === currentCopySelectionSignature ? "copied" : "selected";
-    return (
-      (resolvedCopyRange.startPosition === resolvedCopyRange.endPosition
-        ? `Snapshot ${resolvedCopyRange.startPosition} ${action}`
-        : `Snapshots ${resolvedCopyRange.startPosition}-${resolvedCopyRange.endPosition} ${action}`) +
-      (copyIncludeBars &&
-      (resolvedCopyRange.requestedStartPosition !== resolvedCopyRange.startPosition ||
-        resolvedCopyRange.requestedEndPosition !== resolvedCopyRange.endPosition)
-        ? " (expanded to full bars)."
-        : ".") +
-      (copiedSnapshotBlock?.includeBars && !copyInsertAtBarBoundary
-        ? " Insert position must be at a bar marker, the beginning, or the end."
-        : "")
-    );
-  }, [
-    copyIncludeBars,
-    copyInsertAtBarBoundary,
-    copiedSnapshotBlock?.includeBars,
-    copiedSelectionSignature,
-    currentCopySelectionSignature,
-    resolvedCopyRange,
-  ]);
+    if (!resolvedCopyRange?.valid) return "";
+    const { startPosition, endPosition, reversed, requestedStartPosition, requestedEndPosition } =
+      resolvedCopyRange;
+    const selection = startPosition === endPosition
+      ? `Snapshot ${startPosition} selected`
+      : reversed
+        ? `Snapshots ${endPosition}–${startPosition} selected in reverse`
+        : `Snapshots ${startPosition}-${endPosition} selected`;
+    const expanded = requestedStartPosition !== startPosition || requestedEndPosition !== endPosition;
+    return selection + (expanded ? " (expanded to full bars)." : ".");
+  }, [copiedSnapshotBlock, sequenceAutoCreateBars, copyInsertAtBarBoundary, resolvedCopyRange]);
 
   const resolveBarPositionFromBarNumber = useCallback(
     (rawValue) => {
@@ -786,6 +805,7 @@ const Sequencer = ({
     setCopiedSelectionSignature(currentCopySelectionSignature);
     setCopyInsertStatus("");
   }, [
+    setCopyInsertStatus,
     bars,
     copyIncludeBars,
     copyIncludeRepeats,
@@ -831,8 +851,9 @@ const Sequencer = ({
     setRangeEditUndo(null);
     setCopyInsertStatus(
       `Inserted ${copiedSnapshotBlock.length} snapshot${copiedSnapshotBlock.length === 1 ? "" : "s"} at slot ${position}.`,
+      "insertion",
     );
-  }, [copiedSnapshotBlock, copyInsertPosition, onInsertSnapshotCopyBlock, snapshots.length]);
+  }, [setCopyInsertStatus, copiedSnapshotBlock, copyInsertPosition, onInsertSnapshotCopyBlock, snapshots.length]);
 
   const handleMoveSnapshotBlock = useCallback(() => {
     if (!copiedSnapshotBlock || copiedSelectionSignature !== currentCopySelectionSignature) {
@@ -844,10 +865,11 @@ const Sequencer = ({
       setCopyInsertStatus("Choose a valid insert slot.");
       return;
     }
+    const { startPosition, endPosition, reversed } = copiedSnapshotBlock.range;
     const result = onMoveSnapshotRange?.(
       {
-        startPosition: copiedSnapshotBlock.range.startPosition,
-        endPosition: copiedSnapshotBlock.range.endPosition,
+        startPosition: reversed ? endPosition : startPosition,
+        endPosition: reversed ? startPosition : endPosition,
         includeBars: copiedSnapshotBlock.includeBars,
         includeTempi: copiedSnapshotBlock.includeTempi,
         includeRepeats: copiedSnapshotBlock.includeRepeats,
@@ -882,8 +904,10 @@ const Sequencer = ({
       result?.changed === false
         ? "The copied range is already at that position."
         : `Moved ${copiedSnapshotBlock.length} snapshot${copiedSnapshotBlock.length === 1 ? "" : "s"} to slot ${movedPosition}.`,
+      "insertion",
     );
   }, [
+    setCopyInsertStatus,
     copiedSelectionSignature,
     copiedSnapshotBlock,
     copyInsertPosition,
@@ -1011,6 +1035,7 @@ const Sequencer = ({
     cancelNavigationAutoscroll,
     refreshPendingSnapshotAlignment,
   } = useSequencerAutoscroll({
+    panelActive: workspaceVisible && !controllerOnly,
     autoScrollEnabled,
     activeCueIndex,
     manageActiveCueViewport: true,
@@ -1277,7 +1302,7 @@ const Sequencer = ({
   );
 
   const presentManualSnapshot = useCallback(
-    (snapshotIndex, { autoScroll = true } = {}) => {
+    (snapshotIndex) => {
       const numericSnapshotIndex = Number(snapshotIndex);
       if (!Number.isInteger(numericSnapshotIndex)) return;
       const snapshotId = snapshots[numericSnapshotIndex]?.id ?? null;
@@ -1297,21 +1322,35 @@ const Sequencer = ({
         mode: "manual",
       });
       timedReadoutPresenterRef.current?.present({ snapshotIndex: numericSnapshotIndex });
-      if (!autoScroll) return;
-      timedAutoscrollPresenterRef.current?.enqueue({
-        scrollSnapshotId: snapshotId,
-        scrollSnapshotIndex: numericSnapshotIndex,
-        scrollEventIds: (snapshotEventsById.get(snapshotId) ?? [])
-          .filter(event => event.kind === "attack")
-          .map(event => event.eventId),
-      });
     },
     [snapshots, snapshotEventsById],
   );
 
+  // Snapshots whose pitch frame header is open (details expanded). Kept here so
+  // the open state survives virtual remounts and enters the row geometry.
+  const [expandedPitchFrameIds, setExpandedPitchFrameIds] = useState(() => new Set());
+  const onTogglePitchFrame = useCallback((snapshotId, open) => {
+    setExpandedPitchFrameIds((current) => {
+      if (current.has(snapshotId) === open) return current;
+      const next = new Set(current);
+      if (open) next.add(snapshotId);
+      else next.delete(snapshotId);
+      return next;
+    });
+  }, []);
   const virtualSequenceItems = useMemo(
     () =>
       renderedSnapshots.map((snapshot, index) => {
+        const pitchFrameHeader =
+          snapshot.pitchFrame != null &&
+          (index === 0 ||
+            sequencePitchFrameKey(snapshot.pitchFrame) !==
+              sequencePitchFrameKey(renderedSnapshots[index - 1]?.pitchFrame));
+        const frameHeader = !pitchFrameHeader
+          ? "none"
+          : expandedPitchFrameIds.has(snapshot.id)
+            ? "expanded"
+            : "collapsed";
         const snapshotEvents = snapshotEventsById.get(snapshot.id) ?? [];
         const embeddedStructuralKeys = new Set(
           snapshotEvents
@@ -1339,19 +1378,24 @@ const Sequencer = ({
           snapshotEvents.length,
           structuralCount,
           transitionCueCount,
+          frameHeader,
         ].join(":");
         return {
           key: snapshot.id,
           snapshot,
+          pitchFrameHeader,
+          pitchFrameExpanded: frameHeader === "expanded",
           measurementToken,
           estimatedSize: estimateSequenceGroupHeight({
             eventCount: snapshotEvents.length,
             structuralCount,
             transitionCueCount,
+            frameHeader,
           }),
         };
       }),
     [
+      expandedPitchFrameIds,
       renderedSnapshots,
       snapshotEventsById,
       structuralMarkersByDisplayBucket,
@@ -1359,16 +1403,61 @@ const Sequencer = ({
     ],
   );
   const virtualSequenceListRef = useRef(null);
+  const renderedSnapshotIndexById = useMemo(
+    () => new Map(renderedSnapshots.map((snapshot, index) => [snapshot.id, index])),
+    [renderedSnapshots],
+  );
+  // The snapshot holding the focused edit field stays rendered until the edit
+  // resolves: an unfinished value lives in the DOM input and would be lost if
+  // scrolling or playback following unmounted its row.
+  const [focusedEditSnapshotId, setFocusedEditSnapshotId] = useState(null);
+  const trackEditFocus = useCallback((event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLElement) || !field.matches?.(SEQUENCER_EDIT_INPUT_SELECTOR)) return;
+    const item = field.closest?.("[data-snapshot-id]");
+    if (!item) return;
+    const id = item.dataset.snapshotId;
+    if (event.type === "focusin") {
+      setFocusedEditSnapshotId(id);
+      return;
+    }
+    const next = event.relatedTarget;
+    if (next instanceof HTMLElement && item.contains(next) && next.matches(SEQUENCER_EDIT_INPUT_SELECTOR)) return;
+    setFocusedEditSnapshotId((current) => (current === id ? null : current));
+  }, []);
+  // Native focusin/focusout in the capture phase: the row fields stop the
+  // propagation of their own focus events, so a bubbling listener would miss them.
+  const bindVirtualSequenceList = useCallback(
+    (node) => {
+      const previous = virtualSequenceListRef.current;
+      if (previous === node) return;
+      if (previous instanceof HTMLElement) {
+        previous.removeEventListener("focusin", trackEditFocus, true);
+        previous.removeEventListener("focusout", trackEditFocus, true);
+      }
+      if (!node) setFocusedEditSnapshotId(null);
+      virtualSequenceListRef.current = node;
+      if (node instanceof HTMLElement) {
+        node.addEventListener("focusin", trackEditFocus, true);
+        node.addEventListener("focusout", trackEditFocus, true);
+      }
+    },
+    [trackEditFocus],
+  );
   const virtualPinnedIndexes = useMemo(() => {
-    const pinnedIds = new Set(
-      [selectedSnapshotId, activeSnapshotId, playingSnapshotId, draggedId].filter(
-        (id) => id != null,
-      ),
-    );
+    const pinnedIds = [selectedSnapshotId, activeSnapshotId, playingSnapshotId, draggedId];
     const indexes = [];
-    renderedSnapshots.forEach((snapshot, index) => {
-      if (pinnedIds.has(snapshot.id)) indexes.push(index);
-    });
+    for (const id of pinnedIds) {
+      const index = id == null ? undefined : renderedSnapshotIndexById.get(id);
+      if (index != null) indexes.push(index);
+    }
+    if (focusedEditSnapshotId != null) {
+      // The id comes from a data attribute, so as text.
+      const index =
+        renderedSnapshotIndexById.get(focusedEditSnapshotId) ??
+        renderedSnapshotIndexById.get(Number(focusedEditSnapshotId));
+      if (index != null) indexes.push(index);
+    }
     const selectedBarBucket = barDisplayBucket(sortedBars[selectedBarIndex]?.position);
     if (selectedBarBucket >= 0 && selectedBarBucket < renderedSnapshots.length) {
       indexes.push(selectedBarBucket);
@@ -1377,8 +1466,10 @@ const Sequencer = ({
   }, [
     activeSnapshotId,
     draggedId,
+    focusedEditSnapshotId,
     playingSnapshotId,
-    renderedSnapshots,
+    renderedSnapshotIndexById,
+    renderedSnapshots.length,
     selectedBarIndex,
     selectedSnapshotId,
     sortedBars,
@@ -1388,6 +1479,7 @@ const Sequencer = ({
     draggedId != null || draggedEventId != null || draggedBarId != null || dragRenderSettling,
   );
   const sequenceVirtualization = useSequenceVirtualization({
+    panelActive: workspaceVisible && !controllerOnly,
     scrollPanelRef,
     contentRef: virtualSequenceListRef,
     items: virtualSequenceItems,
@@ -1407,10 +1499,6 @@ const Sequencer = ({
     cancelPendingStartAnchor: cancelVirtualSequenceAnchor,
     releaseStartAnchorLayout: releaseVirtualSequenceAnchor,
   } = sequenceVirtualization;
-  const renderedSnapshotIndexById = useMemo(
-    () => new Map(renderedSnapshots.map((snapshot, index) => [snapshot.id, index])),
-    [renderedSnapshots],
-  );
   const redirectPlaybackSelectWheel = useCallback(
     (event) => {
       const deltaY = Number(event.deltaY) || 0;
@@ -1931,7 +2019,7 @@ const Sequencer = ({
         // Audio has already been dispatched by App. Present and reveal the
         // target now (one scroll owner), and reveal it again after App's
         // deferred editor-state commit has rendered, when the layout is final.
-        presentManualSnapshot(nextSnapshotIndex, { autoScroll: false });
+        presentManualSnapshot(nextSnapshotIndex);
         revealManualSnapshotIfNeeded(nextSnapshotIndex);
         navigationAutoscrollIntentRef.current = null;
         manualStepRevealRef.current = snapshots[nextSnapshotIndex]?.id ?? null;
@@ -2341,7 +2429,7 @@ const Sequencer = ({
     if (resolvedCopyRange?.valid) return true;
     setCopyInsertStatus("Choose a valid snapshot range first.");
     return false;
-  }, [resolvedCopyRange?.valid]);
+  }, [setCopyInsertStatus, resolvedCopyRange?.valid]);
 
   const buildRangeEditUndo = useCallback(
     (extra = {}) => {
@@ -2376,6 +2464,7 @@ const Sequencer = ({
       `Reset note offsets in ${resolvedCopyRange.length} snapshot${resolvedCopyRange.length === 1 ? "" : "s"}.`,
     );
   }, [
+    setCopyInsertStatus,
     copyIncludeBars,
     copyRangeEnd,
     copyRangeStart,
@@ -2410,6 +2499,7 @@ const Sequencer = ({
         `${copyIncludeRepeats ? ", repeats" : ""}.`,
     );
   }, [
+    setCopyInsertStatus,
     copyIncludeBars,
     copyIncludeRepeats,
     copyIncludeTempi,
@@ -2457,6 +2547,7 @@ const Sequencer = ({
       );
     },
     [
+      setCopyInsertStatus,
       buildRangeEditUndo,
       copyIncludeBars,
       copyRangeEnd,
@@ -2484,7 +2575,7 @@ const Sequencer = ({
     setCopyInsertStatus(
       `Reverted changes in ${restoredCount} snapshot${restoredCount === 1 ? "" : "s"}.`,
     );
-  }, [onManualArpeggiationChange, onRestoreSnapshotRangeChanges, rangeEditUndo]);
+  }, [setCopyInsertStatus, onManualArpeggiationChange, onRestoreSnapshotRangeChanges, rangeEditUndo]);
 
   const { updateEventField, toggleEventReattack, restoreEventPitchLabel, commitEventPitchLabel } =
     useEventEditingController(onUpdateSnapshot);
@@ -3016,14 +3107,30 @@ const Sequencer = ({
     ],
   );
 
+  const playbackHandlers = useCommittedTransportHandlers({
+    onPlaySequence,
+    onStopSnapshot,
+    onJumpSequenceSnapshot: controllerOnly ? onJumpSequenceSnapshot : jumpSequenceSnapshotWithAutoscroll,
+    onJumpSequenceCue: controllerOnly ? onJumpSequenceCue : jumpSequenceCueWithAutoscroll,
+    onStepSequence: controllerOnly ? onStepSequence : stepSequenceWithAutoscroll,
+    onStepSequenceMarker: controllerOnly ? onStepSequenceMarker : stepSequenceMarkerWithAutoscroll,
+    onResetSequencePlayhead: controllerOnly ? onResetSequencePlayhead : resetSequencePlayheadAndScrollTop,
+    onJumpSequenceEnd: controllerOnly ? onJumpSequenceEnd : jumpSequencePlayheadToEndAndScrollBottom,
+    onPlayCue: controllerOnly ? onPlayCue : playManualCueResponsively,
+    onTimedTransportPlayPause: handleTimedTransportPlayPause,
+    armPendingSnapshot: controllerOnly ? index => onCueSequenceSnapshot?.(Number(index)) : armVirtualizedPendingSnapshot,
+    armPendingCue: controllerOnly ? index => onCueSequenceCue?.(Number(index)) : armVirtualizedPendingCue,
+    onSelectSequenceBar: controllerOnly ? onSelectSequenceBar : selectSequenceBarWithViewport,
+  });
+
   const eventRowTransport = useMemo(
     () => ({
       playingSnapshotId,
       runTransportAction,
-      onPlayCue: playManualCueResponsively,
-      onStopSnapshot,
+      onPlayCue: playbackHandlers.onPlayCue,
+      onStopSnapshot: playbackHandlers.onStopSnapshot,
     }),
-    [onStopSnapshot, playManualCueResponsively, playingSnapshotId, runTransportAction],
+    [playbackHandlers, playingSnapshotId, runTransportAction],
   );
 
   const sharedDragState = useMemo(
@@ -3104,11 +3211,15 @@ const Sequencer = ({
       if (snapSequenceToCurrentTuning) return false;
       const result = applySequencePitchFrameEdit(snapshots, snapshotIndex, field, value);
       if (!result) return false;
-      for (const { id, ...updates } of result.snapshots) onUpdateSnapshot(id, updates);
-      notifyEditCommitted({});
+      const entries = result.snapshots.map(({ id, ...updates }) => ({ id, updates }));
+      // A respelling keeps every pitch: mark it inaudible so nothing is replayed.
+      const audible = field === "referenceFrequency" || field === "referenceInterval";
+      if (typeof onUpdateSnapshots === "function") onUpdateSnapshots(entries, { audible });
+      else for (const { id, updates } of entries) onUpdateSnapshot?.(id, updates);
+      notifyEditCommitted({ commitKind: "pitch-frame-edit" });
       return true;
     },
-    [notifyEditCommitted, onUpdateSnapshot, snapSequenceToCurrentTuning, snapshots],
+    [notifyEditCommitted, onUpdateSnapshot, onUpdateSnapshots, snapSequenceToCurrentTuning, snapshots],
   );
 
   const sharedActions = useMemo(
@@ -3123,6 +3234,7 @@ const Sequencer = ({
       onDeleteSnapshot: handleDeleteSnapshot,
       onUpdateSnapshot,
       onEditPitchFrame,
+      onTogglePitchFrame,
       onResetSnapshotDescription,
       onPlaySnapshot,
       onStopSnapshot,
@@ -3135,6 +3247,7 @@ const Sequencer = ({
       onDuplicateSnapshot,
       onMoveSnapshot,
       onEditPitchFrame,
+      onTogglePitchFrame,
       onPlaySnapshot,
       onResetSnapshotDescription,
       selectSnapshotForEditing,
@@ -3155,19 +3268,9 @@ const Sequencer = ({
     impliedPendingSnapshotIndex, impliedPendingCueIndex, nextSnapshotIndexFromBar, nextCueIndexFromBar,
     snapshotSelectValue: displayedSnapshotSelectValue, playbackNotesByCueIndex: sequenceRuntime.playbackNotesByCueIndex,
     cueSelectValue: displayedCueSelectValue, terminalSequenceTarget, timedTransportUiState,
-    getTimedTransportDisplay, getTimedTransportStatus, playingSnapshotIds, runTransportAction, onPlaySequence, onStopSnapshot,
-    onJumpSequenceSnapshot: controllerOnly ? onJumpSequenceSnapshot : jumpSequenceSnapshotWithAutoscroll,
-    onJumpSequenceCue: controllerOnly ? onJumpSequenceCue : jumpSequenceCueWithAutoscroll,
-    onStepSequence: controllerOnly ? onStepSequence : stepSequenceWithAutoscroll,
-    onStepSequenceMarker: controllerOnly ? onStepSequenceMarker : stepSequenceMarkerWithAutoscroll,
-    onResetSequencePlayhead: controllerOnly ? onResetSequencePlayhead : resetSequencePlayheadAndScrollTop,
-    onJumpSequenceEnd: controllerOnly ? onJumpSequenceEnd : jumpSequencePlayheadToEndAndScrollBottom,
-    onPlayCue: controllerOnly ? onPlayCue : playManualCueResponsively,
-    onTimedTransportPlayPause: handleTimedTransportPlayPause,
+    getTimedTransportDisplay, getTimedTransportStatus, playingSnapshotIds, runTransportAction,
+    ...playbackHandlers,
     onTimedTransportStop: handleTimedTransportStop,
-    armPendingSnapshot: controllerOnly ? index => onCueSequenceSnapshot?.(Number(index)) : armVirtualizedPendingSnapshot,
-    armPendingCue: controllerOnly ? index => onCueSequenceCue?.(Number(index)) : armVirtualizedPendingCue,
-    onSelectSequenceBar: controllerOnly ? onSelectSequenceBar : selectSequenceBarWithViewport,
   }, playFromTarget, setPlayFromTarget);
   useLayoutEffect(() => {
     onTimedRunningChange?.(timedTransportUiState.running);
@@ -3180,6 +3283,11 @@ const Sequencer = ({
     return () => { transportCommandsRef.current = null; };
   }, [commands, transportCommandsRef]);
   if (controllerOnly) return null;
+  const copyStatusMessage = copyStatus && (
+    <p class="sequencer-copy-block__status" role="status">
+      <span class="sequencer-copy-block__summary-text"><em>{copyStatus.message}</em></span>
+    </p>
+  );
 
   // Render the Sequencer as a thin view/composition layer over the derived
   // runtime state and controller hooks assembled above.
@@ -3331,6 +3439,22 @@ const Sequencer = ({
             </label>
           </span>
         </div>
+        <div class="sequencer-copy-block__reverse-row">
+          <label class="settings-form__checkbox-row settings-form__checkbox-row--tight sequencer-copy-block__include-option">
+            <input
+              type="checkbox"
+              checked={resolvedCopyRange.reversed === true}
+              disabled={!resolvedCopyRange.valid ||
+                resolvedCopyRange.requestedStartPosition === resolvedCopyRange.requestedEndPosition}
+              onInput={() => {
+                setCopyRangeStart(copyRangeEnd);
+                setCopyRangeEnd(copyRangeStart);
+                setCopyInsertStatus("");
+              }}
+            />
+            <span>Reverse Range</span>
+          </label>
+        </div>
         <div class="sequencer-copy-block__include-row">
           <span class="sequencer-copy-block__options-label">Include</span>
           <div class="sequencer-copy-block__options-right">
@@ -3363,7 +3487,7 @@ const Sequencer = ({
         <div class="sequencer-copy-block__copy-row sequencer-copy-block__copy-row--actions-only">
           <span class="sequencer-copy-block__copy-actions">
             {copySummaryText && (
-              <span class="controller-inline-row controller-status-row sequencer-copy-block__summary">
+              <span class="controller-inline-row controller-status-row sequencer-copy-block__summary" role="status">
                 <span class="sequencer-copy-block__summary-text">{copySummaryText}</span>
               </span>
             )}
@@ -3376,22 +3500,9 @@ const Sequencer = ({
             </button>
           </span>
         </div>
-        {copyInsertStatus && (
-          <p class="sequencer-copy-block__status">
-            <span class="sequencer-copy-block__summary-text">
-              <em>{copyInsertStatus}</em>
-            </span>
-          </p>
-        )}
+        {copyStatus?.location === "selection" && copyStatusMessage}
         <fieldset class="sequencer-copy-block__range-operations" hidden={copyInsertCollapsed}>
           <legend>Edit Selected Range</legend>
-          {resolvedDeleteRange.valid && (
-            <p class="sequencer-copy-block__summary settings-form__feedback" role="status">
-              Delete: snapshots {resolvedDeleteRange.startPosition}–{resolvedDeleteRange.endPosition}
-              {` (${resolvedDeleteRange.length}); ${snapshots.length - resolvedDeleteRange.length} remaining.`}
-              {copyIncludeBars && " Include Bars deletes bar markers within this exact range; it does not extend deletion to whole bars."}
-            </p>
-          )}
           <div class="sequencer-copy-block__range-actions">
             <span class="sequencer-copy-block__range-label">Positions</span>
             <button
@@ -3457,7 +3568,7 @@ const Sequencer = ({
                 {...buildAutoSelectInputProps()}
                 onInput={(e) => setCopyInsertPosition(e.currentTarget.value)}
                 onBlur={(e) => {
-                  if (copyIncludeBars) snapInsertPositionToBar(e.currentTarget.value);
+                  if (copiedSnapshotBlock?.includeBars ?? copyIncludeBars) snapInsertPositionToBar(e.currentTarget.value);
                 }}
               />
             </label>
@@ -3488,29 +3599,32 @@ const Sequencer = ({
             </label>
           </span>
         </div>
-        <div class="preset-actions preset-actions--library sequencer-copy-block__insert-actions">
-          <button
-            type="button"
-            class="preset-action-btn"
-            onClick={handleMoveSnapshotBlock}
-            disabled={
-              !copiedSnapshotBlock ||
-              copiedSelectionSignature !== currentCopySelectionSignature ||
-              (copiedSnapshotBlock.includeBars && !copyInsertAtBarBoundary)
-            }
-          >
-            Move Copied Range
-          </button>
-          <button
-            type="button"
-            class="preset-action-btn"
-            onClick={handleInsertSnapshotBlock}
-            disabled={
-              !copiedSnapshotBlock || (copiedSnapshotBlock.includeBars && !copyInsertAtBarBoundary)
-            }
-          >
-            Insert Copied Range
-          </button>
+        <div class="sequencer-copy-block__insert-actions">
+          {copyStatus?.location === "insertion" && copyStatusMessage}
+          <div class="preset-actions preset-actions--library">
+            <button
+              type="button"
+              class="preset-action-btn"
+              onClick={handleMoveSnapshotBlock}
+              disabled={
+                !copiedSnapshotBlock ||
+                copiedSelectionSignature !== currentCopySelectionSignature ||
+                (copiedSnapshotBlock.includeBars && !copyInsertAtBarBoundary)
+              }
+            >
+              Move Copied Range
+            </button>
+            <button
+              type="button"
+              class="preset-action-btn"
+              onClick={handleInsertSnapshotBlock}
+              disabled={
+                !copiedSnapshotBlock || (copiedSnapshotBlock.includeBars && !copyInsertAtBarBoundary)
+              }
+            >
+              Insert Copied Range
+            </button>
+          </div>
         </div>
       </fieldset>
 
@@ -3655,7 +3769,7 @@ const Sequencer = ({
                   )}
                 </div>
               ))}
-              <div ref={virtualSequenceListRef} class="sequencer-virtual-list">
+              <div ref={bindVirtualSequenceList} class="sequencer-virtual-list">
                 {virtualSequenceLayout.rows.map((row) =>
                   row.type === "spacer" ? (
                     <div
@@ -3678,7 +3792,8 @@ const Sequencer = ({
                       rows={sharedRows}
                       actions={sharedActions}
                       virtualMeasure={measureVirtualSequenceItem}
-                      previousPitchFrame={snapshots[row.index - 1]?.pitchFrame ?? null}
+                      pitchFrameHeader={row.item.pitchFrameHeader}
+                      pitchFrameExpanded={row.item.pitchFrameExpanded}
                       pitchFrameLocked={snapSequenceToCurrentTuning}
                     />
                   ),

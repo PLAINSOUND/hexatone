@@ -1064,6 +1064,11 @@
   margin-top: 0.35em;
 }
 
+.sequencer-copy-block__reverse-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .sequencer-copy-block__include-row {
   display: flex;
   align-items: baseline;
@@ -1189,6 +1194,7 @@
 }
 
 .sequencer-copy-block__copy-actions .sequencer-copy-block__summary {
+  white-space: normal;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -1253,16 +1259,29 @@
 }
 
 .sequencer-copy-block__insert-actions {
+  display: flex;
+  /* Keep the actions at the top right when the message needs its own line. */
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25em 0.55em;
   width: 100%;
   margin-top: 0.25em;
 }
 
-.sequencer-copy-block__insert-actions .preset-action-btn {
-  margin-left: 0;
+.sequencer-copy-block__insert-actions .preset-actions {
+  margin-top: 0;
+  justify-content: flex-end;
 }
 
-.sequencer-copy-block__insert-actions .preset-action-btn:first-child {
-  margin-left: auto;
+.sequencer-copy-block__insert-actions .sequencer-copy-block__status {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin: 0;
+}
+
+.sequencer-copy-block__insert-actions .preset-action-btn {
+  margin-left: 0;
 }
 
 .sequencer-bars-add {

@@ -1,6 +1,11 @@
 {
   "categories": [
     {
+      "slug": "ji-sounds",
+      "name": "JI Sound Examples",
+      "sequences": []
+      },
+      {
       "slug": "marc-sabat",
       "name": "Music Examples by Marc Sabat",
       "sequences": [

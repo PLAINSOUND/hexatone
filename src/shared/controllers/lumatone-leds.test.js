@@ -518,6 +518,25 @@ describe("LumatoneLEDs", () => {
     leds.destroy();
   });
 
+  it.each([false, true])("gates probe traffic and timeout logging with MIDI debug set to %s", async (enabled) => {
+    const { output, input } = makePorts();
+    const leds = new LumatoneLEDs(output, input);
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("window", { localStorage: { getItem: () => enabled ? "midi" : null } });
+    try {
+      const probe = leds.probeConnection();
+      vi.advanceTimersByTime(2000);
+      await expect(probe).resolves.toMatchObject({ reason: "timeout" });
+      expect(info).toHaveBeenCalledTimes(enabled ? 2 : 0);
+      expect(warn).toHaveBeenCalledTimes(enabled ? 1 : 0);
+    } finally {
+      vi.unstubAllGlobals();
+      info.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
   it("times out a probe without retrying", async () => {
     const { output, input } = makePorts();
     const leds = new LumatoneLEDs(output, input);

@@ -34,17 +34,30 @@ export function sequenceVirtualizationMode(
       };
 }
 
+// Approximate heights of a pitch frame header (summary line, and with its four
+// editing fields open). Estimates only; measured rows replace them.
+export const PITCH_FRAME_HEADER_HEIGHT = 34;
+export const PITCH_FRAME_DETAILS_HEIGHT = 112;
+
 export function estimateSequenceGroupHeight({
   eventCount = 0,
   structuralCount = 0,
   transitionCueCount = 0,
+  frameHeader = "none",
 } = {}) {
+  const frameHeight =
+    frameHeader === "expanded"
+      ? PITCH_FRAME_HEADER_HEIGHT + PITCH_FRAME_DETAILS_HEIGHT
+      : frameHeader === "collapsed"
+        ? PITCH_FRAME_HEADER_HEIGHT
+        : 0;
   const snapshotRowHeight = 30;
   const eventHeaderHeight = 27;
   const eventRowsHeight = Math.max(0, Number(eventCount) || 0) * 25;
   const structuralRowsHeight = Math.max(0, Number(structuralCount) || 0) * 30;
   const transitionCueHeight = Math.max(0, Number(transitionCueCount) || 0) * 12;
   return (
+    frameHeight +
     snapshotRowHeight +
     eventHeaderHeight +
     eventRowsHeight +
@@ -202,6 +215,7 @@ export function buildVirtualSequenceLayout({
 }
 
 export function useSequenceVirtualization({
+  panelActive = true,
   scrollPanelRef,
   contentRef,
   items = [],
@@ -388,6 +402,7 @@ export function useSequenceVirtualization({
   }, [items, measureRows, queueMeasurement]);
 
   useLayoutEffect(() => {
+    if (!panelActive) return undefined;
     const panel = scrollPanelRef?.current;
     if (!(panel instanceof HTMLElement)) return undefined;
     const updateViewport = () => {
@@ -412,7 +427,7 @@ export function useSequenceVirtualization({
       if (pendingFrameRef.current != null) window.cancelAnimationFrame(pendingFrameRef.current);
       pendingFrameRef.current = null;
     };
-  }, [scrollPanelRef]);
+  }, [panelActive, scrollPanelRef]);
 
   const revisionChanged = !Object.is(appliedRevisionRef.current, revision);
   const sizeIndex = useMemo(
@@ -423,7 +438,9 @@ export function useSequenceVirtualization({
     return buildVirtualSequenceLayout({
       items,
       sizeIndex,
-      scrollTop: viewport.scrollTop,
+      // A restored panel offset can outlive a taller measured list. Keep the
+      // last viewport mounted until the browser reports its adjusted scrollTop.
+      scrollTop: Math.max(0, Math.min(viewport.scrollTop, sizeIndex.totalSize - viewport.height)),
       viewportHeight: viewport.height,
       overscan,
       pinnedIndexes: [
@@ -849,6 +866,7 @@ export function useSequenceVirtualization({
   ]);
 
   useEffect(() => {
+    if (!panelActive) return undefined;
     const panel = scrollPanelRef?.current;
     if (!(panel instanceof HTMLElement)) return undefined;
     panel.addEventListener("wheel", clearPendingStartAnchor, { passive: true });
@@ -859,7 +877,7 @@ export function useSequenceVirtualization({
       panel.removeEventListener("touchmove", clearPendingStartAnchor);
       panel.removeEventListener("pointerdown", clearPendingStartAnchor);
     };
-  }, [clearPendingStartAnchor, scrollPanelRef]);
+  }, [clearPendingStartAnchor, panelActive, scrollPanelRef]);
 
   const scrollIndexIntoView = useCallback(
     (

@@ -19,19 +19,25 @@ import {
 } from "../debug/sequencer-crash-diagnostics.js";
 import {
   sequencePitchFrameSummaryParts,
-  sequencePitchFrameKey,
 } from "./pitch-frame.js";
 
 // One editable frame value. Enter or leaving the field commits a changed value;
-// an invalid value is restored from the frame.
+// an invalid value is restored from the frame. Like the event fields, focus
+// records the commit baseline (data-last-committed-value), which the transport
+// reads to resolve a pending edit, and which stops Enter + blur committing twice.
 const PitchFrameField = ({ value, label, onCommit, disabled }) => {
   const text = String(value ?? "");
   const commit = (target) => {
-    if (target.value.trim() === text) {
-      target.value = text;
+    const baseline = target.dataset.lastCommittedValue ?? text;
+    if (target.value.trim() === baseline.trim()) {
+      target.value = baseline;
       return;
     }
-    if (!onCommit(target.value)) target.value = text;
+    if (onCommit(target.value)) {
+      target.dataset.lastCommittedValue = target.value;
+    } else {
+      target.value = baseline;
+    }
   };
   return (
     <input
@@ -41,13 +47,16 @@ const PitchFrameField = ({ value, label, onCommit, disabled }) => {
       defaultValue={text}
       aria-label={label}
       disabled={disabled}
-      onFocus={(event) => event.currentTarget.select()}
+      onFocus={(event) => {
+        event.currentTarget.dataset.lastCommittedValue = event.currentTarget.value;
+        event.currentTarget.select();
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();
           commit(event.currentTarget);
         } else if (event.key === "Escape") {
-          event.currentTarget.value = text;
+          event.currentTarget.value = event.currentTarget.dataset.lastCommittedValue ?? text;
           event.currentTarget.blur();
         }
       }}
@@ -68,7 +77,8 @@ const SnapshotSequenceItem = ({
   rows,
   actions,
   virtualMeasure,
-  previousPitchFrame = null,
+  pitchFrameHeader = false,
+  pitchFrameExpanded = false,
   pitchFrameLocked = false,
 }) => {
   const isPlaying = snapshot.id === playingSnapshotId || playingSnapshotIds.includes(snapshot.id);
@@ -81,10 +91,7 @@ const SnapshotSequenceItem = ({
   );
   const manualArticulationEditable = manualArpeggiationMode === "per-snapshot";
   const snapshotEvents = structure.snapshotEventsById.get(snapshot.id) ?? [];
-  const pitchFrameChanged =
-    snapshot.pitchFrame &&
-    (index === 0 ||
-      sequencePitchFrameKey(snapshot.pitchFrame) !== sequencePitchFrameKey(previousPitchFrame));
+  const pitchFrameChanged = pitchFrameHeader && snapshot.pitchFrame != null;
   const recordSnapshotDrag = (dragStage, event, targetSnapshotId = null) => {
     const panel = event?.currentTarget?.closest?.(".sequencer-scroll-panel");
     appendPersistedSequencerCrashDiagnostic(
@@ -124,10 +131,15 @@ const SnapshotSequenceItem = ({
     <div
       class="sequencer-virtual-item"
       data-sequence-virtual-index={index}
+      data-snapshot-id={snapshot.id}
       ref={(node) => virtualMeasure?.(snapshot.id, node)}
     >
       {pitchFrameChanged && (
-        <details class="sequencer-pitch-frame">
+        <details
+          class="sequencer-pitch-frame"
+          open={pitchFrameExpanded}
+          onToggle={(event) => actions.onTogglePitchFrame?.(snapshot.id, event.currentTarget.open)}
+        >
           <summary>
             {sequencePitchFrameSummaryParts(snapshot.pitchFrame).map(({ label, value }, part) => (
               <span key={label}>

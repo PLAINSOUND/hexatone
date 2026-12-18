@@ -69,6 +69,12 @@ function shiftNameOctave(name, octaveShift) {
   return `${parsed.spelling}${parsed.octave + octaveShift}${deviation}`;
 }
 
+// Only labels which mirrored the pitch spelling should move with it.
+function setOriginalSpelling(note, next, name) {
+  next.originalHejiName = name;
+  if (note.originalDisplayLabel === note.originalHejiName) next.originalDisplayLabel = name;
+}
+
 function transposeNote(note, deltaSemitones, octaveShift) {
   const next = { ...note, midicents: Number(note.midicents) + deltaSemitones };
   if (octaveShift && note.hejiName) {
@@ -76,7 +82,7 @@ function transposeNote(note, deltaSemitones, octaveShift) {
     if (note.displayLabel === note.hejiName) next.displayLabel = next.hejiName;
   }
   if (octaveShift && note.originalHejiName) {
-    next.originalHejiName = shiftNameOctave(note.originalHejiName, octaveShift);
+    setOriginalSpelling(note, next, shiftNameOctave(note.originalHejiName, octaveShift));
   }
   if (Number.isFinite(Number(note.originalMidicents))) {
     next.originalMidicents = Number(note.originalMidicents) + deltaSemitones;
@@ -135,7 +141,7 @@ function createRespeller(oldFrame, newFrame) {
     const hejiName = nameOf(scalaInterval);
     if (hejiName) {
       next.hejiName = hejiName;
-      if (note.displayLabelEdited === true) next.displayLabel = hejiName;
+      if (note.displayLabel === note.hejiName) next.displayLabel = hejiName;
     }
     if (note.originalHejiName != null && Number.isFinite(Number(note.originalMidicents))) {
       const originalName = nameOf(
@@ -147,7 +153,7 @@ function createRespeller(oldFrame, newFrame) {
             : note.ratioText,
         }),
       );
-      if (originalName) next.originalHejiName = originalName;
+      if (originalName) setOriginalSpelling(note, next, originalName);
     }
     return next;
   };

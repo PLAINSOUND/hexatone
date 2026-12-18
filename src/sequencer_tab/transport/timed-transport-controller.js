@@ -2,7 +2,7 @@
 // It coordinates the lookahead scheduler, pause/resume/seek behavior, runtime
 // diagnostics, and handoff to the existing cue-trigger path.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   appendPersistedSequenceRuntimeDiagnostic,
   isSequenceRuntimeDiagnosticsEnabled,
@@ -89,33 +89,18 @@ export default function useTimedTransportController({
   );
   sequencePlayRepeatsRef.current = sequencePlayRepeats;
 
-  useEffect(() => {
+  // Publish one consistent set before queued transport commands or the next
+  // scheduler wake can read the newly committed sequence.
+  useLayoutEffect(() => {
     onPlayCueRef.current = onPlayCue;
-  }, [onPlayCue]);
-
-  useEffect(() => {
     onPlayTimedCueRef.current = onPlayTimedCue;
-  }, [onPlayTimedCue]);
-
-  useEffect(() => {
     onPresentTimedCueRef.current = onPresentTimedCue;
-  }, [onPresentTimedCue]);
-
-  useEffect(() => {
     onStopSnapshotRef.current = onStopSnapshot;
-  }, [onStopSnapshot]);
-
-  useEffect(() => {
     getTimedTransportClockSecondsRef.current = getTimedTransportClockSeconds;
-  }, [getTimedTransportClockSeconds]);
-
-  useEffect(() => {
     timedPlaybackBurstsRef.current = timedPlaybackBursts;
-  }, [timedPlaybackBursts]);
-
-  useEffect(() => {
     timedCueTriggerBySourceIndexRef.current = timedCueTriggerBySourceIndex;
-  }, [timedCueTriggerBySourceIndex]);
+  }, [onPlayCue, onPlayTimedCue, onPresentTimedCue, onStopSnapshot,
+    getTimedTransportClockSeconds, timedPlaybackBursts, timedCueTriggerBySourceIndex]);
 
   useEffect(() => {
     const currentState = timedTransportStateRef.current;
@@ -600,7 +585,7 @@ export default function useTimedTransportController({
     [clearScheduledTimedCueCallbacks],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (timedTransportState.status !== "running" && timedTransportState.status !== "paused") {
       activePlaybackRuntimeTokenRef.current = playbackRuntimeToken;
       activeTimedTriggerTokenRef.current = timedTriggerToken;

@@ -354,13 +354,15 @@ Choosing another saved sequence while the workspace has unsaved changes asks onc
 ### Copy & Insert
 
 - select a range with `Start` and `End`; both are included, and an endpoint beyond the sequence means its last snapshot
+- use `Reverse Range` to swap `Start` and `End`. A higher start than end copies or moves snapshots in reverse order. For example, 5 to 2 gives 5, 4, 3, 2. Note offsets within each snapshot stay unchanged
+- reverse copies mirror included bars, complete repeat sections with their counts, and tempo changes. An accelerando becomes a ritardando
 - optionally include bars, repeats, and tempo markers; with `Include Bars`, deleting removes the bars inside the range but doesn’t extend to whole bars
-- the delete preview shows the range and how many snapshots will remain
 - open the toggle for `Edit Selected Range`:
   - reset `Note Offsets` to their default positions
   - set the range’s snapshots to `chord` or `arp`
   - revert the last range edit
   - delete the snapshots
+- `Copy Selection` stores the checked items. Check the counts beside `Copy Selection` and copy again if you change the options
 - copy, then insert at a bar or snapshot position; later events move accordingly, and the inserted range is selected for further edits
 
 ### Edit & Play
@@ -369,7 +371,7 @@ The editing controls are behind the section’s toggle.
 
 `Choose Tempo Position` inserts a tempo marker; click its label to make it a gradual `target` transition from the previous tempo marker.
 
-`Auto-Create Bars` places a bar at each snapshot. Bars can be deleted, or added at any snapshot boundary (integer position).
+`Auto-Create Bars` adds a 4/4 bar for each newly captured snapshot and each inserted snapshot copied without `Bars`. Copying with `Bars` preserves the original bar spacing and meters, including passages without markers. `Add Bars Before Snapshots` fills missing bars across the existing sequence. Bars can be deleted, or added at any snapshot boundary (integer position).
 
 `Choose Repeat Position` inserts a repeat start or end at any position. A new end repeat adds a start at the beginning of the sequence or at the previous end repeat. If a start is deleted later, an earlier one is used.
 

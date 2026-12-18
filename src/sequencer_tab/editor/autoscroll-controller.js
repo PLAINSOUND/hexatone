@@ -73,6 +73,7 @@ export function isLiveSequencerScrollTarget(node, scrollPanel) {
 }
 
 export default function useSequencerAutoscroll({
+  panelActive = true,
   autoScrollEnabled,
   activeCueIndex,
   manageActiveCueViewport = false,
@@ -334,6 +335,7 @@ export default function useSequencerAutoscroll({
   );
 
   useEffect(() => {
+    if (!panelActive) return undefined;
     const scrollPanel = scrollPanelRef.current;
     if (!(scrollPanel instanceof HTMLElement)) return undefined;
     scrollPanel.addEventListener("wheel", cancelPendingSnapshotAlignment, { passive: true });
@@ -344,7 +346,7 @@ export default function useSequencerAutoscroll({
       scrollPanel.removeEventListener("touchmove", cancelPendingSnapshotAlignment);
       scrollPanel.removeEventListener("pointerdown", cancelPendingSnapshotAlignment);
     };
-  }, [cancelPendingSnapshotAlignment]);
+  }, [cancelPendingSnapshotAlignment, panelActive]);
 
   const armPendingSnapshot = useCallback(
     (snapshotIndex, { viewportPrepared = false } = {}) => {
@@ -408,7 +410,7 @@ export default function useSequencerAutoscroll({
 
 
   useEffect(() => {
-    if (!isSequenceRuntimeDiagnosticsEnabled()) return undefined;
+    if (!panelActive || !isSequenceRuntimeDiagnosticsEnabled()) return undefined;
     const scrollPanel = scrollPanelRef.current;
     if (!(scrollPanel instanceof HTMLElement)) return undefined;
 
@@ -447,7 +449,7 @@ export default function useSequencerAutoscroll({
       scrollPanel.removeEventListener("touchmove", recordInput);
       scrollPanel.removeEventListener("scroll", handleScroll);
     };
-  }, []);
+  }, [panelActive]);
 
   useEffect(() => {
     if (Number.isFinite(activeCueIndex)) cancelPendingSnapshotAlignment();

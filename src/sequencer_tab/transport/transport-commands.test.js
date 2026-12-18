@@ -109,3 +109,39 @@ it("updates the shared Stop target on switching from cue to snapshot and keeps i
   commands.run("timed-stop");
   expect(arm).toHaveBeenCalledExactlyOnceWith("2");
 });
+
+it("marks Stop and pause as priority over movement queued behind an edit", () => {
+  const session = { stopTarget: null };
+  const playhead = { stepIndex: 2, markerIndex: null, stopped: false };
+  const calls = [];
+  const commands = createTransportCommands({
+    snapshots: Array.from({ length: 5 }, () => ({ notes: [{}] })),
+    sequenceCueGroups: Array.from({ length: 5 }, (_, n) => ({ snapshotIndex: n })),
+    transportSession: session, playhead, playingSnapshotId: 3,
+    onStepSequence: () => { playhead.stepIndex++; },
+    onStopSnapshot: () => { playhead.stopped = true; },
+    runTransportAction: (action, options) => { calls.push(options?.priority ?? null); action(); },
+  }, "snapshot", () => {});
+  commands.run("step-forward");
+  commands.run("stop");
+  expect(calls).toEqual([null, "stop"]);
+});
+
+it("waits for edits before timed start but pauses immediately", () => {
+  let pending;
+  let status = "stopped";
+  const toggle = vi.fn();
+  const commands = createTransportCommands({
+    snapshots: [{ notes: [] }], sequenceCueGroups: [],
+    timedTransportUiState: { canPlay: true },
+    getTimedTransportStatus: () => status,
+    runTransportAction: action => { pending = action; },
+    onTimedTransportPlayPause: toggle,
+  }, "snapshot", () => {});
+  commands.run("timed-play");
+  expect(toggle).not.toHaveBeenCalled();
+  pending();
+  status = "running";
+  commands.run("timed-play");
+  expect(toggle).toHaveBeenCalledTimes(2);
+});

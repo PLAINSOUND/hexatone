@@ -36,11 +36,13 @@ export function createManualTransportActions({
     if (index != null) onManualHandoff?.({ kind: target, index });
     return index;
   }
-  const runTransportAction = (action, preserveSoundingNotes = false) => {
+  // `options.priority === "stop"` lets a stop replace movement still queued
+  // behind an edit commit.
+  const runTransportAction = (action, preserveSoundingNotes = false, options = {}) => {
     if (timedActive()) onTimedTransportStop?.(preserveSoundingNotes
       ? { restoreStartTarget: false, preserveSoundingNotes: true }
       : { restoreStartTarget: false });
-    runEditAwareTransportAction(action);
+    runEditAwareTransportAction(action, options);
   };
   const triggerManualTarget = (target, fallback, direction = 0) => {
     const index = captureHandoff(target);

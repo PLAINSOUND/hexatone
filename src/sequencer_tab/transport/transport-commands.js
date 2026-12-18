@@ -69,7 +69,7 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     runTransportAction(() => {
       state.onStopSnapshot?.(null, { armCurrentPosition: true });
       session.manualPaused = true;
-    });
+    }, false, STOP);
   }
   function emptyPlayFromTarget() {
     const cue = playFromTarget === "cue";
@@ -103,7 +103,8 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     "marker-back": selection => step("cue", -1, selection),
     "marker-forward": selection => step("cue", 1, selection),
   };
-  const resetToStart = () => runTransportAction(() => state.onResetSequencePlayhead?.());
+  const STOP = { priority: "stop" };
+  const resetToStart = () => runTransportAction(() => state.onResetSequencePlayhead?.(), false, STOP);
   function stop() {
     session.manualPaused = false;
     if (canStopTimed() || state.getTimedTransportStatus?.() === "finished") {
@@ -116,10 +117,10 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
       if (origin.kind === "cue") cueValue = String(origin.index);
       if (origin.kind === "bar") state.onSelectSequenceBar?.(origin.index);
       else (origin.kind === "cue" ? state.armPendingCue : state.armPendingSnapshot)?.(String(origin.index));
-    });
+    }, false, STOP);
     if (origin || atEnd() || emptyPlayFromTarget()) return resetToStart();
     if (manualPlaying() || state.playingSnapshotId != null || state.playingSnapshotIds?.length)
-      return runTransportAction(() => state.onStopSnapshot?.(null, { armCurrentPosition: true }));
+      return runTransportAction(() => state.onStopSnapshot?.(null, { armCurrentPosition: true }), false, STOP);
   }
   const actions = {
     start: () => { session.manualPaused = false; session.stopTarget = null; return resetToStart(); },
@@ -151,7 +152,9 @@ export function createTransportCommands(state, playFromTarget, onTargetChange) {
     },
     "timed-play": () => {
       session.manualPaused = false;
-      return state.onTimedTransportPlayPause?.();
+      if (state.getTimedTransportStatus?.() === "running" || timed?.running)
+        return state.onTimedTransportPlayPause?.();
+      return state.runTransportAction(() => state.onTimedTransportPlayPause?.());
     },
     "timed-stop": stop,
     "stop-playback": () => {

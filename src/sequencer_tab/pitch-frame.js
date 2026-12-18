@@ -305,7 +305,10 @@ function correctLegacyHejiOctave(note, frame, shift) {
     if (note.displayLabel === note.hejiName) next.displayLabel = hejiName;
     next.hejiName = hejiName;
   }
-  if (originalHejiName) next.originalHejiName = originalHejiName;
+  if (originalHejiName) {
+    if (note.originalDisplayLabel === note.originalHejiName) next.originalDisplayLabel = originalHejiName;
+    next.originalHejiName = originalHejiName;
+  }
   return next;
 }
 

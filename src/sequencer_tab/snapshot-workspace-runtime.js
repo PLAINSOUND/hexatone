@@ -2,6 +2,7 @@
 // It appends, duplicates, deletes, moves, and normalizes snapshots while
 // keeping bars, tempi, repeats, and related workspace state aligned.
 
+import { reverseSnapshotMarkers } from "./reverse-snapshot-markers.js";
 import { buildSnapshotDescription } from "./labels.js";
 import { captureSequenceNoteHejiName } from "./pitch-frame.js";
 import { cloneJsonValue } from "../shared/persistence/clone-json-value.js";
@@ -14,7 +15,7 @@ import {
   shiftStructuralMarkersAfterSnapshotDeletion,
   shiftStructuralMarkersAfterSnapshotInsertion,
 } from "./editor/structure-editing.js";
-import { normalizeTempoMode } from "./transport/transport.js";
+import { normalizeBarMarker, normalizeTempoMode } from "./transport/transport.js";
 
 function clone(value) {
   return cloneJsonValue(value);
@@ -164,6 +165,7 @@ export function resolveSnapshotCopyRange({
     return {
       snapshotCount,
       valid: true,
+      reversed: requestedStart > requestedEnd,
       requestedStartPosition: lowerRequested,
       requestedEndPosition: upperRequested,
       startPosition: lowerRequested,
@@ -183,6 +185,7 @@ export function resolveSnapshotCopyRange({
   return {
     snapshotCount,
     valid: true,
+    reversed: requestedStart > requestedEnd,
     requestedStartPosition: lowerRequested,
     requestedEndPosition: upperRequested,
     startPosition: expandedStart,
@@ -224,6 +227,26 @@ export function buildSnapshotCopyBlock({
     return copiedSnapshot;
   });
 
+  const block = {
+    range,
+    length: range.length,
+    includeBars: includeBars === true,
+    includeTempi: includeTempi === true,
+    includeRepeats: includeRepeats === true,
+    resetNoteOffsets: resetNoteOffsets === true,
+    snapshots: copiedSnapshots,
+  };
+  if (range.reversed) {
+    copiedSnapshots.reverse();
+    return {
+      ...block,
+      ...reverseSnapshotMarkers(range, {
+        bars, tempi: includeTempi ? tempi : [], repeats: includeRepeats ? repeats : [],
+        snapshots,
+      }),
+    };
+  }
+
   const mapMarkerIntoBlock = (marker) => {
     const position = normalizeMarkerPosition(marker?.position);
     if (position == null) return null;
@@ -243,13 +266,7 @@ export function buildSnapshotCopyBlock({
   };
 
   return {
-    range,
-    length: range.length,
-    includeBars: includeBars === true,
-    includeTempi: includeTempi === true,
-    includeRepeats: includeRepeats === true,
-    resetNoteOffsets: resetNoteOffsets === true,
-    snapshots: copiedSnapshots,
+    ...block,
     bars:
       includeBars === true
         ? sortMarkers(
@@ -271,12 +288,17 @@ export function buildSnapshotCopyBlock({
   };
 }
 
+export function shouldCreateInsertionBars(block, sequenceAutoCreateBars) {
+  return block != null && !block.includeBars && sequenceAutoCreateBars === true;
+}
+
 export function insertSnapshotCopyBlock({
   snapshots = [],
   bars = [],
   tempi = [],
   repeats = [],
   block = null,
+  sequenceAutoCreateBars = false,
   insertionPosition = 1,
   nextSnapshotId = 1,
   nextBarId = 0,
@@ -354,6 +376,16 @@ export function insertSnapshotCopyBlock({
     return insertedBar;
   });
 
+  // The copied meter map takes precedence, including intentional gaps.
+  // Generate only inside the new slots, never across the surrounding passage.
+  if (shouldCreateInsertionBars(block, sequenceAutoCreateBars)) {
+    for (let i = 0; i < insertedSnapshots.length; i++) {
+      insertedBars.push(normalizeBarMarker({
+        id: ++resolvedNextBarId, position: normalizedInsertionPosition + i,
+      }));
+    }
+  }
+
   let nextTempoId = nextNumericMarkerId(shifted.tempi);
   const insertedTempi = (block.includeTempi === true ? block.tempi : []).map((tempo) => {
     const insertedTempo = {
@@ -362,7 +394,8 @@ export function insertSnapshotCopyBlock({
         (Number(tempo?.position) || 1) + normalizedInsertionPosition - 1,
       ),
     };
-    if (!preserveMarkerIds) insertedTempo.id = nextTempoId++;
+    // A mirrored ramp can introduce new endpoints or share a source marker.
+    if (!preserveMarkerIds || block.range?.reversed) insertedTempo.id = nextTempoId++;
     return insertedTempo;
   });
 
@@ -475,16 +508,20 @@ export function moveSnapshotRangeInWorkspace({
     };
   }
 
+  // A mirrored repeat owns both endpoints, including a closing sign at
+  // the right boundary. Leave incomplete pairs with the source passage.
+  const movedRepeats = block.range.reversed && includeRepeats
+    ? new Set(block.repeats.map(marker => marker.id)) : null;
   const deleted = deleteSnapshotRangeFromWorkspace({
     snapshots,
     bars,
     tempi,
-    repeats,
+    repeats: movedRepeats ? repeats.filter(marker => !movedRepeats.has(marker.id)) : repeats,
     startPosition: block.range.startPosition,
     endPosition: block.range.endPosition,
     includeBars,
     includeTempi,
-    includeRepeats,
+    includeRepeats: !movedRepeats && includeRepeats,
     selectedSnapshotId,
     selectedSnapshotMarker,
   });
@@ -910,19 +947,38 @@ export function updateSnapshotInWorkspace({
   updates = {},
   snapshotLabelMode = "proportion",
 } = {}) {
+  return updateSnapshotsInWorkspace({
+    snapshots,
+    updates: [{ id: snapshotId, updates }],
+    snapshotLabelMode,
+  });
+}
+
+// Several snapshot updates in one pass: the array is rebuilt once and each
+// affected automatic description is recalculated once.
+export function updateSnapshotsInWorkspace({
+  snapshots = [],
+  updates = [],
+  snapshotLabelMode = "proportion",
+} = {}) {
+  const updatesById = new Map(
+    (updates ?? []).filter((entry) => entry?.id != null).map((entry) => [entry.id, entry.updates ?? {}]),
+  );
+  if (updatesById.size === 0) return snapshots ?? [];
   return (snapshots ?? []).map((snapshot) => {
-    if (snapshot.id !== snapshotId) return snapshot;
+    if (!updatesById.has(snapshot.id)) return snapshot;
+    const snapshotUpdates = updatesById.get(snapshot.id);
     const nextSnapshot = {
       ...snapshot,
-      ...updates,
-      ...(Object.prototype.hasOwnProperty.call(updates, "description")
+      ...snapshotUpdates,
+      ...(Object.prototype.hasOwnProperty.call(snapshotUpdates, "description")
         ? { descriptionManual: true }
         : {}),
     };
     if (
       !nextSnapshot.descriptionManual &&
-      Object.prototype.hasOwnProperty.call(updates, "notes") &&
-      !Object.prototype.hasOwnProperty.call(updates, "description")
+      Object.prototype.hasOwnProperty.call(snapshotUpdates, "notes") &&
+      !Object.prototype.hasOwnProperty.call(snapshotUpdates, "description")
     ) {
       nextSnapshot.description = buildSnapshotDescription(nextSnapshot.notes, snapshotLabelMode);
     }

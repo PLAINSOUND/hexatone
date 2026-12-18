@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applySequencePitchFrameEdit } from "./pitch-frame-edit.js";
 
+import { restoreEventPitchLabelInSnapshot, updateEventFieldInSnapshot } from "./sequence-mutations.js";
+
 const frame = {
   id: "frame-1",
   referenceLabel: "A4",
@@ -152,4 +154,28 @@ describe("recurring pitch frames", () => {
     );
     expect(edit.frame.id).toBe("frame-1");
   });
+});
+
+it.each([
+  ["referenceFrequency", "220", 57],
+  ["hejiAnchorLabel", "Bb", 69],
+])("restores the original spelling in the edited %s frame", (field, value, pitch) => {
+  const snapshot = snapshotsFixture()[0];
+  const note = { ...snapshot.notes[0], id: "a" };
+  snapshot.notes = [{ ...note, displayLabel: note.hejiName }];
+  snapshot.notes = updateEventFieldInSnapshot(snapshot, note.id, "scalaInterval", "3/2");
+  expect(snapshot.notes[0].originalDisplayLabel).toBe(note.hejiName);
+  const [changed] = applySequencePitchFrameEdit([snapshot], 0, field, value).snapshots;
+  const [restored] = restoreEventPitchLabelInSnapshot(changed, note.id);
+  expect(restored.midicents).toBeCloseTo(pitch);
+  expect(restored.hejiName).not.toBe(note.hejiName);
+  expect(restored.displayLabel).toBe(restored.hejiName);
+});
+
+it("preserves a custom label across respelling and pitch restoration", () => {
+  const snapshot = snapshotsFixture()[0];
+  snapshot.notes = [{ ...snapshot.notes[0], id: "a", displayLabel: "Pedal" }];
+  snapshot.notes = updateEventFieldInSnapshot(snapshot, "a", "scalaInterval", "3/2");
+  const [changed] = applySequencePitchFrameEdit([snapshot], 0, "hejiAnchorLabel", "Bb").snapshots;
+  expect(restoreEventPitchLabelInSnapshot(changed, "a")[0].displayLabel).toBe("Pedal");
 });

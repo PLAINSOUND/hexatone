@@ -64,7 +64,7 @@ const renderCueTransport = ({
       disabled={!playingSnapshotId}
       onClick={(e) => {
         e.stopPropagation();
-        runTransportAction(() => onStopSnapshot?.());
+        runTransportAction(() => onStopSnapshot?.(), { priority: "stop" });
       }}
     >
       <span class="snapshot-stop-glyph" aria-hidden="true" />

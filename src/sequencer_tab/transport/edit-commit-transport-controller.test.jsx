@@ -2,7 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import useEditCommitTransportController from "./edit-commit-transport-controller.js";
 
-function Harness({ onTransport, persistentDraft = false }) {
+// commitOnBlur: "commit" calls notifyEditCommitted on a changed blur; "draft"
+// keeps the change as an uncommitted draft (like the event offset field).
+function Harness({ onTransport, persistentDraft = false, commitOnBlur = "commit", actions = null }) {
   const { notifyEditCommitted, runTransportAction } = useEditCommitTransportController({
     snapshots: [],
   });
@@ -17,6 +19,7 @@ function Harness({ onTransport, persistentDraft = false }) {
         }}
         onBlur={(event) => {
           if (event.currentTarget.dataset.lastCommittedValue === event.currentTarget.value) return;
+          if (commitOnBlur !== "commit") return;
           event.currentTarget.dataset.lastCommittedValue = event.currentTarget.value;
           notifyEditCommitted();
         }}
@@ -24,6 +27,18 @@ function Harness({ onTransport, persistentDraft = false }) {
       <button type="button" onClick={() => runTransportAction(onTransport)}>
         Play cue
       </button>
+      {actions && (
+        <button
+          type="button"
+          onClick={() => {
+            for (const { action, priority } of actions) {
+              runTransportAction(action, priority ? { priority } : undefined);
+            }
+          }}
+        >
+          Burst
+        </button>
+      )}
     </>
   );
 }
@@ -63,5 +78,62 @@ describe("edit commit transport controller", () => {
     fireEvent.click(screen.getByText("Play cue"));
 
     await waitFor(() => expect(onTransport).toHaveBeenCalledTimes(1));
+  });
+
+  it("runs at once when the edit resolves without a commit (draft kept for explicit apply)", () => {
+    const onTransport = vi.fn();
+    render(<Harness onTransport={onTransport} commitOnBlur="draft" />);
+    const input = screen.getByLabelText("sequence pitch");
+    input.focus();
+    fireEvent.input(input, { target: { value: "0.25" } });
+
+    fireEvent.click(screen.getByText("Play cue"));
+
+    expect(onTransport).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps every step that arrives while a commit is pending, in order", async () => {
+    const calls = [];
+    const step = (name) => () => calls.push(name);
+    render(
+      <Harness
+        onTransport={vi.fn()}
+        actions={[
+          { action: step("first") },
+          { action: step("second") },
+          { action: step("third") },
+        ]}
+      />,
+    );
+    const input = screen.getByLabelText("sequence pitch");
+    input.focus();
+    fireEvent.input(input, { target: { value: "B4" } });
+
+    fireEvent.click(screen.getByText("Burst"));
+
+    await waitFor(() => expect(calls).toEqual(["first", "second", "third"]));
+  });
+
+  it("lets STOP replace movement queued behind a pending commit", async () => {
+    const calls = [];
+    const step = (name) => () => calls.push(name);
+    render(
+      <Harness
+        onTransport={vi.fn()}
+        actions={[
+          { action: step("step") },
+          { action: step("step again") },
+          { action: step("stop"), priority: "stop" },
+          { action: step("step after stop") },
+        ]}
+      />,
+    );
+    const input = screen.getByLabelText("sequence pitch");
+    input.focus();
+    fireEvent.input(input, { target: { value: "B4" } });
+
+    fireEvent.click(screen.getByText("Burst"));
+
+    await waitFor(() => expect(calls).toEqual(["stop", "step after stop"]));
   });
 });

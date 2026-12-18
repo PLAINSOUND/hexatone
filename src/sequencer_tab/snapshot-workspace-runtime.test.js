@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   appendSnapshotToWorkspace,
+  updateSnapshotsInWorkspace,
   buildSnapshotCopyBlock,
   buildClearedSequenceWorkspaceState,
   deleteSnapshotRangeFromWorkspace,
@@ -65,6 +66,25 @@ describe("snapshot workspace runtime", () => {
       "\uE261A4",
     ]);
     expect(result.snapshots[0].notes[0].displayLabel).toBe("16°");
+  });
+
+  it("applies several snapshot updates in one pass", () => {
+    const untouched = { id: 2, notes: [{ midicents: 60 }], description: "x", descriptionManual: false };
+    const next = updateSnapshotsInWorkspace({
+      snapshots: [
+        { id: 1, notes: [], description: "", descriptionManual: false },
+        untouched,
+        { id: 3, notes: [], description: "", descriptionManual: true },
+      ],
+      updates: [
+        { id: 1, updates: { notes: [{ midicents: 69 }] } },
+        { id: 3, updates: { notes: [{ midicents: 71 }] } },
+      ],
+    });
+    expect(next[0].notes).toEqual([{ midicents: 69 }]);
+    expect(next[0].description).not.toBe("");
+    expect(next[1]).toBe(untouched);
+    expect(next[2].description).toBe("");
   });
 
   it("appends a snapshot without creating a bar when automatic bars are disabled", () => {
@@ -733,5 +753,108 @@ describe("snapshot workspace runtime", () => {
       snapshotCount: 1,
     });
     expect(deletedEnd.selectedSnapshotId).toBeNull();
+  });
+});
+
+describe("descending snapshot copies", () => {
+  const snapshots = Array.from({ length: 7 }, (_, i) => ({
+    id: i + 1, notes: [{ id: "n", start: 0.25, end: 0.75, midicents: 60 + i }],
+  }));
+  it("reverses whole bars with their meters and paired repeats including the closing boundary", () => {
+    const block = buildSnapshotCopyBlock({
+      snapshots, startPosition: 5, endPosition: 3, includeBars: true, includeRepeats: true,
+      bars: [1, 2, 4, 7].map((position, i) => ({ id: i + 1, position, numerator: i + 1, denominator: 4 })),
+      repeats: [
+        { id: 1, position: 2, kind: "start" },
+        { id: 2, position: 4, kind: "end", repeatCount: 3 },
+        { id: 3, position: 4, kind: "start" },
+        { id: 4, position: 7, kind: "end", repeatCount: 5 },
+      ],
+    });
+    expect(block.snapshots.map(s => s.id)).toEqual([6, 5, 4, 3, 2]);
+    expect(block.snapshots[0].notes).toEqual(snapshots[5].notes);
+    expect(block.snapshots[0].notes).not.toBe(snapshots[5].notes);
+    expect(block.bars.map(b => [b.position, b.numerator])).toEqual([[1, 3], [4, 2]]);
+    const inserted = insertSnapshotCopyBlock({ snapshots, block, insertionPosition: 8, nextSnapshotId: 8 });
+    expect(inserted.repeats.map(r => [r.position, r.kind, r.repeatCount])).toEqual([
+      [8, "start", null], [11, "end", 5], [11, "start", null], [13, "end", 3],
+    ]);
+  });
+
+  it("moves a reverse repeat once and leaves adjacent repeat signs outside the block", () => {
+    const moved = moveSnapshotRangeInWorkspace({
+      snapshots, startPosition: 4, endPosition: 2, insertionPosition: 8, includeRepeats: true,
+      repeats: [
+        { id: 1, kind: "start", position: 2 }, { id: 2, kind: "end", position: 5, repeatCount: 4 },
+        { id: 3, kind: "start", position: 5 },
+      ],
+    });
+    expect(moved.snapshots.map(row => row.id)).toEqual([1, 5, 6, 7, 4, 3, 2]);
+    expect(moved.repeats.map(row => [row.id, row.position])).toEqual([[3, 2], [1, 5], [2, 8]]);
+  });
+
+  it("interpolates both ends of a partially selected ramp", () => {
+    const block = buildSnapshotCopyBlock({
+      snapshots, startPosition: 4, endPosition: 3, includeTempi: true,
+      tempi: [{ position: 1, bpm: 60 }, { position: 7, bpm: 120, mode: "gradual" }],
+    });
+    expect(block.tempi.map(t => [t.position, t.bpm, t.mode])).toEqual([
+      [1, 100, "immediate"], [3, 80, "gradual"],
+    ]);
+  });
+
+  it("retains the preceding tempo when a reversed ramp ends at a jump", () => {
+    const block = buildSnapshotCopyBlock({
+      snapshots, startPosition: 5, endPosition: 1, includeTempi: true,
+      tempi: [{ position: 1, bpm: 80 }, { position: 3, bpm: 60 },
+        { position: 6, bpm: 120, mode: "gradual" }],
+    });
+    expect(block.tempi.map(t => [t.position, t.bpm, t.mode])).toEqual([
+      [1, 120, "immediate"], [3.999999, 60, "gradual"], [4, 80, "immediate"],
+    ]);
+  });
+
+  it("mirrors tempo spans and reverses the gradual target", () => {
+    const block = buildSnapshotCopyBlock({
+      snapshots, startPosition: 5, endPosition: 2, includeTempi: true,
+      tempi: [{ position: 2, bpm: 60 }, { position: 4, bpm: 120, mode: "gradual" },
+        { position: 5.5, bpm: 90 }],
+    });
+    expect(block.tempi.map(t => [t.position, t.bpm, t.mode])).toEqual([
+      [1, 90, "immediate"], [1.5, 120, "immediate"], [3, 120, "immediate"], [5, 60, "gradual"],
+    ]);
+  });
+});
+
+describe("bar creation on copied range insertion", () => {
+  const snapshots = [1, 2, 3].map(id => ({ id, notes: [] }));
+  const bars = [{ id: 8, position: 1, numerator: 3, denominator: 8 }];
+  for (const reversed of [false, true]) {
+    it.each([
+      [true, true, [[1, 3, 8]]],
+      [true, false, [[1, 3, 8]]],
+      [false, true, [[1, 4, 4], [2, 4, 4], [3, 4, 4]]],
+      [false, false, []],
+    ])(`reverse=${reversed}, include bars=%s, auto-create=%s`, (includeBars, sequenceAutoCreateBars, expected) => {
+      const block = buildSnapshotCopyBlock({
+        snapshots, bars, startPosition: reversed ? 3 : 1, endPosition: reversed ? 1 : 3, includeBars,
+      });
+      const result = insertSnapshotCopyBlock({
+        snapshots, bars, block, sequenceAutoCreateBars, insertionPosition: 1,
+        nextSnapshotId: 4, nextBarId: 8,
+      });
+      expect(result.bars.map(b => [b.position, b.numerator, b.denominator])).toEqual([
+        ...expected, [4, 3, 8],
+      ]);
+      expect(result.ids.barId).toBe(8 + expected.length);
+      expect(new Set(result.bars.map(b => b.id)).size).toBe(result.bars.length);
+      expect(block.bars).toHaveLength(includeBars ? 1 : 0);
+    });
+  }
+
+  it("respects an explicitly barless block when Include Bars is on", () => {
+    const block = buildSnapshotCopyBlock({ snapshots, includeBars: true });
+    const result = insertSnapshotCopyBlock({ block, sequenceAutoCreateBars: true });
+    expect(result.bars).toEqual([]);
   });
 });

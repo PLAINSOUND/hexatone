@@ -174,7 +174,9 @@ describe("an export with omissions", () => {
 describe("built-in names", () => {
   it("saves an edited built-in tuning and sequence under numbered names", async () => {
     const tuningName = builtinTunings[0].name;
-    const sequenceName = presetSequenceGroups[0].sequences[0].name;
+    // Any built-in sequence will do; a registry category may be empty.
+    const sequenceName = presetSequenceGroups.find((group) => group.sequences.length > 0)
+      .sequences[0].name;
     const state = source({
       tuningSettings: { ...tuning(tuningName, ["5/4", "2/1"]) },
       tuningState: { activeSource: "builtin", activePresetName: tuningName, isPresetDirty: true },

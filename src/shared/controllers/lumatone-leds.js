@@ -50,6 +50,7 @@
  * and direct integrations without replacing an existing message handler.
  */
 
+import { debugEnabled } from "../../debug/logging.js";
 import { adjustLumatoneColour, normalizeLumatoneColourMultiplier } from "./lumatone-color-adjustments.js";
 import { subscribeMidiInput } from "../midi/midi-input-dispatcher.js";
 
@@ -284,7 +285,7 @@ export class LumatoneLEDs {
         expectedCommand: 0x23,
         serialBytes: [],
       };
-      console.info("[LumatoneLEDs:probe] output", {
+      if (debugEnabled("midi")) console.info("[LumatoneLEDs:probe] output", {
         transport: typeof this._out?.sendSysex === "function" ? "webmidi-sendSysex" : "native-send",
         id: this._out?.id ?? null,
         name: this._out?.name ?? null,
@@ -558,7 +559,7 @@ export class LumatoneLEDs {
       const probe = this._probe;
       // Ignore replies for octave boards or other concurrent MIDI applications.
       if (d[4] !== 0 || d[5] !== probe.expectedCommand) return;
-      console.info("[LumatoneLEDs:probe] RX", this._formatBytes(d));
+      if (debugEnabled("midi")) console.info("[LumatoneLEDs:probe] RX", this._formatBytes(d));
       if (d[6] !== 0x01) {
         this._finishProbe({ ok: false, reason: "device-status", command: d[5], status: d[6], bytes: Array.from(d) });
       } else if (d[5] === 0x23) {
@@ -655,10 +656,10 @@ export class LumatoneLEDs {
     const expectedCommand = this._probe.expectedCommand;
     this._probe.timer = setTimeout(() => {
       if (!this._probe || this._probe.expectedCommand !== expectedCommand) return;
-      console.warn("[LumatoneLEDs:probe] timeout", expectedCommand);
+      if (debugEnabled("midi")) console.warn("[LumatoneLEDs:probe] timeout", expectedCommand);
       this._finishProbe({ ok: false, reason: "timeout", command: expectedCommand, bytes: [] });
     }, PROBE_TIMEOUT_MS);
-    console.info("[LumatoneLEDs:probe] TX", this._formatBytes(message));
+    if (debugEnabled("midi")) console.info("[LumatoneLEDs:probe] TX", this._formatBytes(message));
     try {
       this._sendLumatoneMessage(message);
     } catch (error) {

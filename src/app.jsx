@@ -156,7 +156,7 @@ import {
   resetSnapshotDescriptionInWorkspace,
   restoreSnapshotsInWorkspace,
   setSnapshotRangeArticulationInWorkspace,
-  updateSnapshotInWorkspace,
+  updateSnapshotsInWorkspace,
 } from "./sequencer_tab/snapshot-workspace-runtime.js";
 import { captureSequencePitchFrame } from "./sequencer_tab/pitch-frame.js";
 import {
@@ -3874,7 +3874,8 @@ const App = () => {
     (block, insertionPosition) => {
       const result = insertSnapshotCopyBlock({
         snapshots: snapshotsRef.current,
-        bars: sequenceBars,
+        bars: sequenceBarsRef.current,
+        sequenceAutoCreateBars,
         tempi: sequenceTempi,
         repeats: sequenceRepeats,
         block,
@@ -3905,7 +3906,7 @@ const App = () => {
     [
       applySequenceWorkspaceMutationFocus,
       persistSequenceWorkspace,
-      sequenceBars,
+      sequenceAutoCreateBars,
       sequenceRepeats,
       sequenceTempi,
     ],
@@ -4217,9 +4218,18 @@ const App = () => {
   }, [snapshots, cancelPendingManualCueUiCommit, cancelManualSnapshotGestures,
     playManualSnapshotAtIndex, playSequencePosition, sequencePlaybackNotesAtPosition]);
 
-  const onUpdateSnapshot = useCallback(
-    (id, updates) => {
+  // Apply several snapshot updates as one transaction: one array rebuild, one
+  // replay check, one persist and one state update. `audible: false` marks a
+  // notation-only edit (e.g. a respelling), which never rearticulates notes.
+  const onUpdateSnapshots = useCallback(
+    (entries, { audible = true } = {}) => {
+      const list = (entries ?? []).filter((entry) => entry?.id != null);
+      if (list.length === 0) return;
+      const ids = list.map((entry) => entry.id);
+      const updateKeys = [...new Set(list.flatMap((entry) => Object.keys(entry.updates ?? {})))];
       const diagnosticContext = getActiveSequencerDiagnosticTransaction() ?? {};
+      const noteCount = (snapshotList, id) =>
+        snapshotList.find((snapshot) => snapshot.id === id)?.notes?.length ?? null;
       appendPersistedSequencerCrashDiagnostic({
         type: "snapshot-update-requested",
         detail: "Requested snapshot workspace update",
@@ -4227,38 +4237,48 @@ const App = () => {
           source: "sequencer",
           transactionId: diagnosticContext.transactionId,
           commitKind: diagnosticContext.commitKind,
-          snapshotId: id,
+          snapshotId: ids[0],
+          snapshotIds: ids.length > 1 ? ids : undefined,
           selectedSnapshotId,
           snapshotCountBefore: snapshotsRef.current.length,
-          updateKeys: Object.keys(updates ?? {}),
-          noteCountBefore:
-            snapshotsRef.current.find((snapshot) => snapshot.id === id)?.notes?.length ?? null,
-          noteCountAfter: Array.isArray(updates?.notes) ? updates.notes.length : null,
+          updateKeys,
+          noteCountBefore: noteCount(snapshotsRef.current, ids[0]),
+          noteCountAfter: Array.isArray(list[0].updates?.notes) ? list[0].updates.notes.length : null,
           workspaceTab,
         },
       });
-      const nextSnapshots = updateSnapshotInWorkspace({
+      const nextSnapshots = updateSnapshotsInWorkspace({
         snapshots: snapshotsRef.current,
-        snapshotId: id,
-        updates,
+        updates: list,
         snapshotLabelMode,
       });
-      const before = snapshotsRef.current.find(snapshot => snapshot.id === id);
-      const after = nextSnapshots.find(snapshot => snapshot.id === id);
-      const pitches = snapshot => JSON.stringify(
-        (snapshot?.notes ?? []).map(note => note.midicents).sort((a, b) => a - b),
-      );
       const position = sequencePlayheadRef.current;
-      if (updates.notes && before?.notes?.length === after?.notes?.length &&
-          pitches(before) !== pitches(after) && !position.stopped &&
-          !Number.isFinite(timedPlaybackUiRef.current.clockSeconds) &&
-          (position.markerIndex != null || snapshotsRef.current[position.stepIndex]?.id === id)) {
-        pendingEditedSnapshotReplayRef.current = {
-          id, stepIndex: position.stepIndex, markerIndex: position.markerIndex,
-          cuePitches: JSON.stringify(sequencePlaybackNotesAtPosition(
-            position.stepIndex, position.markerIndex,
-          ).map(note => note.midicents).sort((a, b) => a - b)),
+      if (audible && !position.stopped &&
+          !Number.isFinite(timedPlaybackUiRef.current.clockSeconds)) {
+        const pitches = snapshot => JSON.stringify(
+          (snapshot?.notes ?? []).map(note => note.midicents).sort((a, b) => a - b),
+        );
+        // A field update preserves snapshot order. Compare only the playing
+        // snapshot, or stop at the first changed pitch for a multi-snapshot cue.
+        const before = snapshotsRef.current;
+        const changedPitchAt = (after, index) => {
+          const prior = before[index];
+          return prior && after && prior.notes !== after.notes &&
+            prior.notes?.length === after.notes?.length && pitches(prior) !== pitches(after);
         };
+        const index = position.markerIndex != null
+          ? nextSnapshots.findIndex(changedPitchAt)
+          : position.stepIndex;
+        const replayId = index >= 0 && (position.markerIndex != null ||
+          changedPitchAt(nextSnapshots[index], index)) ? nextSnapshots[index]?.id : null;
+        if (replayId != null) {
+          pendingEditedSnapshotReplayRef.current = {
+            id: replayId, stepIndex: position.stepIndex, markerIndex: position.markerIndex,
+            cuePitches: JSON.stringify(sequencePlaybackNotesAtPosition(
+              position.stepIndex, position.markerIndex,
+            ).map(note => note.midicents).sort((a, b) => a - b)),
+          };
+        }
       }
       appendPersistedSequencerCrashDiagnostic({
         type: "snapshot-update-applied",
@@ -4267,15 +4287,14 @@ const App = () => {
           source: "sequencer",
           transactionId: diagnosticContext.transactionId,
           commitKind: diagnosticContext.commitKind,
-          snapshotId: id,
+          snapshotId: ids[0],
+          snapshotIds: ids.length > 1 ? ids : undefined,
           selectedSnapshotId,
           snapshotCountBefore: snapshotsRef.current.length,
           snapshotCountAfter: nextSnapshots.length,
-          updateKeys: Object.keys(updates ?? {}),
-          noteCountBefore:
-            snapshotsRef.current.find((snapshot) => snapshot.id === id)?.notes?.length ?? null,
-          noteCountAfter:
-            nextSnapshots.find((snapshot) => snapshot.id === id)?.notes?.length ?? null,
+          updateKeys,
+          noteCountBefore: noteCount(snapshotsRef.current, ids[0]),
+          noteCountAfter: noteCount(nextSnapshots, ids[0]),
           workspaceTab,
         },
       });
@@ -4287,6 +4306,10 @@ const App = () => {
     },
     [persistSequenceWorkspace, selectedSnapshotId, snapshotLabelMode, workspaceTab,
       sequencePlaybackNotesAtPosition],
+  );
+  const onUpdateSnapshot = useCallback(
+    (id, updates) => onUpdateSnapshots([{ id, updates }]),
+    [onUpdateSnapshots],
   );
 
   const onResetSnapshotDescription = useCallback(
@@ -7005,6 +7028,7 @@ const App = () => {
                     onRestoreSnapshotRangeChanges={onRestoreSnapshotRangeChanges}
                     onDeleteSnapshotRange={onDeleteSnapshotRange}
                     onUpdateSnapshot={onUpdateSnapshot}
+                    onUpdateSnapshots={onUpdateSnapshots}
                     onResetSnapshotDescription={onResetSnapshotDescription}
                   />
                 </div>
