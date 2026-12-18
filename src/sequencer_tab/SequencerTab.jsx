@@ -272,8 +272,7 @@ const Sequencer = ({
   const [copyIncludeBars, setCopyIncludeBars] = useState(false);
   const [copyIncludeTempi, setCopyIncludeTempi] = useState(false);
   const [copyIncludeRepeats, setCopyIncludeRepeats] = useState(false);
-  const [copiedSnapshotBlock, setCopiedSnapshotBlock] = useState(null);
-  const [copiedSelectionSignature, setCopiedSelectionSignature] = useState(null);
+  const [copySource, setCopySource] = useState(null);
   const [copyStatus, setCopyStatus] = useState(null);
   const setCopyInsertStatus = useCallback((message, location = "selection") => {
     setCopyStatus(message ? { message, location } : null);
@@ -594,8 +593,7 @@ const Sequencer = ({
       setCopyRangeEnd("1");
       setCopyInsertPosition("1");
       setCopyInsertBarNumber("1");
-      setCopiedSnapshotBlock(null);
-      setCopiedSelectionSignature(null);
+      setCopySource(null);
       setCopyInsertStatus("");
       return;
     }
@@ -697,27 +695,24 @@ const Sequencer = ({
     endPosition: copyRangeEnd,
   });
 
-  const currentCopySelectionSignature = useMemo(
-    () =>
-      JSON.stringify({
-        snapshotIds: resolvedCopyRangeSnapshotIds,
-        reversed: resolvedCopyRange?.reversed,
-        startPosition: resolvedCopyRange?.startPosition ?? null,
-        endPosition: resolvedCopyRange?.endPosition ?? null,
-        includeBars: copyIncludeBars,
-        includeTempi: copyIncludeTempi,
-        includeRepeats: copyIncludeRepeats,
-      }),
-    [
-      copyIncludeBars,
-      copyIncludeRepeats,
-      copyIncludeTempi,
-      resolvedCopyRange?.reversed,
-      resolvedCopyRange?.endPosition,
-      resolvedCopyRange?.startPosition,
-      resolvedCopyRangeSnapshotIds,
-    ],
-  );
+  // Keep the original immutable sequence so Bars can expand or shrink the
+  // copied range even after the selection or the live sequence changes.
+  const copiedSnapshotBlock = useMemo(() => copySource && buildSnapshotCopyBlock({
+    ...copySource,
+    includeBars: copyIncludeBars,
+    includeTempi: copyIncludeTempi,
+    includeRepeats: copyIncludeRepeats,
+  }), [copySource, copyIncludeBars, copyIncludeTempi, copyIncludeRepeats]);
+
+  const canMoveCopiedRange = useMemo(() => {
+    const range = copiedSnapshotBlock?.range;
+    return !!range && resolvedCopyRange.valid &&
+      range.startPosition === resolvedCopyRange.startPosition &&
+      range.endPosition === resolvedCopyRange.endPosition &&
+      range.reversed === resolvedCopyRange.reversed &&
+      copiedSnapshotBlock.snapshots.every((snapshot, index) =>
+        snapshot.id === resolvedCopyRangeSnapshotIds[range.reversed ? range.length - 1 - index : index]);
+  }, [copiedSnapshotBlock, resolvedCopyRange, resolvedCopyRangeSnapshotIds]);
 
   useEffect(() => {
     if (!rangeEditUndo) return;
@@ -784,39 +779,13 @@ const Sequencer = ({
   );
 
   const handleCopySnapshotBlock = useCallback(() => {
-    const block = buildSnapshotCopyBlock({
-      snapshots,
-      bars,
-      tempi,
-      repeats,
+    setCopySource(resolvedCopyRange.valid ? {
+      snapshots, bars, tempi, repeats,
       startPosition: copyRangeStart,
       endPosition: copyRangeEnd,
-      includeBars: copyIncludeBars,
-      includeTempi: copyIncludeTempi,
-      includeRepeats: copyIncludeRepeats,
-    });
-    if (!block) {
-      setCopiedSnapshotBlock(null);
-      setCopiedSelectionSignature(null);
-      setCopyInsertStatus("No snapshots available to copy.");
-      return;
-    }
-    setCopiedSnapshotBlock(block);
-    setCopiedSelectionSignature(currentCopySelectionSignature);
-    setCopyInsertStatus("");
-  }, [
-    setCopyInsertStatus,
-    bars,
-    copyIncludeBars,
-    copyIncludeRepeats,
-    copyIncludeTempi,
-    copyRangeEnd,
-    copyRangeStart,
-    currentCopySelectionSignature,
-    repeats,
-    snapshots,
-    tempi,
-  ]);
+    } : null);
+    setCopyInsertStatus(resolvedCopyRange.valid ? "" : "No snapshots available to copy.");
+  }, [resolvedCopyRange, snapshots, bars, tempi, repeats, copyRangeStart, copyRangeEnd, setCopyInsertStatus]);
 
   const handleInsertSnapshotBlock = useCallback(() => {
     if (!copiedSnapshotBlock) {
@@ -856,7 +825,7 @@ const Sequencer = ({
   }, [setCopyInsertStatus, copiedSnapshotBlock, copyInsertPosition, onInsertSnapshotCopyBlock, snapshots.length]);
 
   const handleMoveSnapshotBlock = useCallback(() => {
-    if (!copiedSnapshotBlock || copiedSelectionSignature !== currentCopySelectionSignature) {
+    if (!copiedSnapshotBlock || !canMoveCopiedRange) {
       setCopyInsertStatus("Copy the selected snapshot range first.");
       return;
     }
@@ -897,8 +866,7 @@ const Sequencer = ({
     setCopyRangeStart(String(movedPosition));
     setCopyRangeEnd(String(movedPosition + copiedSnapshotBlock.length - 1));
     setCopyInsertPosition(String(movedPosition));
-    setCopiedSnapshotBlock(null);
-    setCopiedSelectionSignature(null);
+    setCopySource(null);
     setRangeEditUndo(null);
     setCopyInsertStatus(
       result?.changed === false
@@ -908,10 +876,9 @@ const Sequencer = ({
     );
   }, [
     setCopyInsertStatus,
-    copiedSelectionSignature,
+    canMoveCopiedRange,
     copiedSnapshotBlock,
     copyInsertPosition,
-    currentCopySelectionSignature,
     onMoveSnapshotRange,
     snapshots.length,
   ]);
@@ -2490,7 +2457,7 @@ const Sequencer = ({
       return;
     }
     workspaceMutationViewportRef.current = result?.focus ?? null;
-    setCopiedSnapshotBlock(null);
+    setCopySource(null);
     setRangeEditUndo(null);
     setCopyInsertStatus(
       `Deleted ${resolvedDeleteRange.length} snapshot${resolvedDeleteRange.length === 1 ? "" : "s"}` +
@@ -3568,7 +3535,7 @@ const Sequencer = ({
                 {...buildAutoSelectInputProps()}
                 onInput={(e) => setCopyInsertPosition(e.currentTarget.value)}
                 onBlur={(e) => {
-                  if (copiedSnapshotBlock?.includeBars ?? copyIncludeBars) snapInsertPositionToBar(e.currentTarget.value);
+                  if (copyIncludeBars) snapInsertPositionToBar(e.currentTarget.value);
                 }}
               />
             </label>
@@ -3608,7 +3575,7 @@ const Sequencer = ({
               onClick={handleMoveSnapshotBlock}
               disabled={
                 !copiedSnapshotBlock ||
-                copiedSelectionSignature !== currentCopySelectionSignature ||
+                !canMoveCopiedRange ||
                 (copiedSnapshotBlock.includeBars && !copyInsertAtBarBoundary)
               }
             >

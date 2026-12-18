@@ -362,7 +362,7 @@ Choosing another saved sequence while the workspace has unsaved changes asks onc
   - set the range’s snapshots to `chord` or `arp`
   - revert the last range edit
   - delete the snapshots
-- `Copy Selection` stores the checked items. Check the counts beside `Copy Selection` and copy again if you change the options
+- `Copy Selection` stores the checked items. Changing Bars, Repeats or Tempi updates the original copy and its counts immediately
 - copy, then insert at a bar or snapshot position; later events move accordingly, and the inserted range is selected for further edits
 
 ### Edit & Play

@@ -1069,7 +1069,7 @@ describe("Sequencer", () => {
     await waitFor(() => expect(onCueSequenceSnapshot).toHaveBeenCalledWith(3));
   });
 
-  it("reports the frozen clipboard and the current auto-create policy before insertion", () => {
+  it("updates copied markers and full-bar expansion when Include options change", () => {
     const props = {
       snapshots: [1, 2].map(id => ({ id, length: 1, notes: [] })),
       bars: [{ id: 1, position: 1, numerator: 3, denominator: 8 }],
@@ -1081,11 +1081,13 @@ describe("Sequencer", () => {
     expect(screen.getByText("1 snapshot, 0 bars copied. Insert adds a 4/4 bar per snapshot.")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Bars"));
     fireEvent.click(screen.getByLabelText("Tempi"));
-    expect(screen.getByText("1 snapshot, 0 bars copied. Insert adds a 4/4 bar per snapshot.")).toBeTruthy();
+    expect(screen.getByText("2 snapshots, 1 bar, 1 tempo marker copied.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Bars"));
+    fireEvent.click(screen.getByLabelText("Tempi"));
     view.rerender(<Sequencer {...props} sequenceAutoCreateBars={false} />);
     expect(screen.getByText("1 snapshot, 0 bars copied.")).toBeTruthy();
-    copy();
-    view.rerender(<Sequencer {...props} sequenceAutoCreateBars />);
+    fireEvent.click(screen.getByLabelText("Bars"));
+    fireEvent.click(screen.getByLabelText("Tempi"));
     const summary = screen.getByText("2 snapshots, 1 bar, 1 tempo marker copied.");
     expect(summary.closest(".sequencer-copy-block__summary").nextElementSibling.textContent)
       .toBe("Copy Selection");
@@ -1094,7 +1096,9 @@ describe("Sequencer", () => {
   it("shows descending copy order and distinguishes the opposite selection", () => {
     const insert = vi.fn();
     render(<Sequencer snapshots={[1, 2, 3].map(id => ({ id, length: 1, notes: [] }))}
-      bars={[]} tempi={[]} repeats={[]} onInsertSnapshotCopyBlock={insert} />);
+      bars={[]} tempi={[]} repeats={[
+        { id: 1, position: 1, kind: "start" }, { id: 2, position: 3, kind: "end", repeatCount: 3 },
+      ]} onInsertSnapshotCopyBlock={insert} />);
     const start = screen.getByLabelText("copy snapshot range start");
     const end = screen.getByLabelText("copy snapshot range end");
     const reverse = screen.getByLabelText("Reverse Range");
@@ -1112,8 +1116,12 @@ describe("Sequencer", () => {
     expect(screen.getByText("3 snapshots, 0 bars copied in reverse.")).toBeTruthy();
     fireEvent.input(start, { target: { value: "1" } });
     fireEvent.input(end, { target: { value: "3" } });
+    fireEvent.click(screen.getByLabelText("Repeats"));
     expect(button("Move Copied Range").disabled).toBe(true);
     fireEvent.click(button("Insert Copied Range"));
+    expect(insert.mock.calls[0][0].repeats).toMatchObject([
+      { position: 2, kind: "start" }, { position: 4, kind: "end" },
+    ]);
     expect(insert.mock.calls[0][0].snapshots.map(row => row.id)).toEqual([3, 2, 1]);
   });
 

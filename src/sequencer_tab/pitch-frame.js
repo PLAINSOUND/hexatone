@@ -344,8 +344,12 @@ export function captureSequencePitchFrame(runtime) {
   const settings = runtime?.settings ?? {};
   const referenceFrequency = Number(settings.fundamental) || DEFAULT_REFERENCE_FREQUENCY;
   const referenceDegree = Math.max(0, Number.parseInt(settings.reference_degree, 10) || 0);
-  const referenceInterval =
-    referenceDegree === 0 ? "1/1" : String(settings.scale?.[referenceDegree - 1] ?? "1/1");
+  // Keys already includes degree zero. Its numeric scale loses exact ratios,
+  // and a bare integer would be parsed as a Scala ratio instead of cents.
+  const interval = runtime.tuning?.degreeIntervals?.[referenceDegree];
+  const cents = runtime.tuning?.scale?.[referenceDegree] ?? settings.scale?.[referenceDegree];
+  const referenceInterval = referenceDegree === 0 ? "1/1"
+    : interval?.ratio?.toFraction() ?? (Number.isFinite(cents) ? formatSequenceCents(cents) : "1/1");
   const referenceLabel =
     midiPitchFromFrequency(referenceFrequency)?.noteName ?? DEFAULT_REFERENCE_LABEL;
   return normalizeSequencePitchFrame({

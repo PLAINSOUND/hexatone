@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../shared/tuning/workspace.js";
 import fallSequenceFile from "./library/preset-sequences/marc-sabat/fall.json";
-import { decodeSequenceFile } from "./library/sequence-file.js";
+import { decodeSequenceFile, encodeSequenceFile } from "./library/sequence-file.js";
 import {
   buildSequencePitchFrameRegistry,
   formatEditableSequenceScalaInterval,
   formatSequenceHejiNameForDisplay,
   formatSequenceScalaInterval,
   formatSequencePitchFrameCompact,
+  captureSequencePitchFrame,
   captureSequenceNoteHejiName,
   sequenceDisplayHejiName,
   sequencePitchFrameReferenceName,
@@ -335,3 +337,22 @@ describe("sequence pitch frames", () => {
     expect(normalizeSequenceHejiName("A", { fallbackOctave: null })).toBeNull();
   });
 });
+
+it.each([[0, "1/1"], [1, "9/8"], [2, "400.000000"], [3, "3/2"]])(
+  "captures reference degree %i from the zero-based Keys tuning",
+  (degree, expected) => {
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace({
+      scale: ["9/8", "400.0", "3/2", "2/1"],
+    }));
+    const frame = captureSequencePitchFrame({
+      tuning, settings: { scale: tuning.scale, reference_degree: degree, fundamental: 441 },
+    });
+    expect(frame.referenceInterval).toBe(expected);
+    const registry = buildSequencePitchFrameRegistry([{ pitchFrame: frame, notes: [] }]);
+    const file = decodeSequenceFile(JSON.parse(JSON.stringify(encodeSequenceFile(registry))));
+    const [snapshot] = hydrateSequencePitchFrames(file.snapshots, file.pitchFrames);
+    expect(snapshot.pitchFrame.referenceInterval).toBe(expected);
+    expect(sequenceIntervalCentsFromMidicents(69 + 12 * Math.log2(441 / 440), frame))
+      .toBeCloseTo(tuning.scale[degree], 5);
+  },
+);
