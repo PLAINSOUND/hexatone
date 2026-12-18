@@ -2633,6 +2633,7 @@ describe("App workspace tabs", () => {
   });
 
   it("hands timed playback over to manual PLAY FROM buttons in both workspaces", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     localStorage.setItem("hexatone_persist_on_reload", "true");
     sessionStorage.setItem(
       SEQUENCE_WORKSPACE_STORAGE_KEY,
@@ -2649,7 +2650,9 @@ describe("App workspace tabs", () => {
     );
     render(<App />);
     const user = userEvent.setup();
-    const keys = { stopSnapshot: vi.fn(), playSnapshot: vi.fn() };
+    // Hold the audio clock on the first cue throughout each handoff. Wall
+    // time spent rendering the sidebar must not advance the playback target.
+    const keys = { stopSnapshot: vi.fn(), playSnapshot: vi.fn(), synth: { currentTime: () => 0 } };
     await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
     act(() => lastKeyboardProps.onKeysReady(keys));
     for (const tab of ["SEQUENCER", "SOUNDS"]) {
@@ -2661,8 +2664,8 @@ describe("App workspace tabs", () => {
       ]) {
         // Each arrow now advances rather than replaying, so reset the origin
         // for each independent handoff assertion (including the second tab).
-        fireEvent.click(screen.getByLabelText("move timed transport to start"));
-        await user.click(await screen.findByLabelText("play timed transport"));
+        fireEvent.click(await screen.findByLabelText("move timed transport to start"));
+        fireEvent.click(await screen.findByLabelText("play timed transport"));
         expect(screen.getByLabelText("pause timed transport")).not.toBeNull();
         keys.stopSnapshot.mockClear();
         keys.playSnapshot.mockClear();
@@ -2670,7 +2673,12 @@ describe("App workspace tabs", () => {
         // userEvent's pointer-event delays before the actual click.
         fireEvent.click(screen.getByLabelText(label));
         expect(screen.queryByLabelText("pause timed transport")).toBeNull();
-        expect(keys.playSnapshot).toHaveBeenCalled();
+        expect(keys.playSnapshot, `${tab} / ${label}`).toHaveBeenCalled();
+        // The second cue sustains the first note, while a snapshot plays alone.
+        const pitches = keys.playSnapshot.mock.calls.at(-1)[0].map(note => note.midicents);
+        const expected = label === "next sequence marker" ? [61, 62]
+          : label === "next sequence step" ? [62] : [61];
+        expect(pitches.sort((a, b) => a - b), `${tab} / ${label}`).toEqual(expected);
         if (label === "next sequence marker") {
           expect(keys.stopSnapshot).not.toHaveBeenCalled();
           expect(keys.playSnapshot.mock.calls.at(-1)[1]).toMatchObject({ legato: true });
