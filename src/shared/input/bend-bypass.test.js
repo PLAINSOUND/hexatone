@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { applyInputBend, transitionBendBypass } from "./bend-bypass.js";
+import { create_composite_synth } from "../audio/composite/index.js";
 import { kickRetuneGlides, tickRetuneGlides, applyMpePitchBend, queueRetuneGlide, retuneHexFromBase,
   resetAudibleWheelState } from "./keys-expression-runtime.js";
 
@@ -133,4 +134,26 @@ it("glides standard raw MIDI bend even without internal voices, tracking changes
   transitionBendBypass(keys);
   vi.advanceTimersByTime(70);
   expect(keys._passthroughPitchBend).toHaveBeenLastCalledWith(4096);
+});
+
+it.each([
+  ["semitone wheel: raw pitch bend owns the MIDI Out MTS port", false, 0],
+  ["Scala-interval wheel: the MTS note is retuned", true, 1],
+])("bends a standard wheel once per output (%s)", (_name, wheelUsesInterval, mtsRetunes) => {
+  const keys = fixture();
+  keys.inputRuntime = { wheelUsesInterval, bypassBend: false };
+  const mts = note(), mirror = note(), sample = note();
+  mts.receivesRawWheel = true;
+  mirror.isMtsOutput = true; // FluidSynth mirror and bulk outputs never get raw bend
+  const layers = [mts, mirror, sample].map(hex => ({ family: "x", makeHex: () => hex }));
+  const composite = create_composite_synth(layers).makeHex({ x: 0, y: 0 }, 6000);
+  applyInputBend(keys, composite, 6100, { standard: true, value14: 12288 });
+  expect(mts.retune).toHaveBeenCalledTimes(mtsRetunes);
+  expect(mirror.retune).toHaveBeenCalledWith(6100, true);
+  expect(sample.retune).toHaveBeenCalledWith(6100, true);
+  // A lone MTS voice follows the same rule.
+  const alone = note();
+  alone.receivesRawWheel = true;
+  applyInputBend(keys, alone, 6100, { standard: true, value14: 12288 });
+  expect(alone.retune).toHaveBeenCalledTimes(mtsRetunes);
 });

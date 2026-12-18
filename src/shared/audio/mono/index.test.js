@@ -282,3 +282,16 @@ describe("monophonic MIDI output", () => {
     synth.shutdown();
   });
 });
+
+describe("monophonic MIDI output on MIDI disable", () => {
+  it("resends a release that was scheduled for later when the port queue is cleared", () => {
+    const { output, synth, note, offs } = setup();
+    const hex = note(60);
+    hex.noteOn();
+    hex.noteOff(0, performance.now() + 1000);
+    expect(offs().at(-1)[1]).toBeGreaterThan(performance.now());
+    output.send.mockClear();
+    synth.shutdown({ disconnected: true });
+    expect(offs()).toEqual([[[0x80, 60, 0]]]);
+  });
+});

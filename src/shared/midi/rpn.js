@@ -26,7 +26,13 @@ export function sendMpeZonePitchBendRange(
     (channel0) => channel0 >= 0 && channel0 <= 15,
   );
   if (managerChannel0 >= 0 && managerChannel0 <= 15) {
-    sendRpn(output, managerChannel0, 0, 6, validMemberChannels0.length, 0);
+    // MPE zones are contiguous from the manager. Members 5–8 under manager 1
+    // announce a lower zone through channel 8 (2–8); Hexatone itself only
+    // plays 5–8. An upper zone (manager 16) counts down to the lowest member.
+    const zoneSize = managerChannel0 === 15
+      ? 15 - Math.min(...validMemberChannels0)
+      : Math.max(...validMemberChannels0) - managerChannel0;
+    sendRpn(output, managerChannel0, 0, 6, validMemberChannels0.length ? zoneSize : 0, 0);
     sendRpn(output, managerChannel0, 0, 0, managerBendRange, 0);
   }
   for (const channel0 of validMemberChannels0) {

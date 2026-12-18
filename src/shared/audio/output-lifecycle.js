@@ -52,12 +52,12 @@ export function clearOutputRef(ref, options) {
   fadeOutput(ref, key, synth, options);
 }
 
-export function pruneOutputMap(ref, retainedKeys = new Set()) {
+export function pruneOutputMap(ref, retainedKeys = new Set(), options) {
   const actions = [];
   for (const [key, synth] of ref.current) {
     if (retainedKeys.has(key)) continue;
     ref.current.delete(key);
-    actions.push(() => fadeOutput(ref, key, synth));
+    actions.push(() => fadeOutput(ref, key, synth, options));
   }
   runOutputCleanup(actions);
 }

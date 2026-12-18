@@ -1,21 +1,34 @@
 import { applyTransferredPitchBend } from "../keyboard/note-transfer-runtime.js";
 import { usesPerChannelPitchBend } from "./expression-routing.js";
 
-export function writeInputBend(hex, cents, { value14 = 8192, value21 = null, standard = false, mpe = false } = {}) {
+// One owner per output for the shared (non-MPE) wheel: MPE output and, with a
+// semitone Pitch Wheel Range, the MIDI Out MTS port receive the raw pitch bend
+// (its RPN range matches), so their notes are not also retuned.
+export function writeInputBend(hex, cents, {
+  value14 = 8192, value21 = null, standard = false, mpe = false, rawWheelOwnsMts = false,
+} = {}) {
   hex._lastPitchBendCents = cents;
   hex._lastPitchBend14 = value14;
   hex._lastPitchBend21 = value21;
   if (mpe && applyTransferredPitchBend(hex, { cents, value14, value21 })) return;
-  if (standard && hex.standardWheelRetune) hex.standardWheelRetune(cents);
+  if (standard && hex.standardWheelRetune) hex.standardWheelRetune(cents, { skipMts: rawWheelOwnsMts });
+  else if (standard && rawWheelOwnsMts && hex.receivesRawWheel) return;
   else if (mpe || !hex.standardWheelPassthroughOnly) {
     if (value21 != null) hex.retune?.(cents, true, value21);
     else hex.retune?.(cents, true);
   }
 }
 
+// The semitone wheel reaches MTS as raw pitch bend; a Scala-interval wheel
+// (LinnStrument Single Channel) cannot, so its MTS notes are retuned instead.
+export function rawWheelOwnsMts(runtime) {
+  return !runtime?.wheelUsesInterval;
+}
+
 // Remember the intended bend even while its audible application is bypassed.
 export function applyInputBend(keys, hex, cents, expression = {}) {
   if (!hex || hex.release) return;
+  if (expression.standard) expression = { ...expression, rawWheelOwnsMts: rawWheelOwnsMts(keys.inputRuntime) };
   hex._inputBendTarget = { cents, offset: cents - (hex._baseCents ?? hex.cents), ...expression };
   const glide = keys._bendBypassGlides?.get(hex);
   if (glide) {

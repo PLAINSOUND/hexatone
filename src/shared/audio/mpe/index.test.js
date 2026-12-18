@@ -1139,3 +1139,55 @@ it("persists once per chord and clears recovery state before stop returns", asyn
     synth.shutdown();
   }
 });
+
+describe("MPE scheduled attack ordering", () => {
+  const deferred = { deferNoteOn: true };
+  const notes = (output, status) => output.send.mock.calls
+    .filter(([data]) => (data[0] & 0xf0) === status).map(([data, at]) => ({ note: data[1], at }));
+
+  it("releases a stolen voice after its scheduled attack, never before", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 2, 440, 0, 0, 60, scale12, "standard", 48);
+    const attack = performance.now() + 1000;
+    const first = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80, undefined, undefined, deferred);
+    first.noteOn(attack);
+    const firstNote = notes(output, 0x90)[0].note;
+    const second = synth.makeHex({ x: 1, y: 0 }, 400, 4, 0, 12, 300, 500, 64, 80, undefined, undefined, deferred);
+    second.noteOn(attack);
+    const offs = notes(output, 0x80).filter(off => off.note === firstNote);
+    expect(offs).toEqual([{ note: firstNote, at: attack + 0.5 }]);
+    synth.shutdown();
+  });
+
+  it("drops the attack of a voice stolen before it was sent", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 2, 440, 0, 0, 60, scale12, "standard", 48);
+    const first = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80, undefined, undefined, deferred);
+    synth.makeHex({ x: 1, y: 0 }, 400, 4, 0, 12, 300, 500, 64, 80, undefined, undefined, deferred);
+    expect(notes(output, 0x80)).toEqual([]);
+    first.noteOn(performance.now() + 1000);
+    expect(notes(output, 0x90)).toEqual([]);
+    synth.shutdown();
+  });
+
+  it("moves a scheduled attack to a new carrier after it, and an unsent one silently", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12, "standard", 48);
+    const attack = performance.now() + 1000;
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80, undefined, undefined, deferred);
+    hex.noteOn(attack);
+    const oldNote = hex.note;
+    output.send.mockClear();
+    hex.retune(300);
+    expect(notes(output, 0x80)).toEqual([{ note: oldNote, at: attack + 0.5 }]);
+    expect(notes(output, 0x90)).toEqual([{ note: hex.note, at: attack + 0.5 }]);
+
+    const unsent = synth.makeHex({ x: 1, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80, undefined, undefined, deferred);
+    output.send.mockClear();
+    unsent.retune(300);
+    expect(notes(output, 0x80).concat(notes(output, 0x90))).toEqual([]);
+    unsent.noteOn();
+    expect(notes(output, 0x90)).toEqual([{ note: unsent.note, at: undefined }]);
+    synth.shutdown();
+  });
+});

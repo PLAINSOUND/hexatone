@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { WebMidi } from "webmidi";
-import { applyMpePitchBend, applyTimbreCC74, passthroughCC } from "./keys-expression-runtime.js";
+import { applyMpePitchBend, applyTimbreCC74, passthroughCC, passthroughChannelPressure,
+  passthroughPitchBend } from "./keys-expression-runtime.js";
 import { routeLumatoneTimbre } from "./lumatone-timbre.js";
 
 describe("MPE pitch bend direction", () => {
@@ -158,5 +159,22 @@ describe("input/keys-expression-runtime controller state", () => {
     expect(getControllerState.call(runtime).ccValues).toEqual({ 1: 90 });
     runtime._controllerCCValues = new Map([[11, 5]]);
     expect(getControllerState.call(runtime).ccValues).toEqual({ 11: 5 });
+  });
+});
+
+describe("MPE output manager forwarding", () => {
+  it.each([["1", 1], ["16", 16], ["-1", null]])("forwards zone-wide messages to manager %s", (manager, channel) => {
+    const out = { sendControlChange: vi.fn(), sendChannelAftertouch: vi.fn(), sendPitchBend: vi.fn() };
+    const spy = vi.spyOn(WebMidi, "getOutputById").mockReturnValue(out);
+    const keys = { controller: null, inputRuntime: { mpeInput: false },
+      settings: { output_mpe: true, mpe_device: "mpe", midi_device: "OFF", midiin_mpe_manager_ch: manager } };
+    passthroughCC.call(keys, 11, 90);
+    passthroughChannelPressure.call(keys, 70);
+    passthroughPitchBend.call(keys, 12288);
+    const sent = [...out.sendControlChange.mock.calls, ...out.sendChannelAftertouch.mock.calls,
+      ...out.sendPitchBend.mock.calls];
+    if (channel == null) expect(sent).toEqual([]);
+    else expect(sent.map(call => call.at(-1).channels)).toEqual([channel, channel, channel]);
+    spy.mockRestore();
   });
 });

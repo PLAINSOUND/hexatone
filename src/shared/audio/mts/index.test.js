@@ -540,3 +540,96 @@ describe("mts_synth bulk-dump retune policy", () => {
     ]);
   });
 });
+
+describe("real-time MTS pitch safety", () => {
+  const makeSynth = async (output) => create_mts_synth({
+    outputMode: { output, channel: 0, midiMapping: "MTS1", transportMode: "single_note_realtime",
+      velocity: 72, sysexType: 127, deviceId: 127, mapNumber: 0, anchorNote: 60, pitchBendRange: 2 },
+    tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "test" },
+    legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+  });
+  // Hexatone cents are relative to A440 here: MIDI note n is (n - 69) * 100.
+  const centsFor = note => (note - 69) * 100;
+  const tuningNote = (output) => output.send.mock.calls.map(([m]) => m).filter(m => m[0] === 0xf0).at(-1)[8];
+  const attacks = (output) => output.send.mock.calls.filter(([m]) => (m[0] & 0xf0) === 0x90).length;
+  const releases = (output) => output.send.mock.calls.filter(([m]) => (m[0] & 0xf0) === 0x80).length;
+
+  it.each([118, 119, 120, 121, 125, 127])("tunes MIDI note %i without wrapping an octave", async (note) => {
+    const output = { send: vi.fn() };
+    const synth = await makeSynth(output);
+    synth.makeHex({ x: 0, y: 0 }, centsFor(note), 0, 0, 12, centsFor(note) - 100, centsFor(note) + 100, 60, 72, 0, 1).noteOn();
+    expect(tuningNote(output)).toBe(note);
+    synth.shutdown();
+  });
+
+  it("clamps pitches beyond MIDI and never sends the reserved no-change value", async () => {
+    const output = { send: vi.fn() };
+    const synth = await makeSynth(output);
+    const hex = synth.makeHex({ x: 0, y: 0 }, centsFor(130), 0, 0, 12, 0, 0, 60, 72, 0, 1);
+    hex.noteOn();
+    const high = output.send.mock.calls.map(([m]) => m).filter(m => m[0] === 0xf0).at(-1).slice(8, 11);
+    expect(high).toEqual([127, 127, 126]);
+    hex.retune(centsFor(-5));
+    expect(tuningNote(output)).toBe(0);
+    synth.shutdown();
+  });
+
+  it("sends one attack when a voice is bent before its note-on", async () => {
+    const output = { send: vi.fn() };
+    const synth = await makeSynth(output);
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 72, 0, 1);
+    hex.retune(500, true);
+    hex.retune(-500);
+    expect(output.send.mock.calls.filter(([m]) => m[0] === 0xf0 || (m[0] & 0xe0) === 0x80)).toEqual([]);
+    hex.noteOn();
+    expect(attacks(output)).toBe(1);
+    expect(releases(output)).toBe(0);
+    expect(tuningNote(output)).toBe(64);
+    synth.shutdown();
+  });
+
+  it("bends a sounding note any distance without rearticulating it", async () => {
+    const output = { send: vi.fn() };
+    const synth = await makeSynth(output);
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 72, 0, 1);
+    hex.noteOn();
+    output.send.mockClear();
+    hex.retune(1200, true);
+    expect(attacks(output) + releases(output)).toBe(0);
+    expect(tuningNote(output)).toBe(81);
+    synth.shutdown();
+  });
+
+  it("does not let a displaced voice retune its replacement's carrier", async () => {
+    const output = { send: vi.fn() };
+    const synth = await makeSynth(output);
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 72, 0, 1);
+    hex.noteOn();
+    hex._pool = { ownsVoice: () => false, noteOff: vi.fn() };
+    output.send.mockClear();
+    hex.sequenceRetune(200);
+    expect(output.send).not.toHaveBeenCalled();
+    synth.shutdown();
+  });
+});
+
+describe("MTS output on MIDI disable", () => {
+  it.each(["single_note_realtime", "bulk_static_map", "bulk_dynamic_map"])(
+    "resends a %s release that was scheduled for later when the port queue is cleared", async (transportMode) => {
+      const output = { send: vi.fn() };
+      const synth = await create_mts_synth({
+        outputMode: { output, channel: 2, midiMapping: transportMode === "single_note_realtime" ? "MTS1" : "MTS_BULK",
+          transportMode, velocity: 72, mapNumber: 0, anchorNote: 60 },
+        tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "test" },
+        legacyInput: { midiin_anchor_note: 60 },
+      });
+      const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 72, 0, 1);
+      hex.noteOn();
+      hex.noteOff(0, performance.now() + 1000);
+      output.send.mockClear();
+      synth.shutdown({ disconnected: true });
+      const carrier = hex.steps ?? hex.carrier;
+      expect(output.send).toHaveBeenCalledWith([0x82, carrier, 0]);
+    },
+  );
+});

@@ -4,10 +4,11 @@
 // modulation history; callers provide the current Keys runtime state.
 
 import { WebMidi } from "../midi/webmidi-runtime.js";
-import { applyInputBend, tickBendBypassGlides, tickBypassWheel } from "./bend-bypass.js";
+import { applyInputBend, rawWheelOwnsMts, tickBendBypassGlides, tickBypassWheel } from "./bend-bypass.js";
 import { shapeExquisExpressionY } from "./exquis-expression-y.js";
 import { channelBendRangeCents, suppressesMpePitchBend, usesGlobalChannelPressure, usesPerChannelPitchBend } from "./expression-routing.js";
 import { allowsForwardedCC } from "../controllers/forwarded-cc-policy.js";
+import { mpeOutputManagerChannel } from "../midi/mpe-output-zone.js";
 import { scalaToCentsCached as scalaToCents } from "../tuning/parse-scale.js";
 import { publishEaganBrightness, publishEaganTiltEq } from "../audio/mpe/eagan-matrix.js";
 import { continuumRasterFilterSetFromRuntime } from "../controllers/continuum-raster-filters.js";
@@ -48,8 +49,8 @@ export function passthroughCC(cc, value) {
   }
   if (this.settings.output_mpe && this.settings.mpe_device !== "OFF") {
     const mpeOutput = WebMidi.getOutputById(this.settings.mpe_device);
-    if (mpeOutput) {
-      const managerCh = parseInt(this.settings.midiin_mpe_manager_ch, 10) || 1;
+    const managerCh = mpeOutputManagerChannel(this.settings);
+    if (mpeOutput && managerCh != null) {
       if (cc === 1 && this.settings.mpe_eagan_modwheel_brightness) {
         mpeOutput.sendControlChange(13, value, { channels: managerCh });
         mpeOutput.sendControlChange(83, value, { channels: managerCh });
@@ -73,8 +74,8 @@ export function passthroughChannelPressure(value) {
   }
   if (this.settings.output_mpe && this.settings.mpe_device !== "OFF") {
     const mpeOutput = WebMidi.getOutputById(this.settings.mpe_device);
-    if (mpeOutput) {
-      const managerCh = parseInt(this.settings.midiin_mpe_manager_ch, 10) || 1;
+    const managerCh = mpeOutputManagerChannel(this.settings);
+    if (mpeOutput && managerCh != null) {
       mpeOutput.sendChannelAftertouch(value, { channels: managerCh, rawValue: true });
     }
   }
@@ -82,7 +83,10 @@ export function passthroughChannelPressure(value) {
 
 export function passthroughPitchBend(val14) {
   const normalized = val14 / 8192.0 - 1.0;
-  if (this.midiout_data && this.settings.midi_device !== "OFF" && this.settings.midi_channel >= 0) {
+  // A Scala-interval wheel retunes MTS notes itself (rawWheelOwnsMts); only
+  // centring still reaches the MTS port.
+  const mtsOwnsWheel = !rawWheelOwnsMts(this.inputRuntime) && val14 !== 8192;
+  if (!mtsOwnsWheel && this.midiout_data && this.settings.midi_device !== "OFF" && this.settings.midi_channel >= 0) {
     this.midiout_data.sendPitchBend(normalized, { channels: this.settings.midi_channel + 1 });
   }
   if (
@@ -91,8 +95,8 @@ export function passthroughPitchBend(val14) {
     this.settings.mpe_device !== "OFF"
   ) {
     const mpeOutput = WebMidi.getOutputById(this.settings.mpe_device);
-    if (mpeOutput) {
-      const managerCh = parseInt(this.settings.midiin_mpe_manager_ch, 10) || 1;
+    const managerCh = mpeOutputManagerChannel(this.settings);
+    if (mpeOutput && managerCh != null) {
       mpeOutput.sendPitchBend(normalized, { channels: managerCh });
     }
   }
@@ -609,7 +613,7 @@ export function applyCurrentWheelToHex(hex) {
   // Most Recent Note bends only the front note, through its own path.
   if (this.inputRuntime.wheelToRecent) return;
   const baseCents = hex._baseCents ?? hex.cents;
-  applyInputBend(this, hex, baseCents + this._wheelBend, { value14: this._wheelValue14 });
+  applyInputBend(this, hex, baseCents + this._wheelBend, { standard: true, value14: this._wheelValue14 });
 }
 
 export function reapplyCurrentWheelBend() {

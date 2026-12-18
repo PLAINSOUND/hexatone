@@ -42,3 +42,18 @@ describe("MIDI RPN helpers", () => {
     expect(messages.some(([status]) => status === 0xc0)).toBe(false);
   });
 });
+
+describe("MPE Configuration Message zone size", () => {
+  const zoneSize = (managerChannel0, memberChannels0) => {
+    const output = { send: vi.fn() };
+    sendMpeZonePitchBendRange(output, { managerChannel0, memberChannels0 });
+    return output.send.mock.calls.map(([m]) => m)
+      .find(([status, cc], i, all) => status === 0xb0 + managerChannel0 && cc === 6 && all[i - 1][2] === 6)[2];
+  };
+  it("announces a contiguous zone from the manager through the outermost member", () => {
+    expect(zoneSize(0, [1, 2, 3, 4, 5, 6, 7])).toBe(7); // manager 1, members 2–8
+    expect(zoneSize(0, [4, 5, 6, 7])).toBe(7);          // members 5–8 still need 2–8
+    expect(zoneSize(15, [0, 1, 2, 3, 4, 5, 6])).toBe(15); // manager 16, members 1–7
+    expect(zoneSize(15, [9, 10, 11, 12, 13, 14])).toBe(6); // members 10–15
+  });
+});

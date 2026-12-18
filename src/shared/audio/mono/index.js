@@ -61,7 +61,15 @@ export function createMonoSynth({
   let globalTimbre = 64;
   let overlap = false;
   const now = schedulerOptions?.now ?? (() => performance.now());
-  const send = (bytes, at) => output?.send(bytes, at);
+  // Note Offs scheduled for later: a permission shutdown clears the port's
+  // queue, so it sends them again at once.
+  const pendingReleases = new Map();
+  const send = (bytes, at) => {
+    const status = bytes[0] & 0xf0;
+    if (status === 0x80 && Number.isFinite(at) && at > now()) pendingReleases.set(bytes[1], at);
+    else if (status === 0x90 || status === 0x80) pendingReleases.delete(bytes[1]);
+    return output?.send(bytes, at);
+  };
   // Track the last queued value, not the wall-clock value: ramp replacement
   // already preserves timestamp ordering through ramp.boundary().
   const lastExpression = new Map();
@@ -241,6 +249,11 @@ export function createMonoSynth({
     allSoundOff: panic,
     releaseAll: releaseOwned,
     shutdown({ disconnected = false } = {}) {
+      if (disconnected) {
+        const time = now();
+        for (const [note, at] of pendingReleases) if (at > time) output?.send([0x80 + channel, note, 0]);
+        pendingReleases.clear();
+      }
       // Normal replacement must not reset another sender's shared channel.
       releaseOwned(disconnected);
       stopped = true;

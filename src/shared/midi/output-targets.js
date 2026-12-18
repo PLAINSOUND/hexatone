@@ -1,3 +1,5 @@
+import { resolveMpeOutputZone } from "./mpe-output-zone.js";
+
 /**
  * Enabled MIDI destinations for the independent panic/unload safety backstop.
  * Deduplicates port/channel pairs across output families. Channels returned here
@@ -20,12 +22,9 @@ export function midiOutputTargets(settings = {}) {
   if (settings.output_mts_bulk) add(settings.mts_bulk_device, settings.mts_bulk_channel ?? 0);
   if (settings.output_mono) add(settings.mono_device, settings.mono_channel ?? 0);
   if (settings.output_mpe) {
-    add(settings.mpe_device, Number(settings.midiin_mpe_manager_ch ?? 1) - 1);
-    const lo = Number(settings.mpe_lo_ch ?? 2);
-    const hi = Number(settings.mpe_hi_ch ?? 15);
-    if (Number.isInteger(lo) && Number.isInteger(hi) && lo >= 1 && hi <= 16) {
-      for (let ch = lo; ch <= hi; ch++) add(settings.mpe_device, ch - 1);
-    }
+    const { manager, lo, hi } = resolveMpeOutputZone(settings);
+    if (manager != null) add(settings.mpe_device, manager - 1);
+    for (let ch = lo; ch <= hi; ch++) add(settings.mpe_device, ch - 1);
   }
   return [...targets].flatMap(([portId, channels]) =>
     [...channels].map((channel) => ({ portId, channel })),

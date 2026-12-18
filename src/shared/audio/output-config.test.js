@@ -103,51 +103,40 @@ describe("output construction plans", () => {
     expect(oscOutputConfig({ ...settings, fundamental: 432 }, tuning).key).toBe(plan.key);
   });
 
-  it("preserves MPE argument order, Haken overrides and live expression flags", () => {
+  it("preserves MPE argument order and sends the MIDI tab's own values", () => {
     const port = {},
       id = createOutputPortIdentity();
     const config = {
       ...settings,
-      midiin_mpe_manager_ch: 1,
+      midiin_controller_override: "hakenaudio", // an input never configures the output
+      midiin_mpe_manager_ch: "1",
       mpe_lo_ch: 2,
       mpe_hi_ch: 9,
-      mpe_mode: "custom",
+      mpe_mode: "standard",
+      mpe_pitchbend_range: 24,
     };
-    const plan = mpeOutputConfig(config, tuning, port, id, true);
+    const plan = mpeOutputConfig(config, tuning, port, id);
     expect(plan.args).toEqual([
-      port,
-      1,
-      2,
-      9,
-      440,
-      1,
-      0,
-      60,
-      tuning.scale,
-      "standard",
-      96,
-      2,
-      2,
-      1200,
-      undefined,
-      undefined,
-      false,
-      false,
+      port, "1", 2, 9, 440, 1, 0, 60, tuning.scale, "standard", 24, 2, 2, 1200,
+      undefined, undefined, false, false,
     ]);
-    expect(
-      mpeOutputConfig(
-        { ...config, mpe_plus_output: true, mpe_auto_generate_yz: true, mpe_pitchbend_range: 12 },
-        tuning,
-        port,
-        id,
-        true,
-      ).key,
-    ).toBe(plan.key);
-    expect(mpeOutputConfig(config, tuning, {}, id, true).key).not.toBe(plan.key);
-    expect(mpeOutputConfig(config, { ...tuning, equivSteps: 3 }, port, id, true).key).not.toBe(
-      plan.key,
-    );
-    expect(mpeOutputConfig(config, tuning, port, id).key).not.toBe(plan.key);
+    // Live expression flags do not rebuild the engine; pitch settings do.
+    expect(mpeOutputConfig({ ...config, mpe_plus_output: true, mpe_auto_generate_yz: true },
+      tuning, port, id).key).toBe(plan.key);
+    expect(mpeOutputConfig({ ...config, mpe_pitchbend_range: 12 }, tuning, port, id).key).not.toBe(plan.key);
+    expect(mpeOutputConfig(config, tuning, {}, id).key).not.toBe(plan.key);
+    expect(mpeOutputConfig(config, { ...tuning, equivSteps: 3 }, port, id).key).not.toBe(plan.key);
+  });
+
+  it("plays the MPE zone the MIDI tab shows after the manager channel changes", () => {
+    const port = {}, id = createOutputPortIdentity();
+    // Members 2–16 saved under manager 1, then manager 16: 16 is no longer a member.
+    const moved = mpeOutputConfig({ ...settings, midiin_mpe_manager_ch: "16", mpe_lo_ch: 2, mpe_hi_ch: 16 },
+      tuning, port, id);
+    expect(moved.args.slice(1, 4)).toEqual(["16", 2, 8]);
+    const none = mpeOutputConfig({ ...settings, midiin_mpe_manager_ch: "-1", mpe_lo_ch: 1, mpe_hi_ch: 16 },
+      tuning, port, id);
+    expect(none.args.slice(1, 4)).toEqual(["-1", 1, 16]);
   });
 
   it("keys MTS by effective mode and tuning, excluding dynamic callbacks", () => {

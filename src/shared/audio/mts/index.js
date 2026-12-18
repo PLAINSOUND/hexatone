@@ -101,6 +101,9 @@ export const create_mts_synth = async ({
   }
 
   const activeHexes = new Set();
+  // Note Offs scheduled for later, by carrier: a permission shutdown clears
+  // the port's queue, so it sends them again at once.
+  const pendingReleases = new Map();
   let closed = false;
   const releaseOwnedNotes = () => {
     for (const hex of [...activeHexes]) hex.noteOff(0);
@@ -186,13 +189,14 @@ export const create_mts_synth = async ({
           mapNumber,
         );
       }
+      // Only the MIDI Out port itself receives the forwarded pitch wheel.
+      hex.receivesRawWheel = transportMode === "single_note_realtime" && !isFluidsynthMirror;
       activeHexes.add(hex);
-      let attackTimestamp = null;
       let released = false;
       const originalNoteOn = hex.noteOn.bind(hex);
       hex.noteOn = (timestamp) => {
         if (closed || released) return;
-        attackTimestamp = timestamp != null && Number.isFinite(Number(timestamp))
+        hex._queuedAttackAt = timestamp != null && Number.isFinite(Number(timestamp))
           ? Number(timestamp) : null;
         return originalNoteOn(timestamp);
       };
@@ -205,10 +209,13 @@ export const create_mts_synth = async ({
         // without clearing another backend's events on the same MIDI port.
         let at = timestamp != null && Number.isFinite(Number(timestamp))
           ? Number(timestamp) : undefined;
-        if (attackTimestamp != null && attackTimestamp > performance.now()) {
-          at = Math.max(at ?? performance.now(), attackTimestamp + 1);
+        const attackAt = hex._queuedAttackAt;
+        if (attackAt != null && attackAt > performance.now()) {
+          at = Math.max(at ?? performance.now(), attackAt + 1);
         }
         originalNoteOff(release_velocity, at);
+        const carrier = hex.steps ?? hex.carrier;
+        if (at != null && at > performance.now() && carrier != null) pendingReleases.set(carrier, at);
         activeHexes.delete(hex);
       };
       return hex;
@@ -246,9 +253,18 @@ export const create_mts_synth = async ({
     },
 
     releaseAll: releaseOwnedNotes,
-    shutdown: () => {
+    shutdown: ({ disconnected = false } = {}) => {
       if (closed) return;
       closed = true;
+      if (disconnected) {
+        const time = performance.now();
+        for (const [carrier, at] of pendingReleases) {
+          if (at > time) safeSend(midi_output, [0x80 + channel, carrier, 0]);
+        }
+        pendingReleases.clear();
+        // Attacks queued for later are gone too: release them now.
+        for (const hex of activeHexes) hex._queuedAttackAt = null;
+      }
       releaseOwnedNotes();
     },
   };
@@ -263,6 +279,12 @@ for (let i = 0; i < 2048; i++) {
 // Dynamic Bulk Dump mode. Leave at 0 for immediate trigger; increase slightly
 // if a target synth needs time to apply the incoming map before sounding.
 const MTS_BULK_GUARD_MS = 0;
+
+// Real-time single-note tuning for a pitch in cents from middle C. Pitches
+// outside MIDI notes 0–127 clamp to the ends of the range (never wrap).
+function realtimeTuning(refCents) {
+  return centsToMTS(refCents * 0.01 + 60, 0);
+}
 
 function MidiHex(
   coords,
@@ -309,8 +331,6 @@ function MidiHex(
       bend_up = cents_next - cents;
       bend_down = cents - cents_prev;
 
-      const steps_from_ref = Math.floor(ref_cents / 100.0);
-
       // Calculate target pitch in cents
       // This is what we want to hear, in cents from reference
       const targetMIDIFloat = ref_cents * 0.01 + 60; // absolute Cents in MIDI terms
@@ -342,22 +362,9 @@ function MidiHex(
         midi_output.send([128 + channel, slot, velocity]);
       }
 
-      // Now compute MTS tuning for this slot
-      // The slot IS the near the note number we're using
-      mts[0] = slot; // Slot number
-      mts[1] = (steps_from_ref + 180) % 120;
-
-      // Calculate fine tuning offset
-      // target pitch = slot * 100 + fine
-      // fine = target - slot * 100
-      let fine = ref_cents * 0.01 - steps_from_ref;
-
-      //console.log("MTS retuning note:", mts[1], "fine:", fine);
-      fine = Math.round(16384 * fine); // Convert to 14-bit
-      if (fine === 16384) fine = 16383;
-
-      mts[2] = (fine & 16383) >> 7; // MSB
-      mts[3] = fine & 127; // LSB
+      // Carrier slot, then the target pitch in the shared MTS encoding.
+      mts[0] = slot;
+      mts.push(...realtimeTuning(ref_cents));
 
       steps_cycle = mts[0];
       tuningmap[mts[0]] = [mts[1], mts[2], mts[3]];
@@ -396,6 +403,7 @@ function MidiHex(
 }
 
 MidiHex.prototype.noteOn = function (timestamp) {
+  this._attacked = true;
   this._lastSentMts = this.mts.join(",");
   if (this.mts.length > 0) {
     // F0 <rt> <device_id> 08 02 00 01 <slot> <note> <fine_msb> <fine_lsb> F7
@@ -527,12 +535,19 @@ const MTS_JUMP_THRESHOLD_CENTS = 400;
  *   the race where a real key release can arrive before the scheduled restart
  *   and leave the last retuned note stuck.
  */
-MidiHex.prototype.retune = function (newCents) {
+MidiHex.prototype.retune = function (newCents, bendOnly = false) {
   if (this.release || !this._pool?.ownsVoice(this._poolSlot, this)) return;
   const delta = Math.abs(newCents - this.cents);
   this.cents = newCents;
+  // Before the attack, noteOn sends the tuning with the note: nothing to send.
+  if (!this._attacked) {
+    this._encodeMtsTuning(newCents);
+    this._updateKeymap();
+    return;
+  }
 
-  if (delta >= MTS_JUMP_THRESHOLD_CENTS) {
+  // Bends (controller glides, wheel) never rearticulate, however far they go.
+  if (!bendOnly && delta >= MTS_JUMP_THRESHOLD_CENTS) {
     // Large jump: silence the note, retune, restart — avoids audible pitch-
     // glide artefacts when the synth hears the old pitch while ringing.
     this.midi_output.send([0x80 + this.channel, this.steps, this.velocity]);
@@ -563,7 +578,14 @@ MidiHex.prototype.retune = function (newCents) {
 // on, so no noteOff/noteOn pair is required.
 MidiHex.prototype.sequenceRetune = function (newCents) {
   if (this.release || !Number.isFinite(Number(newCents))) return;
+  // A displaced voice must not retune the carrier its replacement now owns.
+  if (!this._pool?.ownsVoice(this._poolSlot, this)) return;
   this.cents = Number(newCents);
+  if (!this._attacked) {
+    this._encodeMtsTuning(this.cents);
+    this._updateKeymap();
+    return;
+  }
   this._sendMtsTuning(this.cents);
   this._updateKeymap();
 };
@@ -571,21 +593,16 @@ MidiHex.prototype.sequenceRetune = function (newCents) {
 /**
  * Send MTS tuning message for given cents value.
  */
-MidiHex.prototype._sendMtsTuning = function (cents) {
-  if (this.release) return;
-  // Calculate frequency at degree 0 from fundamental (applied at reference degree)
+MidiHex.prototype._encodeMtsTuning = function (cents) {
+  // Frequency at degree 0 from the fundamental (applied at the reference degree).
   const ref = this.fundamental / this.degree0toRef_ratio;
   const ref_offset = 1200 * Math.log2(ref / 261.6255653);
-  const ref_cents = cents + ref_offset;
-  const steps_from_ref = Math.floor(ref_cents / 100.0);
+  this.mts.splice(1, 3, ...realtimeTuning(cents + ref_offset));
+};
 
-  // Update MTS array
-  this.mts[1] = (steps_from_ref + 180) % 120;
-  let fine = ref_cents * 0.01 - steps_from_ref;
-  fine = Math.round(16384 * fine);
-  if (fine === 16384) fine = 16383;
-  this.mts[2] = (fine & 16383) >> 7;
-  this.mts[3] = fine & 127;
+MidiHex.prototype._sendMtsTuning = function (cents) {
+  if (this.release) return;
+  this._encodeMtsTuning(cents);
 
   const encoded = this.mts.join(",");
   if (encoded === this._lastSentMts) return;

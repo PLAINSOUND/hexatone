@@ -441,6 +441,21 @@ describe("Keys MIDI input integration", () => {
     } finally { keys.deconstruct(); }
   });
 
+  it("keeps a Scala-interval wheel's bend off the MTS port, which retunes its notes instead", () => {
+    const runtime = { layoutMode: "sequential", wheelToRecent: false, wheelUsesInterval: true,
+      wheelRange: "9/8", wheelPortamento: false };
+    const { listeners, keys, sendPitchBend, offset } = wheelSetup(runtime);
+    try {
+      listeners.noteon(makeMidiEvent(60, 1));
+      sendPitchBend.mockClear();
+      listeners.pitchbend(makePitchBendEvent(half, 1));
+      expect(sendPitchBend).not.toHaveBeenCalled();
+      expect(offset(60)).toBeCloseTo(203.91 / 2, 1);
+      listeners.pitchbend(makePitchBendEvent(8192, 1));
+      expect(sendPitchBend).toHaveBeenCalledWith(0, { channels: 1 });
+    } finally { keys.deconstruct(); }
+  });
+
   it("does not pre-bend an attack when MPE Pitch Bend Range is 0", () => {
     const runtime = { layoutMode: "sequential", mpeInput: true, target: "hex_layout", scaleBendRange: 0, bendRange: "2/1" };
     const { listeners, keys, offset } = wheelSetup(runtime, { midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 });

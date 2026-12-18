@@ -7,6 +7,7 @@ import { DEFAULT_BRIDGE_URL } from "./osc/bridge-auth.js";
  */
 import { scalaToCents } from "../tuning/parse-scale.js";
 import { sampleEnvelopeControlsFromSettings } from "./sample/envelope.js";
+import { resolveMpeOutputZone } from "../midi/mpe-output-zone.js";
 
 export function sampleOutputConfig(settings, tuning) {
   const args = [settings.instrument, settings.fundamental, tuning.referenceDegree, tuning.scale];
@@ -63,20 +64,24 @@ export function oscOutputConfig(settings, tuning) {
   };
 }
 
-export function mpeOutputConfig(settings, tuning, output, portIdentity, haken = false) {
+// The MIDI tab's values are what is sent: the zone resolves exactly as shown,
+// and the Message Style and ranges are never replaced behind it (an input
+// controller, Haken included, does not configure another output's synth).
+export function mpeOutputConfig(settings, tuning, output, portIdentity) {
+  const zone = resolveMpeOutputZone(settings);
   const routingAndPitch = [
-    settings.midiin_mpe_manager_ch,
-    settings.mpe_lo_ch,
-    settings.mpe_hi_ch,
+    zone.managerKey,
+    zone.lo,
+    zone.hi,
     settings.fundamental,
     tuning.referenceDegree,
     tuning.centerDegree,
   ];
   const voiceSettings = [
     tuning.scale,
-    haken ? "standard" : settings.mpe_mode,
-    haken ? 96 : (settings.mpe_pitchbend_range ?? 48),
-    haken ? 2 : (settings.mpe_pitchbend_range_manager ?? 2),
+    settings.mpe_mode ?? "Ableton_workaround",
+    settings.mpe_pitchbend_range ?? 48,
+    settings.mpe_pitchbend_range_manager ?? 2,
     tuning.equivSteps,
     tuning.equivInterval,
   ];

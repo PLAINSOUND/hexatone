@@ -565,8 +565,17 @@ function MpeHex(
     const prevNote = pool.getLastNote(this.channel);
     midi_output.send([0x80 + c, prevNote, 0]);
   } else if (stolenSlot !== null && stolenNote != null) {
-    // SOUNDING steal: send noteOff so the release envelope runs
-    midi_output.send([0x80 + (stolenSlot - 1), stolenNote, 0]);
+    // SOUNDING steal: send noteOff so the release envelope runs. A victim
+    // whose attack is still scheduled releases after it, never before; one
+    // whose attack was never sent needs no release (its noteOn is dropped).
+    const victim = stolenVoiceKey instanceof MpeHex ? stolenVoiceKey : null;
+    if (!victim || victim._noteOnSent) {
+      const at = victim?._pendingOnsetGuard() ?? null;
+      const message = [0x80 + (stolenSlot - 1), stolenNote, 0];
+      if (at == null) midi_output.send(message);
+      else midi_output.send(message, at);
+      forgetMpeNote(midi_output, stolenSlot - 1, stolenNote);
+    }
   }
   // RELEASING reuse: tail already decaying — no message needed,
   // new PB will briefly affect it but it's already quiet.
@@ -592,6 +601,8 @@ function MpeHex(
 
 MpeHex.prototype.noteOn = function (timestamp) {
   if (this.release || this._noteOnSent) return;
+  // A voice stolen before its deferred attack never sounds on its old channel.
+  if (this.pool?.owns && !this._ownsVoiceChannel()) return;
   const c = this.channel - 1;
   const at = Number.isFinite(Number(timestamp)) ? Number(timestamp) : undefined;
   const message = [0x90 + c, this.note, this.velocity];
@@ -628,6 +639,16 @@ MpeHex.prototype.transitionSnapshotExpression = function (note, durationMs) {
     Math.max(0, Number(durationMs) || 0),
   );
   return true;
+};
+
+// A release (or carrier change) for an attack still scheduled in the future
+// must land just after it, never before.
+MpeHex.prototype._pendingOnsetGuard = function () {
+  const now =
+    typeof globalThis.performance?.now === "function" ? globalThis.performance.now() : Infinity;
+  return this._noteOnTimestamp != null && this._noteOnTimestamp > now
+    ? this._noteOnTimestamp + 0.5
+    : null;
 };
 
 MpeHex.prototype._ownsVoiceChannel = function () {
@@ -721,13 +742,8 @@ MpeHex.prototype.noteOff = function (release_velocity, timestamp) {
   const vel = release_velocity != null ? release_velocity : this.velocity;
   this.mpePlusPitchBendScheduler?.cancel(this);
   // Send noteOff immediately — no PB reset during the release tail
-  const now =
-    typeof globalThis.performance?.now === "function" ? globalThis.performance.now() : Infinity;
   const requestedAt = Number.isFinite(Number(timestamp)) ? Number(timestamp) : null;
-  const pendingOnsetGuard =
-    this._noteOnTimestamp != null && this._noteOnTimestamp > now
-      ? this._noteOnTimestamp + 0.5
-      : null;
+  const pendingOnsetGuard = this._pendingOnsetGuard();
   const at =
     requestedAt == null
       ? pendingOnsetGuard
@@ -815,13 +831,21 @@ MpeHex.prototype.retune = function (newCents, bendOnly = false) {
     // the rescheduled note stuck. Removing the timestamp eliminates that race entirely.
     const newBend = deviationToBend(deviation, this.bendRange);
     const newBend21 = deviationToBend21(deviation, this.bendRange);
-    this.midi_output.send([0x80 + c, this.note, this.velocity]);
-    traceMidiOutput("mpeNoteOff", {
-      family: "mpe",
-      channel: this.channel,
-      note: this.note,
-      value: this.velocity,
-    });
+    // Not attacked yet: noteOn will send the new carrier. Attack scheduled
+    // in the future: move it just after that attack, never before it.
+    const attacked = this._noteOnSent;
+    const at = attacked ? this._pendingOnsetGuard() : null;
+    const send = message => (at == null ? this.midi_output.send(message) : this.midi_output.send(message, at));
+    if (attacked) {
+      send([0x80 + c, this.note, this.velocity]);
+      forgetMpeNote(this.midi_output, c, this.note);
+      traceMidiOutput("mpeNoteOff", {
+        family: "mpe",
+        channel: this.channel,
+        note: this.note,
+        value: this.velocity,
+      });
+    }
     this.note = note;
     this.bend = newBend;
     this.bend21 = newBend21;
@@ -830,7 +854,7 @@ MpeHex.prototype.retune = function (newCents, bendOnly = false) {
     if (this.mpePlusPitchBendEnabled) {
       this._sendMpePlusPitchBend(this.bend21, { immediate: true });
     } else {
-      sendBend(this.midi_output, c, this.bend);
+      sendBend(this.midi_output, c, this.bend, at ?? undefined);
       this._lastSentBend = this.bend;
       traceMidiOutput("mpePitchbendOut", {
         family: "mpe",
@@ -839,7 +863,9 @@ MpeHex.prototype.retune = function (newCents, bendOnly = false) {
         value: this.bend,
       });
     }
-    this.midi_output.send([0x90 + c, this.note, this.velocity]);
+    if (!attacked) return;
+    send([0x90 + c, this.note, this.velocity]);
+    if (at != null) this._noteOnTimestamp = at;
     rememberMpeNoteOn(this.midi_output, c, this.note);
     traceMidiOutput("mpeNoteOn", {
       family: "mpe",

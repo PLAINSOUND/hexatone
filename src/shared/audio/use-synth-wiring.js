@@ -763,7 +763,7 @@ const useSynthWiring = (
       cleanUpOutputs([...(midi?.outputs.values() ?? [])].map((output) => () => output.clear?.()));
       clearOutputRef(mpeSynthRef, { disconnected: true });
       clearOutputRef(monoSynthRef, { disconnected: true });
-      pruneOutputMap(mtsSynthsRef);
+      pruneOutputMap(mtsSynthsRef, new Set(), { disconnected: true });
       cleanUpOutputs([() => keysRef.current?.disconnectMidiInput?.()]);
       if (clearSelections) clearMidiSelections();
       setMidi(null);
@@ -1054,12 +1054,8 @@ const useSynthWiring = (
       (o) => o.transportMode === "bulk_dynamic_map" || o.transportMode === "bulk_static_map",
     );
 
-    const wantMpe =
-      settings.output_mpe &&
-      midi &&
-      settings.mpe_device !== "OFF" &&
-      settings.mpe_lo_ch > 0 &&
-      settings.mpe_hi_ch >= settings.mpe_lo_ch;
+    // The zone always resolves to valid member channels (mpe-output-zone.js).
+    const wantMpe = settings.output_mpe && midi && settings.mpe_device !== "OFF";
 
     // OSC → SuperCollider via local WebSocket bridge (node osc-bridge/index.js)
     const wantOsc = settings.output_osc && !settings.osc_server_off;
@@ -1436,7 +1432,6 @@ const useSynthWiring = (
       settings,
       activeInputControllerId,
     );
-    const hakenMpeActive = activeInputControllerId === "hakenaudio";
     const allowMpePlaybackOnSelectedPort = !(
       reservedHakenOutputId && settings.mpe_device === reservedHakenOutputId
     );
@@ -1452,7 +1447,6 @@ const useSynthWiring = (
         playbackTuning,
         mpeOutput,
         outputPortIdentityRef.current,
-        hakenMpeActive,
       );
       if (mpeSynthRef.current.key === mpeKey && mpeSynthRef.current.synth) {
         mpeSynthRef.current.synth.setMpePlusPitchBendEnabled?.(!!settings.mpe_plus_output);

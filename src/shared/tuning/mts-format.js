@@ -61,6 +61,8 @@ export function centsToMTS(note, bend) {
       mts[1] = Math.floor(fine / 128); // MSB (7 bits)
       mts[2] = Math.round(128 * (fine / 128 - mts[1]));
       if (mts[2] === 128) mts[2] = 127;
+      // 127/127/127 is reserved ("no change"): use the nearest pitch below.
+      if (mts[0] === 127 && mts[1] === 127 && mts[2] === 127) mts[2] = 126;
     }
   }
   return mts;

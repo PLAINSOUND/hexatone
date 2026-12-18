@@ -6,7 +6,7 @@
 // history directly; callers provide a Keys-like runtime object.
 
 import { channelBendRangeCents, suppressesMpePitchBend, usesPerChannelPitchBend } from "../input/expression-routing.js";
-import { applyInputBend } from "../input/bend-bypass.js";
+import { applyInputBend, rawWheelOwnsMts } from "../input/bend-bypass.js";
 import {
   addSustainedHex,
 } from "./sounding-note-runtime.js";
@@ -279,8 +279,8 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
       applyInputBend(keys, hex, wheelTargetCents, { standard: true, value14: keys._wheelValue14 });
       wheelPrimedBeforeNoteOn = !hex.standardWheelPassthroughOnly;
     } else if (hex.retune && !hex.standardWheelPassthroughOnly) {
-      applyInputBend(keys, hex, wheelTargetCents, { value14: keys._wheelValue14 });
-      wheelPrimedBeforeNoteOn = true;
+      applyInputBend(keys, hex, wheelTargetCents, { standard: true, value14: keys._wheelValue14 });
+      wheelPrimedBeforeNoteOn = !(hex.receivesRawWheel && rawWheelOwnsMts(keys.inputRuntime));
     }
   }
   if (wheelPrimedBeforeNoteOn) hex._wheelPrimedBeforeNoteOn = true;

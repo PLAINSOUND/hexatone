@@ -336,10 +336,11 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
         });
       },
 
-      standardWheelRetune(newCents) {
+      standardWheelRetune(newCents, { skipMts = false } = {}) {
         this.cents = newCents;
         hexes.forEach((h) => {
           if (h.standardWheelPassthroughOnly) return;
+          if (skipMts && h.receivesRawWheel) return;
           if (h.standardWheelRetune) {
             h.standardWheelRetune(newCents);
           } else if (h.retune) {

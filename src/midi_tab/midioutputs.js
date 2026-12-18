@@ -17,16 +17,11 @@ import {
   EAGAN_TILT_EQ_EVENT,
 } from "../shared/audio/mpe/eagan-matrix.js";
 import { sendMpeZonePitchBendRange } from "../shared/midi/rpn.js";
+import { resolveMpeOutputZone } from "../shared/midi/mpe-output-zone.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import OutputPortPicker from "./output-port-picker.js";
 import MonoOutputSettings from "./mono-output-settings.jsx";
 import { clampTimingOffset, formatTimingOffset, SOUND_TIMING_KEYS, TIMING_OFFSET_LIMITS } from "../shared/audio/engine-timing.js";
-
-const voiceChannels = (masterCh) => {
-  if (masterCh === "1") return Array.from({ length: 15 }, (_, i) => i + 2);
-  if (masterCh === "16") return Array.from({ length: 15 }, (_, i) => i + 1);
-  return Array.from({ length: 16 }, (_, i) => i + 1);
-};
 
 const save = (name, value, onChange) => {
   onChange(name, value);
@@ -38,25 +33,22 @@ const readEaganCc = (name, fallback = 64) => {
   return clampMidiCc(Number.isFinite(stored) ? stored : fallback);
 };
 
-// Send MPE pitch bend range RPN to all voice channels
+// Send MPE pitch bend range RPN to the zone exactly as the synth plays it.
 const sendMpePitchBendRange = (
   output,
-  masterCh,
-  loCh,
-  hiCh,
+  zone,
   bendRange = 48,
   bendRangeManager = 2,
   mpeMode,
 ) => {
   if (!output) return;
 
-  const masterChNum = masterCh != null && masterCh !== "none" ? parseInt(masterCh) - 1 : null;
   const actualBendRange = mpeMode === "Ableton_workaround" ? 48 : bendRange || 48;
   const managerBendRange = mpeMode === "Ableton_workaround" ? 2 : bendRangeManager || 2;
 
   sendMpeZonePitchBendRange(output, {
-    managerChannel0: masterChNum ?? -1,
-    memberChannels0: Array.from({ length: hiCh - loCh + 1 }, (_, index) => loCh - 1 + index),
+    managerChannel0: zone.manager == null ? -1 : zone.manager - 1,
+    memberChannels0: Array.from({ length: zone.hi - zone.lo + 1 }, (_, index) => zone.lo - 1 + index),
     memberBendRange: actualBendRange,
     managerBendRange,
   });
@@ -91,18 +83,13 @@ const MidiOutputs = (props) => {
   }));
   const pendingEaganCcRef = useRef({});
   const eaganCcFrameRef = useRef(null);
-  const masterCh = settings.midiin_mpe_manager_ch || "1";
-  const available = voiceChannels(masterCh);
-  const loCh = available.includes(settings.mpe_lo_ch) ? settings.mpe_lo_ch : available[0];
-  const hiCh = available.includes(settings.mpe_hi_ch)
-    ? settings.mpe_hi_ch
-    : Math.min(available[available.length - 1], loCh + 6);
+  // The same resolution the MPE synth plays and announces.
+  const mpeZone = resolveMpeOutputZone(settings);
+  const { managerKey: masterCh, available, lo: loCh, hi: hiCh } = mpeZone;
 
   const outputs = midi ? Array.from(midi.outputs.values()) : [];
-  const hakenContinuumActive = settings.midiin_controller_override === "hakenaudio";
-  const visibleMpeMode =
-    settings.mpe_mode ?? (hakenContinuumActive ? "standard" : "Ableton_workaround");
-  const visibleMpePitchbendRange = settings.mpe_pitchbend_range ?? (hakenContinuumActive ? 96 : 48);
+  const visibleMpeMode = settings.mpe_mode ?? "Ableton_workaround";
+  const visibleMpePitchbendRange = settings.mpe_pitchbend_range ?? 48;
   const bulkTuningMapName = resolveBulkDumpName(
     settings.mts_bulk_tuning_map_name,
     settings.short_description,
@@ -159,9 +146,10 @@ const MidiOutputs = (props) => {
       midi?.outputs?.get?.(settings.mpe_device) ?? WebMidi.getOutputById(settings.mpe_device);
     if (!output || typeof output.send !== "function") return;
 
-    const managerChannel = parseInt(settings.midiin_mpe_manager_ch, 10);
-    const channel0 = managerChannel >= 1 && managerChannel <= 16 ? managerChannel - 1 : 0;
-    output.send([0xb0 + channel0, cc, clampMidiCc(value)]);
+    // Eagan Matrix controls are zone-wide: without a manager they are not sent.
+    const managerChannel = mpeZone.manager;
+    if (managerChannel == null) return;
+    output.send([0xb0 + managerChannel - 1, cc, clampMidiCc(value)]);
   };
 
   // Auto-detect FluidSynth: any output whose name contains "fluid" (case-insensitive).
@@ -805,9 +793,7 @@ const MidiOutputs = (props) => {
                       if (output) {
                         sendMpePitchBendRange(
                           output,
-                          settings.midiin_mpe_manager_ch,
-                          settings.mpe_lo_ch,
-                          settings.mpe_hi_ch,
+                          mpeZone,
                           visibleMpePitchbendRange,
                           settings.mpe_pitchbend_range_manager ?? 2,
                           visibleMpeMode,
