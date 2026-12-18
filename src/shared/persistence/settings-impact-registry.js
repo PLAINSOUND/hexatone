@@ -58,7 +58,7 @@ export const SETTINGS_IMPACT_FIELDS = {
     "midiin_mpe_input_manager_ch",
     "midiin_mpe_hi_ch",
     "midiin_bend_bypass",
-    "midiin_bend_range",
+    "midiin_custom_bend_interval", "midiin_bend_range",
     "linnstrument_channel_allocation",
     "linnstrument_pitch_bend_mode",
     "linnstrument_pitch_bend_shape",

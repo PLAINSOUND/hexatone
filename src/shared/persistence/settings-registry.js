@@ -176,6 +176,14 @@ export const SETTINGS_REGISTRY = [
     description: "Track incoming pitch bend without applying it (remembered per controller)",
   },
   {
+    key: "midiin_custom_bend_interval",
+    tier: "local",
+    type: "bool",
+    default: false,
+    perController: true,
+    description: "Use a custom Scala interval for MPE bends",
+  },
+  {
     key: "midiin_bend_range",
     tier: "local",
     type: "string",
@@ -206,7 +214,7 @@ export const SETTINGS_REGISTRY = [
     default: 25,
     perController: true,
     description:
-      "LinnStrument User Firmware X-data spike reduction strength (0 = off, 100 = strongest)",
+      "LinnStrument X-position and pitch-wheel spike reduction strength (0 = off, 100 = strongest)",
   },
   {
     key: "linnstrument_x_input_smoothing",
@@ -220,7 +228,7 @@ export const SETTINGS_REGISTRY = [
     key: "linnstrument_channel_allocation",
     tier: "local",
     type: "string",
-    default: "single_channel",
+    default: "channel_per_note",
     perController: true,
     description:
       "LinnStrument bypass channel allocation: single channel, channel per row, or channel per note",
@@ -231,7 +239,7 @@ export const SETTINGS_REGISTRY = [
     type: "int",
     default: 48,
     perController: true,
-    description: "MPE pitch bend range (semitones) used in Nearest Scale Degree mode",
+    description: "Incoming MPE pitch bend range in semitones (0 disables bending)",
   },
   {
     key: "midiin_mapping_target",

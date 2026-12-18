@@ -6,8 +6,41 @@
 // specific wheel/bend settings.
 
 import PropTypes from "prop-types";
-import ScalaInput from "../../hexatone_tab/scale/scala-input.js";
+import { PitchBendingInterval } from "../mpe-input-settings.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
+
+export function LinnChannelAllocation({ value, onChange }) {
+  return (
+    <>
+      <label title="How the LinnStrument allocates MIDI channels in bypass mode. Single Channel uses one channel for all notes. Channel Per Row uses one channel per row with Hexatone's sequential channel arithmetic. Channel Per Note uses MPE input.">
+        Channel Allocation
+        <select
+          class="sidebar-input"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="single_channel">Single Channel</option>
+          <option value="channel_per_row">Channel Per Row</option>
+          <option value="channel_per_note">Channel Per Note (MPE)</option>
+        </select>
+      </label>
+
+      {value === "single_channel" && (
+        <label title="Single Channel mode keeps all notes on one MIDI channel. Pitch bend here is mainly useful for monophonic playing, and the user can configure the device bend behaviour as preferred.">
+          Pitch Bend
+          <span class="sidebar-input settings-form__feedback">
+            Monophonic response
+          </span>
+        </label>
+      )}
+    </>
+  );
+}
+
+LinnChannelAllocation.propTypes = {
+  value: PropTypes.string.isRequired,
+  onChange: PropTypes.func.isRequired,
+};
 
 export function LinnUserFirmwareStatus({ active }) {
   return (
@@ -30,60 +63,54 @@ LinnUserFirmwareStatus.propTypes = {
   active: PropTypes.bool.isRequired,
 };
 // Channel allocation follows Enable MPE Input: Channel Per Note means MPE.
-const pitchBendingIntervalTitle = (channelAllocation) =>
-  channelAllocation === "channel_per_note"
-    ? "Per-note MPE pitch bending interval for LinnStrument bypass mode. The chosen Scala interval or cents span is spread across the full signed bend range."
-    : channelAllocation === "channel_per_row"
-      ? "Channel-per-row LinnStrument pitch bending interval. The chosen Scala interval or cents span is spread across the full signed bend range for each active row channel."
-      : "Single-channel LinnStrument pitch bending interval. The chosen Scala interval or cents span is spread across the full signed bend range. Polyphonic playing will share that bend stream, so the musical result depends on the user's sound design.";
+const spikeControl = ({ userFirmwareActiveUi, pitchBendMode, xSpikeReduction, onChange, saveControllerPref, ctrl, settings }) => (
+    <label
+      title={userFirmwareActiveUi ? "Rejects isolated X-position jumps while preserving full 14-bit resolution. Higher values reject smaller jumps. Set to 0 to disable spike rejection." : "Rejects isolated pitch-wheel jumps. Higher values catch smaller jumps. Set to 0 for unfiltered bends."}
+      class={!userFirmwareActiveUi || pitchBendMode === "follow_scale_geometry" ? "" : "settings-form__dimmed"}
+    >
+      X Spike Reduction
+      <span class="sidebar-input settings-form__range-row">
+        <CustomRangeSlider
+          ariaLabel="X Spike Reduction" defaultValue={userFirmwareActiveUi ? 25 : 0}
+          min={0}
+          max={100}
+          step={1}
+          value={xSpikeReduction}
+          disabled={userFirmwareActiveUi && pitchBendMode !== "follow_scale_geometry"}
+          onInputValue={(nextValue) => {
+            const parsed = parseInt(nextValue, 10);
+            const v = Math.max(0, Math.min(100, Number.isNaN(parsed) ? 50 : parsed));
+            onChange("linnstrument_x_spike_reduction", v);
+            saveControllerPref(ctrl, "linnstrument_x_spike_reduction", v, settings, {
+              linnstrument_x_spike_reduction: v,
+            });
+          }}
+        />
+        <span class="settings-form__range-value settings-form__range-value--short">
+          {xSpikeReduction}
+        </span>
+      </span>
+    </label>
+  );
 
 const LinnstrumentSettings = ({
   ctrl,
   settings,
-  scaleMode,
   userFirmwareEligible,
   userFirmwareActiveUi,
   channelAllocation,
   keysRef,
   onChange,
-  onChannelAllocationChange,
   saveControllerPref,
   pitchBendMode,
   pitchBendShape,
   xSpikeReduction,
   xInputSmoothing,
   showStatusBlock,
-  showModeBlock,
   showUserFirmwareBlock,
   showPitchBlock,
 }) => (
   <>
-    {showModeBlock && !scaleMode && !userFirmwareActiveUi && (
-      <>
-        <label title="How the LinnStrument allocates MIDI channels in bypass mode. Single Channel uses one channel for all notes. Channel Per Row uses one channel per row with Hexatone's sequential channel arithmetic. Channel Per Note uses MPE input.">
-          Channel Allocation
-          <select
-            class="sidebar-input"
-            value={channelAllocation}
-            onChange={(e) => onChannelAllocationChange(e.target.value)}
-          >
-            <option value="single_channel">Single Channel</option>
-            <option value="channel_per_row">Channel Per Row</option>
-            <option value="channel_per_note">Channel Per Note (MPE)</option>
-          </select>
-        </label>
-
-        {channelAllocation === "single_channel" && (
-          <label title="Single Channel mode keeps all notes on one MIDI channel. Pitch bend here is mainly useful for monophonic playing, and the user can configure the device bend behaviour as preferred.">
-            Pitch Bend
-            <span class="sidebar-input settings-form__feedback">
-              Monophonic response
-            </span>
-          </label>
-        )}
-      </>
-    )}
-
     {showStatusBlock && userFirmwareEligible && (
       <>
         <label class="settings-form__section-top--compact">
@@ -167,33 +194,7 @@ const LinnstrumentSettings = ({
           </span>
         </label>
 
-        <label
-          title="Rejects noisy LinnStrument User Firmware X-position spikes before they become pitch warble. 0 leaves the raw X data untouched; 100 all but ignores the UF X LSB, effectively holding X to its coarse MSB bucket."
-          class={pitchBendMode === "follow_scale_geometry" ? "" : "settings-form__dimmed"}
-        >
-          X Spike Reduction
-          <span class="sidebar-input settings-form__range-row">
-            <CustomRangeSlider
-              ariaLabel="X Spike Reduction" defaultValue={25}
-              min={0}
-              max={100}
-              step={1}
-              value={xSpikeReduction}
-              disabled={pitchBendMode !== "follow_scale_geometry"}
-              onInputValue={(nextValue) => {
-                const parsed = parseInt(nextValue, 10);
-                const v = Math.max(0, Math.min(100, Number.isNaN(parsed) ? 50 : parsed));
-                onChange("linnstrument_x_spike_reduction", v);
-                saveControllerPref(ctrl, "linnstrument_x_spike_reduction", v, settings, {
-                  linnstrument_x_spike_reduction: v,
-                });
-              }}
-            />
-            <span class="settings-form__range-value settings-form__range-value--short">
-              {xSpikeReduction}
-            </span>
-          </span>
-        </label>
+        {spikeControl({ userFirmwareActiveUi, pitchBendMode, xSpikeReduction, onChange, saveControllerPref, ctrl, settings })}
 
         <label
           title="Applies event-driven smoothing to accepted LinnStrument User Firmware X input after spike rejection. 0 is raw accepted X. Higher values average successive accepted X samples more heavily without relying on timers or animation frames."
@@ -226,20 +227,12 @@ const LinnstrumentSettings = ({
     )}
 
     {showPitchBlock && !userFirmwareActiveUi && (
-      <label title={pitchBendingIntervalTitle(channelAllocation)}>
-        Pitch Bending Interval (Scala)
-        <ScalaInput
-          context="interval"
-          value={settings.midiin_bend_range ?? "28/27"}
-          allowNegative
-          onChange={(str) => {
-            onChange("midiin_bend_range", str);
-          }}
-          showCanonicalOnCommit
-          wrapperClass="sidebar-input"
-          inputClass="settings-form__scala-input settings-form__scala-input--right"
-        />
-      </label>
+      <>
+        {channelAllocation !== "channel_per_note" && (
+          <PitchBendingInterval settings={settings} onChange={onChange} />
+        )}
+        {spikeControl({ userFirmwareActiveUi, pitchBendMode, xSpikeReduction, onChange, saveControllerPref, ctrl, settings })}
+      </>
     )}
   </>
 );
@@ -247,20 +240,17 @@ const LinnstrumentSettings = ({
 LinnstrumentSettings.propTypes = {
   ctrl: PropTypes.object,
   settings: PropTypes.object.isRequired,
-  scaleMode: PropTypes.bool.isRequired,
   userFirmwareEligible: PropTypes.bool.isRequired,
   userFirmwareActiveUi: PropTypes.bool.isRequired,
   channelAllocation: PropTypes.string,
   keysRef: PropTypes.object,
   onChange: PropTypes.func.isRequired,
-  onChannelAllocationChange: PropTypes.func.isRequired,
   saveControllerPref: PropTypes.func.isRequired,
   pitchBendMode: PropTypes.string.isRequired,
   pitchBendShape: PropTypes.number.isRequired,
   xSpikeReduction: PropTypes.number.isRequired,
   xInputSmoothing: PropTypes.number.isRequired,
   showStatusBlock: PropTypes.bool,
-  showModeBlock: PropTypes.bool,
   showUserFirmwareBlock: PropTypes.bool,
   showPitchBlock: PropTypes.bool,
 };

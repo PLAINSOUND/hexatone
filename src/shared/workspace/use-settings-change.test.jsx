@@ -335,7 +335,7 @@ describe("useSettingsChange", () => {
       <HookHarness settings={{ midiin_device: "haken", midiin_controller_override: "auto" }}
         setSettings={setSettings} midi={midi} capture={value => { handlers = value; }} />,
     );
-    const edits = { midiin_bend_range: "9/8", wheel_to_recent: false, wheel_portamento: false,
+    const edits = { midiin_custom_bend_interval: true, midiin_bend_range: "9/8", wheel_to_recent: false, wheel_portamento: false,
       wheel_portamento_time: 90, midi_wheel_semitones: 12, midiin_mpe_lo_ch: 3, midiin_mpe_hi_ch: 9,
       midiin_mpe_input_manager_ch: "16" };
     for (const [key, value] of Object.entries(edits)) handlers.onChange(key, value);

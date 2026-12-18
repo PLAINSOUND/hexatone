@@ -1,3 +1,11 @@
+import { scalaToCentsCached } from "../tuning/parse-scale.js";
+
+export function channelBendRangeCents(runtime) {
+  if (suppressesMpePitchBend(runtime)) return 0;
+  if (runtime.mpeInput && runtime.bendRange == null) return 100 * (runtime.scaleBendRange ?? 48);
+  return scalaToCentsCached(runtime.bendRange ?? "28/27");
+}
+
 // Channel-specific pressure/timbre does not imply channel-specific pitch.
 // Lumatone bypass encodes layout position in channels but has a global wheel.
 export function ignoresIncomingPitchBend(controller, runtime) {

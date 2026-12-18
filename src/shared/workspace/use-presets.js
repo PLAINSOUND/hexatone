@@ -347,7 +347,7 @@ const RESTORABLE_INPUT_RUNTIME_KEYS = [
   "midiin_mapping_target",
   "midi_passthrough",
   "midiin_mpe_input",
-  "midiin_bend_range",
+  "midiin_custom_bend_interval", "midiin_bend_range",
   "midiin_scale_bend_range",
   "midiin_steps_per_channel",
   "midiin_channel_legacy",

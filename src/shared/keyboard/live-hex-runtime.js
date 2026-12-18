@@ -5,7 +5,7 @@
 // lifecycles. It does not resolve raw input addresses or mutate modulation
 // history directly; callers provide a Keys-like runtime object.
 
-import { suppressesMpePitchBend, usesPerChannelPitchBend } from "../input/expression-routing.js";
+import { channelBendRangeCents, suppressesMpePitchBend, usesPerChannelPitchBend } from "../input/expression-routing.js";
 import { applyInputBend } from "../input/bend-bypass.js";
 import {
   addSustainedHex,
@@ -16,7 +16,6 @@ import {
   shouldSuppressTransferredSourceRelease,
 } from "./note-transfer-runtime.js";
 import { frameForNewNotes } from "../tuning/modulation-runtime.js";
-import { scalaToCentsCached } from "../tuning/parse-scale.js";
 import { timeTouchDraw } from "../audio/runtime-diagnostics.js";
 import { debugLog } from "../../debug/logging.js";
 import * as SustainRuntime from "./sustain-runtime.js";
@@ -248,7 +247,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
     } else if (!options?.rasterAttack && bend14 != null && bend14 !== 8192 && hex.retune &&
         !suppressesMpePitchBend(keys.inputRuntime)) {
       let norm = (keys._normalizePitchBend14(bend14) - 8192) / 8192;
-      const bentCents = cents + norm * scalaToCentsCached(keys.inputRuntime.bendRange ?? "9/8");
+      const bentCents = cents + norm * channelBendRangeCents(keys.inputRuntime);
       applyInputBend(keys, hex, bentCents, { value14: bend14, value21: bend21 ?? null });
       hex._mpePrimedBeforeNoteOn = {
         channel: inputChannel,

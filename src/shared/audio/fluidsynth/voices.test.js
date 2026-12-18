@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { fluidSynthOutputConfig } from "../output-config.js";
 import { createInternalVoiceSynth } from "./voices.js";
 import { create_mts_synth } from "../mts/index.js";
 import { mtsToMidiFloat } from "../../tuning/mts-format.js";
@@ -116,6 +117,27 @@ it("does not silence channels already handed to a replacement output", () => {
   expect(output.sendCommand).not.toHaveBeenCalled();
   expect(output.cancelEvents).toHaveBeenCalledOnce();
   replacement.shutdown();
+});
+
+it("follows a LinnStrument 4800-cent glide even with a one-semitone MPE input range", () => {
+  const output = { send: vi.fn(), sendCommand: vi.fn() };
+  const { args } = fluidSynthOutputConfig({
+    midiin_controller_override: "linnstrument", midi_passthrough: true, midiin_mpe_input: true,
+    midiin_scale_bend_range: 1, midiin_bend_range: "4800.",
+  }, { fundamental: 261.6255653 }, output, () => "internal");
+  const synth = createInternalVoiceSynth(args);
+  const hex = synth.makeHex("glide", 0, 0, 0, 12, -100, 100, null, null, null, 1);
+  hex.noteOn();
+  const sensitivity = output.sendCommand.mock.calls.find(([c]) => c.op === "cc" && c.a === 6)[0].b;
+  for (const cents of [100, 200, 1200, 2400, 4799, 0, -1200, -4800, 0]) {
+    hex.retune(cents);
+    const [command] = output.sendCommand.mock.calls.at(-1);
+    expect(command.op).toBe("bend");
+    const rendered = (command.a - 8192) * sensitivity * 100 / 8192;
+    expect(Math.abs(rendered - cents)).toBeLessThan(0.6);
+  }
+  expect(output.send).toHaveBeenCalledOnce();
+  synth.shutdown();
 });
 
 it.each([48, 96, 12.5])("matches the channel RPN and bend conversion for ±%s semitones", (range) => {

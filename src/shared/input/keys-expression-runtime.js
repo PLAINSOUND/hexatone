@@ -6,7 +6,7 @@
 import { WebMidi } from "../midi/webmidi-runtime.js";
 import { applyInputBend, tickBendBypassGlides, tickBypassWheel } from "./bend-bypass.js";
 import { shapeExquisExpressionY } from "./exquis-expression-y.js";
-import { suppressesMpePitchBend, usesGlobalChannelPressure, usesPerChannelPitchBend } from "./expression-routing.js";
+import { channelBendRangeCents, suppressesMpePitchBend, usesGlobalChannelPressure, usesPerChannelPitchBend } from "./expression-routing.js";
 import { allowsForwardedCC } from "../controllers/forwarded-cc-policy.js";
 import { scalaToCentsCached as scalaToCents } from "../tuning/parse-scale.js";
 import { publishEaganBrightness, publishEaganTiltEq } from "../audio/mpe/eagan-matrix.js";
@@ -409,7 +409,7 @@ export function applyMpePitchBend(entry, channel, value14, value21 = null) {
   }
   const continuumPitchBendingMode = isContinuumMpe && hakenXGlideMode === "pitch_bending";
   const baseCents = entry.hex._baseCents ?? entry.baseCents ?? entry.hex.cents;
-  const genericMpeRangeCents = scalaToCents(this.inputRuntime.bendRange ?? "28/27");
+  const genericMpeRangeCents = channelBendRangeCents(this.inputRuntime);
   const bentCents = continuumPitchBendingMode
     ? computeContinuumPitchBendCents(this, entry, channel, bend14, bend21)
     : baseCents +

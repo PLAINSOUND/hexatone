@@ -239,7 +239,7 @@ describe("MIDIio LinnStrument controller selection", () => {
     expect(screen.getByRole("option", { name: "Generic MPE" })).toBeTruthy();
   });
 
-  it("offers the MPE toggle for LinnStrument bypass only, not 2D geometry", () => {
+  it("offers the LinnStrument MPE toggle only in Nearest Scale Degree", () => {
     const props = makeProps({
       midiin_controller_override: "linnstrument",
       midiin_mpe_input: false,
@@ -249,6 +249,9 @@ describe("MIDIio LinnStrument controller selection", () => {
     expect(screen.queryByRole("checkbox", { name: "Enable MPE Input" })).toBeNull();
 
     view.rerender(<MIDIio {...props} settings={{ ...props.settings, midi_passthrough: true }} />);
+    expect(screen.queryByLabelText("Enable MPE Input")).toBeNull();
+
+    view.rerender(<MIDIio {...props} settings={{ ...props.settings, midiin_mapping_target: "scale" }} />);
     expect(screen.getByRole("checkbox", { name: "Enable MPE Input" })).toBeTruthy();
   });
 
@@ -345,7 +348,7 @@ describe("MIDIio LinnStrument controller selection", () => {
 
     expect(screen.getByText("X Glide Shaping")).toBeTruthy();
     expect(screen.queryByText("Pitch Bending Scale Factor")).toBeNull();
-    expect(screen.queryByLabelText("Pitch Bending Interval (Scala)")).toBeNull();
+    expect(screen.queryByLabelText("Pitch Bending Interval (ratio/cents)")).toBeNull();
     expect(screen.queryByLabelText("Reverse Bend Direction")).toBeNull();
   });
 
@@ -747,7 +750,9 @@ describe("MIDIio LinnStrument controller selection", () => {
       midiin_mpe_input: mpe, wheel_to_recent: false });
     render(<MIDIio {...props} />);
     expect(screen.queryByLabelText("Arpeggiator")).toBeNull();
-    expect(!!screen.queryByText("Pitch Bending Interval (ratio/cents)")).toBe(mpe);
+    expect(!!screen.queryByLabelText("MPE Pitch Bend Range")).toBe(mpe);
+    expect(!!screen.queryByLabelText("Custom Pitch Bending Interval")).toBe(mpe);
+    expect(screen.queryByText("Pitch Bending Interval (ratio/cents)")).toBeNull();
     expect(!!screen.queryByRole("checkbox", { name: "Bypass Bend" })).toBe(mpe);
     fireEvent.click(screen.getByRole("checkbox", { name: "Enable MPE Input" }));
     expect(props.onChange).toHaveBeenCalledWith("midiin_mpe_input", !mpe);
@@ -757,7 +762,20 @@ describe("MIDIio LinnStrument controller selection", () => {
   it.each([true, false])("shows the Exquis arpeggiator in 2D only with MPE=%s", mpe => {
     render(<MIDIio {...makeProps({ midiin_controller_override: "exquis", midiin_mpe_input: mpe })} />);
     expect(!!screen.queryByLabelText("Arpeggiator")).toBe(mpe);
-    expect(!!screen.queryByText("Pitch Bending Interval (ratio/cents)")).toBe(mpe);
+    expect(!!screen.queryByLabelText("MPE Pitch Bend Range")).toBe(mpe);
+    expect(!!screen.queryByLabelText("Custom Pitch Bending Interval")).toBe(mpe);
+    expect(screen.queryByText("Pitch Bending Interval (ratio/cents)")).toBeNull();
+  });
+
+  it("offers a custom interval beside the MPE range in LinnStrument bypass", () => {
+    const props = makeProps({ midiin_controller_override: "linnstrument", midi_passthrough: true,
+      midiin_mpe_input: true, linnstrument_channel_allocation: "channel_per_note" });
+    const { rerender } = render(<MIDIio {...props} />);
+    expect(screen.queryByText("Pitch Bending Interval (ratio/cents)")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Custom Pitch Bending Interval"));
+    expect(props.onChange).toHaveBeenCalledWith("midiin_custom_bend_interval", true);
+    rerender(<MIDIio {...props} settings={{ ...props.settings, midiin_custom_bend_interval: true }} />);
+    expect(screen.getByText("Pitch Bending Interval (ratio/cents)")).toBeTruthy();
   });
 
   it("shows the requested bypass state while the physical key-release gate is pending", () => {
@@ -840,32 +858,47 @@ it.each([
   expect(screen.getAllByText("User Firmware Mode")).toHaveLength(1);
 });
 
-it("shows the LinnStrument MPE zone fields once, below Enable MPE Input, only while it is on in bypass", () => {
+it("defaults LinnStrument bypass to Channel Per Note even with an old disabled MPE flag", () => {
+  const props = makeProps({ midiin_controller_override: "linnstrument", midi_passthrough: true,
+    linnstrument_channel_allocation: undefined, midiin_mpe_input: false });
+  render(<MIDIio {...props} />);
+  expect(screen.getByLabelText("Channel Allocation").value).toBe("channel_per_note");
+  expect(screen.getByLabelText("MPE Pitch Bend Range")).toBeTruthy();
+});
+
+it("shows the LinnStrument MPE zone fields once, below Channel Allocation, only for Channel Per Note in bypass", () => {
   const props = makeProps({
     midiin_controller_override: "linnstrument",
     midi_passthrough: true,
     midiin_mpe_input: false,
-    linnstrument_channel_allocation: "channel_per_note",
+    linnstrument_channel_allocation: "single_channel",
   });
   props.midi.inputs = new Map([["input-1", { id: "input-1", name: "Roger Linn Design LinnStrument 128" }]]);
   const view = render(<MIDIio {...props} />);
+  expect(screen.getByText("X Spike Reduction")).toBeTruthy();
   expect(screen.queryByText("Manager Channel")).toBeNull();
   expect(screen.queryByText("Lowest Member Channel")).toBeNull();
   expect(screen.queryByText("Highest Member Channel")).toBeNull();
   expect(screen.queryByText("MPE Pitch Bend Range")).toBeNull();
   expect(screen.getByDisplayValue("Single Channel")).toBeTruthy();
 
-  fireEvent.click(view.container.querySelector('input[name="midiin_mpe_input"]'));
+  expect(screen.queryByLabelText("Enable MPE Input")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Channel Allocation"), { target: { value: "channel_per_note" } });
   expect(props.onChange).toHaveBeenCalledWith("midiin_mpe_input", true);
   expect(props.onChange).toHaveBeenCalledWith("linnstrument_channel_allocation", "channel_per_note");
 
-  view.rerender(<MIDIio {...props} settings={{ ...props.settings, midiin_mpe_input: true }} />);
-  // One set of fields, directly below Enable MPE Input.
-  const checkboxRow = view.container.querySelector('input[name="midiin_mpe_input"]').closest("label");
-  expect(checkboxRow.nextElementSibling.textContent).toContain("Manager Channel");
+  view.rerender(<MIDIio {...props} settings={{ ...props.settings, linnstrument_channel_allocation: "channel_per_note" }} />);
+  expect(screen.queryByLabelText("Enable MPE Input")).toBeNull();
+  const allocation = screen.getByLabelText("Channel Allocation").closest("label");
+  expect(allocation.nextElementSibling.textContent).toContain("Manager Channel");
   expect(screen.getAllByText("Manager Channel")).toHaveLength(1);
   expect(screen.getAllByText("MPE Pitch Bend Range")).toHaveLength(1);
   expect(screen.getByDisplayValue("Channel Per Note (MPE)")).toBeTruthy();
+
+  view.rerender(<MIDIio {...props} settings={{ ...props.settings,
+    linnstrument_channel_allocation: "channel_per_row", midiin_mpe_input: true }} />);
+  expect(screen.queryByLabelText("Enable MPE Input")).toBeNull();
+  expect(screen.queryByText("Manager Channel")).toBeNull();
 
   // 2D mode: channels are pad rows, so MPE input and its fields are not offered.
   view.rerender(<MIDIio {...props} settings={{ ...props.settings, midiin_mpe_input: true, midi_passthrough: false }} />);
@@ -874,20 +907,21 @@ it("shows the LinnStrument MPE zone fields once, below Enable MPE Input, only wh
   expect(screen.queryByText("MPE Pitch Bend Range")).toBeNull();
 });
 
-it("places Sequential mode right below Input Mode, before Enable MPE Input", () => {
+it("places Sequential mode right below Input Mode, before Channel Allocation", () => {
   const props = makeProps({ midiin_controller_override: "linnstrument", midi_passthrough: true });
   props.midi.inputs = new Map([["input-1", { id: "input-1", name: "Roger Linn Design LinnStrument 128" }]]);
   const view = render(<MIDIio {...props} />);
   const inputMode = screen.getByText("Input Mode").closest("label");
   const sequential = view.container.querySelector('input[name="midi_passthrough"]').closest("label");
-  const mpe = view.container.querySelector('input[name="midiin_mpe_input"]').closest("label");
   expect(inputMode.nextElementSibling).toBe(sequential);
-  expect(sequential.nextElementSibling).toBe(mpe);
+  const allocation = screen.getByLabelText("Channel Allocation").closest("label");
+  expect(sequential.nextElementSibling).toBe(allocation);
 });
 
 it("offers Manager Off for LinnStrument MPE input, lists channels 1–16, and leaves MPE output's manager alone", () => {
   const props = makeProps({
     midiin_controller_override: "linnstrument", midi_passthrough: true, midiin_mpe_input: true,
+    linnstrument_channel_allocation: "channel_per_note",
     midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16,
   });
   props.midi.inputs = new Map([["input-1", { id: "input-1", name: "Roger Linn Design LinnStrument 128" }]]);

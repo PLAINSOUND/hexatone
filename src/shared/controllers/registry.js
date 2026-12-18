@@ -930,9 +930,13 @@ export const CONTROLLER_REGISTRY = [
           anchorChannel: 4,
           midi_passthrough: true,
           midiin_mapping_target: "hex_layout",
+          linnstrument_x_spike_reduction: 0,
           // The LinnStrument is an MPE controller: Channel Per Note by default.
           linnstrument_channel_allocation: "channel_per_note",
           midiin_mpe_input: true,
+          midiin_scale_bend_range: 48,
+          midiin_custom_bend_interval: true,
+          midiin_bend_range: "1600.", // Scala cents for the 16-column LinnStrument
         },
       },
     },
@@ -1104,6 +1108,14 @@ export function detectController(deviceName) {
 
 export function getControllerMpeInputPolicy(controller) {
   return controller?.mpeInputPolicy ?? "never";
+}
+
+// Sequential LinnStrument input derives MPE from the channel allocation.
+// Native pad geometry and Nearest Scale Degree have separate routing.
+export function linnstrumentBypassAllocation(controller, settings) {
+  if (controller?.id !== "linnstrument" || !settings.midi_passthrough ||
+      settings.midiin_mapping_target === "scale") return null;
+  return settings.linnstrument_channel_allocation ?? "channel_per_note";
 }
 
 export function controllerRequiresMpeInput(controller) {

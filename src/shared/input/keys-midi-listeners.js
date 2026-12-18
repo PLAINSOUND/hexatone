@@ -41,7 +41,6 @@ const LINNSTRUMENT_UF_MID_PRESSURE_THRESHOLD = 50;
 const LINNSTRUMENT_UF_VERY_LOW_PRESSURE_THRESHOLD = 20;
 const LINNSTRUMENT_UF_SPIKE_REDUCTION_DEFAULT = 25;
 const LINNSTRUMENT_UF_X_INPUT_SMOOTHING_DEFAULT = 80;
-const LINNSTRUMENT_UF_LSB_CENTER = 64;
 const LINNSTRUMENT_UF_RELEASE_HOLD_THRESHOLD = 14;
 const LINNSTRUMENT_UF_RELEASE_HOLD_ARM_THRESHOLD = 20;
 const LINNSTRUMENT_UF_ONSET_RAMP_BASE_MS = 40;
@@ -254,50 +253,21 @@ function linnstrumentUfXFilterThresholds(
   };
 }
 
-function linnstrumentUfNormalizeX14(
-  msb,
-  lsb,
-  reductionSetting = LINNSTRUMENT_UF_SPIKE_REDUCTION_DEFAULT,
-) {
-  const strength = Math.max(0, Math.min(100, Number(reductionSetting) || 0));
-  if (strength <= LINNSTRUMENT_UF_SPIKE_REDUCTION_DEFAULT) return (msb << 7) | lsb;
-
-  const lsbBlend = Math.max(
-    0,
-    1 -
-      (strength - LINNSTRUMENT_UF_SPIKE_REDUCTION_DEFAULT) /
-        LINNSTRUMENT_UF_SPIKE_REDUCTION_DEFAULT,
-  );
-  const normalizedLsb = Math.round(
-    LINNSTRUMENT_UF_LSB_CENTER + (lsb - LINNSTRUMENT_UF_LSB_CENTER) * lsbBlend,
-  );
-  return (msb << 7) | Math.max(0, Math.min(127, normalizedLsb));
-}
-
 function filterLinnstrumentUfX14(key, x14, pressure = 127) {
   const state = this._linnUfXFilterState.get(key);
   const thresholds = linnstrumentUfXFilterThresholds(
     pressure,
     this.settings.linnstrument_x_spike_reduction ?? LINNSTRUMENT_UF_SPIKE_REDUCTION_DEFAULT,
   );
-  if (!thresholds) {
-    this._linnUfXFilterState.set(key, {
-      filtered: x14,
-      pending: null,
-      pendingCount: 0,
-    });
+  if (!state || !thresholds) {
+    this._linnUfXFilterState.set(key, { filtered: x14, pending: null, pendingCount: 0 });
     return x14;
   }
-  const { outlierThreshold, confirmTolerance, confirmCount } = thresholds;
-  if (!state) {
-    this._linnUfXFilterState.set(key, {
-      filtered: x14,
-      pending: null,
-      pendingCount: 0,
-    });
-    return x14;
-  }
+  return filterLinnstrumentSpike(state, x14, thresholds);
+}
 
+// Both input formats confirm outliers at full 14-bit resolution.
+function filterLinnstrumentSpike(state, x14, { outlierThreshold, confirmTolerance, confirmCount }) {
   if (Math.abs(x14 - state.filtered) <= outlierThreshold) {
     state.filtered = x14;
     state.pending = null;
@@ -320,6 +290,33 @@ function filterLinnstrumentUfX14(key, x14, pressure = 127) {
   state.pending = x14;
   state.pendingCount = 1;
   return null;
+}
+
+// Keep the candidate on the active voice so the last release discards it.
+// A fresh pre-bend always passes immediately, even on a reused row.
+function filterLinnstrumentWheel(keys, channel, value) {
+  const strength = Number(keys.settings.linnstrument_x_spike_reduction ?? 0);
+  const perChannel = usesPerChannelPitchBend(keys.inputRuntime);
+  const voice = perChannel ? keys.state.activeMidiByChannel.get(channel)?.hex
+    : keys.state.activeMidi.values().next().value;
+  if (!voice) return value;
+  if (!strength || value === 8192) {
+    voice._wheelSpike = null;
+    return value;
+  }
+  const previous = perChannel ? keys._mpeInputBendByChannel.get(channel) : keys._wheelValue14;
+  if (voice._wheelSpike?.filtered !== (previous ?? 8192)) {
+    voice._wheelSpike = { filtered: previous ?? 8192, pending: null, pendingCount: 0 };
+  }
+  const state = voice._wheelSpike;
+  // At 25, 512 wheel units span one semitone at ±16. A second sample
+  // continuing a fast slide confirms it even if it has moved much farther.
+  const threshold = 25600 / (25 + strength);
+  const continuing = state.pending != null &&
+    (value - state.pending) * (state.pending - state.filtered) > 0;
+  return filterLinnstrumentSpike(state, value, {
+    outlierThreshold: threshold, confirmTolerance: continuing ? Infinity : threshold, confirmCount: 2,
+  });
 }
 
 function shouldHoldLinnstrumentUfReleasePitch(key, pressure = 127) {
@@ -401,9 +398,7 @@ function linnstrumentUfOnsetBlend(key) {
 
 function applyLinnstrumentUfXBend(channel, col, msb, lsb) {
   const key = `${channel}.${col}`;
-  const spikeReduction =
-    this.settings.linnstrument_x_spike_reduction ?? LINNSTRUMENT_UF_SPIKE_REDUCTION_DEFAULT;
-  const x14 = linnstrumentUfNormalizeX14(msb, lsb, spikeReduction);
+  const x14 = (msb << 7) | lsb;
   this._linnUfXCurrent.set(key, x14);
   const note_played = col + 128 * (channel - 1);
   const hex = this.state.activeMidi.get(note_played);
@@ -1208,9 +1203,13 @@ export function setupMidiInput() {
             value: e.message.dataBytes[0] + e.message.dataBytes[1] * 128,
           },
           () => {
-            const val14 = e.message.dataBytes[0] + e.message.dataBytes[1] * 128;
+            let val14 = e.message.dataBytes[0] + e.message.dataBytes[1] * 128;
             if (this.inputRuntime.mpeInput && !this._acceptsMpeInputChannel(e.message.channel))
               return;
+            if (this.controller?.id === "linnstrument" && !isLinnstrumentUfInputActive.call(this)) {
+              val14 = filterLinnstrumentWheel(this, e.message.channel, val14);
+              if (val14 == null) return;
+            }
             const hakenMpePlusInputActive = isHakenMpePlusInputActive.call(this);
             const hasHakenMpePlusLsb =
               hakenMpePlusInputActive && this._hakenMpePlusLsbByChannel.has(e.message.channel);

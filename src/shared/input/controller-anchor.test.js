@@ -501,10 +501,23 @@ describe("loadAnchorSettingsUpdate", () => {
     expect(update.midi_passthrough).toBe(false);
   });
 
-  it("defaults LinnStrument pitch bend interval to no bend when no shared value is saved", () => {
+  it("defaults LinnStrument bypass to 48 semitones with a custom 1600-cent span until edited", () => {
+    const linn = getControllerById("linnstrument");
+    const bypass = { midi_passthrough: true };
+    expect(loadAnchorSettingsUpdate(linn, bypass)).toMatchObject({
+      midiin_mpe_input: true,
+      midiin_scale_bend_range: 48,
+      midiin_custom_bend_interval: true,
+      midiin_bend_range: "1600.",
+    });
+    saveControllerPref(linn, "midiin_custom_bend_interval", false, bypass);
+    expect(loadAnchorSettingsUpdate(linn, bypass).midiin_custom_bend_interval).toBe(false);
+  });
+
+  it("defaults LinnStrument User Firmware pitch bend to off", () => {
     const update = loadAnchorSettingsUpdate(getControllerById("linnstrument"));
     expect(update.midiin_bend_range).toBe("1/1");
-    expect(update.linnstrument_channel_allocation).toBe("single_channel");
+    expect(update.linnstrument_channel_allocation).toBe("channel_per_note");
     expect(update.midiin_steps_per_channel).toBe(0);
     expect(update.midiin_channel_legacy).toBe(false);
     expect(update.linnstrument_pitch_bend_mode).toBe("off");

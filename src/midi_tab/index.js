@@ -8,6 +8,7 @@ import PropTypes from "prop-types";
 import { useState } from "preact/hooks";
 import {
   controllerRequiresMpeInput,
+  linnstrumentBypassAllocation,
   detectController,
   getControllerMpeInputPolicy,
   getControllerById,
@@ -20,14 +21,13 @@ import {
   deactivateLinnstrumentUserFirmware,
   isLinnstrumentUserFirmwareEligible,
 } from "../shared/controllers/linnstrument-user-firmware.js";
-import ScalaInput from "../hexatone_tab/scale/scala-input.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import GeneralInputSettings from "./general-input-settings.js";
 import OutputPortPicker from "./output-port-picker.js";
-import MpeInputSettings from "./mpe-input-settings.js";
+import MpeInputSettings, { MpeBendSettings, PitchBendingInterval } from "./mpe-input-settings.js";
 import GenericKeyboardSettings from "./controllers/generic-keyboard-settings.js";
 import TonalPlexusSettings from "./controllers/tonal-plexus-settings.js";
-import LinnstrumentSettings, { LinnUserFirmwareStatus } from "./controllers/linnstrument-settings.js";
+import LinnstrumentSettings, { LinnChannelAllocation, LinnUserFirmwareStatus } from "./controllers/linnstrument-settings.js";
 import LumatoneSettings from "./controllers/lumatone-settings.js";
 import ExquisSettings from "./controllers/exquis-settings.js";
 import ExquisArpeggiator from "./controllers/exquis-arpeggiator.jsx";
@@ -170,18 +170,14 @@ const MIDIio = (props) => {
     midiinDevice: props.settings.midiin_device,
   });
   // In LinnStrument 2D mode channels carry pad rows, so MPE input does not apply.
-  const mpeInputEnabled =
-    !linnstrumentUserFirmwareEligible &&
-    (controllerRequiresMpeInput(ctrl) ||
-      (mpeInputPolicy !== "never" && !!props.settings.midiin_mpe_input));
-  // Channel Per Note means MPE input, so the allocation follows Enable MPE Input.
-  const linnstrumentChannelAllocation = !isLinnstrument
-    ? null
-    : mpeInputEnabled
-      ? "channel_per_note"
-      : props.settings.linnstrument_channel_allocation === "channel_per_row"
-        ? "channel_per_row"
-        : "single_channel";
+  const bypassAllocation = linnstrumentBypassAllocation(ctrl, props.settings);
+  const mpeInputEnabled = bypassAllocation
+    ? bypassAllocation === "channel_per_note"
+    : !linnstrumentUserFirmwareEligible &&
+      (controllerRequiresMpeInput(ctrl) ||
+        (mpeInputPolicy !== "never" && !!props.settings.midiin_mpe_input));
+  const linnstrumentChannelAllocation = bypassAllocation ??
+    (mpeInputEnabled ? "channel_per_note" : "single_channel");
   const showChannelTransposeLinnstrumentOverride =
     isLinnstrument && linnstrumentChannelAllocation === "channel_per_row";
   const showChannelTranspose =
@@ -195,7 +191,7 @@ const MIDIio = (props) => {
   const showLegacyChannelWrap = !tonalPlexus41Mode && ctrl?.id !== "linnstrument";
   const linnstrumentPitchBendMode = props.settings.linnstrument_pitch_bend_mode || "off";
   const linnstrumentPitchBendShape = props.settings.linnstrument_pitch_bend_shape ?? 60;
-  const linnstrumentXSpikeReduction = props.settings.linnstrument_x_spike_reduction ?? 25;
+  const linnstrumentXSpikeReduction = props.settings.linnstrument_x_spike_reduction ?? (linnstrumentUserFirmwareActiveUi ? 25 : 0);
   const linnstrumentXInputSmoothing = props.settings.linnstrument_x_input_smoothing ?? 80;
   const showWheelToRecent = !(ctrl?.id === "exquis" && !mpeInputEnabled) && !isLinnstrument;
   // Generic Keyboard only, and never with MPE input (pressure is then per note).
@@ -505,7 +501,14 @@ const MIDIio = (props) => {
               See claude-context/midi-input-ux.md for the full visibility spec. */}
           {!collapsed && showMpeInputSection && (
             <>
+              {bypassAllocation && (
+                <LinnChannelAllocation
+                  value={bypassAllocation}
+                  onChange={onLinnstrumentChannelAllocationChange}
+                />
+              )}
               {showMpeInputControls &&
+                !bypassAllocation &&
                 !isHakenContinuum &&
                 !isGenericMpeController &&
                 !linnstrumentUserFirmwareEligible && (
@@ -516,12 +519,6 @@ const MIDIio = (props) => {
                     type="checkbox"
                     checked={mpeInputEnabled}
                     onChange={(e) => {
-                      if (ctrl?.id === "linnstrument" && props.settings.midi_passthrough) {
-                        onLinnstrumentChannelAllocationChange(
-                          e.target.checked ? "channel_per_note" : "single_channel",
-                        );
-                        return;
-                      }
                       props.onChange("midiin_mpe_input", e.target.checked);
                       if (e.target.checked && !ctrl?.mpeVoiceChannels) {
                         applyConfigurableMpeDefaults();
@@ -538,7 +535,7 @@ const MIDIio = (props) => {
                 </label>
               )}
 
-              {/* The MPE zone and bend fields: one place, right below Enable MPE Input. */}
+              {/* The MPE zone and bend fields: one place, right below Channel Allocation or Enable MPE Input. */}
               {mpeInputEnabled && !!configurableMpeMemberChannelBounds && (
                   <MpeInputSettings
                     settings={props.settings}
@@ -567,6 +564,9 @@ const MIDIio = (props) => {
                     {ctrl.mpeVoiceChannels.lo}–{ctrl.mpeVoiceChannels.hi}, set by the device
                   </span>
                 </label>
+              )}
+              {mpeInputEnabled && (
+                <MpeBendSettings settings={props.settings} onChange={props.onChange} continuum={isHakenContinuum} />
               )}
             </>
           )}
@@ -736,13 +736,11 @@ const MIDIio = (props) => {
                     <LinnstrumentSettings
                       ctrl={ctrl}
                       settings={props.settings}
-                      scaleMode={scaleMode}
                       userFirmwareEligible={linnstrumentUserFirmwareEligible}
                       userFirmwareActiveUi={linnstrumentUserFirmwareActiveUi}
                       channelAllocation={linnstrumentChannelAllocation}
                       keysRef={props.keysRef}
                       onChange={props.onChange}
-                      onChannelAllocationChange={onLinnstrumentChannelAllocationChange}
                       saveControllerPref={saveControllerPref}
                       pitchBendMode={linnstrumentPitchBendMode}
                       pitchBendShape={linnstrumentPitchBendShape}
@@ -860,26 +858,6 @@ const MIDIio = (props) => {
           {/* Anchor and geometry bypass remain accessible when collapsed;
               detailed controller/expression settings are expansion-only. */}
           {!collapsed && <>
-          {isLinnstrument && (
-            <LinnstrumentSettings
-              ctrl={ctrl}
-              settings={props.settings}
-              scaleMode={scaleMode}
-              userFirmwareEligible={linnstrumentUserFirmwareEligible}
-              userFirmwareActiveUi={linnstrumentUserFirmwareActiveUi}
-              channelAllocation={linnstrumentChannelAllocation}
-              keysRef={props.keysRef}
-              onChange={props.onChange}
-              onChannelAllocationChange={onLinnstrumentChannelAllocationChange}
-              saveControllerPref={saveControllerPref}
-              pitchBendMode={linnstrumentPitchBendMode}
-              pitchBendShape={linnstrumentPitchBendShape}
-              xSpikeReduction={linnstrumentXSpikeReduction}
-              xInputSmoothing={linnstrumentXInputSmoothing}
-              showModeBlock={true}
-            />
-          )}
-
           {/* ── Channel Transposition — sequential single-channel path only.
               Hidden for active 2D geometry mode AND for multichannel controllers
               (Lumatone, LinnStrument, TonalPlexus — channels encode layout, not splits). */}
@@ -975,7 +953,7 @@ const MIDIio = (props) => {
           )}
 
           {/* ── Pitch Bending Interval ───────────────────────────────────────────
-              Form A (Scala): LinnStrument, MPE on, or wheel-to-recent on.
+              Form A (Scala): LinnStrument non-MPE, custom MPE, or wheel-to-recent.
                 midiin_bend_range — ±full deflection maps to this interval.
                 Set hardware to max range (e.g. Exquis encoder2=48) for resolution.
               Form B (12edo semitones): MPE off AND wheel-to-recent off AND not LinnStrument.
@@ -985,13 +963,11 @@ const MIDIio = (props) => {
             <LinnstrumentSettings
               ctrl={ctrl}
               settings={props.settings}
-              scaleMode={scaleMode}
               userFirmwareEligible={linnstrumentUserFirmwareEligible}
               userFirmwareActiveUi={linnstrumentUserFirmwareActiveUi}
               channelAllocation={linnstrumentChannelAllocation}
               keysRef={props.keysRef}
               onChange={props.onChange}
-              onChannelAllocationChange={onLinnstrumentChannelAllocationChange}
               saveControllerPref={saveControllerPref}
               pitchBendMode={linnstrumentPitchBendMode}
               pitchBendShape={linnstrumentPitchBendShape}
@@ -1002,17 +978,16 @@ const MIDIio = (props) => {
           )}
 
           {showPitchBendControls && !showHakenContinuumUi &&
+            (isLinnstrument || !mpeInputEnabled) &&
             (isLinnstrument ? (
               <LinnstrumentSettings
                 ctrl={ctrl}
                 settings={props.settings}
-                scaleMode={scaleMode}
                 userFirmwareEligible={linnstrumentUserFirmwareEligible}
                 userFirmwareActiveUi={linnstrumentUserFirmwareActiveUi}
                 channelAllocation={linnstrumentChannelAllocation}
                 keysRef={props.keysRef}
                 onChange={props.onChange}
-                onChannelAllocationChange={onLinnstrumentChannelAllocationChange}
                 saveControllerPref={saveControllerPref}
                 pitchBendMode={linnstrumentPitchBendMode}
                 pitchBendShape={linnstrumentPitchBendShape}
@@ -1020,21 +995,8 @@ const MIDIio = (props) => {
                 xInputSmoothing={linnstrumentXInputSmoothing}
                 showPitchBlock={true}
               />
-            ) : mpeInputEnabled || props.settings.wheel_to_recent ? (
-              <label title="Pitch Bending Interval: the musical interval that ±full deflection maps to. Set hardware to max range for best resolution.">
-                Pitch Bending Interval (ratio/cents)
-                <ScalaInput
-                  context="interval"
-                  value={props.settings.midiin_bend_range ?? "28/27"}
-                  allowNegative
-                  onChange={(str) => {
-                    props.onChange("midiin_bend_range", str);
-                  }}
-                  showCanonicalOnCommit
-                  wrapperClass="sidebar-input"
-                  inputClass="settings-form__scala-input settings-form__scala-input--right"
-                />
-              </label>
+            ) : props.settings.wheel_to_recent ? (
+              <PitchBendingInterval settings={props.settings} onChange={props.onChange} />
             ) : (
               <label title="Standard wheel range in 12-edo semitones. Raw pitch bend passes through to all MIDI outputs; user adjusts range to match in their synth.">
                 Pitch Bending Interval (12edo semitones)

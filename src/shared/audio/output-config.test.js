@@ -219,6 +219,12 @@ describe("output construction plans", () => {
     expect(continuum.key).not.toBe(plan.key);
     const identity = createOutputPortIdentity();
     const before = fluidSynthOutputConfig(settings, runtime, output, identity);
+    const narrow = fluidSynthOutputConfig({ ...settings, midiin_scale_bend_range: 1, midiin_bend_range: "4800." },
+      runtime, output, identity);
+    expect(narrow.key).toBe(before.key);
+    const wide = fluidSynthOutputConfig({ ...settings, midiin_scale_bend_range: 1, midiin_bend_range: "-7200." },
+      runtime, output, identity);
+    expect(wide.args.outputMode.pitchBendRange).toBe(72);
     const reloaded = fluidSynthOutputConfig({ ...settings, fluidsynth_runtime_revision: 1 },
       runtime, output, identity);
     expect(reloaded.key).toBe(before.key);

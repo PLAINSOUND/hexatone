@@ -226,11 +226,12 @@ vi.mock("./shared/controllers/exquis-leds.js", () => ({ ExquisLEDs: class {
 vi.mock("./shared/controllers/lumatone-leds.js", () => ({ LumatoneLEDs: class {} }));
 vi.mock("./shared/controllers/linnstrument-user-firmware.js", () => ({
   attachLinnstrumentLedDriver: vi.fn(() => ({ userFirmwareActive: false })),
-  activateLinnstrumentUserFirmware: vi.fn(),
+  activateLinnstrumentUserFirmware: vi.fn((_output, _keys, leds) => { leds.userFirmwareActive = true; }),
   deactivateLinnstrumentUserFirmware: vi.fn(),
   detachLinnstrumentLedDriver: vi.fn(),
 }));
-vi.mock("./shared/controllers/registry.js", () => ({
+vi.mock("./shared/controllers/registry.js", async importOriginal => ({
+  linnstrumentBypassAllocation: (await importOriginal()).linnstrumentBypassAllocation,
   detectController: () => mockDetectedController,
   getControllerById: () => mockControllerById,
   getControllerMpeInputPolicy: (controller) => controller?.mpeInputPolicy ?? "never",
@@ -1000,6 +1001,31 @@ describe("App input runtime", () => {
     expect(lastKeyboardProps.inputRuntime.wheelToRecent).toBe(false);
   });
 
+  it.each([false, true])("uses the LinnStrument hardware range unless custom is enabled (%s)", async custom => {
+    Object.assign(settings, {
+      midiin_device: "input-1",
+      midiin_controller_override: "auto",
+      midi_passthrough: true,
+      midiin_mpe_input: false,
+      linnstrument_channel_allocation: "channel_per_note",
+      midiin_scale_bend_range: 1,
+      midiin_custom_bend_interval: custom,
+      midiin_bend_range: "3/2",
+    });
+    synthWiringState.midi = {
+      inputs: new Map([["input-1", { id: "input-1", name: "LinnStrument MIDI" }]]),
+      outputs: new Map(),
+    };
+    mockDetectedController = { id: "linnstrument", mpeInputPolicy: "optional" };
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    });
+    render(<App />);
+    await waitFor(() => expect(lastKeyboardProps.inputRuntime).toMatchObject({
+      mpeInput: true, scaleBendRange: 1, bendRange: custom ? "3/2" : null,
+    }));
+  });
+
   it.each([
     ["Generic MIDI Keyboard", "generic", "never", false, "recency"],
     ["Generic MPE", "generic_mpe", "always", true, "all"],
@@ -1106,7 +1132,7 @@ describe("App input runtime", () => {
     await waitFor(() => expect(rebuiltKeys.syncLinnstrumentLEDs).toHaveBeenCalledTimes(1));
   });
 
-  it("marks the LinnStrument LED driver UF-active when Keys mounts after UF activation", async () => {
+  it("keeps LinnStrument colours gated when Keys mounts before UF activation", async () => {
     Object.assign(settings, {
       midiin_device: "input-1",
       midiin_controller_override: "auto",
@@ -1137,7 +1163,12 @@ describe("App input runtime", () => {
       syncLinnstrumentLEDs: vi.fn(),
     };
 
+    await waitFor(() => expect(attachLinnstrumentLedDriver).toHaveBeenCalled(), { interval: 1 });
+    const driver = attachLinnstrumentLedDriver.mock.results[0].value;
+    expect(driver.userFirmwareActive).toBe(false);
     lastKeyboardProps.onKeysReady(keys);
+    expect(driver.userFirmwareActive).toBe(false);
+
 
     await waitFor(() => {
       const leds = attachLinnstrumentLedDriver.mock.results[0]?.value;

@@ -22,13 +22,12 @@ export function sendLinnstrumentNrpn245(output, value) {
   output.send([ch, 100, 127]);
 }
 
-export function activateLinnstrumentUserFirmware(output, keys) {
+export function activateLinnstrumentUserFirmware(output, keys, leds = keys?.linnstrumentLEDs) {
   if (!output) return false;
   sendLinnstrumentNrpn245(output, 1);
   configureLinnStrument(output);
   enableLinnstrumentYZData(output);
   enableLinnstrumentXData(output);
-  const leds = keys?.linnstrumentLEDs;
   if (leds) leds.userFirmwareActive = true;
   if (keys?.settings?.linnstrument_led_sync) keys.syncLinnstrumentLEDs?.();
   return true;

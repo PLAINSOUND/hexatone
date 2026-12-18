@@ -4,13 +4,12 @@
 // member channel bounds, and input-side MPE pitch bend range; callers provide
 // the allowed channels and manager choices.
 
+import ScalaInput from "../hexatone_tab/scale/scala-input.js";
 import PropTypes from "prop-types";
 import { buildAutoSelectInputProps } from "../shared/ui/input-selection.js";
 const MANAGER_LABELS = { 1: "Channel 1", 16: "Channel 16", off: "Off" };
 
 const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16"], defaultLo, defaultHi, onChange }) => {
-  const hakenContinuumActive = settings.midiin_controller_override === "hakenaudio";
-  const visibleBendRange = settings.midiin_scale_bend_range ?? (hakenContinuumActive ? 96 : 48);
   // Saved per controller by the settings handler.
   const save = (key, value) => onChange(key, value);
   const manager = managerChoices.includes(settings.midiin_mpe_input_manager_ch)
@@ -80,8 +79,26 @@ const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16
           ))}
         </select>
       </label>
+    </>
+  );
+};
 
-      <label title="Incoming MPE pitch bend range in semitones; 0 suppresses bending. Default 48 for generic controllers and 96 for Haken Continuum.">
+MpeInputSettings.propTypes = {
+  managerChoices: PropTypes.arrayOf(PropTypes.string),
+  settings: PropTypes.object.isRequired,
+  memberChannels: PropTypes.arrayOf(PropTypes.number).isRequired,
+  defaultLo: PropTypes.number.isRequired,
+  defaultHi: PropTypes.number.isRequired,
+  onChange: PropTypes.func.isRequired,
+};
+
+export default MpeInputSettings;
+
+export function MpeBendSettings({ settings, onChange, continuum }) {
+  const visibleBendRange = settings.midiin_scale_bend_range ?? (continuum ? 96 : 48);
+  return (
+    <>
+      <label title="Match the controller’s range in semitones. This sets the default glide range. Zero disables bending even with a custom interval.">
         MPE Pitch Bend Range
         <input
           type="text"
@@ -104,17 +121,47 @@ const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16
           }}
         />
       </label>
+      {!continuum && (
+        <label title="Scale full bend to a ratio or cents interval. Nearest Scale Degree still uses the hardware range to identify the starting note.">
+          Custom Pitch Bending Interval
+          <input
+            type="checkbox"
+            checked={!!settings.midiin_custom_bend_interval}
+            onChange={e => onChange("midiin_custom_bend_interval", e.target.checked)}
+          />
+        </label>
+      )}
+      {!continuum && settings.midiin_custom_bend_interval && (
+        <PitchBendingInterval settings={settings} onChange={onChange} />
+      )}
     </>
   );
+}
+
+MpeBendSettings.propTypes = {
+  settings: PropTypes.object.isRequired,
+  onChange: PropTypes.func.isRequired,
+  continuum: PropTypes.bool.isRequired,
 };
 
-MpeInputSettings.propTypes = {
-  managerChoices: PropTypes.arrayOf(PropTypes.string),
+export function PitchBendingInterval({ settings, onChange }) {
+  return (
+    <label title="The musical interval at full pitch bend in either direction.">
+      Pitch Bending Interval (ratio/cents)
+      <ScalaInput
+        context="interval"
+        value={settings.midiin_bend_range ?? "28/27"}
+        allowNegative
+        onChange={str => onChange("midiin_bend_range", str)}
+        showCanonicalOnCommit
+        wrapperClass="sidebar-input"
+        inputClass="settings-form__scala-input settings-form__scala-input--right"
+      />
+    </label>
+  );
+}
+
+PitchBendingInterval.propTypes = {
   settings: PropTypes.object.isRequired,
-  memberChannels: PropTypes.arrayOf(PropTypes.number).isRequired,
-  defaultLo: PropTypes.number.isRequired,
-  defaultHi: PropTypes.number.isRequired,
   onChange: PropTypes.func.isRequired,
 };
-
-export default MpeInputSettings;

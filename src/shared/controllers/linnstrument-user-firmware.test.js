@@ -37,6 +37,24 @@ describe("linnstrument-user-firmware", () => {
     expect(send).toHaveBeenCalled();
   });
 
+  it("only sends pad colours between firmware activation and deactivation", () => {
+    const send = vi.fn();
+    const output = { send };
+    const keys = { settings: { linnstrument_led_sync: true } };
+    const leds = attachLinnstrumentLedDriver(output, keys);
+    keys.syncLinnstrumentLEDs = () => leds.sendPaletteValues([1]);
+    keys.syncLinnstrumentLEDs();
+    expect(send).not.toHaveBeenCalled();
+    activateLinnstrumentUserFirmware(output, keys);
+    const messages = send.mock.calls.map(([packet]) => packet);
+    expect(messages[3]).toEqual([0xb0, 38, 1]);
+    expect(messages.findIndex(([, cc]) => cc === 22)).toBeGreaterThan(5);
+    deactivateLinnstrumentUserFirmware(output, keys);
+    send.mockClear();
+    keys.syncLinnstrumentLEDs();
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it("deactivates UF mode and clears LED gating", () => {
     const send = vi.fn();
     const keys = {

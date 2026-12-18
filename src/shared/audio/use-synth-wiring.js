@@ -1585,6 +1585,7 @@ const useSynthWiring = (
     settings.midi_velocity,
     settings.midi_wheel_semitones,
     settings.midiin_scale_bend_range,
+    settings.midiin_bend_range,
     settings.device_id,
     settings.tuning_map_number,
     settings.output_dsf,

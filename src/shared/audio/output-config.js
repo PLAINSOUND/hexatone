@@ -133,12 +133,18 @@ export function mtsOutputConfig(
 }
 
 export function fluidSynthOutputConfig(settings, tuningRuntime, output, portIdentity) {
+  // Input routing already converts the gesture to cents. The internal channel
+  // needs enough headroom for both the musical interval and Continuum slides,
+  // even when the incoming MPE hardware range is smaller than the interval.
+  const interval = Math.abs(scalaToCents(settings.midiin_bend_range ?? "1/1"));
+  const pitchBendRange = Math.min(127, Math.ceil(Math.max(
+    48, Number(settings.midiin_scale_bend_range) || 0, Number.isFinite(interval) ? interval / 100 : 0,
+  )));
   const args = {
     outputMode: {
       output,
       velocity: settings.midi_velocity ?? 72,
-      // Match the controller member-note range (Continuum: 96).
-      pitchBendRange: settings.midiin_scale_bend_range ?? 48,
+      pitchBendRange,
     },
     tuningContext: {
       fundamental: tuningRuntime?.fundamental,

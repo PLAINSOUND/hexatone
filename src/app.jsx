@@ -103,6 +103,7 @@ import useSettingsChange from "./shared/workspace/use-settings-change.js";
 import sessionDefaults from "./shared/persistence/session-defaults.js";
 import {
   controllerRequiresMpeInput,
+  linnstrumentBypassAllocation,
   detectController,
   getControllerById,
   getControllerMpeInputPolicy,
@@ -4939,22 +4940,18 @@ const App = () => {
     !!settings.midiin_device &&
     settings.midiin_device !== "OFF";
   // In LinnStrument 2D mode channels carry pad rows, so MPE input does not apply.
-  const effectiveMpeInput =
-    !linnstrumentUserFirmwareEligible &&
-    (controllerRequiresMpeInput(inputController) ||
-      (getControllerMpeInputPolicy(inputController) !== "never" && !!settings.midiin_mpe_input));
-  const linnstrumentBypassNonMpe =
-    inputController?.id === "linnstrument" &&
-    (settings.midiin_mapping_target || "hex_layout") !== "scale" &&
-    !!settings.midi_passthrough &&
-    !effectiveMpeInput &&
-    !!settings.midiin_device &&
-    settings.midiin_device !== "OFF";
+  const bypassAllocation = linnstrumentBypassAllocation(inputController, settings);
+  const effectiveMpeInput = bypassAllocation
+    ? bypassAllocation === "channel_per_note"
+    : !linnstrumentUserFirmwareEligible &&
+      (controllerRequiresMpeInput(inputController) ||
+        (getControllerMpeInputPolicy(inputController) !== "never" && !!settings.midiin_mpe_input));
+  const linnstrumentBypassNonMpe = !!bypassAllocation && !effectiveMpeInput &&
+    !!settings.midiin_device && settings.midiin_device !== "OFF";
   const linnstrumentBypassChannelPerRow =
-    linnstrumentBypassNonMpe && settings.linnstrument_channel_allocation === "channel_per_row";
-  // Without MPE input a stored Channel Per Note allocation plays as Single Channel.
+    linnstrumentBypassNonMpe && bypassAllocation === "channel_per_row";
   const linnstrumentBypassSingleChannel =
-    linnstrumentBypassNonMpe && settings.linnstrument_channel_allocation !== "channel_per_row";
+    linnstrumentBypassNonMpe && bypassAllocation === "single_channel";
   const forceScaleTarget =
     inputController?.id === "tonalplexus" && settings.tonalplexus_input_mode === "layout_205";
   const inputTarget = forceScaleTarget ? "scale" : settings.midiin_mapping_target || "hex_layout";
@@ -5015,8 +5012,6 @@ const App = () => {
       pressureMode: settings.pressure_to_recent && !effectiveMpeInput ? "recency" : "all",
       pressureFadeTime: settings.pressure_fade_time ?? 100,
       // Wheel settings kept here for Keys to use alongside routing mode.
-      // wheelRange and bendRange both read from midiin_bend_range — the UI
-      // unified the old separate "Wheel Range (Scala)" field into Pitch Bend Interval.
       wheelToRecent: linnstrumentBypassNonMpe ? false : settings.wheel_to_recent,
       wheelPortamento: settings.wheel_portamento ?? true,
       wheelPortamentoTime: settings.wheel_portamento_time ?? 60,
@@ -5030,8 +5025,10 @@ const App = () => {
       perChannelPitchBend: linnstrumentBypassChannelPerRow,
       wheelUsesInterval: linnstrumentBypassSingleChannel,
       wheelSemitones: settings.midi_wheel_semitones ?? 2,
-      // Pitch bend range for incoming hardware controller bend messages.
-      bendRange: settings.midiin_bend_range ?? "28/27",
+      // A null interval follows the hardware range on both attack and glide.
+      bendRange: effectiveMpeInput &&
+        (inputController?.id === "hakenaudio" || !settings.midiin_custom_bend_interval)
+        ? null : settings.midiin_bend_range ?? "28/27",
       bypassBend: !!settings.midiin_bend_bypass,
       // The MIDI In field owns scaling. Continuum defaults to 96 semitones,
       // but an explicit user setting must reach every output unchanged.
@@ -5066,6 +5063,7 @@ const App = () => {
       settings.wheel_to_recent,
       settings.wheel_portamento,
       settings.wheel_portamento_time,
+      settings.midiin_custom_bend_interval,
       settings.midiin_bend_range,
       linnstrumentBypassChannelPerRow,
       linnstrumentBypassSingleChannel,
@@ -5466,75 +5464,38 @@ const App = () => {
   // ID still rebuilds the LED/config driver after sleep/wake or HMR.
   const linnstrumentOutput = linnstrumentRawPorts?.output ?? null;
   useEffect(() => {
-    if (!linnstrumentRawPorts) {
-      if (linnstrumentLedsRef.current) {
-        // Port is already gone (device unplugged) — just drop the reference.
-        linnstrumentLedsRef.current.exit();
-        linnstrumentLedsRef.current = null;
-        if (keysRef.current) keysRef.current.linnstrumentLEDs = null;
-      }
-      return;
-    }
-
+    if (!linnstrumentOutput) return;
     let disposed = false;
-    let detach = null;
-
-    // LED driver attachment lives with the UF module so LinnStrument-specific
-    // lifecycle rules stay centralized.
+    let timer;
+    let detach;
     loadLinnstrumentUserFirmware().then((module) => {
       if (disposed) return;
-      const leds = module.attachLinnstrumentLedDriver(linnstrumentRawPorts.output, keysRef.current);
-      if (disposed) {
-        module.detachLinnstrumentLedDriver(leds, keysRef.current);
+      if (!linnstrumentUserFirmwareEligible) {
+        module.deactivateLinnstrumentUserFirmware(linnstrumentOutput, keysRef.current);
         return;
       }
-      detach = () => module.detachLinnstrumentLedDriver(leds, keysRef.current);
+
+      // CC20–22 also paint the normal layout. Keep the driver gated until
+      // NRPN 245 has been sent, even if Keys is rebuilt during the delay.
+      const leds = module.attachLinnstrumentLedDriver(linnstrumentOutput, keysRef.current);
       linnstrumentLedsRef.current = leds;
-      if (linnstrumentUserFirmwareEligible && keysRef.current) {
-        leds.userFirmwareActive = true;
-      }
       bindControllerLedRefs(keysRef.current, { linnstrument: leds });
+      timer = setTimeout(() => {
+        module.activateLinnstrumentUserFirmware(linnstrumentOutput, keysRef.current, leds);
+      }, 50);
+      detach = () => {
+        const active = leds.userFirmwareActive;
+        linnstrumentLedsRef.current = null;
+        module.detachLinnstrumentLedDriver(leds, keysRef.current);
+        if (active && linnstrumentOutput.state !== "disconnected") {
+          module.deactivateLinnstrumentUserFirmware(linnstrumentOutput, null);
+        }
+      };
     });
-
     return () => {
       disposed = true;
-      linnstrumentLedsRef.current = null;
-      bindControllerLedRefs(keysRef.current, { linnstrument: null });
-      if (detach) detach();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- raw output identity and firmware eligibility own attachment; LED appearance updates are imperative.
-  }, [linnstrumentOutput, linnstrumentUserFirmwareEligible]);
-
-  useEffect(() => {
-    const output = linnstrumentOutput;
-    if (!output) return;
-
-    let activatedKeys = null;
-    let deactivate = null;
-    let disposed = false;
-    if (!linnstrumentUserFirmwareEligible) {
-      loadLinnstrumentUserFirmware().then((module) => {
-        if (disposed) return;
-        module.deactivateLinnstrumentUserFirmware(output, keysRef.current ?? null);
-      });
-      return;
-    }
-
-    const id = setTimeout(() => {
-      loadLinnstrumentUserFirmware().then((module) => {
-        if (disposed) return;
-        activatedKeys = keysRef.current ?? null;
-        deactivate = module.deactivateLinnstrumentUserFirmware;
-        module.activateLinnstrumentUserFirmware(output, activatedKeys);
-      });
-    }, 50);
-
-    return () => {
-      disposed = true;
-      clearTimeout(id);
-      if (deactivate) {
-        deactivate(output, activatedKeys ?? keysRef.current ?? null);
-      }
+      clearTimeout(timer);
+      detach?.();
     };
   }, [linnstrumentOutput, linnstrumentUserFirmwareEligible]);
 
@@ -5813,9 +5774,6 @@ const App = () => {
       keysRef.current = keys;
       keys.onBendBypassChange = onKeysBendBypassChange;
       setKeysReadyRevision((revision) => revision + 1);
-      if (linnstrumentUserFirmwareEligible && linnstrumentLedsRef.current) {
-        linnstrumentLedsRef.current.userFirmwareActive = true;
-      }
       bindControllerLedRefs(
         keys,
         {
@@ -5852,7 +5810,6 @@ const App = () => {
       }
     },
     [
-      linnstrumentUserFirmwareEligible,
       onKeysBendBypassChange,
       lumatoneAutoSyncEligible,
       lumatoneInId,

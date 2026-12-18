@@ -462,6 +462,10 @@ describe("Keys MIDI input integration", () => {
       expect(offset(60, 2)).toBeCloseTo(600);
       keys.updateInputRuntime({ ...runtime, bendRange: "4/1" });
       expect(offset(60, 2)).toBeCloseTo(1200);
+      keys.updateInputRuntime({ ...runtime, bendRange: null });
+      expect(offset(60, 2)).toBeCloseTo(2400);
+      keys.updateInputRuntime({ ...runtime, bendRange: null, scaleBendRange: 1 });
+      expect(offset(60, 2)).toBeCloseTo(50);
       keys.updateInputRuntime({ ...runtime, bendRange: "4/1", scaleBendRange: 0 });
       expect(offset(60, 2)).toBeCloseTo(0);
       keys.updateInputRuntime({ ...runtime, scaleBendRange: 48 });
@@ -505,6 +509,41 @@ describe("Keys MIDI input integration", () => {
       keys.updateInputRuntime({ ...runtime, wheelSemitones: 12, wheelToRecent: true });
       expect(sendPitchBend).toHaveBeenLastCalledWith(0, { channels: 1 });
       expect(offset(60)).toBeCloseTo(1200 * Math.log2(28 / 27) / 2);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("rejects LinnStrument lift spikes per row without delaying pre-bends or ordinary glides", () => {
+    const { listeners, keys, offset } = wheelSetup({
+      layoutMode: "sequential", perChannelExpression: true, perChannelPitchBend: true, bendRange: "1600.",
+    }, { midiin_controller_override: "linnstrument", midi_passthrough: true, linnstrument_x_spike_reduction: 25 });
+    const bend = (channel, value) => listeners.pitchbend(makePitchBendEvent(8192 + value, channel));
+    const cents = value => value * 1600 / 8192;
+    try {
+      bend(12, -252);
+      listeners.noteon(makeMidiEvent(72, 12));
+      expect(offset(72, 12)).toBeCloseTo(cents(-252));
+      for (const value of [-513, -759, -765]) {
+        bend(12, value);
+        expect(offset(72, 12)).toBeCloseTo(cents(value));
+      }
+      bend(12, 2730);
+      expect(offset(72, 12)).toBeCloseTo(cents(-765));
+      bend(15, 2277);
+      listeners.noteon(makeMidiEvent(65, 15));
+      bend(15, 5808);
+      expect(offset(65, 15)).toBeCloseTo(cents(2277));
+      listeners.noteoff(makeMidiEvent(72, 12));
+      bend(12, 2731);
+      listeners.noteon(makeMidiEvent(70, 12));
+      expect(offset(70, 12)).toBeCloseTo(cents(2731));
+      bend(12, 3500);
+      bend(12, 4300);
+      expect(offset(70, 12)).toBeCloseTo(cents(4300));
+      bend(12, 0);
+      expect(offset(70, 12)).toBeCloseTo(0);
+      keys.settings.linnstrument_x_spike_reduction = 0;
+      bend(12, 5808);
+      expect(offset(70, 12)).toBeCloseTo(cents(5808));
     } finally { keys.deconstruct(); }
   });
 
@@ -9190,7 +9229,7 @@ describe("Keys MIDI input integration", () => {
     expect(retune).toHaveBeenCalledTimes(2);
   });
 
-  it("uses the strongest LinnStrument UF X spike reduction to collapse fine X motion into the MSB bucket", () => {
+  it("preserves one-bit LinnStrument X changes while rejecting spikes at maximum strength", () => {
     const listeners = {};
     const input = {
       addListener: vi.fn((eventName, maybeOptions, maybeHandler) => {
@@ -9219,7 +9258,7 @@ describe("Keys MIDI input integration", () => {
       })),
     };
 
-    createKeys(
+    const keys = createKeys(
       {
         midiin_device: "input-1",
         midiin_controller_override: "linnstrument",
@@ -9235,12 +9274,16 @@ describe("Keys MIDI input integration", () => {
     listeners.controlchange({ message: { channel: 7, dataBytes: [39, 16] } });
     listeners.controlchange({ message: { channel: 7, dataBytes: [7, 9] } });
     expect(retune).toHaveBeenCalledTimes(1);
-    const coarseOnlyCents = retune.mock.calls.at(-1)[0];
-    retune.mockClear();
-
-    listeners.controlchange({ message: { channel: 7, dataBytes: [39, 30] } });
-    expect(retune).toHaveBeenCalledTimes(1);
-    expect(Math.abs(retune.mock.calls.at(-1)[0] - coarseOnlyCents)).toBeLessThan(0.1);
+    const move = lsb => listeners.controlchange({ message: { channel: 7, dataBytes: [39, lsb] } });
+    const accepted = () => keys._linnUfXFilterState.get("7.7").filtered;
+    expect(accepted()).toBe((9 << 7) + 16);
+    move(17);
+    expect(accepted()).toBe((9 << 7) + 17);
+    move(100);
+    expect(accepted()).toBe((9 << 7) + 17);
+    move(18);
+    expect(accepted()).toBe((9 << 7) + 18);
+    keys.deconstruct();
   });
 
   it("can smooth accepted LinnStrument UF X input without timers", () => {
