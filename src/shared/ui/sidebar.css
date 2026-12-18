@@ -1557,3 +1557,18 @@ td.scale-color-col .color-input {
 .preset-utility-btn {
   min-width: fit-content;
 }
+
+@media (max-width: 480px) {
+  #sidebar :is(.sequencer-scroll-panel, .scale-table-workspace) input[type="text"][data-wide-editor]:focus {
+    position: relative;
+    z-index: 5;
+    left: var(--edit-left);
+    box-sizing: border-box;
+    flex: none;
+    width: var(--edit-width) !important;
+    max-width: none;
+    margin-right: var(--edit-extra);
+    background-color: var(--color-bg);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  }
+}

@@ -1,3 +1,4 @@
+import { phoneTableFieldProps } from "../../../shared/ui/phone-table-field.js";
 import { onCancelEdit } from "../../../shared/ui/text-entry.js";
 // ScaleTable renders the editable per-degree tuning table.
 // It is the main structured editor for scale entries, note names, key colours,
@@ -770,7 +771,7 @@ const ScaleTable = (props) => {
   };
 
   return (
-    <div class="scale-table-workspace">
+    <div class="scale-table-workspace" {...phoneTableFieldProps}>
       <div class="scale-table-toolbar">
         <button type="button" class="scale-table-toolbar__sort" onClick={sortDegreesAscending}>
           Sort Degrees Ascending

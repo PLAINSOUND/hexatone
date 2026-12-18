@@ -1,3 +1,4 @@
+import { phoneTableFieldProps } from "../shared/ui/phone-table-field.js";
 /**
  * Sequencer workspace coordinator.
  *
@@ -3696,7 +3697,7 @@ const Sequencer = ({
 
         <div
           ref={bindScrollPanel}
-          class="sequencer-scroll-panel"
+          class="sequencer-scroll-panel" {...phoneTableFieldProps}
           onScroll={rememberScrollPosition}
           onDragOver={(event) => {
             if (dragIdRef.current != null) updateSnapshotDragAutoscroll(event.clientY);

@@ -95,16 +95,6 @@ td.scale-name-col input {
     display: none !important;
   }
 
-  td.scale-frequency-col input.frequency-input:focus {
-    position: absolute;
-    right: 0;
-    top: 50%;
-    z-index: 6;
-    width: max(8.2em, 100%);
-    transform: translateY(-50%);
-    background: var(--color-bg);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  }
 }
 
 @media (hover: none), (pointer: coarse) {

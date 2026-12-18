@@ -3470,3 +3470,12 @@
     display: inline;
   }
 }
+
+@media (max-width: 480px) {
+  /* Match the scale editor without enlarging the surrounding event row. */
+  #sidebar .sequencer-events-grid input[type="text"].sequencer-event__input:focus {
+    font-size: 1rem;
+    min-height: 1.2rem;
+    line-height: 1.2;
+  }
+}
