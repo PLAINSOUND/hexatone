@@ -735,3 +735,127 @@ describe("mts_synth release with a failing port", () => {
     expect(output.send).not.toHaveBeenCalled();
   });
 });
+
+describe("mts_synth scheduled attacks", () => {
+  const realtimeSynth = (output, midiMapping = "MTS2") => create_mts_synth({
+    outputMode: { output, channel: 0, midiMapping, transportMode: "single_note_realtime",
+      velocity: 72, sysexType: 127, deviceId: 127, mapNumber: 0, anchorNote: 60 },
+    tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "t" },
+    legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+  });
+  const note = (synth, midi) =>
+    synth.makeHex({ x: midi, y: 0 }, (midi - 69) * 100, midi - 60, 0, 12, 0, 0, midi, 72, 0, 1);
+  const onCarrier = (output, carrier) => output.send.mock.calls
+    .filter(([bytes]) => (bytes[0] & 0xe0) === 0x80 && bytes[1] === carrier)
+    .map(([bytes, at]) => [bytes[0] & 0xf0, at]);
+
+  it("releases a stolen MTS2 carrier after its scheduled attack, then attacks the replacement", async () => {
+    const output = { send: vi.fn() };
+    const synth = await realtimeSynth(output);
+    const at = performance.now() + 30;
+    const hexes = Array.from({ length: 19 }, (_, i) => {
+      const hex = note(synth, 89 + i);
+      hex.noteOn(at);
+      return hex;
+    });
+    const stolen = hexes.find((hex, i) => i < 18 && hex.steps === hexes[18].steps);
+    expect(stolen).toBeDefined();
+    expect(onCarrier(output, stolen.steps)).toEqual([[0x90, at], [0x80, at + 0.5], [0x90, at + 1]]);
+    const tuning = output.send.mock.calls.filter(([bytes]) => bytes[0] === 0xf0 && bytes[7] === stolen.steps);
+    // The replacement's pitch arrives after the stolen release, before its attack.
+    expect(tuning.at(-1)[1]).toBe(at + 0.5);
+    hexes[18].retune(hexes[18].cents + 30, true); // a retune before its onset
+    const retuned = output.send.mock.calls.filter(([bytes]) => bytes[0] === 0xf0 && bytes[7] === stolen.steps);
+    expect(retuned.at(-1)[1]).toBe(at + 0.75);
+    stolen.noteOff(0);
+    hexes[18].noteOff(0);
+    expect(onCarrier(output, stolen.steps).at(-1)).toEqual([0x80, at + 2]);
+    expect(onCarrier(output, stolen.steps).filter(([status]) => status === 0x80)).toHaveLength(2);
+  });
+
+  it("drops the attack of a carrier stolen before it was sent", async () => {
+    const output = { send: vi.fn() };
+    const synth = await realtimeSynth(output);
+    const hexes = Array.from({ length: 19 }, (_, i) => note(synth, 89 + i));
+    const stolen = hexes.find((hex, i) => i < 18 && hex.steps === hexes[18].steps);
+    output.send.mockClear();
+    hexes.forEach((hex) => hex.noteOn());
+    expect(onCarrier(output, stolen.steps)).toEqual([[0x90, undefined]]);
+  });
+
+  it("retunes a scheduled attack before its onset instead of restarting it", async () => {
+    const output = { send: vi.fn() };
+    const synth = await realtimeSynth(output, "MTS1");
+    const hex = note(synth, 60);
+    const at = performance.now() + 30;
+    hex.noteOn(at);
+    output.send.mockClear();
+    hex.retune(hex.cents + 1200);
+    expect(output.send.mock.calls).toHaveLength(1);
+    const [[bytes, sentAt]] = output.send.mock.calls;
+    expect(bytes[0]).toBe(0xf0);
+    expect(sentAt).toBeUndefined(); // now, so it precedes the queued attack
+    hex.noteOff(0);
+    expect(onCarrier(output, hex.steps)).toEqual([[0x80, at + 1]]);
+  });
+
+  it("releases a stolen dynamic bulk carrier after its scheduled attack", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mts_synth({
+      outputMode: { output, channel: 0, midiMapping: "MTS_BULK", transportMode: "bulk_dynamic_map",
+        velocity: 72, sysexType: 126, deviceId: 127, mapNumber: 0, mapName: "t", anchorNote: 60 },
+      tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "t" },
+      legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+    });
+    const at = performance.now() + 30;
+    const hexes = Array.from({ length: 129 }, (_, i) => {
+      const hex = synth.makeHex({ x: i, y: 0 }, (i - 69) * 100, i - 60, 0, 12, 0, 0, i, 72, 0, 1);
+      hex.noteOn(at);
+      return hex;
+    });
+    const carrier = hexes[128].carrier;
+    expect(onCarrier(output, carrier)).toEqual([[0x90, at], [0x80, at + 0.5], [0x90, at + 1]]);
+    // The map retuning that carrier waits for the stolen release, before the new attack.
+    const dumps = output.send.mock.calls.filter(([bytes]) => bytes[0] === 0xf0 && bytes[4] === 0x01);
+    expect(dumps.at(-1)[1]).toBe(at + 0.75);
+  });
+});
+
+describe("mts_synth controller-state replay and the wheel owner", () => {
+  const replay = async (isFluidsynthMirror, state) => {
+    const output = { send: vi.fn() };
+    const synth = await create_mts_synth({
+      outputMode: { output, channel: 0, midiMapping: "MTS1", transportMode: "single_note_realtime",
+        velocity: 72, sysexType: 127, deviceId: 127, mapNumber: 0, anchorNote: 60, isFluidsynthMirror },
+      tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "t" },
+      legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+    });
+    output.send.mockClear();
+    synth.applyControllerState(state);
+    return output.send.mock.calls.filter(([bytes]) => (bytes[0] & 0xf0) === 0xe0);
+  };
+  it("sends the raw wheel only where the live wheel does", async () => {
+    expect(await replay(false, { pitchBend14: 12288, mtsRawWheel: true })).toHaveLength(1);
+    expect(await replay(false, { pitchBend14: 12288, mtsRawWheel: false })).toHaveLength(0);
+    expect(await replay(true, { pitchBend14: 12288, mtsRawWheel: true })).toHaveLength(0);
+  });
+});
+
+describe("mts_synth cleanup with a failing port", () => {
+  it("attempts every release and the panic messages when one send fails", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mts_synth({
+      outputMode: { output, channel: 0, midiMapping: "MTS1", transportMode: "single_note_realtime",
+        velocity: 72, sysexType: 127, deviceId: 127, mapNumber: 0, anchorNote: 60 },
+      tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "t" },
+      legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+    });
+    [0, 4, 7].forEach((step) => synth.makeHex({ x: step, y: 0 }, step * 100, step, 0, 12, 0, 0, 60 + step, 72, 0, 1).noteOn());
+    output.send.mockClear();
+    output.send.mockImplementationOnce(() => { throw new Error("port disconnected"); });
+    expect(() => synth.allSoundOff()).toThrow();
+    const sent = output.send.mock.calls.map(([bytes]) => bytes[0] === 0xb0 ? `cc${bytes[1]}` : bytes[0]);
+    expect(sent.filter((value) => value === 0x80)).toHaveLength(3); // the failed one was attempted too
+    expect(sent.filter((value) => typeof value === "string")).toEqual(["cc64", "cc66", "cc123", "cc120"]);
+  });
+});

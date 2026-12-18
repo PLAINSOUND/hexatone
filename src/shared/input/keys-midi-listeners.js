@@ -1261,10 +1261,10 @@ export function setupMidiInput() {
             // against the active target notes, so raw PB passthrough must stay OFF
             // for all outputs or the bend is applied twice.
             //
-            // Standard mode (!wheelToRecent): raw PB passes through to MIDI Out
-            // and the MPE manager channel; those notes are not also retuned
-            // (rawWheelOwnsMts). Built-in sounds, the FluidSynth mirror and bulk
-            // MTS are retuned directly. A Scala-interval wheel retunes MTS too.
+            // Standard mode (!wheelToRecent): raw PB passes through to MIDI Out;
+            // its MTS notes are not also retuned (rawWheelOwnsMts). Built-in
+            // sounds, MPE Output (per member channel), the FluidSynth mirror and
+            // bulk MTS are retuned directly. A Scala-interval wheel retunes MTS too.
             this._handleIncomingWheelBend(val14);
             if (!this.inputRuntime.wheelToRecent && !this.inputRuntime.bypassBend && !this._bendBypassWheelGlide) {
               // Standard mode: raw PB to all outputs (MTS included).

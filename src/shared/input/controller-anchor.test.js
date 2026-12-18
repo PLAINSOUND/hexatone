@@ -451,9 +451,10 @@ describe("loadAnchorSettingsUpdate", () => {
     expect(update.midiin_mpe_hi_ch).toBe(14);
     expect(update.midiin_mapping_target).toBe("scale");
     expect(update.midiin_scale_bend_range).toBe(96);
-    expect(update.mpe_mode).toBe("standard");
-    expect(update.mpe_pitchbend_range).toBe(96);
-    expect(update.mpe_pitchbend_range_manager).toBe(2);
+    // MPE Output settings belong to the output synth, not the input controller.
+    expect(update).not.toHaveProperty("mpe_mode");
+    expect(update).not.toHaveProperty("mpe_pitchbend_range");
+    expect(update).not.toHaveProperty("mpe_pitchbend_range_manager");
     expect(prefs.hakenaudio_x_glide_mode).toBe("pitch_bending");
     expect(prefs.hakenaudio_x_glide_shaping).toBe(100);
     expect(prefs.hakenaudio_pressure_velocity).toBe(64);

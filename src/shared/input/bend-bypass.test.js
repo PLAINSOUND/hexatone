@@ -159,10 +159,10 @@ it.each([
 });
 
 describe("MPE output and the wheel owner", () => {
-  it("retunes an MPE output voice for a per-note bend, never for the shared standard wheel", () => {
-    const hex = { cents: 6000, standardWheelPassthroughOnly: true, retune: vi.fn() };
-    writeInputBend(hex, 6100, { value14: 12000, standard: true });
-    expect(hex.retune).not.toHaveBeenCalled(); // raw bend on the manager channel owns it
+  it("retunes an MPE output voice for the standard wheel and for per-note bends", () => {
+    const hex = { cents: 6000, retune: vi.fn() };
+    writeInputBend(hex, 6050, { value14: 10000, standard: true }); // no manager-channel bend
+    expect(hex.retune).toHaveBeenLastCalledWith(6050, true);
     writeInputBend(hex, 6100, { value14: 12000 }); // Most Recent Note, LinnStrument X
     expect(hex.retune).toHaveBeenLastCalledWith(6100, true);
   });

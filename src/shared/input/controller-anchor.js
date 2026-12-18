@@ -435,10 +435,8 @@ export function loadAnchorSettingsUpdate(controller, settings = null) {
     update.midiin_mapping_target = "scale";
   }
 
-  for (const key of ["mpe_mode", "mpe_pitchbend_range", "mpe_pitchbend_range_manager"]) {
-    const modeDefault = getModeDefault(controller, modeKey, key);
-    if (modeDefault !== undefined) update[key] = modeDefault;
-  }
+  // MPE Output settings (mpe_mode, mpe_pitchbend_range, …) belong to the
+  // output synth, not to the input controller: connecting one never changes them.
 
   // Lumatone bypass layouts distribute pitches over MIDI channels 1–16. The
   // sequential input mapping must therefore interpret each channel directly

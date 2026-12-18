@@ -569,7 +569,6 @@ describe("composite_synth controller-state replay", () => {
       coords: { x: 0, y: 0 },
       cents: 0,
       note_played: 60,
-      standardWheelPassthroughOnly: true,
       retune: vi.fn(),
     };
     const mtsHex = {

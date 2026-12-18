@@ -57,6 +57,7 @@ export class VoicePool {
    *   slot        — allocated carrier note number
    *   stolenSlot  — carrier note of the killed voice (null if no steal)
    *   stolen      — coords of the killed voice (null if no steal)
+   *   stolenKey   — voice key of the killed voice (only on a steal)
    *   distance    — semitones between target and allocated carrier
    *   retrigger   — true if coords was already active
    */
@@ -162,6 +163,7 @@ export class VoicePool {
       slot: victimSlot,
       stolenSlot: victimSlot, // same number — it IS the carrier note for noteOff
       stolen: stolenCoords,
+      stolenKey, // the displaced voice, so its scheduled attack can be respected
       distance: bestDist,
       retrigger: false,
     };

@@ -128,7 +128,6 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
       velocity_played: hexes.find((h) => h.velocity_played != null)?.velocity_played,
       velocity: hexes.find((h) => h.velocity != null)?.velocity,
       _onVel: hexes.find((h) => h._onVel != null)?._onVel,
-      standardWheelPassthroughOnly: hexes.every((h) => h.standardWheelPassthroughOnly),
       supportsMpeTimbre: hexes.some((h) => h.supportsMpeTimbre),
       // Expose stolen coords from any child synth that had to evict a voice.
       // Keys.js uses this to redraw the displaced hex.
@@ -362,7 +361,6 @@ export const create_composite_synth = (synths, retiringSynths = new Set(), pitch
       standardWheelRetune(newCents, { skipMts = false } = {}) {
         this.cents = newCents;
         isolatedEach(hexes, (h) => {
-          if (h.standardWheelPassthroughOnly) return;
           if (skipMts && h.receivesRawWheel) return;
           if (h.standardWheelRetune) {
             h.standardWheelRetune(newCents);

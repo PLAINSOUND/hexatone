@@ -8,6 +8,7 @@
 import { sendRpn } from "../../midi/rpn.js";
 import { getOutputTransaction, outputAttackGroup } from "../../midi/output-transaction.js";
 import { createMonoRamp } from "./ramp.js";
+import { runOutputCleanup } from "../output-lifecycle.js";
 import { normaliseExpressionYCc } from "../../midi/expression-y-cc-options.js";
 
 const clamp7 = (v) => Math.max(0, Math.min(127, Math.round(Number(v) || 0)));
@@ -151,28 +152,31 @@ export function createMonoSynth({
       tx.finalizers.set(synth, () => update(tx.data.get(synth)));
     } else update(at);
   };
-  const releaseOwned = (immediate = false) => {
+  const releaseOwned = (immediate = false, at = immediate ? now() : ramp.boundary()) => {
     const tx = getOutputTransaction();
     tx?.finalizers.delete(synth);
     tx?.data.delete(synth);
-    const at = immediate ? now() : ramp.boundary();
     ramp.cancel();
     stack.forEach((h) => {
       h.release = true;
     });
     stack.length = 0;
-    if (carrier != null) send([0x80 + channel, carrier, 0], at);
+    // Forget the voice before sending: a failed send must not leave it owned.
+    const owned = carrier;
     active = null;
     carrier = null;
     transitionEnd = 0;
     lastExpression.clear();
+    if (owned != null) send([0x80 + channel, owned, 0], at);
     return at;
   };
   const panic = () => {
-    const at = releaseOwned();
-    send([0xb0 + channel, 64, 0], at);
-    send([0xb0 + channel, 120, 0], at);
-    send([0xd0 + channel, 0], at);
+    const at = ramp.boundary();
+    runOutputCleanup([
+      () => releaseOwned(false, at),
+      ...[[0xb0 + channel, 64, 0], [0xb0 + channel, 120, 0], [0xd0 + channel, 0]]
+        .map((bytes) => () => send(bytes, at)),
+    ]);
   };
   if (range > 0) sendRpn(output, channel, 0, 0, range);
   // A 0 range sends no bend, so a bend an earlier Mono output left on this
@@ -268,15 +272,18 @@ export function createMonoSynth({
     allSoundOff: panic,
     releaseAll: releaseOwned,
     shutdown({ disconnected = false } = {}) {
-      if (disconnected) {
-        const time = now();
-        for (const [note, at] of pendingReleases) if (at > time) output?.send([0x80 + channel, note, 0]);
-        pendingReleases.clear();
-      }
-      // Normal replacement must not reset another sender's shared channel.
-      releaseOwned(disconnected);
-      stopped = true;
-      ramp.dispose();
+      const time = now();
+      const pending = disconnected ? [...pendingReleases] : [];
+      if (disconnected) pendingReleases.clear();
+      runOutputCleanup([
+        ...pending.map(([note, at]) => () => { if (at > time) output?.send([0x80 + channel, note, 0]); }),
+        // Normal replacement must not reset another sender's shared channel.
+        () => releaseOwned(disconnected),
+        () => {
+          stopped = true;
+          ramp.dispose();
+        },
+      ]);
     },
   };
   return synth;

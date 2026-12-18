@@ -23,7 +23,7 @@
 
 import { getOutputTransaction } from "../../midi/output-transaction.js";
 import { allowsPerformanceCC } from "../../midi/performance-cc-policy.js";
-import { silentOutputHex } from "../output-lifecycle.js";
+import { runOutputCleanup, silentOutputHex } from "../output-lifecycle.js";
 
 import { VoicePool } from "../../polyphony/voice-pool-oldest.js";
 import { scalaToCents } from "../../tuning/parse-scale.js";
@@ -108,10 +108,11 @@ function forgetMpeNote(midiOutput, channel0, note) {
 function releasePersistedMpeNotes(midiOutput) {
   if (!midiOutput) return;
   const notesByChannel = readPersistedMpeNotes(midiOutput);
-  for (const [channel, note] of Object.entries(notesByChannel)) {
-    midiOutput.send([0x80 + Number(channel), note, 0]);
-  }
-  writePersistedMpeNotes(midiOutput, {});
+  runOutputCleanup([
+    ...Object.entries(notesByChannel).map(([channel, note]) =>
+      () => midiOutput.send([0x80 + Number(channel), note, 0])),
+    () => writePersistedMpeNotes(midiOutput, {}),
+  ]);
 }
 
 function calculateFreqAtCentralDegree(fundamental, reference_degree, center_degree, scale) {
@@ -169,13 +170,15 @@ function sendBend(midi_output, channel0, bend, timestamp) {
   else midi_output.send(message);
 }
 
-function sendMpePlusLsb(midi_output, channel0, value) {
-  midi_output.send([0xb0 + channel0, 87, value & 0x7f]);
+function sendMpePlusLsb(midi_output, channel0, value, timestamp) {
+  const message = [0xb0 + channel0, 87, value & 0x7f];
+  if (Number.isFinite(Number(timestamp))) midi_output.send(message, Number(timestamp));
+  else midi_output.send(message);
 }
 
-function sendBend21(midi_output, channel0, bend21) {
-  sendMpePlusLsb(midi_output, channel0, bend21 & 0x7f);
-  sendBend(midi_output, channel0, (bend21 >> 7) & 0x3fff);
+function sendBend21(midi_output, channel0, bend21, timestamp) {
+  sendMpePlusLsb(midi_output, channel0, bend21 & 0x7f, timestamp);
+  sendBend(midi_output, channel0, (bend21 >> 7) & 0x3fff, timestamp);
 }
 
 function traceMpePitchbend(channel, note, value) {
@@ -191,7 +194,7 @@ function createMpePlusPitchBendScheduler(midi_output) {
   const send = (hex, value) => {
     if (!hex.release) {
       const c = hex.channel - 1;
-      sendBend21(midi_output, c, value);
+      sendBend21(midi_output, c, value, hex._channelFreeAt?.());
       hex._lastSentBend21 = value;
       hex._lastSentBend = (value >> 7) & 0x3fff;
       traceMpePitchbend(hex.channel, hex.note, value);
@@ -227,19 +230,15 @@ function sendMpePanic(
   { lastNotesByChannel = [], resetExpression = false } = {},
 ) {
   if (!midi_output) return;
-  // Some MPE receivers do not treat channel-mode CC120/123 as a complete
-  // zone clear. Release the exact voices retained from this page (or a crashed
-  // predecessor) before sending the standard channel-mode fallback.
-  releasePersistedMpeNotes(midi_output);
+  const messages = [];
   for (const { channel0, note } of lastNotesByChannel) {
     if (!Number.isInteger(channel0) || !Number.isInteger(note)) continue;
-    midi_output.send([0x80 + channel0, Math.max(0, Math.min(127, note)), 0]);
+    messages.push([0x80 + channel0, Math.max(0, Math.min(127, note)), 0]);
   }
   if (resetExpression) {
     for (const channel of voiceIds) {
       const channel0 = channel - 1;
-      midi_output.send([0xb0 + channel0, 74, 0]);
-      midi_output.send([0xd0 + channel0, 0]);
+      messages.push([0xb0 + channel0, 74, 0], [0xd0 + channel0, 0]);
     }
   }
   const channels = new Set([
@@ -247,9 +246,16 @@ function sendMpePanic(
     ...voiceIds.map((channel) => channel - 1),
   ]);
   for (const channel0 of channels) {
-    midi_output.send([0xb0 + channel0, 123, 0]); // All Notes Off
-    midi_output.send([0xb0 + channel0, 120, 0]); // All Sound Off
+    messages.push([0xb0 + channel0, 123, 0], [0xb0 + channel0, 120, 0]); // All Notes/Sound Off
   }
+  // Some MPE receivers do not treat channel-mode CC120/123 as a complete
+  // zone clear. Release the exact voices retained from this page (or a crashed
+  // predecessor) before sending the standard channel-mode fallback. Every
+  // message is attempted even if one fails; the failures are reported together.
+  runOutputCleanup([
+    () => releasePersistedMpeNotes(midi_output),
+    ...messages.map((message) => () => midi_output.send(message)),
+  ]);
 }
 
 export const create_mpe_synth = async (
@@ -334,11 +340,13 @@ export const create_mpe_synth = async (
   const autoMpeYzScheduler = createAutoMpeYzScheduler(midi_output);
   let mpePlusPitchBendDefault = mpePlusPitchBendEnabled === true;
   let autoGenerateMpeYzDefault = autoGenerateMpeYzEnabled === true;
-  const releaseAllVoices = () => {
-    for (const hex of [...activeHexes]) hex.noteOff(0);
-    mpePlusPitchBendScheduler.clear();
-    for (const channel of voiceIds) autoMpeYzScheduler.reset(channel);
-  };
+  // Every voice and step is attempted even if one send fails (a disconnected
+  // port); the failures are then reported together.
+  const releaseAllVoices = () => runOutputCleanup([
+    ...[...activeHexes].map((hex) => () => hex.noteOff(0)),
+    () => mpePlusPitchBendScheduler.clear(),
+    ...voiceIds.map((channel) => () => autoMpeYzScheduler.reset(channel)),
+  ]);
 
   return {
     family: "mpe",
@@ -398,15 +406,17 @@ export const create_mpe_synth = async (
       // Invalidate worker/timer generations first, then discard Web MIDI data
       // already queued with future timestamps. PANIC deliberately owns the
       // whole configured output at this point.
-      autoMpeYzScheduler.clear();
-      midi_output.clear?.();
-      sendMpePanic(midi_output, masterCh, voiceIds, {
-        lastNotesByChannel: voiceIds.map((channel) => ({
-          channel0: channel - 1,
-          note: pool.getLastNote(channel),
-        })),
-        resetExpression: true,
-      });
+      runOutputCleanup([
+        () => autoMpeYzScheduler.clear(),
+        () => midi_output.clear?.(),
+        () => sendMpePanic(midi_output, masterCh, voiceIds, {
+          lastNotesByChannel: voiceIds.map((channel) => ({
+            channel0: channel - 1,
+            note: pool.getLastNote(channel),
+          })),
+          resetExpression: true,
+        }),
+      ]);
     },
 
     applyControllerState: (state = {}, { eaganModwheelBrightness = false } = {}) => {
@@ -424,9 +434,8 @@ export const create_mpe_synth = async (
       if (state.channelPressure != null) {
         midi_output.send([0xd0 + masterCh, Math.max(0, Math.min(127, state.channelPressure))]);
       }
-      if (state.pitchBend14 != null) {
-        sendBend(midi_output, masterCh, Math.max(0, Math.min(16383, state.pitchBend14)));
-      }
+      // The pitch wheel bends each MPE note on its own channel, never the
+      // manager channel: receivers that ignore a manager bend still follow it.
     },
 
     releaseAll: releaseAllVoices,
@@ -435,28 +444,32 @@ export const create_mpe_synth = async (
       if (shuttingDown) return;
       // Permission shutdown clears the port's future queue first. Its pending
       // attacks no longer exist, so release owned notes immediately as well.
-      if (disconnected) {
+      const voices = [...activeHexes];
+      runOutputCleanup([
         // A timestamped Note Off may already have removed its hex from the
         // active set. Clearing the port queue cancels that release too.
-        for (const channel of voiceIds) {
+        ...(disconnected ? voiceIds.map((channel) => () => {
           const note = pool.getLastNote(channel);
           if (pool.getChannelState(channel) === "RELEASING" && note != null) {
             midi_output.send([0x80 + channel - 1, note, 0]);
           }
-        }
-        for (const hex of activeHexes) hex._noteOnTimestamp = null;
-      }
-      for (const hex of [...activeHexes]) hex.noteOff(0);
-      shuttingDown = true;
-      for (const timerId of deferredTimers) clearTimeout(timerId);
-      deferredTimers.clear();
-      mpePlusPitchBendScheduler.clear();
-      for (const channel of voiceIds) {
-        const channel0 = channel - 1;
-        midi_output.send([0xb0 + channel0, 74, 0]);
-        midi_output.send([0xd0 + channel0, 0]);
-      }
-      autoMpeYzScheduler.shutdown();
+        }) : []),
+        () => { if (disconnected) for (const hex of voices) hex._noteOnTimestamp = null; },
+        ...voices.map((hex) => () => hex.noteOff(0)),
+        // Timers and schedulers stop even when a send above failed.
+        () => {
+          shuttingDown = true;
+          for (const timerId of deferredTimers) clearTimeout(timerId);
+          deferredTimers.clear();
+        },
+        () => mpePlusPitchBendScheduler.clear(),
+        ...voiceIds.map((channel) => () => {
+          const channel0 = channel - 1;
+          midi_output.send([0xb0 + channel0, 74, 0]);
+          midi_output.send([0xd0 + channel0, 0]);
+        }),
+        () => autoMpeYzScheduler.shutdown(),
+      ]);
     },
 
     setMpePlusPitchBendEnabled: (enabled) => {
@@ -470,6 +483,19 @@ export const create_mpe_synth = async (
     },
   };
 };
+
+// When each member channel is free for a new voice: the time its last Note
+// Off is scheduled for. A voice released ahead of its scheduled attack stays
+// the channel's owner until then, through the pool's RELEASING state.
+const channelBusyUntil = new WeakMap();
+function markChannelBusy(pool, channel, at) {
+  if (!channelBusyUntil.has(pool)) channelBusyUntil.set(pool, new Map());
+  const busy = channelBusyUntil.get(pool);
+  busy.set(channel, Math.max(busy.get(channel) ?? 0, at));
+}
+function channelFreeTimestamp(pool, channel) {
+  return channelBusyUntil.get(pool)?.get(channel) ?? null;
+}
 
 function MpeHex(
   coords,
@@ -494,7 +520,6 @@ function MpeHex(
 ) {
   this.coords = coords;
   this.cents = cents;
-  this.standardWheelPassthroughOnly = true;
   this.supportsMpeTimbre = true;
   this.steps = steps;
   this.center_degree = center_degree;
@@ -543,6 +568,9 @@ function MpeHex(
 
   this.channel = slot; // 1-based
   this.allocationToken = allocationToken;
+  // A previous voice whose release is still scheduled owns the channel until it.
+  const busyUntil = channelFreeTimestamp(pool, slot);
+  if (busyUntil != null && busyUntil > performance.now()) this._channelFreeTimestamp = busyUntil;
   this._stolenCoords = stolen;
   this._stolenVoiceKey = stolenVoiceKey;
 
@@ -573,6 +601,9 @@ function MpeHex(
       if (at == null) midi_output.send(message);
       else midi_output.send(message, at);
       forgetMpeNote(midi_output, stolenSlot - 1, stolenNote);
+      // The channel is this voice's only after that release: its bend and
+      // attack wait for it, so the stolen attack never sounds with this bend.
+      if (at != null) this._channelFreeTimestamp = Math.max(this._channelFreeTimestamp ?? 0, at);
     }
   }
   // RELEASING reuse: tail already decaying — no message needed,
@@ -582,7 +613,7 @@ function MpeHex(
   if (this.mpePlusPitchBendEnabled) {
     this._sendMpePlusPitchBend(this.bend21, { immediate: true });
   } else {
-    sendBend(midi_output, c, this.bend);
+    sendBend(midi_output, c, this.bend, this._channelFreeAt());
     this._lastSentBend = this.bend;
     traceMidiOutput("mpePitchbendOut", {
       family: "mpe",
@@ -604,7 +635,9 @@ MpeHex.prototype.noteOn = function (timestamp) {
   // A voice stolen before its deferred attack never sounds on its old channel.
   if (this.pool?.owns && !this._ownsVoiceChannel()) return;
   const c = this.channel - 1;
-  const at = Number.isFinite(Number(timestamp)) ? Number(timestamp) : undefined;
+  const requested = Number.isFinite(Number(timestamp)) ? Number(timestamp) : undefined;
+  const freeAt = this._channelFreeAt();
+  const at = freeAt == null ? requested : Math.max(requested ?? 0, freeAt);
   const message = [0x90 + c, this.note, this.velocity];
   if (at == null) this.midi_output.send(message);
   else this.midi_output.send(message, at);
@@ -649,6 +682,15 @@ MpeHex.prototype._pendingOnsetGuard = function () {
   return this._noteOnTimestamp != null && this._noteOnTimestamp > now
     ? this._noteOnTimestamp + 0.5
     : null;
+};
+
+// A voice that stole a channel whose attack is still scheduled sends on it
+// only after that voice's release, which lands just after the stolen attack.
+MpeHex.prototype._channelFreeAt = function () {
+  if (this._channelFreeTimestamp == null) return undefined;
+  const now =
+    typeof globalThis.performance?.now === "function" ? globalThis.performance.now() : Infinity;
+  return this._channelFreeTimestamp > now ? this._channelFreeTimestamp : undefined;
 };
 
 MpeHex.prototype._ownsVoiceChannel = function () {
@@ -757,6 +799,7 @@ MpeHex.prototype.noteOff = function (release_velocity, timestamp) {
     if (at == null) this.midi_output.send(message);
     else this.midi_output.send(message, at);
   } catch (error) { sendError = error; }
+  if (at != null && at > performance.now()) markChannelBusy(this.pool, this.channel, at);
   forgetMpeNote(this.midi_output, c, this.note);
   traceMidiOutput("mpeNoteOff", {
     family: "mpe",
@@ -840,7 +883,7 @@ MpeHex.prototype.retune = function (newCents, bendOnly = false) {
     // Not attacked yet: noteOn will send the new carrier. Attack scheduled
     // in the future: move it just after that attack, never before it.
     const attacked = this._noteOnSent;
-    const at = attacked ? this._pendingOnsetGuard() : null;
+    const at = attacked ? this._pendingOnsetGuard() : this._channelFreeAt() ?? null;
     const send = message => (at == null ? this.midi_output.send(message) : this.midi_output.send(message, at));
     if (attacked) {
       send([0x80 + c, this.note, this.velocity]);
@@ -895,7 +938,7 @@ MpeHex.prototype.retune = function (newCents, bendOnly = false) {
         this._sendMpePlusPitchBend(this.bend21);
       }
     } else if (this._lastSentBend !== this.bend) {
-      sendBend(this.midi_output, c, this.bend);
+      sendBend(this.midi_output, c, this.bend, this._channelFreeAt());
       this._lastSentBend = this.bend;
       traceMidiOutput("mpePitchbendOut", {
         family: "mpe",

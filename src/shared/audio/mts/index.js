@@ -9,6 +9,7 @@ import { traceMidiOutput } from "../../../debug/midi-jitter.js";
 import { sendRpn } from "../../midi/rpn.js";
 import { allowsPerformanceCC } from "../../midi/performance-cc-policy.js";
 import { getOutputTransaction } from "../../midi/output-transaction.js";
+import { runOutputCleanup } from "../output-lifecycle.js";
 function safeSend(midi_output, bytes) {
   if (!midi_output || typeof midi_output.send !== "function") return;
   midi_output.send(bytes);
@@ -108,9 +109,8 @@ export const create_mts_synth = async ({
   // the port's queue, so it sends them again at once.
   const pendingReleases = new Map();
   let closed = false;
-  const releaseOwnedNotes = () => {
-    for (const hex of [...activeHexes]) hex.noteOff(0);
-  };
+  // Every voice is attempted even if one send fails; failures are reported together.
+  const releaseOwnedNotes = () => runOutputCleanup([...activeHexes].map((hex) => () => hex.noteOff(0)));
 
   return {
     family: "mts",
@@ -230,13 +230,12 @@ export const create_mts_synth = async ({
 
     allSoundOff: () => {
       if (!midi_output || channel == null || channel < 0) return;
-      releaseOwnedNotes();
       // CC123 alone can retain pedal-held voices. Panic must also silence
       // voices whose host records were lost, on this backend's channel only.
-      safeSend(midi_output, [0xb0 + channel, 64, 0]);
-      safeSend(midi_output, [0xb0 + channel, 66, 0]);
-      safeSend(midi_output, [0xb0 + channel, 123, 0]);
-      safeSend(midi_output, [0xb0 + channel, 120, 0]);
+      runOutputCleanup([
+        releaseOwnedNotes,
+        ...[64, 66, 123, 120].map((cc) => () => safeSend(midi_output, [0xb0 + channel, cc, 0])),
+      ]);
     },
 
     applyControllerState: (state = {}) => {
@@ -253,7 +252,9 @@ export const create_mts_synth = async ({
       if (state.channelPressure != null) {
         safeSend(midi_output, [0xd0 + channel, Math.max(0, Math.min(127, state.channelPressure))]);
       }
-      if (state.pitchBend14 != null) {
+      // Same owner rule as the live wheel: the FluidSynth mirror and an
+      // interval wheel are retuned per note, never bent by the raw wheel.
+      if (state.pitchBend14 != null && !isFluidsynthMirror && state.mtsRawWheel !== false) {
         const bend = Math.max(0, Math.min(16383, state.pitchBend14));
         safeSend(midi_output, [0xe0 + channel, bend & 0x7f, (bend >> 7) & 0x7f]);
       }
@@ -265,16 +266,20 @@ export const create_mts_synth = async ({
       closed = true;
       // No map may follow shutdown: it could overwrite the next output's tuning.
       dynamicTransport?.dispose();
-      if (disconnected) {
-        const time = performance.now();
-        for (const [carrier, at] of pendingReleases) {
+      const time = performance.now();
+      const pending = disconnected ? [...pendingReleases] : [];
+      runOutputCleanup([
+        ...pending.map(([carrier, at]) => () => {
           if (at > time) safeSend(midi_output, [0x80 + channel, carrier, 0]);
-        }
-        pendingReleases.clear();
-        // Attacks queued for later are gone too: release them now.
-        for (const hex of activeHexes) hex._queuedAttackAt = null;
-      }
-      releaseOwnedNotes();
+        }),
+        () => {
+          if (!disconnected) return;
+          pendingReleases.clear();
+          // Attacks queued for later are gone too: release them now.
+          for (const hex of activeHexes) hex._queuedAttackAt = null;
+        },
+        releaseOwnedNotes,
+      ]);
     },
   };
 };
@@ -293,6 +298,13 @@ const MTS_BULK_GUARD_MS = 0;
 // outside MIDI notes 0–127 clamp to the ends of the range (never wrap).
 function realtimeTuning(refCents) {
   return centsToMTS(refCents * 0.01 + 60, 0);
+}
+
+// A scheduled attack that has not sounded yet: a release or a steal of its
+// carrier must come after it, never before (MIDI cannot unsend it).
+function pendingAttackAt(hex) {
+  const at = hex?._queuedAttackAt;
+  return at != null && at > performance.now() ? at : null;
 }
 
 function MidiHex(
@@ -362,13 +374,25 @@ function MidiHex(
       const {
         slot,
         stolen,
+        stolenKey,
         distance: _distance,
         retrigger: _retrigger,
       } = pool.noteOn(coords, targetMIDIFloat, this);
 
-      // If voice was stolen, send noteOff on that slot
+      // A stolen voice releases its carrier. One whose attack was never sent
+      // needs no release (its noteOn is dropped); one still scheduled releases
+      // just after it, and this voice's tuning and attack follow that release.
       if (stolen !== null) {
-        midi_output.send([128 + channel, slot, velocity]);
+        const victim = stolenKey instanceof MidiHex ? stolenKey : null;
+        if (!victim || victim._attacked) {
+          const victimAt = pendingAttackAt(victim);
+          const message = [128 + channel, slot, velocity];
+          if (victimAt == null) midi_output.send(message);
+          else {
+            midi_output.send(message, victimAt + 0.5);
+            this._attackGuardAt = victimAt + 1;
+          }
+        }
       }
 
       // Carrier slot, then the target pitch in the shared MTS encoding.
@@ -412,12 +436,30 @@ function MidiHex(
 }
 
 MidiHex.prototype.noteOn = function (timestamp) {
+  // A voice stolen before its attack never sounds: its carrier is not its own.
+  if (this._pool && !this._pool.ownsVoice(this._poolSlot, this)) {
+    this._queuedAttackAt = null;
+    return;
+  }
   this._attacked = true;
   this._lastSentMts = this.mts.join(",");
+  const requested = Number.isFinite(Number(timestamp)) ? Number(timestamp) : null;
+  const guard = this._attackGuardAt != null && this._attackGuardAt > performance.now()
+    ? this._attackGuardAt : null;
+  const at = guard == null ? requested : Math.max(requested ?? 0, guard);
+  this._queuedAttackAt = at;
+  const send = (message, when = at) => {
+    if (when == null) this.midi_output.send(message);
+    else this.midi_output.send(message, when);
+  };
+  // The tuning always precedes the attack. It goes now, or just after a
+  // stolen voice's release when one is pending on this carrier; a later
+  // retune before the onset (_pendingTuningAt) still lands before the attack.
+  const tuningAt = guard == null ? null : guard - 0.5;
   if (this.mts.length > 0) {
     // F0 <rt> <device_id> 08 02 00 01 <slot> <note> <fine_msb> <fine_lsb> F7
     // rt: single-note real-time MUST always be 0x7F (not affected by sysex_type setting)
-    this.midi_output.send([
+    send([
       0xf0,
       127,
       this.sysex_dev_id,
@@ -430,7 +472,7 @@ MidiHex.prototype.noteOn = function (timestamp) {
       this.mts[2],
       this.mts[3],
       0xf7,
-    ]);
+    ], tuningAt);
     traceMidiOutput("mtsRetuneOut", {
       family: "mts",
       channel: this.channel,
@@ -438,9 +480,7 @@ MidiHex.prototype.noteOn = function (timestamp) {
       carrier: this.mts[0],
     });
   }
-  const message = [144 + this.channel, this.steps, this.velocity];
-  if (Number.isFinite(Number(timestamp))) this.midi_output.send(message, Number(timestamp));
-  else this.midi_output.send(message);
+  send([144 + this.channel, this.steps, this.velocity]);
   traceMidiOutput("mtsNoteOn", {
     family: "mts",
     channel: this.channel,
@@ -559,6 +599,12 @@ MidiHex.prototype.retune = function (newCents, bendOnly = false) {
     this._updateKeymap();
     return;
   }
+  // A scheduled attack has not sounded: retune it before its onset, never restart it.
+  if (pendingAttackAt(this) != null) {
+    this._sendMtsTuning(newCents, this._pendingTuningAt());
+    this._updateKeymap();
+    return;
+  }
 
   // Bends (controller glides, wheel) never rearticulate, however far they go.
   if (!bendOnly && delta >= MTS_JUMP_THRESHOLD_CENTS) {
@@ -600,8 +646,15 @@ MidiHex.prototype.sequenceRetune = function (newCents) {
     this._updateKeymap();
     return;
   }
-  this._sendMtsTuning(this.cents);
+  this._sendMtsTuning(this.cents, pendingAttackAt(this) == null ? null : this._pendingTuningAt());
   this._updateKeymap();
+};
+
+// A retune before a scheduled onset: now, or after a pending stolen voice's
+// release but before this attack (its first tuning goes at guard - 0.5).
+MidiHex.prototype._pendingTuningAt = function () {
+  const guard = this._attackGuardAt;
+  return guard != null && guard > performance.now() ? guard - 0.25 : null;
 };
 
 /**
@@ -614,7 +667,7 @@ MidiHex.prototype._encodeMtsTuning = function (cents) {
   this.mts.splice(1, 3, ...realtimeTuning(cents + ref_offset));
 };
 
-MidiHex.prototype._sendMtsTuning = function (cents) {
+MidiHex.prototype._sendMtsTuning = function (cents, timestamp = null) {
   if (this.release) return;
   this._encodeMtsTuning(cents);
 
@@ -623,7 +676,7 @@ MidiHex.prototype._sendMtsTuning = function (cents) {
   this._lastSentMts = encoded;
 
   // Send real-time single-note tuning message
-  this.midi_output.send([
+  const message = [
     0xf0,
     127,
     this.sysex_dev_id,
@@ -636,7 +689,9 @@ MidiHex.prototype._sendMtsTuning = function (cents) {
     this.mts[2],
     this.mts[3],
     0xf7,
-  ]);
+  ];
+  if (timestamp == null) this.midi_output.send(message);
+  else this.midi_output.send(message, timestamp);
   traceMidiOutput("mtsRetuneOut", {
     family: "mts",
     channel: this.channel,
@@ -689,7 +744,7 @@ function createBulkDynamicTransport({
     _retunePending = null;
   };
 
-  const sendBulkDump = () => {
+  const sendBulkDump = (at = null) => {
     if (disposed) return;
     const protectedEntries = getProtectedEntries ? getProtectedEntries() : [];
     const entriesForDump = currentEntries.map((entry) => [...entry]);
@@ -704,7 +759,9 @@ function createBulkDynamicTransport({
       liveConfig?.name ?? name,
       entriesForDump,
     );
-    midi_output.send([0xf0, ...dump, 0xf7]);
+    const message = [0xf0, ...dump, 0xf7];
+    if (at == null) midi_output.send(message);
+    else midi_output.send(message, at);
     traceMidiOutput("mtsBulkDumpOut", {
       family: "mts_bulk",
       channel,
@@ -734,7 +791,9 @@ function createBulkDynamicTransport({
     batch = null;
     if (!attacks || disposed) return;
     cancelRetune();
-    sendBulkDump();
+    // A replacement waits for its stolen carrier's scheduled attack and release.
+    const dumpAts = attacks.map((attack) => attack.dumpAt).filter((at) => at != null);
+    sendBulkDump(dumpAts.length ? Math.max(...dumpAts) : null);
     attacks.forEach(sendAttack);
   };
 
@@ -759,7 +818,7 @@ function createBulkDynamicTransport({
         transaction.finalizers.set(batchKey, flushBatch);
         return;
       }
-      sendBulkDump();
+      sendBulkDump(attack.dumpAt ?? null);
       sendAttack(attack);
     },
     noteOff({ carrier, velocity: noteVelocity, timestamp }) {
@@ -825,6 +884,7 @@ function buildDynamicBulkAllocation({
     idealNote,
     stolenSlot: allocation.stolenSlot,
     stolen: allocation.stolen,
+    stolenKey: allocation.stolenKey ?? null,
   };
 }
 
@@ -880,15 +940,29 @@ DynamicBulkHex.prototype.noteOn = function (timestamp) {
 
     this.carrier = allocation.carrier;
     this.mts = [allocation.carrier, ...allocation.triplet];
+    let at = timestamp;
+    let dumpAt = null;
     if (allocation.stolenSlot !== null) {
-      this.transport.noteOff({ carrier: allocation.stolenSlot, velocity: this.velocity });
+      // A stolen voice still to sound releases after its attack, and this
+      // attack follows that release on the shared carrier.
+      const victimAt = pendingAttackAt(allocation.stolenKey);
+      this.transport.noteOff({ carrier: allocation.stolenSlot, velocity: this.velocity,
+        timestamp: victimAt == null ? undefined : victimAt + 0.5 });
+      if (victimAt != null) {
+        const requested = Number.isFinite(Number(timestamp)) ? Number(timestamp) : 0;
+        at = Math.max(requested, victimAt + 1);
+        // The map retuning the carrier follows the stolen release, before this attack.
+        dumpAt = victimAt + 0.75;
+        this._queuedAttackAt = at;
+      }
     }
     this.transport.noteOn({
       coords: this.coords,
       carrier: allocation.carrier,
       triplet: allocation.triplet,
       velocity: this.velocity,
-      timestamp,
+      timestamp: at,
+      dumpAt,
     });
   }
 };

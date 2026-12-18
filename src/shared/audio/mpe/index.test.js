@@ -469,12 +469,16 @@ describe("mpe_synth first-note ordering", () => {
       [72, 70, 69, 64, 60].map((midicents) => ({ midicents })),
       { legato: true },
     );
+    // The next cue comes after the first chord has sounded.
+    const later = performance.now() + 1000;
+    const clock = vi.spyOn(performance, "now").mockReturnValue(later);
     midi_output.send.mockClear();
     runtime._snapshotHexes = playSnapshot(
       runtime,
       [72, 62, 58, 48, 45, 38, 33].map((midicents) => ({ midicents })),
       { legato: true },
     );
+    clock.mockRestore();
 
     expect(new Set(runtime._snapshotHexes.map((hex) => hex.channel)).size).toBe(7);
     const noteOns = midi_output.send.mock.calls.filter(([message]) => (message[0] & 0xf0) === 0x90);
@@ -537,7 +541,7 @@ describe("mpe_synth first-note ordering", () => {
 });
 
 describe("mpe_synth controller-state replay", () => {
-  it("replays saved CC, channel pressure, and pitch bend on the manager channel", async () => {
+  it("replays saved CC and channel pressure on the manager channel, never the pitch wheel", async () => {
     const midi_output = { send: vi.fn() };
 
     const synth = await create_mpe_synth(
@@ -566,10 +570,11 @@ describe("mpe_synth controller-state replay", () => {
     });
 
     expect(midi_output.send).toHaveBeenCalledWith([0xb0, 1, 88]);
-    expect(midi_output.send).toHaveBeenCalledTimes(4);
+    expect(midi_output.send).toHaveBeenCalledTimes(3);
     expect(midi_output.send).toHaveBeenCalledWith([0xb0, 64, 127]);
     expect(midi_output.send).toHaveBeenCalledWith([0xd0, 31]);
-    expect(midi_output.send).toHaveBeenCalledWith([0xe0, 9000 & 0x7f, (9000 >> 7) & 0x7f]);
+    // The wheel bends each note on its member channel instead.
+    expect(midi_output.send.mock.calls.some(([bytes]) => (bytes[0] & 0xf0) === 0xe0)).toBe(false);
   });
 });
 
@@ -1228,5 +1233,102 @@ describe("MPE release with a failing port", () => {
     expect(second.channel).toBe(first.channel); // the only member channel is free again
     expect(second._stolenCoords ?? null).toBeNull();
     synth.shutdown();
+  });
+});
+
+describe("MPE steal of a scheduled voice and pitch", () => {
+  it("sends the replacement's bend and attack only after the stolen voice's release", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 2, 440, 0, 0, 60, scale12, "standard", 48);
+    const at = performance.now() + 30;
+    const first = synth.makeHex({ x: 0, y: 0 }, 30, 0, 0, 12, -100, 100, 60, 80);
+    first.noteOn(at);
+    output.send.mockClear();
+    const second = synth.makeHex({ x: 1, y: 0 }, 470, 4, 0, 12, 400, 500, 64, 80);
+    second.retune(480, true); // a pre-bend before its attack
+    second.noteOn(at);
+    second.retune(490, true); // a bend after the attack is scheduled
+    const c = second.channel - 1;
+    expect(second.channel).toBe(first.channel);
+    const onChannel = output.send.mock.calls.filter(([bytes]) => (bytes[0] & 0x0f) === c);
+    const release = onChannel.findIndex(([bytes]) => (bytes[0] & 0xf0) === 0x80);
+    expect(onChannel[release][1]).toBe(at + 0.5);
+    for (const [bytes, sentAt] of onChannel.slice(release + 1)) {
+      expect([bytes[0] & 0xf0, sentAt]).toEqual([bytes[0] & 0xf0, at + 0.5]);
+    }
+    expect(onChannel.slice(0, release)).toEqual([]); // nothing reaches the stolen attack
+    expect(onChannel.some(([bytes]) => (bytes[0] & 0xf0) === 0x90)).toBe(true);
+    synth.shutdown();
+  });
+});
+
+describe("MPE shutdown with a failing port", () => {
+  it("releases every voice and stops its timers even when one send fails", async () => {
+    vi.useFakeTimers();
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12, "standard", 48);
+    const hexes = [0, 4, 7].map((step) => {
+      const hex = synth.makeHex({ x: step, y: 0 }, step * 100, step, 0, 12, 0, 0, 60 + step, 80);
+      hex.noteOn();
+      return hex;
+    });
+    output.send.mockClear();
+    output.send.mockImplementationOnce(() => { throw new Error("port disconnected"); });
+    expect(() => synth.shutdown()).toThrow();
+    expect(hexes.every((hex) => hex.release)).toBe(true);
+    expect(output.send.mock.calls.filter(([bytes]) => (bytes[0] & 0xf0) === 0x80)).toHaveLength(3);
+    output.send.mockClear();
+    vi.advanceTimersByTime(2000);
+    expect(output.send).not.toHaveBeenCalled(); // deferred bend resets were cancelled
+    vi.useRealTimers();
+  });
+});
+
+describe("MPE output and the standard pitch wheel", () => {
+  it("bends a held note on its member channel through the composite wheel path", async () => {
+    const { create_composite_synth } = await import("../composite/index.js");
+    const output = { send: vi.fn() };
+    const mpe = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12, "standard", 48);
+    const hex = create_composite_synth([mpe]).makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80);
+    hex.noteOn();
+    output.send.mockClear();
+    hex.standardWheelRetune(200); // the wheel two semitones up
+    const bends = output.send.mock.calls.filter(([bytes]) => (bytes[0] & 0xf0) === 0xe0);
+    expect(bends).toHaveLength(1);
+    expect(bends[0][0][0] & 0x0f).not.toBe(0); // a member channel, not manager 1
+    mpe.shutdown();
+  });
+});
+
+describe("MPE reuse of a channel whose release is scheduled", () => {
+  it("keeps the replacement's bend off the channel until the scheduled release", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 2, 440, 0, 0, 60, scale12, "standard", 48);
+    const now = performance.now();
+    const first = synth.makeHex({ x: 0, y: 0 }, 30, 0, 0, 12, -100, 100, 60, 80);
+    first.noteOn(now + 80);
+    first.noteOff(0, now + 90);
+    output.send.mockClear();
+    const second = synth.makeHex({ x: 1, y: 0 }, 470, 4, 0, 12, 400, 500, 64, 80);
+    second.noteOn(now + 100);
+    expect(second.channel).toBe(first.channel);
+    const sends = output.send.mock.calls.filter(([bytes]) => (bytes[0] & 0x0f) === second.channel - 1);
+    const bends = sends.filter(([bytes]) => (bytes[0] & 0xf0) === 0xe0);
+    expect(bends.length).toBeGreaterThan(0);
+    for (const [, at] of bends) expect(at).toBeGreaterThanOrEqual(now + 90);
+    expect(sends.find(([bytes]) => (bytes[0] & 0xf0) === 0x90)[1]).toBe(now + 100);
+    synth.shutdown();
+  });
+});
+
+describe("MPE panic with a failing port", () => {
+  it("sends every panic message even when one fails", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 3, 440, 0, 0, 60, scale12, "standard", 48);
+    output.send.mockClear();
+    output.send.mockImplementationOnce(() => { throw new Error("port disconnected"); });
+    expect(() => synth.allSoundOff()).toThrow();
+    const allOff = output.send.mock.calls.filter(([bytes]) => (bytes[0] & 0xf0) === 0xb0 && bytes[1] === 120);
+    expect(allOff.map(([bytes]) => bytes[0] & 0x0f)).toEqual([0, 1, 2]); // manager and both members
   });
 });

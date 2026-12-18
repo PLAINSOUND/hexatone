@@ -89,17 +89,8 @@ export function passthroughPitchBend(val14) {
   if (!mtsOwnsWheel && this.midiout_data && this.settings.midi_device !== "OFF" && this.settings.midi_channel >= 0) {
     this.midiout_data.sendPitchBend(normalized, { channels: this.settings.midi_channel + 1 });
   }
-  if (
-    !this.inputRuntime.mpeInput &&
-    this.settings.output_mpe &&
-    this.settings.mpe_device !== "OFF"
-  ) {
-    const mpeOutput = WebMidi.getOutputById(this.settings.mpe_device);
-    const managerCh = mpeOutputManagerChannel(this.settings);
-    if (mpeOutput && managerCh != null) {
-      mpeOutput.sendPitchBend(normalized, { channels: managerCh });
-    }
-  }
+  // MPE Output is not sent the raw wheel: its notes are retuned on their own
+  // member channels, at the Pitch Wheel Range, like the built-in sounds.
 }
 
 export function applyPolyAftertouch(hex, value, value14 = null) {
@@ -485,13 +476,21 @@ function forwardedCCValues(keys) {
 }
 
 export function getControllerState() {
+  const runtime = this.inputRuntime ?? {};
+  // Replay the raw wheel only where the live wheel sends it (passthroughPitchBend):
+  // a shared standard wheel. Most Recent Note and per-channel bends retune notes.
+  const rawWheel = !usesPerChannelPitchBend(runtime) && !runtime.wheelToRecent;
+  const pitchBend14 = !rawWheel ? undefined
+    : runtime.bypassBend ? 8192 : this._audibleWheelValue14 ?? this._wheelValue14;
   return {
     ccValues: forwardedCCValues(this),
     // Per-note pressure (MPE, per-channel expression, Channel Pressure →
     // Most Recent Note) belongs to each voice; a shared value would overwrite
     // every sounding voice when the state is reapplied.
     channelPressure: usesGlobalChannelPressure(this.inputRuntime) ? this._channelPressureValue : undefined,
-    pitchBend14: this.inputRuntime?.bypassBend ? 8192 : this._audibleWheelValue14 ?? this._wheelValue14,
+    pitchBend14,
+    // A Scala-interval wheel retunes MTS notes, so MTS takes no raw bend.
+    mtsRawWheel: rawWheelOwnsMts(runtime),
   };
 }
 
@@ -535,7 +534,6 @@ export function handleWheelBend(val14) {
     const offsetCents = norm * rangeCents;
     this._wheelBend = offsetCents;
     for (const hex of this._allActiveHexes()) {
-      if (hex.standardWheelPassthroughOnly) continue;
       applyInputBend(this, hex, (hex._baseCents ?? hex.cents) + offsetCents,
         { standard: true, value14: val14 });
     }
@@ -609,7 +607,6 @@ export function resolveRecencyWheelTarget(target, val14 = this._wheelValue14) {
 
 export function applyCurrentWheelToHex(hex) {
   if (!hex || this._wheelValue14 === 8192) return;
-  if (hex.standardWheelPassthroughOnly) return;
   // Most Recent Note bends only the front note, through its own path.
   if (this.inputRuntime.wheelToRecent) return;
   const baseCents = hex._baseCents ?? hex.cents;
@@ -810,7 +807,6 @@ export function updateWheelTarget(smoothReturn = false) {
       }
     } else if (
       this._wheelBend !== 0 &&
-      !newFront.standardWheelPassthroughOnly &&
       !newFront._wheelPrimedBeforeNoteOn
     ) {
       applyInputBend(this, newFront, this._wheelBaseCents + this._wheelBend, { value14: this._wheelValue14 });

@@ -314,3 +314,20 @@ describe("monophonic MIDI output bend range changes", () => {
     flat.shutdown();
   });
 });
+
+describe("monophonic MIDI output cleanup with a failing port", () => {
+  it("stops and forgets its voice even when the release cannot be sent", () => {
+    const { synth, output, note } = setup();
+    const hex = note(60);
+    hex.noteOn();
+    vi.advanceTimersByTime(20);
+    output.send.mockImplementation(() => { throw new Error("port disconnected"); });
+    expect(() => synth.shutdown()).toThrow();
+    expect(synth.hasVoices()).toBe(false);
+    output.send.mockImplementation(() => {});
+    output.send.mockClear();
+    note(62).noteOn(); // stopped: nothing more is sent
+    vi.advanceTimersByTime(50);
+    expect(output.send).not.toHaveBeenCalled();
+  });
+});

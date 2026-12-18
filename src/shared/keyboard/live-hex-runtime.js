@@ -277,8 +277,8 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
     const wheelTargetCents = cents + keys._wheelBend;
     if (hex.standardWheelRetune) {
       applyInputBend(keys, hex, wheelTargetCents, { standard: true, value14: keys._wheelValue14 });
-      wheelPrimedBeforeNoteOn = !hex.standardWheelPassthroughOnly;
-    } else if (hex.retune && !hex.standardWheelPassthroughOnly) {
+      wheelPrimedBeforeNoteOn = true;
+    } else if (hex.retune) {
       applyInputBend(keys, hex, wheelTargetCents, { standard: true, value14: keys._wheelValue14 });
       wheelPrimedBeforeNoteOn = !(hex.receivesRawWheel && rawWheelOwnsMts(keys.inputRuntime));
     }

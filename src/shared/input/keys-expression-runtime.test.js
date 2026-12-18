@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { WebMidi } from "webmidi";
-import { applyMpePitchBend, applyTimbreCC74, passthroughCC, passthroughChannelPressure,
+import { applyMpePitchBend, applyTimbreCC74, getControllerState, passthroughCC, passthroughChannelPressure,
   passthroughPitchBend } from "./keys-expression-runtime.js";
 import { routeLumatoneTimbre } from "./lumatone-timbre.js";
 
@@ -171,10 +171,25 @@ describe("MPE output manager forwarding", () => {
     passthroughCC.call(keys, 11, 90);
     passthroughChannelPressure.call(keys, 70);
     passthroughPitchBend.call(keys, 12288);
-    const sent = [...out.sendControlChange.mock.calls, ...out.sendChannelAftertouch.mock.calls,
-      ...out.sendPitchBend.mock.calls];
+    const sent = [...out.sendControlChange.mock.calls, ...out.sendChannelAftertouch.mock.calls];
     if (channel == null) expect(sent).toEqual([]);
-    else expect(sent.map(call => call.at(-1).channels)).toEqual([channel, channel, channel]);
+    else expect(sent.map(call => call.at(-1).channels)).toEqual([channel, channel]);
+    // The pitch wheel bends MPE notes on their member channels, not the manager.
+    expect(out.sendPitchBend).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe("controller-state replay follows the live wheel owner", () => {
+  const state = (inputRuntime) => getControllerState.call({
+    inputRuntime, settings: {}, controller: null, _controllerCCValues: new Map(),
+    _wheelValue14: 12288, _audibleWheelValue14: 12288 });
+  it("replays the standard wheel as raw bend, not for MTS with an interval wheel", () => {
+    expect(state({ wheelUsesInterval: false })).toMatchObject({ pitchBend14: 12288, mtsRawWheel: true });
+    expect(state({ wheelUsesInterval: true })).toMatchObject({ pitchBend14: 12288, mtsRawWheel: false });
+  });
+  it("replays no raw bend for Most Recent Note or per-channel bends", () => {
+    expect(state({ wheelToRecent: true }).pitchBend14).toBeUndefined();
+    expect(state({ mpeInput: true }).pitchBend14).toBeUndefined();
   });
 });

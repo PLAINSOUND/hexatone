@@ -1,9 +1,10 @@
 import { applyTransferredPitchBend } from "../keyboard/note-transfer-runtime.js";
 import { usesPerChannelPitchBend } from "./expression-routing.js";
 
-// One owner per output for the shared (non-MPE) wheel: MPE output and, with a
-// semitone Pitch Wheel Range, the MIDI Out MTS port receive the raw pitch bend
-// (its RPN range matches), so their notes are not also retuned.
+// One owner per output for the shared (non-MPE) wheel: with a semitone Pitch
+// Wheel Range the MIDI Out MTS port receives the raw pitch bend (its RPN range
+// matches), so its notes are not also retuned. Every other output, MPE
+// included, is retuned per note.
 export function writeInputBend(hex, cents, {
   value14 = 8192, value21 = null, standard = false, mpe = false, rawWheelOwnsMts = false,
 } = {}) {
@@ -13,9 +14,7 @@ export function writeInputBend(hex, cents, {
   if (mpe && applyTransferredPitchBend(hex, { cents, value14, value21 })) return;
   if (standard && hex.standardWheelRetune) hex.standardWheelRetune(cents, { skipMts: rawWheelOwnsMts });
   else if (standard && rawWheelOwnsMts && hex.receivesRawWheel) return;
-  // MPE output is passthrough-only for the shared standard wheel (it gets the
-  // raw bend on its manager channel); a Most Recent Note bend retunes it.
-  else if (mpe || !standard || !hex.standardWheelPassthroughOnly) {
+  else {
     if (value21 != null) hex.retune?.(cents, true, value21);
     else hex.retune?.(cents, true);
   }

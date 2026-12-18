@@ -7732,11 +7732,13 @@ describe("Keys MIDI input integration", () => {
       ccValues: { 1: 93 },
       channelPressure: 54,
       pitchBend14: 12000,
+      mtsRawWheel: true,
     });
     expect(newSynth.applyControllerState).toHaveBeenCalledWith({
       ccValues: { 1: 93 },
       channelPressure: 54,
       pitchBend14: 12000,
+      mtsRawWheel: true,
     });
   });
 
@@ -7835,11 +7837,13 @@ describe("Keys MIDI input integration", () => {
       ccValues: { 1: 91 },
       channelPressure: 0,
       pitchBend14: 8192,
+      mtsRawWheel: true,
     });
     expect(synth.applyControllerState).toHaveBeenCalledWith({
       ccValues: { 1: 91 },
       channelPressure: 0,
       pitchBend14: 8192,
+      mtsRawWheel: true,
     });
   });
 
@@ -8091,7 +8095,7 @@ describe("Keys MIDI input integration", () => {
     }
   });
 
-  it("does not directly retune passthrough-only standard-wheel outputs", () => {
+  it("starts a new note at the held standard wheel on every output", () => {
     const retune = vi.fn();
     const keys = createKeys(
       {},
@@ -8104,7 +8108,6 @@ describe("Keys MIDI input integration", () => {
           coords: new Point(1, 0),
           cents: 100,
           release: false,
-          standardWheelPassthroughOnly: true,
           noteOn: vi.fn(),
           noteOff: vi.fn(),
           retune,
@@ -8115,7 +8118,8 @@ describe("Keys MIDI input integration", () => {
     keys._handleWheelBend(16383);
     keys.hexOn(new Point(1, 0), 60, 96, 0);
 
-    expect(retune).not.toHaveBeenCalled();
+    // MPE Output included: no output relies on a manager-channel bend.
+    expect(retune).toHaveBeenCalledWith(expect.closeTo(100 + 200, 0), true);
   });
 
   it("does not passthrough raw pitch bend in wheel-to-recent mode", () => {
