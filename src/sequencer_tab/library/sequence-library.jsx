@@ -666,15 +666,12 @@ const SequenceLibrary = ({
           </label>
         )}
 
-
         {onSequenceIncludeSoundChange && (
-          <div class="settings-form__action-row">
-            <label>
-              <input type="checkbox" checked={!!sequenceIncludeSound}
-                onChange={event => onSequenceIncludeSoundChange(event.currentTarget.checked)} />
-              Include Sound
-            </label>
-          </div>
+          <label class="settings-form__checkbox-row">
+            <input type="checkbox" checked={!!sequenceIncludeSound}
+              onChange={event => onSequenceIncludeSoundChange(event.currentTarget.checked)} />
+            <span>Include Sound</span>
+          </label>
         )}
         {(workspaceHasContent || savedSequences.length > 0) && (
           <div
