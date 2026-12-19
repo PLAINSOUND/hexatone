@@ -1,3 +1,5 @@
+import FloatingSave from "../shared/ui/floating-save.jsx";
+import { normalizeDecimalInput } from "../shared/ui/text-entry.js";
 import { phoneTableFieldProps } from "../shared/ui/phone-table-field.js";
 /**
  * Sequencer workspace coordinator.
@@ -129,6 +131,7 @@ const Sequencer = ({
   activeSequenceName,
   activeSequenceSavedName,
   activeSequenceDescription,
+  sequenceIncludeSound, onSequenceIncludeSoundChange, captureSequenceSound,
   sequenceLegato,
   sequencePlaybackSpeed = 1,
   sequencePlaybackPitchOffset = 0,
@@ -3266,7 +3269,7 @@ const Sequencer = ({
   // Render the Sequencer as a thin view/composition layer over the derived
   // runtime state and controller hooks assembled above.
   return (
-    <div role="group" aria-label="Sequencer workspace">
+    <div role="group" aria-label="Sequencer workspace" onInputCapture={normalizeDecimalInput}>
       {confirmDisableSnap && (
         <dialog
           class="sequencer-snap-confirm"
@@ -3296,6 +3299,9 @@ const Sequencer = ({
         activeSequenceName={activeSequenceName ?? ""}
         activeSequenceSavedName={activeSequenceSavedName ?? ""}
         activeSequenceDescription={activeSequenceDescription ?? ""}
+        sequenceIncludeSound={sequenceIncludeSound}
+        captureSequenceSound={captureSequenceSound}
+        onSequenceIncludeSoundChange={onSequenceIncludeSoundChange}
         onNameChange={onSequenceNameChange}
         onDescriptionChange={onSequenceDescriptionChange}
         onLoadSequence={onLoadSequence}
@@ -3389,6 +3395,7 @@ const Sequencer = ({
               <span class="sequencer-copy-block__range-item-label">Start</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min="1"
                 step="1"
                 aria-label="copy snapshot range start"
@@ -3402,6 +3409,7 @@ const Sequencer = ({
               <span class="sequencer-copy-block__range-item-label">End</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min="1"
                 step="1"
                 aria-label="copy snapshot range end"
@@ -3535,6 +3543,7 @@ const Sequencer = ({
               <span class="sequencer-copy-block__range-item-label">Position</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min="1"
                 step="1"
                 aria-label="copy snapshot insert global position"
@@ -3791,23 +3800,11 @@ const Sequencer = ({
               ref={sequenceSaveRowRef}
               class="settings-form__action-row sequencer-fieldset__save-row"
             >
-              <span class="settings-form__action-group settings-form__action-group--wrap">
-                <button
-                  type="button"
-                  class="preset-action-btn"
-                  onClick={sequenceSaveActionState.action}
-                >
-                  {/* Away from the library fieldset, say what is saved. */}
-                  {sequenceSaveActionState.label === "Save" ? "Save User Sequence" : sequenceSaveActionState.label}
-                </button>
-                {sequenceSaveActionState.status && (
-                  <span class="sequencer-copy-block__summary sequencer-fieldset__save-status">
-                    <span class="sequencer-copy-block__summary-text">
-                      <em>{sequenceSaveActionState.status}</em>
-                    </span>
-                  </span>
-                )}
-              </span>
+              <FloatingSave
+                label={sequenceSaveActionState.label === "Save" ? "Save User Sequence" : sequenceSaveActionState.label}
+                status={sequenceSaveActionState.status}
+                onSave={sequenceSaveActionState.action}
+              />
             </div>
           )}
       </fieldset>

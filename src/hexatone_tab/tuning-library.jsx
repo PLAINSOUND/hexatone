@@ -1,3 +1,4 @@
+import { useFloatingSave, usePrimarySaveRow } from "../shared/ui/floating-save.jsx";
 import PresetInfo from "../shared/ui/preset-info.jsx";
 import { downloadJson, importLibraryFiles, isReservedName } from "../shared/persistence/library-io.js";
 import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
@@ -12,7 +13,7 @@ import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibra
  * library operations.
  */
 import { createRef } from "preact";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { orderLibrary, saveLibraryRecord } from "../shared/persistence/library-order.js";
 import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
@@ -58,7 +59,6 @@ const TuningLibrary = ({
   const [includeSubfolders, setIncludeSubfolders] = useState(false);
   const fileInputRef = createRef();
   const folderInputRef = createRef();
-  const primarySaveRowRef = useRef(null);
 
   const tuningName = String(settings?.name ?? "").trim();
   const hasWorkspace = Array.isArray(settings?.scale) && settings.scale.length > 0;
@@ -182,13 +182,16 @@ const TuningLibrary = ({
     userTunings,
   ]);
 
+  const saveLatest = useFloatingSave(handleSave);
+  const status = dirtyBuffer ? "Edited" : activeSource === "user" ? "Saved" : "";
   useEffect(() => {
     onSaveActionStateChange?.(
       showWorkspaceActions
         ? {
             visible: true,
             label: saveLabel,
-            action: handleSave,
+            action: saveLatest,
+            status,
           }
         : {
             visible: false,
@@ -196,7 +199,7 @@ const TuningLibrary = ({
             action: null,
           },
     );
-  }, [handleSave, onSaveActionStateChange, saveLabel, showWorkspaceActions]);
+  }, [saveLatest, status, onSaveActionStateChange, saveLabel, showWorkspaceActions]);
 
   useEffect(
     () => () => {
@@ -209,33 +212,7 @@ const TuningLibrary = ({
     [onSaveActionStateChange],
   );
 
-  useEffect(() => {
-    if (typeof onPrimarySaveVisibilityChange !== "function") return undefined;
-    if (!showWorkspaceActions) {
-      onPrimarySaveVisibilityChange(false);
-      return undefined;
-    }
-    const node = primarySaveRowRef.current;
-    if (!node) {
-      onPrimarySaveVisibilityChange(false);
-      return undefined;
-    }
-    if (typeof IntersectionObserver !== "function") {
-      onPrimarySaveVisibilityChange(true);
-      return undefined;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        onPrimarySaveVisibilityChange(Boolean(entry?.isIntersecting));
-      },
-      { threshold: 0.01 },
-    );
-    observer.observe(node);
-    return () => {
-      observer.disconnect();
-      onPrimarySaveVisibilityChange(false);
-    };
-  }, [onPrimarySaveVisibilityChange, showWorkspaceActions]);
+  const primarySaveRowRef = usePrimarySaveRow(showWorkspaceActions, onPrimarySaveVisibilityChange);
 
   const handleSaveCopy = () => {
     const record = settingsToTuningRecord(settings, {

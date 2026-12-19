@@ -1,3 +1,4 @@
+import FloatingSave from "../../shared/ui/floating-save.jsx";
 // This component renders the full Scale settings panel.
 // It composes labels, colours, table editing, and Scala import/export around
 // the current tuning settings, but delegates pure parsing and preview logic out
@@ -346,16 +347,11 @@ const Scale = (props) => {
         // Save User Tuning floats (sticky) while the primary save is out of
         // view; at rest it shares the bottom line with Edit Scala File.
         <div class={`settings-form__action-row scale-fieldset__save-row${showEditScala ? " scale-fieldset__save-row--beside-edit" : ""}`}>
-          <span class="settings-form__action-group settings-form__action-group--wrap">
-            <button
-              type="button"
-              class="preset-action-btn"
-              onClick={props.tuningSaveActionState.action}
-            >
-              {/* Away from the User Tunings fieldset, say what is saved. */}
-              {props.tuningSaveActionState.label === "Save" ? "Save User Tuning" : props.tuningSaveActionState.label}
-            </button>
-          </span>
+          <FloatingSave
+            label={props.tuningSaveActionState.label === "Save" ? "Save User Tuning" : props.tuningSaveActionState.label}
+            status={props.tuningSaveActionState.status}
+            onSave={props.tuningSaveActionState.action}
+          />
         </div>
       )}
     </fieldset>
@@ -375,6 +371,7 @@ Scale.propTypes = {
   tuningSaveActionState: PropTypes.shape({
     visible: PropTypes.bool,
     label: PropTypes.string,
+    status: PropTypes.string,
     action: PropTypes.func,
   }),
   primaryTuningSaveVisible: PropTypes.bool,

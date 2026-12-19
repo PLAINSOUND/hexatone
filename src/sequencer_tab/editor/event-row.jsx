@@ -347,6 +347,7 @@ const EventRow = ({
       <div class="sequencer-event__cell">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           max={String(view.snapshotIndexById.size)}
@@ -378,6 +379,7 @@ const EventRow = ({
           ref={offsetInput}
           key={`${event.eventId}-offset`}
           type="text"
+          inputMode="decimal"
           class={`sequencer-event__input sequencer-event__position${isOutOfSnapshotRange(snapshot, event.relativeTime) ? " sequencer-event__position--out-of-range" : ""}${isEventSequenceDraftActive ? " sequencer-event__input--draft" : ""}`}
           defaultValue={formatDisplaySequenceOffset(
             eventSequenceDraft?.offset ?? event.relativeTime,
@@ -447,6 +449,7 @@ const EventRow = ({
         <input
           key={`${event.eventId}-midicents-${event.midicents}`}
           type="text"
+          inputMode="decimal"
           class={`sequencer-event__input${event.displayLabelEdited ? " sequencer-event__pitch-draft" : ""}`}
           defaultValue={formatMidicents(event.midicents)}
           aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} midicents`}
@@ -477,6 +480,7 @@ const EventRow = ({
         <input
           key={`${event.eventId}-frequency-${event.frequency}`}
           type="text"
+          inputMode="decimal"
           class={`sequencer-event__input${event.displayLabelEdited ? " sequencer-event__pitch-draft" : ""}`}
           defaultValue={formatFrequency(event.frequency)}
           aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} frequency`}
@@ -508,6 +512,7 @@ const EventRow = ({
           <input
             key={`${event.eventId}-scala-${currentScalaInterval}-${event.displayLabelEdited ? "edited" : "captured"}`}
             type="text"
+            inputMode="text"
             class={`sequencer-event__input sequencer-event__scala${event.displayLabelEdited ? " sequencer-event__input--draft sequencer-event__pitch-draft" : ""}`}
             defaultValue={currentScalaInterval}
             aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} scala`}
@@ -540,6 +545,7 @@ const EventRow = ({
             <input
               key={`${event.eventId}-displayLabel-${idleHejiName}-${event.displayLabelEdited ? "edited" : "captured"}`}
               type="text"
+              inputMode="text"
               class={`sequencer-event__input sequencer-event__heji${event.displayLabelEdited ? " sequencer-event__heji--edited sequencer-event__input--draft sequencer-event__pitch-draft" : ""}`}
               defaultValue={idleHejiName}
               aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} name`}
@@ -574,6 +580,7 @@ const EventRow = ({
           >
             <input
               type="number"
+              inputMode="numeric"
               step="1"
               min="1"
               class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__bar${isBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -604,6 +611,7 @@ const EventRow = ({
           >
             <input
               type="number"
+              inputMode="numeric"
               step="1"
               min="1"
               class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__beat${isBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -634,6 +642,7 @@ const EventRow = ({
           >
             <input
               type="number"
+              inputMode="numeric"
               step="1"
               min="0"
               class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__fraction-num${isBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -664,6 +673,7 @@ const EventRow = ({
           >
             <input
               type="number"
+              inputMode="numeric"
               step="1"
               min="1"
               class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__fraction-den${isBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -697,6 +707,7 @@ const EventRow = ({
           >
             <input
               type="text"
+              inputMode="numeric"
               class="sequencer-event__input"
               defaultValue={displayValue(event.attackVelocity)}
               aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} on velocity`}
@@ -716,6 +727,7 @@ const EventRow = ({
           >
             <input
               type="text"
+              inputMode="numeric"
               class="sequencer-event__input"
               defaultValue={displayValue(event.releaseVelocity)}
               aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} off velocity`}
@@ -735,6 +747,7 @@ const EventRow = ({
           >
             <input
               type="text"
+              inputMode="decimal"
               class="sequencer-event__input"
               defaultValue={readSnapshotExpression(event).pressure.toFixed(3)}
               title="Pressure: 0–1"
@@ -759,6 +772,7 @@ const EventRow = ({
           >
             <input
               type="text"
+              inputMode="decimal"
               class="sequencer-event__input"
               defaultValue={readSnapshotExpression(event).timbre.toFixed(3)}
               title="exprY: 0–1"

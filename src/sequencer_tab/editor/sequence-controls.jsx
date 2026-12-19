@@ -306,6 +306,7 @@ const SequenceControls = ({
             <span class="sequencer-bars-add sequencer-bars-add--tempo-position">
               <input
                 type="text"
+                inputMode="decimal"
                 class={`sidebar-input sequencer-bars-add__position${newTempoPosition === "1.000000" ? " sequencer-bars-add__position--hint" : ""}`}
                 aria-label="new tempo position"
                 value={newTempoPosition}
@@ -318,6 +319,7 @@ const SequenceControls = ({
               <span class="sequencer-bars-add__meter">
                 <input
                   type="number"
+                  inputMode="numeric"
                   step="1"
                   min="1"
                   class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input sequencer-bars-add__meter-input--numerator${newTempoBeatFractionIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
@@ -335,6 +337,7 @@ const SequenceControls = ({
                 <span class="sequencer-bars-add__meter-separator">/</span>
                 <input
                   type="number"
+                  inputMode="numeric"
                   step="1"
                   min="1"
                   class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input${newTempoBeatFractionIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
@@ -357,6 +360,7 @@ const SequenceControls = ({
                 <span class="sequencer-bars-add__tempo">
                   <input
                     type="number"
+                    inputMode="numeric"
                     min="1"
                     step="1"
                     class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__bpm${newTempoBpmIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
@@ -398,6 +402,7 @@ const SequenceControls = ({
             <span class="sequencer-bars-add sequencer-bars-add--bar">
               <input
                 type="text"
+                inputMode="decimal"
                 class={`sidebar-input sequencer-bars-add__position${newBarPositionIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
                 aria-label="new bar position"
                 value={newBarPosition}
@@ -412,6 +417,7 @@ const SequenceControls = ({
               <span class="sequencer-bars-add__meter">
                 <input
                   type="number"
+                  inputMode="numeric"
                   step="1"
                   min="1"
                   class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input sequencer-bars-add__meter-input--numerator${newBarMeterIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
@@ -429,6 +435,7 @@ const SequenceControls = ({
                 <span class="sequencer-bars-add__meter-separator">/</span>
                 <input
                   type="number"
+                  inputMode="numeric"
                   step="1"
                   min="1"
                   class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input${newBarMeterIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
@@ -477,6 +484,7 @@ const SequenceControls = ({
             <span class="sequencer-bars-add sequencer-bars-add--tempo">
               <input
                 type="text"
+                inputMode="decimal"
                 class={`sidebar-input sequencer-bars-add__position${newRepeatPosition === "1.000000" ? " sequencer-bars-add__position--hint" : ""}`}
                 aria-label="new repeat position"
                 value={newRepeatPosition}
@@ -1174,6 +1182,7 @@ export function PlaybackModifiersRow({
           <span class="sequencer-playback-modifier__value-wrap">
             <input
               type="text"
+              inputMode="decimal"
               class="sidebar-input sequencer-playback-input"
               aria-label="sequence playback speed"
               value={speedDraft}
@@ -1247,6 +1256,7 @@ export function PlaybackModifiersRow({
             <span class="sequencer-playback-modifier__value-wrap">
               <input
                 type="text"
+                inputMode="text"
                 class="sidebar-input sequencer-playback-input"
                 aria-label="sequence playback pitch"
                 value={pitchDraft}

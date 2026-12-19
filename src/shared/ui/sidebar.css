@@ -170,6 +170,19 @@
   line-height: 1.5em;
 }
 
+@media (hover: none) and (pointer: coarse) {
+  #sidebar label {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* WebKit inherits selection restrictions from the wrapping label. */
+  #sidebar label :is(input, textarea, [contenteditable="true"]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
 #sidebar label > .sidebar-input {
   margin-left: auto;
 }
@@ -1571,4 +1584,18 @@ td.scale-color-col .color-input {
     background-color: var(--color-bg);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
   }
+}
+
+.settings-range-slider[data-precision]::after {
+  content: attr(data-precision);
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 3;
+  pointer-events: none;
+  background: var(--color-bg);
+  color: var(--color-accent);
+  padding: 0 0.25em;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }

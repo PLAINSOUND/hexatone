@@ -11,7 +11,9 @@ export function revealSequenceField(panel, field) {
   const tabs = sidebar.querySelector(".workspace-tabs")?.getBoundingClientRect();
   const bounds = sidebar.getBoundingClientRect();
   const top = Math.max(bounds.top, viewport.top, tabs?.bottom ?? 0);
-  const bottom = Math.min(bounds.bottom, viewport.bottom);
+  const footer = panel.parentElement?.querySelector(".sequencer-fieldset__save-row");
+  const footerTop = footer?.getBoundingClientRect().top;
+  const bottom = Math.min(bounds.bottom, viewport.bottom, footerTop > top ? footerTop : Infinity);
   const row = field.getBoundingClientRect();
   const list = panel.getBoundingClientRect();
   const gap = 10;

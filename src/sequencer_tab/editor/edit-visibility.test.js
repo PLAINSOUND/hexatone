@@ -73,3 +73,14 @@ it("leaves desktop editing alone", () => {
   flush();
   expect([sidebar.scrollTop, panel.scrollTop]).toEqual([0, 0]);
 });
+
+it("keeps the editor above the pinned Save row", () => {
+  const { sidebar, field, viewport, flush } = setup();
+  const footer = document.createElement("div");
+  footer.className = "sequencer-fieldset__save-row";
+  footer.getBoundingClientRect = () => ({ top: 480 });
+  sidebar.append(footer);
+  viewport.dispatchEvent(new Event("resize"));
+  flush();
+  expect(field.getBoundingClientRect().bottom).toBe(470);
+});

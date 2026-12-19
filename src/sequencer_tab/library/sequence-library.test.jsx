@@ -1,3 +1,4 @@
+import { BUILTIN_USER_SOUNDS, SOUND_LIBRARY } from "../../shared/persistence/user-sounds.js";
 import { encodeSequenceFile } from "./sequence-file.js";
 import { render, screen, fireEvent, waitFor } from "@testing-library/preact";
 import { useState } from "preact/hooks";
@@ -16,6 +17,7 @@ function findFallPresetSequence() {
 
 function SequenceLibraryHarness({
   initialSnapshots = [],
+  captureSequenceSound = () => SOUND_LIBRARY.toFile(BUILTIN_USER_SOUNDS[0]),
   initialBars = [],
   initialRepeats = [],
   initialTempi = [],
@@ -31,6 +33,7 @@ function SequenceLibraryHarness({
   showActivateAudioContext = false,
   activateAudioContext,
 }) {
+  const [includeSound, setIncludeSound] = useState(false);
   const [snapshots, setSnapshots] = useState(initialSnapshots);
   const [bars, setBars] = useState(initialBars);
   const [repeats, setRepeats] = useState(initialRepeats);
@@ -54,8 +57,12 @@ function SequenceLibraryHarness({
       activeSequenceName={name}
       activeSequenceSavedName={savedName}
       activeSequenceDescription={description}
+      sequenceIncludeSound={includeSound}
+      captureSequenceSound={captureSequenceSound}
+      onSequenceIncludeSoundChange={setIncludeSound}
       onLoadSequence={(sequence, options = {}) => {
         onLoadSpy(sequence, options);
+        setIncludeSound(!!sequence.defaultSound);
         setSnapshots(sequence.snapshots ?? []);
         setBars(sequence.bars ?? []);
         setRepeats(sequence.repeats ?? []);
@@ -199,6 +206,76 @@ describe("SequenceLibrary", () => {
       }),
       expect.objectContaining({ source: "user" }),
     );
+  });
+
+  it("saves the latest edit even with the pinned action from before blur", async () => {
+    const publish = vi.fn();
+    const props = { initialName: "Pinned", onSaveActionStateChange: publish };
+    const { rerender } = render(<SequenceLibraryHarness {...props} snapshotLabelMode="labels" />);
+    const save = publish.mock.lastCall[0].action;
+    rerender(<SequenceLibraryHarness {...props} snapshotLabelMode="proportion" />);
+    save();
+    await waitFor(() => expect(loadUserSequences()[0]?.snapshotLabelMode).toBe("proportion"));
+  });
+
+  it("captures at Save and Export and refreshes the saved sound only when checked", async () => {
+    const patches = BUILTIN_USER_SOUNDS.slice(0, 3).map(sound => SOUND_LIBRARY.toFile(sound));
+    let current = patches[0];
+    const capture = vi.fn(() => current);
+    const load = vi.fn();
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<SequenceLibraryHarness initialName="Live" captureSequenceSound={capture} onLoadSpy={load} />);
+    const toggle = screen.getByLabelText("Include Sound");
+    fireEvent.click(toggle);
+    expect(screen.queryByText("Use Current Sound")).toBeNull();
+    expect(capture).not.toHaveBeenCalled();
+    current = patches[1];
+    fireEvent.click(screen.getByText("Save"));
+    expect(loadUserSequences()[0].defaultSound).toEqual(patches[1]);
+    current = patches[2];
+    fireEvent.click(screen.getByText("Export .json"));
+    const blob = URL.createObjectURL.mock.calls[0][0];
+    const text = await new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsText(blob);
+    });
+    expect(JSON.parse(text).defaultSound).toEqual(patches[2]);
+    const refresh = document.querySelector(".preset-refresh-btn");
+    fireEvent.click(refresh);
+    expect(load.mock.lastCall[0].defaultSound).toEqual(patches[1]);
+    fireEvent.click(toggle);
+    fireEvent.click(refresh);
+    expect(load.mock.lastCall[0].defaultSound).toBeUndefined();
+    expect(loadUserSequences()[0].defaultSound).toEqual(patches[1]);
+    expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  it("attaches and removes a default sound when saving a sequence", () => {
+    render(<SequenceLibraryHarness initialName="With sound" />);
+    const toggle = screen.getByLabelText("Include Sound");
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByText("Save"));
+    expect(loadUserSequences()[0].defaultSound).toEqual(SOUND_LIBRARY.toFile(BUILTIN_USER_SOUNDS[0]));
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByText("Save"));
+    expect(loadUserSequences()[0]).not.toHaveProperty("defaultSound");
+  });
+
+  it.each(["", "Unsaved"])("opens a single sound-bearing import only in a clean workspace (%s)", async initialName => {
+    const onLoadSpy = vi.fn();
+    render(<SequenceLibraryHarness initialName={initialName} onLoadSpy={onLoadSpy} />);
+    const defaultSound = SOUND_LIBRARY.toFile(BUILTIN_USER_SOUNDS[0]);
+    const file = new File([JSON.stringify(encodeSequenceFile({
+      type: "hexatone-sequence", name: "Imported", snapshots: [], defaultSound,
+    }))], "imported.json", { type: "application/json" });
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
+    await waitFor(() => expect(loadUserSequences()[0]?.name).toBe("Imported"));
+    if (initialName) expect(onLoadSpy).not.toHaveBeenCalled();
+    else expect(onLoadSpy).toHaveBeenCalledWith(expect.objectContaining({ defaultSound }), { source: "user" });
   });
 
   it("reports edited and saved states for the sticky save action", async () => {

@@ -1,3 +1,5 @@
+import { useFloatingSave, usePrimarySaveRow } from "../../shared/ui/floating-save.jsx";
+import { normalizeDefaultSound } from "./default-sound.js";
 import { decodeSequenceFile, encodeSequenceFile } from "./sequence-file.js";
 import PresetInfo from "../../shared/ui/preset-info.jsx";
 import KeepScreenAwake from "../../shared/ui/keep-screen-awake.jsx";
@@ -9,7 +11,7 @@ import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibra
 // the current sequence workspace.
 
 import { createRef } from "preact";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { fileTypeTag, SEQUENCE_FILE } from "../../shared/persistence/file-types.js";
 import { cloneJsonValue } from "../../shared/persistence/clone-json-value.js";
@@ -51,6 +53,7 @@ export function normalizeSequenceRecord(record) {
   try { record = decodeSequenceFile(record); } catch { return null; }
   const name = String(record.name ?? "").trim();
   if (!name) return null;
+  const defaultSound = normalizeDefaultSound(record.defaultSound);
   const rawSnapshots = cloneSnapshots(record.snapshots).map(normalizeSnapshotExpression).map(normalizeSnapshotManualTrigger);
   const { pitchFrames, snapshots } = buildSequencePitchFrameRegistry(
     rawSnapshots,
@@ -64,6 +67,7 @@ export function normalizeSequenceRecord(record) {
   return {
     type: "hexatone-sequence",
     version: 6,
+    ...(defaultSound && { defaultSound }),
     name,
     description: String(record.description ?? ""),
     snapshotLabelMode: String(record.snapshotLabelMode ?? "proportion"),
@@ -105,10 +109,10 @@ export function saveUserSequences(sequences) {
 }
 
 // The current sequence as a library record, from the sequencer's state.
-export function buildSequenceRecord(name, { description, snapshotLabelMode, autoCreateBars, manualArpeggiation,
+export function buildSequenceRecord(name, { defaultSound, description, snapshotLabelMode, autoCreateBars, manualArpeggiation,
   legatoMode, tempi, snapshots, bars, repeats, builtInName }) {
   return normalizeSequenceRecord({
-    name, description, snapshotLabelMode, autoCreateBars, manualArpeggiation, legatoMode, tempi, snapshots,
+    name, defaultSound, description, snapshotLabelMode, autoCreateBars, manualArpeggiation, legatoMode, tempi, snapshots,
     pitchFrames: snapshots.some((snapshot) => snapshot?.pitchFrame)
       ? undefined
       : findPresetSequenceByName(builtInName)?.pitchFrames,
@@ -159,6 +163,14 @@ export function sameSequenceContent(a, b) {
   return !!a && !!b && sameJsonValue({ ...a, name: b.name }, b);
 }
 
+// Only the checkbox belongs to the edit buffer. Playing a different sound
+// does not edit the sequence or require capturing audio settings on render.
+export function sameSequenceBuffer(record, saved, includeSound) {
+  if (!saved || !!saved.defaultSound !== !!includeSound) return false;
+  const { defaultSound: _sound, ...score } = saved;
+  return sameSequenceContent(record, score);
+}
+
 const DRAFT_SEQUENCE_VALUE = "__draft__";
 
 const SequenceLibrary = ({
@@ -175,6 +187,7 @@ const SequenceLibrary = ({
   activeSequenceName,
   activeSequenceSavedName,
   activeSequenceDescription,
+  sequenceIncludeSound = false, onSequenceIncludeSoundChange, captureSequenceSound,
   onNameChange,
   onDescriptionChange,
   onLoadSequence,
@@ -194,7 +207,6 @@ const SequenceLibrary = ({
   const [loadedBuiltInSequence, setLoadedBuiltInSequence] = useState(null);
   const [loadingBuiltInName, setLoadingBuiltInName] = useState("");
   const fileInputRef = createRef();
-  const primarySaveRowRef = useRef(null);
 
   const sequenceName = String(activeSequenceName ?? "").trim();
   const activeSource = String(activeSequenceSource ?? "").trim();
@@ -261,16 +273,17 @@ const SequenceLibrary = ({
     if (!workspaceRecord || !workspaceHasContent) return false;
     if (activeSource === "builtin") {
       return activeBuiltInSequence
-        ? !sameSequenceContent(workspaceRecord, normalizeSequenceRecord(activeBuiltInSequence))
+        ? !sameSequenceBuffer(workspaceRecord, normalizeSequenceRecord(activeBuiltInSequence), sequenceIncludeSound)
         : false;
     }
     if (!activeSavedSequence) return true;
-    return !sameSequenceContent(workspaceRecord, activeSavedSequence);
+    return !sameSequenceBuffer(workspaceRecord, activeSavedSequence, sequenceIncludeSound);
   }, [
     activeBuiltInSequence,
     activeSavedSequence,
     activeSource,
     workspaceHasContent,
+    sequenceIncludeSound,
     workspaceRecord,
   ]);
   const nameCollision = useMemo(
@@ -331,16 +344,19 @@ const SequenceLibrary = ({
   }, [setError]);
 
   const buildWorkspaceRecord = useCallback(
-    (name) => buildSequenceRecord(name, sequenceState),
-    [sequenceState],
+    (name) => buildSequenceRecord(name, {
+      ...sequenceState,
+      defaultSound: sequenceIncludeSound ? captureSequenceSound() : null,
+    }),
+    [sequenceState, sequenceIncludeSound, captureSequenceSound],
   );
 
-  const loadSequenceByName = (name) => {
-    if (!name) return;
-    const sequence = savedSequences.find((entry) => entry.name === name);
-    if (!sequence) return;
-    setError("");
-    onLoadSequence(sequence, { source: "user" });
+  const openSequence = async (sequence, options) => {
+    try {
+      await onLoadSequence(sequence, options);
+    } catch (error) {
+      setError(`Could not open ${sequence.name}: ${error.message}`);
+    }
   };
 
   const beginLoadSequence = (name) => {
@@ -356,19 +372,8 @@ const SequenceLibrary = ({
     ) {
       return;
     }
-    if (
-      workspaceRecord &&
-      sameSequenceContent(workspaceRecord, targetSequence)
-    ) {
-      setError("");
-      onLoadSequence(targetSequence, { source: "user" });
-      return;
-    }
-    if (name === savedSequenceName || workspaceStatus === "empty") {
-      loadSequenceByName(name);
-      return;
-    }
-    loadSequenceByName(name);
+    setError("");
+    void openSequence(targetSequence, { source: "user" });
   };
 
   const handleSelect = (e) => {
@@ -431,8 +436,7 @@ const SequenceLibrary = ({
     onSequenceSaved?.(record.name);
   }, [buildWorkspaceRecord, commitSequences, onSequenceSaved, savedSequences, sequenceName, setError]);
 
-  // Export writes a saved sequence: the user library entry, or an unchanged
-  // built-in. Unsaved changes are saved first (handleSaveAndExport).
+  // Export captures the current sound even when the score itself is unchanged.
   const exportSequence = (record) => {
     if (!record) {
       setError("There is no valid sequence to export.");
@@ -444,12 +448,14 @@ const SequenceLibrary = ({
   };
   const handleExport = () => {
     if (!exportReady) return;
-    exportSequence(activeSource === "builtin" ? buildWorkspaceRecord(sequenceName) : activeSavedSequence);
+    exportSequence(buildWorkspaceRecord(sequenceName));
   };
   const handleSaveAndExport = () => {
     const record = handleSave();
     if (record) exportSequence(record);
   };
+
+  const saveLatest = useFloatingSave(handleSave);
 
   useEffect(() => {
     onSaveActionStateChange?.(
@@ -457,7 +463,7 @@ const SequenceLibrary = ({
         ? {
             visible: true,
             label: saveLabel,
-            action: handleSave,
+            action: saveLatest,
             status:
               workspaceStatus === "saved-clean"
                 ? "Saved"
@@ -472,7 +478,7 @@ const SequenceLibrary = ({
             status: "",
           },
     );
-  }, [handleSave, onSaveActionStateChange, saveLabel, workspaceHasContent, workspaceStatus]);
+  }, [saveLatest, onSaveActionStateChange, saveLabel, workspaceHasContent, workspaceStatus]);
 
   useEffect(
     () => () => {
@@ -486,33 +492,7 @@ const SequenceLibrary = ({
     [onSaveActionStateChange],
   );
 
-  useEffect(() => {
-    if (typeof onPrimarySaveVisibilityChange !== "function") return undefined;
-    if (!workspaceHasContent) {
-      onPrimarySaveVisibilityChange(false);
-      return undefined;
-    }
-    const node = primarySaveRowRef.current;
-    if (!node) {
-      onPrimarySaveVisibilityChange(false);
-      return undefined;
-    }
-    if (typeof IntersectionObserver !== "function") {
-      onPrimarySaveVisibilityChange(true);
-      return undefined;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        onPrimarySaveVisibilityChange(Boolean(entry?.isIntersecting));
-      },
-      { threshold: 0.01 },
-    );
-    observer.observe(node);
-    return () => {
-      observer.disconnect();
-      onPrimarySaveVisibilityChange(false);
-    };
-  }, [onPrimarySaveVisibilityChange, workspaceHasContent]);
+  const primarySaveRowRef = usePrimarySaveRow(workspaceHasContent, onPrimarySaveVisibilityChange);
 
   const handleDelete = () => {
     if (!savedSequenceName) return;
@@ -537,11 +517,16 @@ const SequenceLibrary = ({
     }
 
     if (input) input.value = "";
-    // Import adds to the library and opens nothing, so unsaved work is safe.
+    // A single score with a sound can open immediately in a clean workspace.
     try {
       const result = await importLibraryFiles(files, savedSequences, SEQUENCE_LIBRARY);
       if (result.added.length) commitSequences(result.library);
       setMessage(result.report);
+      const [added] = result.added;
+      if (files.length === 1 && result.added.length === 1 && added.defaultSound &&
+          workspaceStatus !== "draft" && !hasUnsavedChanges) {
+        void openSequence(added, { source: "user" });
+      }
     } catch (error) {
       setError(error.message);
     }
@@ -569,7 +554,7 @@ const SequenceLibrary = ({
     setError("");
     const targetSequence = await loadBuiltInSequence(nextName);
     if (!targetSequence) return;
-    onLoadSequence(targetSequence, { source: "builtin" });
+    void openSequence(targetSequence, { source: "builtin" });
   };
 
   const handleReloadBuiltIn = async () => {
@@ -577,7 +562,7 @@ const SequenceLibrary = ({
     setError("");
     const targetSequence = await loadBuiltInSequence(activeBuiltInName);
     if (!targetSequence) return;
-    onLoadSequence(targetSequence, { source: "builtin" });
+    void openSequence(targetSequence, { source: "builtin" });
   };
 
   return (
@@ -661,7 +646,11 @@ const SequenceLibrary = ({
                 type="button"
                 class="preset-refresh-btn"
                 onClick={() => {
-                  beginLoadSequence(savedSequenceName);
+                  if (!activeSavedSequence) return;
+                  // Refresh respects the current checkbox without modifying the saved record.
+                  const target = sequenceIncludeSound ? activeSavedSequence
+                    : { ...activeSavedSequence, defaultSound: undefined };
+                  void openSequence(target, { source: "user" });
                 }}
               >
                 <span class="preset-refresh-glyph">⟳</span>
@@ -682,6 +671,15 @@ const SequenceLibrary = ({
         )}
 
 
+        {onSequenceIncludeSoundChange && (
+          <div class="settings-form__action-row">
+            <label>
+              <input type="checkbox" checked={!!sequenceIncludeSound}
+                onChange={event => onSequenceIncludeSoundChange(event.currentTarget.checked)} />
+              Include Sound
+            </label>
+          </div>
+        )}
         {(workspaceHasContent || savedSequences.length > 0) && (
           <div
             ref={primarySaveRowRef}
@@ -735,6 +733,9 @@ SequenceLibrary.propTypes = {
   activeSequenceName: PropTypes.string.isRequired,
   activeSequenceSavedName: PropTypes.string.isRequired,
   activeSequenceDescription: PropTypes.string.isRequired,
+  sequenceIncludeSound: PropTypes.bool,
+  captureSequenceSound: PropTypes.func,
+  onSequenceIncludeSoundChange: PropTypes.func,
   onLoadSequence: PropTypes.func.isRequired,
   onClearSequence: PropTypes.func,
   onSequenceSaved: PropTypes.func,

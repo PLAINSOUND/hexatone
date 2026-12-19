@@ -368,6 +368,7 @@
 }
 
 .sequencer-fieldset__save-row,
+.sound-fieldset__save-row,
 .scale-fieldset__save-row {
   position: sticky;
   left: 0;
@@ -386,6 +387,7 @@
 }
 
 .sequencer-fieldset__save-row::after,
+.sound-fieldset__save-row::after,
 .scale-fieldset__save-row::after {
   content: "";
   position: absolute;
@@ -436,10 +438,9 @@
 }
 
 @media (max-width: 480px) {
-  /* Let the transport and save row scroll out of the keyboard's way.
-     Keep their normal flow space so the focused row does not jump. */
+  /* Keep Save pinned through blur so the tap target stays in place. */
   #sidebar fieldset:has(> .sequencer-scroll-panel input:focus)
-    :is(.sequencer-playback-block, .sequencer-fieldset__save-row) {
+    .sequencer-playback-block {
     position: relative;
     top: auto;
     bottom: auto;
@@ -452,16 +453,23 @@
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
+
+  /* Leave room for the Save fade before the transport legend. */
+  .settings-form__action-row.sound-fieldset__save-row {
+    margin-bottom: 1rem;
+  }
+
+  .settings-form__action-row:is(.scale-fieldset__save-row, .sound-fieldset__save-row, .sequencer-fieldset__save-row) {
+    bottom: 2.75rem;
+    justify-content: center;
+    padding-left: 0.2rem;
+    /* Extend the background without shifting the centred controls. */
+    margin-right: -0.5rem;
+    padding-right: 0.7rem;
+  }
 }
 
 @media (max-width: 480px) and (orientation: portrait) {
-  .sequencer-fieldset__save-row {
-    bottom: 3rem;
-    justify-content: center;
-    padding-left: 0.2rem;
-    padding-right: 0.2rem;
-  }
-
   .sidebar-top-action {
     bottom: 3rem;
     padding-right: 0.2rem;
@@ -1172,7 +1180,7 @@
 }
 
 .sequencer-copy-block__copy-row .sequencer-copy-block__summary,
-.sequencer-fieldset__save-status {
+.floating-save__status {
   margin-top: 0;
   min-width: 0;
   color: var(--color-text-status);
@@ -1182,17 +1190,13 @@
   white-space: nowrap;
 }
 
-.sequencer-fieldset__save-status {
+.floating-save__status {
   margin-left: 0.1em;
 }
 
-.sequencer-fieldset__save-row .settings-form__action-group {
+.settings-form__action-row .floating-save:last-child {
   align-items: baseline;
-}
-
-.sequencer-fieldset__save-status em {
-  color: inherit;
-  font-style: italic;
+  margin-left: 0;
 }
 
 .sequencer-copy-block__copy-actions {

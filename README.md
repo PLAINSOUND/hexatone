@@ -38,7 +38,7 @@ Features include:
 - HEJI spelling controls with editable notation reference, ratio / cents offset, spelling frequency, and scale-degree-0 frequency
 - a HEJI entry palette for building and copying exact spellings up to 47-limit
 - built-in tunings, Scala import/export, and user presets
-- built-in and user sequence libraries with save, load, and export support
+- built-in and user sequence libraries with save, load, export and an optional default sound embedded in each sequence
 - user libraries of tunings, sequences, sounds and keybinding sets, with import, export and one-file workspace export and import
 - scale degree filters saved with each tuning, shown as Lumatone key colours or used as a Continuum raster
 - scale editing, including note names and colours

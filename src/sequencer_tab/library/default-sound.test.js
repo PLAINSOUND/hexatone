@@ -1,0 +1,61 @@
+import { beforeEach, expect, it } from "vitest";
+import { BUILTIN_USER_SOUNDS, SOUND_LIBRARY, loadUserSounds, saveUserSounds, storeSoundSelection } from "../../shared/persistence/user-sounds.js";
+import { buildSequenceRecord, parseSequenceJson, SEQUENCE_LIBRARY } from "./sequence-library.jsx";
+import { captureDefaultSound, resolveDefaultSound } from "./default-sound.js";
+import { normalizeSequenceWorkspaceRecord, serializeSequenceWorkspace } from "./session-persistence.js";
+
+beforeEach(() => localStorage.clear());
+
+function roundTrip(defaultSound) {
+  const sequence = buildSequenceRecord("Score", { snapshots: [], defaultSound });
+  const json = JSON.stringify(SEQUENCE_LIBRARY.toFile(sequence));
+  return parseSequenceJson("score.json", json).records[0];
+}
+
+it("keeps older sequences sound independent", () => {
+  expect(roundTrip()).not.toHaveProperty("defaultSound");
+});
+
+it.each(BUILTIN_USER_SOUNDS.map(sound => [sound.name, sound]))(
+  "includes the full %s backup and reuses the installed sound", (_, sound) => {
+    const { defaultSound } = roundTrip(SOUND_LIBRARY.toFile(sound));
+    expect(defaultSound.settings).toEqual(SOUND_LIBRARY.toFile(sound).settings);
+    expect(defaultSound.id).toBe(sound.id);
+    expect(resolveDefaultSound(defaultSound)).toBe(sound);
+    expect(loadUserSounds()).toHaveLength(0);
+    const saved = serializeSequenceWorkspace({ sequenceIncludeSound: true });
+    expect(normalizeSequenceWorkspaceRecord(saved).sequenceIncludeSound).toBe(true);
+  },
+);
+
+it("uses the embedded sound if a factory preset changes without overwriting local edits", () => {
+  const sound = BUILTIN_USER_SOUNDS[0];
+  const local = { ...sound, id: undefined, name: sound.name + " 2" };
+  saveUserSounds([local]);
+  const { defaultSound } = roundTrip(SOUND_LIBRARY.toFile({ ...sound, sampleVolume: 0.317 }));
+  const restored = resolveDefaultSound(defaultSound);
+  expect(restored.sampleVolume).toBe(0.317);
+  expect(restored.name).not.toBe(local.name);
+  expect(resolveDefaultSound(defaultSound).name).toBe(restored.name);
+  expect(loadUserSounds()).toHaveLength(2);
+});
+
+it("recalls a missing preset from its backup and round-trips a custom sound", () => {
+  const sound = { ...BUILTIN_USER_SOUNDS[0], id: "removed", name: "My patch" };
+  const { defaultSound } = roundTrip(SOUND_LIBRARY.toFile(sound));
+  const copy = resolveDefaultSound(defaultSound);
+  expect(copy.name).toBe("My patch");
+  expect(copy.id).toBeUndefined();
+  expect(resolveDefaultSound(roundTrip(SOUND_LIBRARY.toFile(copy)).defaultSound)).toEqual(copy);
+  expect(loadUserSounds()).toHaveLength(1);
+});
+
+it("captures a factory reference only for an unedited patch", () => {
+  const sound = BUILTIN_USER_SOUNDS[0];
+  storeSoundSelection({ selection: "builtin:0", name: sound.name, description: sound.description });
+  const source = { sound: { settings: { ...sound.settings }, mixer: { synth_volume: sound.sampleVolume } } };
+  expect(captureDefaultSound(source)).toEqual(SOUND_LIBRARY.toFile(sound));
+  source.sound.mixer.synth_volume = 0.317;
+  expect(captureDefaultSound(source).id).toBeUndefined();
+  expect(captureDefaultSound(source).sampleVolume).toBe(0.317);
+});

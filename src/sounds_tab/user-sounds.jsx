@@ -1,3 +1,4 @@
+import FloatingSave, { useFloatingSave, usePrimarySaveRow } from "../shared/ui/floating-save.jsx";
 import { beginNameEdit } from "../shared/ui/text-entry.js";
 import { countAudioTestEvent } from "../shared/audio/runtime-diagnostics.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -70,7 +71,7 @@ function SoundName({ name, onInput, selectedSound, capture, soundSession, workin
 
 const EDITED_VALUE = "edited:";
 
-export default function UserSounds({ settings, onApply, workingSoundChanges, soundSession, soundRecall, nameVisible = true, children }) {
+export default function UserSounds({ settings, onApply, workingSoundChanges, soundSession, soundRecall, nameVisible = true, preferences, children }) {
   const [sounds, setSounds] = useState(loadUserSounds);
   useEffect(() => subscribeUserSounds(() => setSounds(loadUserSounds())), []);
   const [{ selection: selected, name, description }, setSelection] = useState(() => restoreSelection(sounds));
@@ -151,6 +152,10 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     return record;
   };
   const save = copy => attempt(() => saveRecord(copy));
+  const [primaryVisible, setPrimaryVisible] = useState(true);
+  const primarySaveRowRef = usePrimarySaveRow(true, setPrimaryVisible);
+  const builtin = selected.startsWith("builtin:");
+  const saveLatest = useFloatingSave(() => save(builtin));
   // Export writes a saved sound. Unsaved changes are saved first; a built-in
   // sound is saved as a copy, since built-ins cannot be overwritten.
   const exportSound = record => downloadJson(libraryExportFile(SOUND_LIBRARY.kind,
@@ -237,7 +242,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
           updateSelection(defaultSelection, defaultSound.name, defaultSound.description);
       })}>Delete</button>}
     </div>
-    <div class="settings-form__action-row settings-form__action-row--top">
+    <div ref={primarySaveRowRef} class="settings-form__action-row settings-form__action-row--top">
       <span class="settings-form__action-group settings-form__action-group--wrap">
         <button type="button" class="preset-action-btn" disabled={!name.trim() || selected.startsWith("builtin:")} onClick={() => save(false)}>Save</button>
         <button type="button" class="preset-action-btn" disabled={!name.trim()} onClick={() => save(true)}>Save as copy</button>
@@ -250,7 +255,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     </div>
     <SoundfontNote sound={selectedSound} fluidOn={!!settings?.output_fluidsynth} soundRecall={soundRecall} />
     <LibraryMessage message={message} />
-    {children}
+    {preferences}
   </fieldset>
   <fieldset>
     <legend><b>Name and Description</b></legend>
@@ -261,5 +266,10 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
     <label><textarea aria-label="Sound description" autoComplete="off" autoCorrect="off"
       autoCapitalize="off" spellCheck={false} value={description}
       onInput={event => updateSelection(selected, name, event.currentTarget.value)} /></label>
-  </fieldset></>;
+  </fieldset>
+  {children}
+  {!primaryVisible && <div class="settings-form__action-row sound-fieldset__save-row">
+    <FloatingSave label="Save User Sound" disabled={!name.trim()} onSave={saveLatest}
+      status={edited || !selectedSound ? "Edited" : builtin ? "" : "Saved"} />
+  </div>}</>;
 }

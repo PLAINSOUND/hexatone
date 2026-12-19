@@ -24,3 +24,25 @@ it("limits label activation to the menu and releases focus on a blank row click"
     row.remove();
   }
 });
+
+it("suppresses touch label activation while keeping fields and faders interactive", () => {
+  const row = document.createElement("div");
+  row.innerHTML = '<label><span>Speed</span><input type="text"><span role="slider"></span></label>';
+  document.body.append(row);
+  row.addEventListener("click", handleSidebarMenuClick);
+  const input = row.querySelector("input");
+  const clicked = vi.fn();
+  input.addEventListener("click", clicked);
+  const tap = target => target.dispatchEvent(Object.assign(
+    new MouseEvent("click", { bubbles: true, cancelable: true }), { pointerType: "touch" },
+  ));
+  try {
+    expect(tap(row.querySelector("span"))).toBe(false);
+    expect(clicked).not.toHaveBeenCalled();
+    expect(tap(input)).toBe(true);
+    expect(clicked).toHaveBeenCalledOnce();
+    expect(tap(row.querySelector('[role="slider"]'))).toBe(true);
+  } finally {
+    row.remove();
+  }
+});

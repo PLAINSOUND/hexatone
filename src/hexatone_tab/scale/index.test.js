@@ -191,6 +191,7 @@ describe("Scale panel — default state", () => {
         tuningSaveActionState={{
           visible: true,
           label: "Save",
+          status: "Edited",
           action: save,
         }}
       />,
@@ -208,6 +209,7 @@ describe("Scale panel — default state", () => {
     // Bottom line: Edit Scala File stays in place (not in the floating row);
     // Save User Tuning floats and shares the line with it.
     const saveRow = stickySave.closest(".scale-fieldset__save-row");
+    expect(saveRow.querySelector(".floating-save__status").textContent).toBe("Edited");
     expect(saveRow.classList.contains("scale-fieldset__save-row--beside-edit")).toBe(true);
     expect(editScala.closest(".scale-fieldset__save-row")).toBeNull();
     expect(editScala.closest(".scale-fieldset__edit-row--beside-save")).not.toBeNull();

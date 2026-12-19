@@ -1,3 +1,4 @@
+import { captureDefaultSound, resolveDefaultSound } from "./sequencer_tab/library/default-sound.js";
 import RestoreOnReload from "./shared/ui/restore-on-reload.jsx";
 import MasterOutputBar from "./shared/ui/master-output-bar.jsx";
 import { registerWorkspaceSource } from "./shared/workspace/workspace-source.js";
@@ -1483,6 +1484,7 @@ const App = () => {
   const [activeSequenceBuiltInName, setActiveSequenceBuiltInName] = useState("");
   const [activeSequenceName, setActiveSequenceName] = useState("");
   const [activeSequenceSavedName, setActiveSequenceSavedName] = useState("");
+  const [sequenceIncludeSound, setSequenceIncludeSound] = useState(false);
   const [activeSequenceDescription, setActiveSequenceDescription] = useState("");
   const [sequenceLegato, setSequenceLegato] = useState("per-note");
   const [sequencePlaybackSpeed, setSequencePlaybackSpeed] = useState(1);
@@ -1766,6 +1768,7 @@ const App = () => {
       setActiveSequenceName(workspace.activeSequenceName);
       setActiveSequenceSavedName(workspace.activeSequenceSavedName);
       setActiveSequenceDescription(workspace.activeSequenceDescription);
+      setSequenceIncludeSound(!!sequence.defaultSound);
       setSequencePlayhead({
         barIndex: 0,
         stepIndex: -1,
@@ -1778,6 +1781,10 @@ const App = () => {
         markerIndex: null,
         barIndex: 0,
       };
+      if (sequence.defaultSound && !options.skipDefaultSound) {
+        const sound = resolveDefaultSound(sequence.defaultSound);
+        return workspaceSourceRef.current().sound.recall(sound);
+      }
     },
     [primeAudioFromUserInteraction],
   );
@@ -1802,6 +1809,7 @@ const App = () => {
     setActiveSequenceName(workspace.activeSequenceName);
     setActiveSequenceSavedName(workspace.activeSequenceSavedName);
     setActiveSequenceDescription(workspace.activeSequenceDescription);
+    setSequenceIncludeSound(!!restoredSequence.sequenceIncludeSound);
     setSequenceLegato(workspace.sequenceLegato);
     setSnapSequenceToCurrentTuning(workspace.snapSequenceToCurrentTuning);
     setSequenceAutoCreateBars(workspace.sequenceAutoCreateBars);
@@ -1842,6 +1850,7 @@ const App = () => {
         activeSequenceName,
         activeSequenceSavedName,
         activeSequenceDescription,
+        sequenceIncludeSound,
         sequenceLegato,
         sequenceAutoCreateBars,
         manualArpeggiation,
@@ -1850,6 +1859,7 @@ const App = () => {
     },
     [
       activeSequenceDescription,
+      sequenceIncludeSound,
       activeSequenceBuiltInName,
       activeSequenceName,
       activeSequenceSource,
@@ -3745,6 +3755,7 @@ const App = () => {
     setActiveSequenceName(cleared.activeSequenceName);
     setActiveSequenceSavedName(cleared.activeSequenceSavedName);
     setActiveSequenceDescription(cleared.activeSequenceDescription);
+    setSequenceIncludeSound(false);
     setManualArpeggiation(cleared.manualArpeggiation);
     playSequencePosition(-1, null);
   }, [playSequencePosition]);
@@ -3768,6 +3779,7 @@ const App = () => {
     setActiveSequenceName(cleared.activeSequenceName);
     setActiveSequenceSavedName(cleared.activeSequenceSavedName);
     setActiveSequenceDescription(cleared.activeSequenceDescription);
+    setSequenceIncludeSound(false);
     setManualArpeggiation(cleared.manualArpeggiation);
     playSequencePosition(-1, null);
   }, [playSequencePosition]);
@@ -5702,6 +5714,7 @@ const App = () => {
       source: activeSequenceSource,
       builtInName: activeSequenceBuiltInName,
       description: activeSequenceDescription,
+      includeSound: sequenceIncludeSound,
       snapshotLabelMode,
       autoCreateBars: sequenceAutoCreateBars,
       manualArpeggiation,
@@ -6939,6 +6952,9 @@ const App = () => {
                     activeSequenceName={activeSequenceName}
                     activeSequenceSavedName={activeSequenceSavedName}
                     activeSequenceDescription={activeSequenceDescription}
+                    sequenceIncludeSound={sequenceIncludeSound}
+                    onSequenceIncludeSoundChange={setSequenceIncludeSound}
+                    captureSequenceSound={() => captureDefaultSound(workspaceSourceRef.current())}
                     sequenceLegato={sequenceLegato}
                     sequencePlaybackSpeed={sequencePlaybackSpeed}
                     sequencePlaybackPitchOffset={sequencePlaybackPitchOffset}

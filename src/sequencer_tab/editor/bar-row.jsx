@@ -68,6 +68,7 @@ const BarRow = ({ bar, barNumberById, dnd, editing }) => {
       <div class="sequencer-event__cell sequencer-bar-row__position-cell">
         <input
           type="text"
+          inputMode="decimal"
           class="sequencer-event__input sequencer-event__position"
           defaultValue={sequenceTime}
           aria-label={`bar ${barNumber} position`}
@@ -83,6 +84,7 @@ const BarRow = ({ bar, barNumberById, dnd, editing }) => {
         >
           <input
             type="number"
+            inputMode="numeric"
             step="1"
             min="1"
             class="sequencer-event__input sequencer-event__input--stepper sequencer-bar-row__signature-input"
@@ -101,6 +103,7 @@ const BarRow = ({ bar, barNumberById, dnd, editing }) => {
           />
           <input
             type="number"
+            inputMode="numeric"
             step="1"
             min="1"
             class="sequencer-event__input sequencer-event__input--stepper sequencer-bar-row__signature-input"

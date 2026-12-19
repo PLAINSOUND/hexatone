@@ -26,7 +26,7 @@ import {
 // an invalid value is restored from the frame. Like the event fields, focus
 // records the commit baseline (data-last-committed-value), which the transport
 // reads to resolve a pending edit, and which stops Enter + blur committing twice.
-const PitchFrameField = ({ value, label, onCommit, disabled, interval = false }) => {
+const PitchFrameField = ({ value, label, onCommit, disabled, interval = false, inputMode = "text" }) => {
   const text = String(value ?? "");
   const commit = (target) => {
     const baseline = target.dataset.lastCommittedValue ?? text;
@@ -44,6 +44,7 @@ const PitchFrameField = ({ value, label, onCommit, disabled, interval = false })
   return (
     <input
       key={text}
+      inputMode={inputMode}
       type="text"
       class="sequencer-pitch-frame__input"
       defaultValue={text}
@@ -169,6 +170,7 @@ const SnapshotSequenceItem = ({
               <dd>
                 <PitchFrameField
                   value={snapshot.pitchFrame.referenceFrequency}
+                  inputMode="decimal"
                   label="Reference Frequency (Hz)"
                   disabled={pitchFrameLocked}
                   onCommit={(value) =>

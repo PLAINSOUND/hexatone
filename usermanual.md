@@ -337,6 +337,14 @@ The sequencer offers three connected ways to play: snapshots play captured note 
 
 The `User Sequences` menu saves sequences to a user library, loads them from disk, saves copies, and exports them. Give each a `Name and Description`. A saved sequence holds its snapshots, note-event edits, bars, tempo and repeat markers, snapshot label mode, name, description, the auto-create-bars preference, and the arpeggiation and legato settings. Tuning snap belongs to the session, not the sequence.
 
+With `Include Sound` checked, `Save`, `Save as copy` and `Export .json` include the sound currently in use. Refresh (⟳) reloads the sequence and its saved sound.
+
+With `Include Sound` unchecked, **Save removes any embedded sound from the saved sequence**. The current sound and the User Sounds library stay unchanged. Refresh reloads the sequence alone. `Save as copy` and `Export .json` omit the sound from the new copy and leave the original intact.
+
+Hexatone recalls a matching built-in by ID and keeps a full backup in the sequence. If the preset changes or is missing, Hexatone uses the backup without overwriting local sounds. SoundFont files are separate.
+
+Importing one sequence with a default sound opens it when the current sequence has no unsaved changes. Otherwise select it from the menu to recall its sound.
+
 The menu shows three states:
 
 - empty workspace: `Choose a user sequence`
@@ -702,6 +710,8 @@ BIND assigns MIDI controls and computer keys to faders, switches, menus and perf
 3. Check the captured source. For a fader, choose `Linear`, `Reverse`, or `Toggle endpoints` and set `From` and `To`. `Confirm` activates the assignment; `Cancel` keeps the previous setup.
 
 Listening takes a new press or movement, never the end of one already held: a note-off, key release or sustain-pedal release still reaches what it was playing. Assigning a control that a built-in setup already uses for the same destination replaces that assignment, so one press runs the command once. A binding on `Play Current Snapshot` holds the snapshot for as long as the key, MIDI note or button is held. Disconnecting a device, switching to another window, or PANIC ends what its bindings were holding.
+
+On a touchscreen, hold the fader knob and slide your finger above or below the track. The farther away you move, the finer the horizontal adjustment. The multiplier shows the current speed. Move back towards the track to speed up, or lift to keep the value.
 
 Click a fader to focus it; use the arrow keys to adjust it and *Esc* to release it. A bound fader has a green knob; a bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold *Ctrl* (*Control* on a Mac) while moving for fine adjustment; with `Soft pickup` on, the controller takes over again when it crosses the adjusted value after you release *Ctrl*. *Shift* does not affect MIDI controls, so latching notes never changes a controller’s response; it still gives fine steps when dragging a fader with the mouse. On a full 0–1 or 0–100 range, CC 14 reaches the minimum, CC 64 the midpoint, and CC 114 the maximum.
 

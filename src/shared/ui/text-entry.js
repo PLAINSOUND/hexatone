@@ -113,3 +113,14 @@ export const sidebarEntryProps = {
   onBlurCapture: endSidebarEntry,
   onKeyDown: finishSidebarEntry,
 };
+
+// Localised decimal keyboards may insert a comma. Keep the caret and any
+// unfinished fractional part intact for the existing dot-based parsers.
+export function normalizeDecimalInput(event) {
+  const field = event.target;
+  if (field.type !== "text" || field.inputMode !== "decimal" || event.isComposing) return;
+  const comma = field.value.indexOf(",");
+  if (comma >= 0 && !field.value.includes(".")) {
+    field.setRangeText(".", comma, comma + 1, "preserve");
+  }
+}

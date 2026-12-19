@@ -91,6 +91,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-bar-row__position-cell sequencer-tempo-row__position-cell">
         <input
           type="text"
+          inputMode="decimal"
           class="sequencer-event__input sequencer-event__position"
           defaultValue={sequenceTime}
           aria-label="repeat position"
@@ -106,6 +107,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__bar-cell sequencer-grid-offset">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__bar${isRepeatBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -127,6 +129,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__beat-cell sequencer-grid-offset">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__beat${isRepeatBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -148,6 +151,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__num-cell sequencer-grid-offset">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="0"
           class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__fraction-num${isRepeatBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -169,6 +173,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__den-cell sequencer-grid-offset">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__fraction-den${isRepeatBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}

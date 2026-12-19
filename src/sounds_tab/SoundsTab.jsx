@@ -41,30 +41,29 @@ export default function SoundsTab({
           Opt in at build time only; normal production builds keep this hidden. */}
       {visible && (import.meta.env.DEV || import.meta.env.VITE_AUDIO_DIAGNOSTICS === "true") && <AudioDiagnostics keysRef={keysRef} onSaveReport={onSaveAudioReport} />}
       {visible && <RestoreOnReload />}
-      <UserSounds nameVisible={soundNameVisible} settings={settings} soundSession={soundSession} workingSoundChanges={workingSoundChanges} soundRecall={soundRecall}>
-        {visible && <IOPreferences />}
+      <UserSounds preferences={visible && <IOPreferences />} nameVisible={soundNameVisible} settings={settings} soundSession={soundSession} workingSoundChanges={workingSoundChanges} soundRecall={soundRecall}>
+        <DsfSettings settings={settings} onChange={onChange} soundSession={soundSession} />
+        <SampleSynth soundRecall={soundRecall} key={`sample-${revision}`}
+          showActivateAudioContext={showActivateAudioContext}
+          activateAudioContext={activateAudioContext}
+          onChange={onChange}
+          settings={settings}
+          instruments={instruments}
+          soundSession={soundSession}
+        />
+        <FluidSynthSettings showLoader={visible && showSoundfontLoader} setShowLoader={setShowSoundfontLoader}
+          onBusyChange={onBusyChange} soundSession={soundSession} settings={settings} onChange={onChange} soundRecall={soundRecall}
+          onWorkingChange={refreshWorkingSound} keysRef={keysRef} cancelStartupRestore={cancelStartupRestore}
+          restoreProgress={soundfontRestoreProgress} />
+        <SuperColliderSettings key={`scsynth-${revision}`}
+          settings={settings}
+          onChange={onChange}
+          soundSession={soundSession}
+          oscLayerSwitches={oscLayerSwitches}
+          oscBrightness={oscBrightness}
+          onOscBrightnessChange={onOscBrightnessChange}
+          onOscReleaseRasterOnlyChange={onOscReleaseRasterOnlyChange}
+        />
       </UserSounds>
-      <DsfSettings settings={settings} onChange={onChange} soundSession={soundSession} />
-      <SampleSynth soundRecall={soundRecall} key={`sample-${revision}`}
-        showActivateAudioContext={showActivateAudioContext}
-        activateAudioContext={activateAudioContext}
-        onChange={onChange}
-        settings={settings}
-        instruments={instruments}
-        soundSession={soundSession}
-      />
-      <FluidSynthSettings showLoader={visible && showSoundfontLoader} setShowLoader={setShowSoundfontLoader}
-        onBusyChange={onBusyChange} soundSession={soundSession} settings={settings} onChange={onChange} soundRecall={soundRecall}
-        onWorkingChange={refreshWorkingSound} keysRef={keysRef} cancelStartupRestore={cancelStartupRestore}
-        restoreProgress={soundfontRestoreProgress} />
-      <SuperColliderSettings key={`scsynth-${revision}`}
-        settings={settings}
-        onChange={onChange}
-        soundSession={soundSession}
-        oscLayerSwitches={oscLayerSwitches}
-        oscBrightness={oscBrightness}
-        onOscBrightnessChange={onOscBrightnessChange}
-        onOscReleaseRasterOnlyChange={onOscReleaseRasterOnlyChange}
-      />
   </div>;
 }

@@ -717,27 +717,28 @@ input.equiv-cell:disabled,
   margin-top: 1em;
 }
 
-/* Beside the Save row, Edit Scala File takes no height of its own: the Save
-   row follows straight after and sits on the same line. Edit Scala File is
-   drawn above the Save row's fade. */
-.scale-fieldset__edit-row--beside-save {
-  position: relative;
-  z-index: 8;
-  align-items: flex-start;
-  height: 0;
-  overflow: visible;
-}
-
-/* The Save row's 0.38em top padding holds its fade: the margin gives it
-   back, so its button lines up with Edit Scala File, or sits 1em below the
-   buttons above when it is alone. */
+/* Keep the centred phone Save action on its own line below Edit Scala File. */
 .settings-form__action-row.scale-fieldset__save-row {
-  justify-content: flex-start;
   margin-top: calc(1em - 0.38em);
 }
 
-.settings-form__action-row.scale-fieldset__save-row--beside-edit {
-  margin-top: -0.38em;
+@media (width > 480px) {
+  /* On wider screens both actions share a line above the Save fade. */
+  .scale-fieldset__edit-row--beside-save {
+    position: relative;
+    z-index: 8;
+    align-items: flex-start;
+    height: 0;
+    overflow: visible;
+  }
+
+  .settings-form__action-row.scale-fieldset__save-row {
+    justify-content: flex-start;
+  }
+
+  .settings-form__action-row.scale-fieldset__save-row--beside-edit {
+    margin-top: -0.38em;
+  }
 }
 
 /* ── 6. Key Labels / HEJI panel ───────────────────────────── */

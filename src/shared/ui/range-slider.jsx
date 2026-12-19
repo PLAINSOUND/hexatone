@@ -20,6 +20,19 @@ function snapToStep(value, min, step) {
   return min + steps * step;
 }
 
+// Interpolate between touch sensitivities in CSS pixels from the initial grab.
+const touchRates = [[20, 1], [40, 0.5], [80, 0.2], [120, 0.1], [180, 0.02]];
+function touchRate(distance) {
+  if (distance <= 20) return 1;
+  for (let i = 1; i < touchRates.length; i++) {
+    const [end, rate] = touchRates[i];
+    if (distance > end) continue;
+    const [start, previous] = touchRates[i - 1];
+    return previous + (rate - previous) * (distance - start) / (end - start);
+  }
+  return 0.02;
+}
+
 export default function CustomRangeSlider({
   ariaLabel,
   ariaValueText,
@@ -44,6 +57,8 @@ export default function CustomRangeSlider({
   const draggingRef = useRef(false);
   const pointerIdRef = useRef(null);
   const dragPositionRef = useRef(null);
+  const touchRef = useRef(null);
+  const [precision, setPrecision] = useState("");
   const lockRef = useRef(false);
   const [isActive, setIsActive] = useState(false);
 
@@ -71,6 +86,14 @@ export default function CustomRangeSlider({
     return snappedValue;
   };
 
+  const positionFor = v => logarithmic
+    ? Math.log(v / safeMin) / Math.log(safeMax / safeMin)
+    : hasKnee
+    ? v <= knee.value
+      ? (v - safeMin) / (knee.value - safeMin) * knee.position
+      : knee.position + ((v - knee.value) / (safeMax - knee.value)) ** (1 / kneeExponent) * (1 - knee.position)
+    : ((v - safeMin) / (safeMax - safeMin)) ** (1 / safeExponent);
+
   const valueFromClientX = (clientX, shiftKey = false) => {
     const rect = trackRef.current?.getBoundingClientRect?.();
     if (!rect || rect.width <= 0) return clampedValue;
@@ -82,6 +105,10 @@ export default function CustomRangeSlider({
         : shiftKey ? position : ratio;
       dragPositionRef.current = { clientX, ratio };
     }
+    return valueAtPosition(ratio, shiftKey);
+  };
+
+  const valueAtPosition = (ratio, shiftKey, precise = false) => {
     const raw = logarithmic
       ? safeMin * (safeMax / safeMin) ** ratio
       : hasKnee
@@ -89,7 +116,7 @@ export default function CustomRangeSlider({
         ? safeMin + ratio / knee.position * (knee.value - safeMin)
         : knee.value + ((ratio - knee.position) / (1 - knee.position)) ** kneeExponent * (safeMax - knee.value)
       : safeMin + ratio ** safeExponent * (safeMax - safeMin);
-    if (coarseStep && shiftKey) return raw;
+    if (precise || (coarseStep && shiftKey)) return raw;
     if (!Number.isFinite(defaultValue)) return raw;
     const defaultPosition = logarithmic
       ? Math.log(defaultValue / safeMin) / Math.log(safeMax / safeMin)
@@ -111,7 +138,7 @@ export default function CustomRangeSlider({
   };
 
   const beginDrag = (event) => {
-    if (disabled || event.button > 0) return;
+    if (disabled || draggingRef.current || event.button > 0) return;
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
     draggingRef.current = true;
@@ -121,6 +148,19 @@ export default function CustomRangeSlider({
     lockRef.current = Number.isFinite(defaultValue) &&
       Math.abs(clampedValue - defaultValue) <= (safeMax - safeMin) * 0.01;
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (event.pointerType === "touch") {
+      const { left, width } = event.currentTarget.getBoundingClientRect();
+      if (width > 0) {
+        const x = event.clientX;
+        const ratio = clamp((x - left) / width, 0, 1);
+        // Allow grabbing the thumb without changing an already precise value.
+        const grab = Math.abs(x - left - position * width) <= 10;
+        const current = grab ? clampedValue : commitNumericValue(valueAtPosition(ratio, false));
+        touchRef.current = { x, y: event.clientY, width, ratio: grab ? position : ratio,
+          current, precise: false };
+        return;
+      }
+    }
     commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), false,
       event.shiftKey && fineDrag && safeFineStep > 0);
   };
@@ -128,6 +168,23 @@ export default function CustomRangeSlider({
   const moveDrag = (event) => {
     if (!draggingRef.current || disabled) return;
     if (pointerIdRef.current != null && event.pointerId !== pointerIdRef.current) return;
+    const touch = touchRef.current;
+    if (touch) {
+      const rate = touchRate(Math.abs(event.clientY - touch.y));
+      setPrecision(rate < 1 ? "×" + Number(rate.toFixed(2)) : "");
+      if (rate < 1 && !touch.precise) {
+        // Start from the audible value, including any snap to the default.
+        // Keep fine steps until lift so returning to full speed cannot re-snap.
+        touch.ratio = positionFor(touch.current);
+        touch.precise = true;
+      }
+      const dx = event.clientX - touch.x;
+      if (!dx) return;
+      touch.x = event.clientX;
+      touch.ratio = clamp(touch.ratio + dx * rate / touch.width, 0, 1);
+      touch.current = commitNumericValue(valueAtPosition(touch.ratio, false, touch.precise), false, touch.precise);
+      return;
+    }
     commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), false,
       event.shiftKey && fineDrag && safeFineStep > 0);
   };
@@ -135,7 +192,14 @@ export default function CustomRangeSlider({
   const endDrag = (event) => {
     if (!draggingRef.current) return;
     if (pointerIdRef.current != null && event.pointerId !== pointerIdRef.current) return;
-    const nextValue = disabled
+    // A lift or cancellation can report a different pointer position.
+    const touch = touchRef.current;
+    touchRef.current = null;
+    if (touch) {
+      setPrecision("");
+      if (!disabled) onCommitValue?.(touch.current);
+    }
+    const nextValue = touch ? touch.current : disabled
       ? clampedValue
       : commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), true,
         event.shiftKey && fineDrag && safeFineStep > 0);
@@ -170,13 +234,7 @@ export default function CustomRangeSlider({
     commitNumericValue(nextValue, true, useFineStep);
   };
 
-  const position = logarithmic
-    ? Math.log(clampedValue / safeMin) / Math.log(safeMax / safeMin)
-    : hasKnee
-    ? clampedValue <= knee.value
-      ? (clampedValue - safeMin) / (knee.value - safeMin) * knee.position
-      : knee.position + ((clampedValue - knee.value) / (safeMax - knee.value)) ** (1 / kneeExponent) * (1 - knee.position)
-    : ((clampedValue - safeMin) / (safeMax - safeMin)) ** (1 / safeExponent);
+  const position = positionFor(clampedValue);
   const percent = position * 100;
 
   return (
@@ -185,6 +243,7 @@ export default function CustomRangeSlider({
       data-binding-target={bindingTarget}
       data-binding-label={bindingLabel}
       data-binding-step={bindingTarget && (typeof step === "number" ? step : safeFineStep > 0 ? safeFineStep : undefined)}
+      data-precision={precision || undefined}
       role="slider"
       tabIndex={disabled ? -1 : 0}
       aria-label={ariaLabel}

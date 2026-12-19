@@ -462,7 +462,12 @@ export async function openWorkspaceSelection(plan, source, { tabs = true, bindin
       ? await loadPresetSequenceByName(sequence.name)
       : loadUserSequences().find((entry) => entry.name === sequence.name);
     if (!record) return false;
-    source.sequence.onLoad?.(record, { source: sequence.source });
+    // An explicit workspace sound takes precedence over a sequence default.
+    const recall = source.sequence.onLoad?.(record, {
+      source: sequence.source, ...(sound && { skipDefaultSound: true }),
+    });
+    // The Sounds tab reports asynchronous bank loading as for a direct recall.
+    void Promise.resolve(recall).catch(() => {});
   });
   if (sound) await attempt(`Sound “${sound.name}”`, () => {
     const record = (sound.source === "builtin" ? BUILTIN_USER_SOUNDS : loadUserSounds())

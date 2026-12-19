@@ -1393,7 +1393,7 @@ describe("Sequencer", () => {
     expect(onUpdateTempo).toHaveBeenCalledWith("t1", { mode: "gradual" });
   });
 
-  it("duplicates the save current sequence action at the bottom of Edit & Play", () => {
+  it("duplicates the save current sequence action at the bottom of Edit & Play", async () => {
     const originalIntersectionObserver = globalThis.IntersectionObserver;
     globalThis.IntersectionObserver = class {
       observe() {}
@@ -1401,7 +1401,11 @@ describe("Sequencer", () => {
       disconnect() {}
     };
 
-    render(
+    const saved = vi.fn();
+    function EditHarness() {
+      const [description, setDescription] = useState("Before edit");
+      return <>
+      <input aria-label="pending description" onBlur={e => setDescription(e.currentTarget.value)} />
       <Sequencer
         snapshots={[
           {
@@ -1445,20 +1449,37 @@ describe("Sequencer", () => {
         onMoveSnapshot={vi.fn()}
         onUpdateSnapshot={vi.fn()}
         onResetSnapshotDescription={vi.fn()}
+        onSequenceSaved={saved}
         activeSequenceName="Test Sequence"
-        activeSequenceDescription=""
+        activeSequenceDescription={description}
         sequenceLegato
         sequenceAutoCreateBars
-      />,
-    );
+      />
+      </>;
+    }
+    render(<EditHarness />);
     globalThis.IntersectionObserver = originalIntersectionObserver;
 
     expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(1);
     const stickySaveRow = document.querySelector(".sequencer-fieldset__save-row");
     expect(stickySaveRow?.querySelector("button")?.textContent).toBe("Save User Sequence");
-    expect(stickySaveRow?.querySelector(".sequencer-fieldset__save-status")?.textContent).toBe(
+    expect(stickySaveRow?.querySelector(".floating-save__status")?.textContent).toBe(
       "Edited",
     );
+
+    const input = screen.getByLabelText("pending description");
+    input.focus();
+    fireEvent.input(input, { target: { value: "Committed on blur" } });
+    const button = stickySaveRow.querySelector("button");
+    const touch = { identifier: 1, clientX: 40, clientY: 400 };
+    fireEvent.touchStart(button, { touches: [touch] });
+    fireEvent.touchEnd(button, { changedTouches: [{ ...touch, clientY: 340 }] });
+    expect(saved).not.toHaveBeenCalled();
+    fireEvent.touchStart(button, { touches: [touch] });
+    expect(fireEvent.touchEnd(button, { cancelable: true, changedTouches: [touch] })).toBe(false);
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(localStorage.getItem("hexatone_user_sequences"))[0].description)
+      .toBe("Committed on blur");
   });
 
   it("prefers the dedicated timed cue callback when timed transport dispatches a cue", () => {
@@ -4511,6 +4532,9 @@ describe("Sequencer", () => {
     expect(screen.getAllByLabelText("snapshot 1 attack midicents")[0].value).toBe("81.000");
     expect(screen.getAllByLabelText("snapshot 1 release midicents")[0].value).toBe("81.000");
     expect(screen.getAllByLabelText("snapshot 1 attack frequency")[0].value).toBe("880.0");
+    for (const [field, mode] of [["snapshot", "numeric"], ["offset", "decimal"], ["frequency", "decimal"], ["name", "text"]]) {
+      expect(screen.getAllByLabelText("snapshot 1 attack " + field)[0].inputMode).toBe(mode);
+    }
     expect(screen.getAllByLabelText("snapshot 1 release frequency")[0].value).toBe("880.0");
     expect(screen.getAllByLabelText("snapshot 1 attack name").map((node) => node.value)).toContain(
       "A",
@@ -4545,8 +4569,7 @@ describe("Sequencer", () => {
     expect(onSelectMarker).toHaveBeenCalledWith(10, 0.5);
 
     fireEvent.input(screen.getAllByLabelText("snapshot 1 attack offset")[0], {
-      currentTarget: { value: "0.250000" },
-      target: { value: "0.250000" },
+      target: { value: "0,250000" },
     });
     fireEvent.click(screen.getAllByLabelText("commit snapshot 1 attack sequence placement")[0]);
     expect(onUpdateSnapshot).toHaveBeenCalledWith(10, {

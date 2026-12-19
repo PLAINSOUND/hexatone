@@ -105,6 +105,7 @@ it("maps logarithmic travel by frequency while keeping the default snap local", 
 function pointer(slider, type, clientX, options = {}) {
   const event = new MouseEvent(type.replace("pointer", "Pointer").replace(/(down|move|up)$/, part => part[0].toUpperCase() + part.slice(1)), { bubbles: true, clientX, ...options });
   Object.defineProperty(event, "pointerId", { value: 1 });
+  Object.defineProperty(event, "pointerType", { value: options.pointerType ?? "mouse" });
   fireEvent(slider, event);
 }
 it("sticks to an off-center default until pulled outside its release zone", () => {
@@ -200,4 +201,42 @@ it("snaps master volume near unity and commits exactly zero on double-click", ()
   fireEvent.dblClick(slider);
   expect(input).toHaveBeenLastCalledWith(0);
   expect(commit).toHaveBeenLastCalledWith(0);
+});
+
+it.each([1, -1])("adjusts touch sensitivity in either direction (%i) without jumping", direction => {
+  const input = vi.fn(), commit = vi.fn();
+  render(<CustomRangeSlider min={0} max={1000} step={1} value={500} defaultValue={500}
+    onInputValue={input} onCommitValue={commit} />);
+  const slider = screen.getByRole("slider");
+  slider.getBoundingClientRect = () => ({ left: 0, width: 1000 });
+  const touch = (type, x, distance) => pointer(slider, type, x,
+    { pointerType: "touch", clientY: 200 + direction * distance });
+  touch("pointerdown", 506, 0);
+  touch("pointermove", 506, 120);
+  expect(input).not.toHaveBeenCalled();
+  expect(slider.dataset.precision).toBe("×0.1");
+  touch("pointermove", 536, 120);
+  expect(input).toHaveBeenLastCalledWith(503);
+  touch("pointermove", 586, 180);
+  expect(input).toHaveBeenLastCalledWith(504);
+  touch("pointermove", 586, 0);
+  expect(input).toHaveBeenCalledTimes(2);
+  touch("pointermove", 596, 0);
+  expect(input).toHaveBeenLastCalledWith(514);
+  touch("pointerup", 600, 0);
+  expect(commit).toHaveBeenCalledWith(514);
+  expect(slider.dataset.precision).toBeUndefined();
+});
+
+it("keeps track taps and allows fractional touch edits on a coarse fader", () => {
+  const input = vi.fn(), commit = vi.fn();
+  render(<CustomRangeSlider min={0} max={100} step={1} fineStep={0.1} value={50}
+    onInputValue={input} onCommitValue={commit} />);
+  const slider = screen.getByRole("slider");
+  slider.getBoundingClientRect = () => ({ left: 0, width: 100 });
+  pointer(slider, "pointerdown", 80, { pointerType: "touch", clientY: 200 });
+  expect(input).toHaveBeenLastCalledWith(80);
+  pointer(slider, "pointermove", 77, { pointerType: "touch", clientY: 80 });
+  pointer(slider, "pointerup", 77, { pointerType: "touch", clientY: 200 });
+  expect(commit.mock.lastCall[0]).toBeCloseTo(79.7);
 });

@@ -1,4 +1,4 @@
-import { onCancelEdit } from "../ui/text-entry.js";
+import { onCancelEdit, normalizeDecimalInput } from "../ui/text-entry.js";
 // FrequencyInput renders one Hz editor used inside the scale table.
 // It keeps the editable display string local while exposing normalized
 // frequency values back to the parent table on commit.
@@ -51,6 +51,7 @@ const FrequencyInput = ({
     <input
       type="text"
       inputMode="decimal"
+      onInputCapture={normalizeDecimalInput}
       disabled={disabled}
       class="frequency-input"
       value={draft}

@@ -1,3 +1,4 @@
+import { captureDefaultSound } from "../../sequencer_tab/library/default-sound.js";
 /**
  * Export Workspace: one file with the four user libraries and the item open in
  * each area (hexatone-workspace v1). Loaded on demand, when the user exports.
@@ -14,14 +15,14 @@ import { loadLibraryOrder, saveLibraryRecord } from "../persistence/library-orde
 import { loadUserTunings, saveUserTunings, TUNING_LIBRARY } from "../../hexatone_tab/user-tunings.js";
 import { normalizeTuningRecord, settingsToTuningRecord, tuningLibrarySettings } from "../../hexatone_tab/tuning-record.js";
 import {
-  buildSequenceRecord, loadUserSequences, normalizeSequenceRecord, sameSequenceContent, saveUserSequences, SEQUENCE_LIBRARY,
+  buildSequenceRecord, loadUserSequences, normalizeSequenceRecord, sameSequenceBuffer, saveUserSequences, SEQUENCE_LIBRARY,
 } from "../../sequencer_tab/library/sequence-library.jsx";
 import { loadPresetSequenceByName } from "../../sequencer_tab/library/preset-sequences/index.js";
 import {
-  availableUserSoundName, captureUserSound, findSound, loadUserSounds, restoreSelection, saveUserSounds, SOUND_LIBRARY,
+  availableUserSoundName, loadUserSounds, saveUserSounds, SOUND_LIBRARY,
   userSoundHasChanges,
 } from "../persistence/user-sounds.js";
-import { peekFluidSynthEngine } from "../audio/fluidsynth/index.js";
+import { soundState } from "./sound-state.js";
 import { BINDINGS_LIBRARY } from "../input/keybindings.js";
 
 const named = (value, fallback) => String(value ?? "").trim() || fallback;
@@ -99,16 +100,18 @@ const sequences = {
     if (sequence.source === "builtin") {
       const builtIn = await loadPresetSequenceByName(sequence.builtInName);
       if (!builtIn) return null;
-      const dirty = !sameSequenceContent(record, normalizeSequenceRecord(builtIn)) || name !== sequence.builtInName;
+      const dirty = !sameSequenceBuffer(record, normalizeSequenceRecord(builtIn), sequence.includeSound) || name !== sequence.builtInName;
       return dirty ? { name: name || "User Sequence" } : null;
     }
     const saved = loadUserSequences().find((entry) => entry.name === sequence.savedName);
-    const dirty = !saved || !sameSequenceContent(record, saved) || name !== sequence.savedName;
+    const dirty = !saved || !sameSequenceBuffer(record, saved, sequence.includeSound) || name !== sequence.savedName;
     return dirty ? { name: name || "User Sequence" } : null;
   },
   save(source) {
     const sequence = source.sequence;
-    const record = sequenceRecord(sequence);
+    const record = sequenceRecord({
+      ...sequence, defaultSound: sequence.includeSound ? captureDefaultSound(source) : null,
+    });
     if (!record) throw new Error("There is no valid sequence to save.");
     const result = saveLibraryRecord(loadUserSequences(), record, {
       attachedName: sequence.source === "user" ? sequence.savedName : "",
@@ -121,18 +124,6 @@ const sequences = {
 };
 
 // ---- Sounds --------------------------------------------------------------
-
-function soundState(source) {
-  const sound = source.sound;
-  const library = loadUserSounds();
-  const selection = restoreSelection(library);
-  const selectedSound = findSound(selection.selection, library);
-  const capture = () => captureUserSound(named(selection.name, "User Sound"), sound.settings, {
-    id: selectedSound?.id, engine: peekFluidSynthEngine(), description: selection.description ?? "",
-    mixer: sound.mixer ?? {}, referenceSoundfont: selectedSound?.soundfont, bankMix: sound.bankMix,
-  });
-  return { ...sound, library, selection, selectedSound, capture };
-}
 
 const sounds = {
   id: "sounds",

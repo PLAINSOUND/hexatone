@@ -623,3 +623,33 @@ it("cancels a name edit without undoing a later controller recall", () => {
   fireEvent.keyDown(name, { key: "Escape" });
   expect(name.value.replace(/ \*$/, "")).toBe("Hammond");
 });
+
+it("floats Save User Sound below the engines, copies a built-in and then updates the copy", () => {
+  let observe;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback) { observe = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  try {
+    const defaults = BUILTIN_USER_SOUNDS.find(sound => sound.name === "Default");
+    render(<UserSounds settings={defaults.settings}><div>Last engine</div></UserSounds>);
+    act(() => observe([{ isIntersecting: true }]));
+    expect(screen.queryByText("Save User Sound")).toBeNull();
+    act(() => observe([{ isIntersecting: false }]));
+    const button = screen.getByRole("button", { name: "Save User Sound" });
+    expect(screen.getByText("Last engine").compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.input(screen.getByLabelText("Sound name"), { target: { value: "Live" } });
+    expect(button.parentElement.textContent).toContain("Edited");
+    fireEvent.click(button);
+    expect(loadUserSounds().map(sound => sound.name)).toEqual(["Live"]);
+    expect(button.parentElement.textContent).toContain("Saved");
+    fireEvent.input(screen.getByLabelText("Sound description"), { target: { value: "Second take" } });
+    expect(button.parentElement.textContent).toContain("Edited");
+    fireEvent.click(button);
+    expect(loadUserSounds().map(sound => sound.description)).toEqual(["Second take"]);
+    expect(button.parentElement.textContent).toContain("Saved");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

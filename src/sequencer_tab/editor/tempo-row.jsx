@@ -133,6 +133,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
         )}
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class="sequencer-event__input sequencer-event__input--stepper sequencer-tempo-row__summary-input sequencer-tempo-row__summary-input--fraction-num"
@@ -147,6 +148,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
         </span>
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class="sequencer-event__input sequencer-event__input--stepper sequencer-tempo-row__summary-input sequencer-tempo-row__summary-input--fraction-den"
@@ -161,6 +163,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
         </span>
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class="sequencer-event__input sequencer-event__input--stepper sequencer-tempo-row__summary-input sequencer-tempo-row__summary-input--bpm"
@@ -180,6 +183,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-bar-row__position-cell sequencer-tempo-row__position-cell">
         <input
           type="text"
+          inputMode="decimal"
           class="sequencer-event__input sequencer-event__position"
           defaultValue={sequenceTime}
           aria-label="tempo position"
@@ -193,6 +197,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__bar-cell sequencer-grid-offset">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__bar${isTempoBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -214,6 +219,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__beat-cell sequencer-grid-offset">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__beat${isTempoBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -235,6 +241,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__num-cell sequencer-grid-offset">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="0"
           class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__fraction-num${isTempoBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
@@ -256,6 +263,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
       <div class="sequencer-event__cell sequencer-tempo-row__time-cell sequencer-tempo-row__den-cell sequencer-grid-offset">
         <input
           type="number"
+          inputMode="numeric"
           step="1"
           min="1"
           class={`sequencer-event__input sequencer-event__input--stepper sequencer-event__fraction-den${isTempoBarRelativeDraftActive ? " sequencer-event__input--draft" : ""}`}
