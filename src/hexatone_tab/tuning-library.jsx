@@ -1,4 +1,4 @@
-import { useFloatingSave, usePrimarySaveRow } from "../shared/ui/floating-save.jsx";
+import { useLibrarySave, LibrarySaveButtons } from "../shared/ui/floating-save.jsx";
 import PresetInfo from "../shared/ui/preset-info.jsx";
 import { downloadJson, importLibraryFiles, isReservedName } from "../shared/persistence/library-io.js";
 import { ClearAllButton, ExportAllButton, ExportButton, LibraryMessage, useLibraryMessage } from "../shared/ui/library-actions.jsx";
@@ -182,38 +182,6 @@ const TuningLibrary = ({
     userTunings,
   ]);
 
-  const saveLatest = useFloatingSave(handleSave);
-  const status = dirtyBuffer ? "Edited" : "Saved";
-  useEffect(() => {
-    onSaveActionStateChange?.(
-      showWorkspaceActions
-        ? {
-            visible: true,
-            label: saveLabel,
-            action: saveLatest,
-            status,
-          }
-        : {
-            visible: false,
-            label: "",
-            action: null,
-          },
-    );
-  }, [saveLatest, status, onSaveActionStateChange, saveLabel, showWorkspaceActions]);
-
-  useEffect(
-    () => () => {
-      onSaveActionStateChange?.({
-        visible: false,
-        label: "",
-        action: null,
-      });
-    },
-    [onSaveActionStateChange],
-  );
-
-  const primarySaveRowRef = usePrimarySaveRow(showWorkspaceActions, onPrimarySaveVisibilityChange);
-
   const handleSaveCopy = () => {
     const record = settingsToTuningRecord(settings, {
       modulation_library: currentModulationLibrary,
@@ -229,6 +197,13 @@ const TuningLibrary = ({
     setError("");
     (onSaveUserTuning ?? onLoadUserTuning)?.(copy);
   };
+
+  const actions = useLibrarySave({
+    onError: setError,
+    visible: showWorkspaceActions, dirty: dirtyBuffer,
+    label: saveLabel, save: handleSave, copy: handleSaveCopy,
+    onAction: onSaveActionStateChange, onVisibility: onPrimarySaveVisibilityChange,
+  });
 
   const handleDelete = () => {
     if (!activeUserName) return;
@@ -443,18 +418,12 @@ const TuningLibrary = ({
 
         {(showWorkspaceActions || userTunings.length > 0) && (
           <div
-            ref={primarySaveRowRef}
             class="settings-form__action-row settings-form__action-row--top"
           >
             <span class="settings-form__action-group settings-form__action-group--wrap">
               {showWorkspaceActions && (
                 <>
-                  <button type="button" class="preset-action-btn" onClick={handleSave}>
-                    {saveLabel}
-                  </button>
-                  <button type="button" class="preset-action-btn" onClick={handleSaveCopy}>
-                    Save as copy
-                  </button>
+                  <LibrarySaveButtons actions={actions} />
                   {canCommitModulation && (
                     <button type="button" class="preset-action-btn" onClick={handleCommitModulation}>
                       Commit Modulation

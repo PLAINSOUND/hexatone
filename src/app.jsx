@@ -1,4 +1,6 @@
+import { compactWidth, shortLandscape as landscapeQuery, phoneOverlay } from "./shared/ui/layout-queries.js";
 import { MIN_HEX_SIZE, scaleHexSizeForScreen } from "./shared/keyboard/hex-size.js";
+import { soundState } from "./shared/workspace/sound-state.js";
 import { captureDefaultSound, resolveDefaultSound } from "./sequencer_tab/library/default-sound.js";
 import RestoreOnReload from "./shared/ui/restore-on-reload.jsx";
 import MasterOutputBar from "./shared/ui/master-output-bar.jsx";
@@ -620,7 +622,7 @@ function getDefaultModulationPalettePos() {
       y: Math.max(12, topInset + 14),
     };
   }
-  if (window.innerWidth >= 480) {
+  if (window.innerWidth > 480) {
     const sidebar = document.getElementById("sidebar");
     const sidebarRect = sidebar?.getBoundingClientRect();
     const sidebarVisibleRight = sidebarRect && sidebarRect.right > 80 ? sidebarRect.right : 0;
@@ -651,7 +653,7 @@ function getDefaultSnapshotPalettePos() {
       y: Math.round(modulationRect.bottom + 22),
     };
   }
-  if (window.innerWidth >= 480) {
+  if (window.innerWidth > 480) {
     const sidebarRect = document.getElementById("sidebar")?.getBoundingClientRect();
     const sidebarVisibleRight = sidebarRect && sidebarRect.right > 80 ? sidebarRect.right : 0;
     if (sidebarVisibleRight > 0) {
@@ -924,8 +926,8 @@ const App = () => {
         orientation: window.matchMedia("(orientation: landscape)").matches
           ? "landscape"
           : "portrait",
-        sidebarMode: window.matchMedia("(max-width: 480px)").matches ? "phone" : "desktop",
-        shortLandscape: window.matchMedia("(max-height: 500px) and (orientation: landscape)")
+        sidebarMode: window.matchMedia(compactWidth).matches ? "phone" : "desktop",
+        shortLandscape: window.matchMedia(landscapeQuery)
           .matches
           ? "short"
           : "normal",
@@ -1443,7 +1445,7 @@ const App = () => {
   // On phones Modulation History and Snapshots start collapsed: they cover
   // too much keyboard.
   const startsCollapsedOnPhone = () => typeof window.matchMedia === "function" &&
-    window.matchMedia("(max-width: 600px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape)").matches;
+    window.matchMedia(phoneOverlay).matches;
   const [modulationPaletteCollapsed, setModulationPaletteCollapsed] = useState(startsCollapsedOnPhone);
   const [snapshotPalettePos, setSnapshotPalettePos] = useState(getDefaultSnapshotPalettePos);
   const [snapshotPaletteCollapsed, setSnapshotPaletteCollapsed] = useState(startsCollapsedOnPhone);
@@ -6957,6 +6959,7 @@ const App = () => {
                     sequenceIncludeSound={sequenceIncludeSound}
                     onSequenceIncludeSoundChange={setSequenceIncludeSound}
                     captureSequenceSound={() => captureDefaultSound(workspaceSourceRef.current())}
+                    hasSoundEdits={() => soundState(workspaceSourceRef.current()).isDirty()}
                     sequenceLegato={sequenceLegato}
                     sequencePlaybackSpeed={sequencePlaybackSpeed}
                     sequencePlaybackPitchOffset={sequencePlaybackPitchOffset}

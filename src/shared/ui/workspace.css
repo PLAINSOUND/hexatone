@@ -57,7 +57,7 @@
   pointer-events: none;
 }
 
-@media (min-width: 481px) {
+@media (width > 480px) {
   #sidebar .workspace-tabs {
     --workspace-tabs-desktop-inset: 2px;
     position: sticky;

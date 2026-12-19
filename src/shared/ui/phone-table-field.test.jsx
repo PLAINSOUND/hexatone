@@ -1,6 +1,6 @@
 import { cleanup, render } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
-import { phoneTableFieldProps } from "./phone-table-field.js";
+import { watchTableEditVisibility } from "./table-editor-visibility.js";
 
 afterEach(() => {
   cleanup();
@@ -14,7 +14,7 @@ it.each(["sequencer-scroll-panel", "scale-table-workspace"])(
     vi.stubGlobal("requestAnimationFrame", fn => fn());
     vi.stubGlobal("innerWidth", 390);
     const { getByRole } = render(
-      <div class={className} {...phoneTableFieldProps}>
+      <div class={className}>
         <table><tbody><tr><td><input type="text" /></td></tr></tbody></table>
       </div>,
     );
@@ -23,6 +23,7 @@ it.each(["sequencer-scroll-panel", "scale-table-workspace"])(
     input.getBoundingClientRect = () => ({ left: 320, width: 50 });
     Object.defineProperty(input, "clientWidth", { value: 48 });
     Object.defineProperty(input, "scrollWidth", { value: 64, configurable: true });
+    watchTableEditVisibility(input.closest("." + className));
     input.focus();
     expect(input.style.getPropertyValue("--edit-width")).toBe("70px");
     expect(input.style.getPropertyValue("--edit-left")).toBe("-14px");

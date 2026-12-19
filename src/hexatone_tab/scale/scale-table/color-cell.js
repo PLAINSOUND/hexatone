@@ -2,7 +2,7 @@
 // It keeps hex-string input local until commit and normalizes the entered value
 // into the canonical #rrggbb form expected by settings persistence.
 
-import { createRef } from "preact";
+import { phoneEditor } from "../../../shared/ui/layout-queries.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 // Normalise a hex string to the form #rrggbb.
@@ -40,9 +40,9 @@ const ColorCell = ({
   const showSuggestion = !!suggested && suggested.toLowerCase() !== safe.toLowerCase() && !disabled;
   const isDirty = draft.toLowerCase() !== safe.toLowerCase();
   const visibleColor = comparing ? safe : draft;
-  const pickerRef = createRef();
-  const textRef = createRef();
-  const swatchRef = createRef();
+  const pickerRef = useRef(null);
+  const textRef = useRef(null);
+  const swatchRef = useRef(null);
   const safeRef = useRef(safe);
   const draftRef = useRef(safe);
   const comparingRef = useRef(false);
@@ -105,11 +105,16 @@ const ColorCell = ({
     onPreviewColor?.(hex);
   };
 
-  // onChange: update preview on picker close; explicit save commits
-  const handlePickerChange = (e) => {
-    const hex = e.target.value;
-    applyDraft(hex);
-    onPreviewColor?.(hex);
+  // Preact compat maps onChange to input. Capture the native change event
+  // separately so previewing colours never saves each intermediate shade.
+  const handlePickerChange = (event) => {
+    const picker = event.currentTarget;
+    applyDraft(picker.value);
+    if (picker.closest(".scale-color-col") && phoneEditor()) {
+      commitDraft();
+    } else {
+      onPreviewColor?.(picker.value);
+    }
   };
 
   // Text input — update swatch live while typing
@@ -154,7 +159,7 @@ const ColorCell = ({
           value={visibleColor}
           disabled={disabled}
           onInput={handlePickerInput}
-          onChange={handlePickerChange}
+          onChangeCapture={handlePickerChange}
           tabIndex={-1}
         />
       </span>

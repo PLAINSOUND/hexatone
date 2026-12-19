@@ -16,6 +16,7 @@ function findFallPresetSequence() {
 }
 
 function SequenceLibraryHarness({
+  hasSoundEdits, pendingEdit,
   initialSnapshots = [],
   captureSequenceSound = () => SOUND_LIBRARY.toFile(BUILTIN_USER_SOUNDS[0]),
   initialBars = [],
@@ -46,6 +47,7 @@ function SequenceLibraryHarness({
 
   return (
     <SequenceLibrary
+      hasSoundEdits={hasSoundEdits} pendingEdit={pendingEdit}
       snapshots={snapshots}
       bars={bars}
       repeats={repeats}
@@ -265,9 +267,10 @@ describe("SequenceLibrary", () => {
     expect(loadUserSequences()[0]).not.toHaveProperty("defaultSound");
   });
 
-  it.each(["", "Unsaved"])("opens a single sound-bearing import only in a clean workspace (%s)", async initialName => {
+  it.each(["", "Unsaved", "sound", "draft"])("opens a single sound-bearing import only in a clean workspace (%s)", async initialName => {
     const onLoadSpy = vi.fn();
-    render(<SequenceLibraryHarness initialName={initialName} onLoadSpy={onLoadSpy} />);
+    render(<SequenceLibraryHarness initialName={initialName === "Unsaved" ? initialName : ""}
+      hasSoundEdits={() => initialName === "sound"} pendingEdit={initialName === "draft"} onLoadSpy={onLoadSpy} />);
     const defaultSound = SOUND_LIBRARY.toFile(BUILTIN_USER_SOUNDS[0]);
     const file = new File([JSON.stringify(encodeSequenceFile({
       type: "hexatone-sequence", name: "Imported", snapshots: [], defaultSound,

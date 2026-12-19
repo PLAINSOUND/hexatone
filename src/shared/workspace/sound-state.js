@@ -1,4 +1,4 @@
-import { captureUserSound, findSound, loadUserSounds, restoreSelection } from "../persistence/user-sounds.js";
+import { captureUserSound, userSoundHasChanges, findSound, loadUserSounds, restoreSelection } from "../persistence/user-sounds.js";
 import { peekFluidSynthEngine } from "../audio/fluidsynth/index.js";
 
 export function soundState(source) {
@@ -10,5 +10,7 @@ export function soundState(source) {
     id: selectedSound?.id, engine: peekFluidSynthEngine(), description: selection.description ?? "",
     mixer: sound.mixer ?? {}, referenceSoundfont: selectedSound?.soundfont, bankMix: sound.bankMix,
   });
-  return { ...sound, library, selection, selectedSound, capture };
+  const isDirty = () => !!selectedSound && (!String(selection.name ?? "").trim() ||
+    userSoundHasChanges(capture(), selectedSound));
+  return { ...sound, library, selection, selectedSound, capture, isDirty };
 }

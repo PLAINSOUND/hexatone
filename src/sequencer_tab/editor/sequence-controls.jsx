@@ -1,12 +1,12 @@
+import { resetFaderOnDoubleClick } from "../../shared/ui/sticky-center.js";
 import { transportButtons, snapBinding } from "../../shared/input/workspace-bindings.js";
 // SequenceControls renders the transport and playback control strips.
 // It owns the PLAY FROM, TIMED PLAYBACK, and SPEED/PITCH row UI, while the
 // sequencer and timed-transport controllers own the actual playback state.
 
-import { releaseFaderFocus } from "../../shared/ui/canvas-keyboard-focus.js";
+import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { createPortal } from "preact/compat";
-import { deriveStickyCenterValue, resetFaderOnDoubleClick } from "../../shared/ui/sticky-center.js";
 import { SNAPSHOT_LABEL_MODES } from "../labels.js";
 import ChordSnapControls from "../chord-snap-controls.jsx";
 import { normalizeSequenceLegatoMode, SEQUENCE_LEGATO_MODES } from "../legato.js";
@@ -52,161 +52,6 @@ function selectControlValue(event) {
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, Number(value) || 0));
-}
-
-function buildSliderText(value, formatValue) {
-  return typeof formatValue === "function" ? formatValue(value) : String(value);
-}
-
-function StickyPlaybackSlider({
-  ariaLabel,
-  bindingTarget,
-  min,
-  max,
-  step,
-  value,
-  deadZone,
-  releaseZone = deadZone,
-  onInputValue,
-  onCommitValue,
-  formatAriaValue,
-}) {
-  const trackRef = useRef(null);
-  const draggingRef = useRef(false);
-  const lastDragValueRef = useRef(clamp(value, Number(min), Number(max)));
-  const lockRef = useRef(Math.abs(Number(value) || 0) <= deadZone);
-  const [isActive, setIsActive] = useState(false);
-  const safeMin = Number(min);
-  const safeMax = Number(max);
-  const safeStep = Math.max(Number(step) || 0, 0);
-  const safeDeadZone = Math.max(0, Number(deadZone) || 0);
-  const safeReleaseZone = Math.max(safeDeadZone, Number(releaseZone) || 0);
-  const clampedValue = clamp(value, safeMin, safeMax);
-
-  useEffect(() => {
-    if (!draggingRef.current) {
-      lockRef.current = Math.abs(clampedValue) <= safeDeadZone;
-    }
-  }, [clampedValue, safeDeadZone]);
-
-  const snapToStep = (nextValue) => {
-    if (!safeStep) return nextValue;
-    return Math.round(nextValue / safeStep) * safeStep;
-  };
-
-  const mapPointerValue = (rawValue) => {
-    const { outputValue } = deriveStickyCenterValue(clamp(rawValue, safeMin, safeMax), {
-      lockRef,
-      engageThreshold: safeDeadZone,
-      releaseThreshold: safeReleaseZone,
-      maxAbs: safeMax,
-      outputMaxAbs: safeMax,
-    });
-    return snapToStep(outputValue);
-  };
-
-  const valueFromClientX = (clientX) => {
-    const rect = trackRef.current?.getBoundingClientRect?.();
-    if (!rect || rect.width <= 0) return clampedValue;
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    return safeMin + ratio * (safeMax - safeMin);
-  };
-
-  const commitPointerValue = (clientX) => {
-    const nextValue = mapPointerValue(valueFromClientX(clientX));
-    lastDragValueRef.current = nextValue;
-    onInputValue?.(nextValue);
-    return nextValue;
-  };
-
-  const handlePointerDown = (event) => {
-    event.preventDefault();
-    event.currentTarget.focus({ preventScroll: true });
-    draggingRef.current = true;
-    setIsActive(true);
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    commitPointerValue(event.clientX);
-  };
-
-  const handlePointerMove = (event) => {
-    if (!draggingRef.current) return;
-    commitPointerValue(event.clientX);
-  };
-
-  const finishPointerDrag = (event) => {
-    if (!draggingRef.current) return;
-    const nextValue =
-      event.type === "pointercancel" ? lastDragValueRef.current : commitPointerValue(event.clientX);
-    draggingRef.current = false;
-    lockRef.current = Math.abs(nextValue) <= safeDeadZone;
-    setIsActive(false);
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
-    onCommitValue?.(nextValue);
-  };
-
-  const handleLostPointerCapture = () => {
-    if (!draggingRef.current) return;
-    const nextValue = lastDragValueRef.current;
-    draggingRef.current = false;
-    lockRef.current = Math.abs(nextValue) <= safeDeadZone;
-    setIsActive(false);
-    onCommitValue?.(nextValue);
-  };
-
-  const handleKeyDown = (event) => {
-    if (releaseFaderFocus(event)) return;
-    let nextValue = clampedValue;
-    if (event.key === "ArrowLeft" || event.key === "ArrowDown") nextValue -= safeStep || 1;
-    else if (event.key === "ArrowRight" || event.key === "ArrowUp") nextValue += safeStep || 1;
-    else if (event.key === "Home") nextValue = 0;
-    else if (event.key === "End") nextValue = clampedValue >= 0 ? safeMax : safeMin;
-    else return;
-
-    event.preventDefault();
-    lockRef.current = Math.abs(nextValue) <= safeDeadZone;
-    const committedValue = snapToStep(clamp(nextValue, safeMin, safeMax));
-    onInputValue?.(committedValue);
-    onCommitValue?.(committedValue);
-  };
-
-  const percent = ((clampedValue - safeMin) / (safeMax - safeMin)) * 100;
-  const centerPercent = ((0 - safeMin) / (safeMax - safeMin)) * 100;
-
-  return (
-    <div
-      ref={trackRef}
-      role="slider"
-      tabIndex={0}
-      class={`sequencer-playback-slider${isActive ? " sequencer-playback-slider--active" : ""}`}
-      data-binding-target={bindingTarget}
-      data-binding-step={step}
-      aria-label={ariaLabel}
-      aria-valuemin={safeMin}
-      aria-valuemax={safeMax}
-      aria-valuenow={clampedValue}
-      aria-valuetext={buildSliderText(clampedValue, formatAriaValue)}
-      onClick={event => event.preventDefault()}
-      ondblclick={resetFaderOnDoubleClick(0, onInputValue, onCommitValue)}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={finishPointerDrag}
-      onPointerCancel={finishPointerDrag}
-      onLostPointerCapture={handleLostPointerCapture}
-      onKeyDown={handleKeyDown}
-    >
-      <span class="sequencer-playback-slider__track" aria-hidden="true" />
-      <span
-        class="sequencer-playback-slider__center"
-        aria-hidden="true"
-        style={{ left: `${centerPercent}%` }}
-      />
-      <span
-        class="sequencer-playback-slider__thumb"
-        aria-hidden="true"
-        style={{ left: `${percent}%` }}
-      />
-    </div>
-  );
 }
 
 function TransportLocation({ target, children }) {
@@ -1208,7 +1053,7 @@ export function PlaybackModifiersRow({
           </span>
         </span>
         <span class="sequencer-playback-modifier__slider-row">
-          <StickyPlaybackSlider
+          <CustomRangeSlider bipolar defaultValue={0}
             bindingTarget="transport:speed"
               ariaLabel="sequence playback speed slider"
             min={-1}
@@ -1279,7 +1124,7 @@ export function PlaybackModifiersRow({
             </span>
           </span>
           <span class="sequencer-playback-modifier__slider-row">
-            <StickyPlaybackSlider
+            <CustomRangeSlider bipolar defaultValue={0}
               bindingTarget="transport:pitch"
               ariaLabel="sequence playback pitch slider"
               min={-1200}

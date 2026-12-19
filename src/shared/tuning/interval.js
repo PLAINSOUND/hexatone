@@ -1,3 +1,5 @@
+import { parseIntervalToken } from "./interval-syntax.js";
+export { classifyIntervalText } from "./interval-syntax.js";
 // This module owns exact interval parsing and monzo conversion for Hexatone.
 // It is the core tuning syntax layer used by workspace parsing, HEJI logic,
 // rationalisation, and export, independent of UI or live playback state.
@@ -18,11 +20,6 @@ export const EXTENDED_MONZO_BASIS = [
 
 // Canonical exact basis for future HEJI / modulation work.
 export const CANONICAL_MONZO_BASIS = EXTENDED_MONZO_BASIS;
-
-const RATIO_RE = /^\s*(\d+)\s*\/\s*(\d+)\s*$/;
-const EDO_RE = /^\s*(-?\d+)\s*\\\s*(\d+)\s*$/;
-const CENTS_RE = /^\s*(-?\d+(?:\.\d*)?|\.\d+)\s*$/;
-const INTEGER_RE = /^\s*(\d+)\s*$/;
 
 function cloneBasis(basis) {
   return [...basis];
@@ -115,28 +112,12 @@ export function ratioToMonzoParts(ratio, basis = CANONICAL_MONZO_BASIS) {
   };
 }
 
-export function classifyIntervalText(sourceText) {
-  if (typeof sourceText !== "string") return "unknown";
-  if (RATIO_RE.test(sourceText)) return "ratio";
-  if (EDO_RE.test(sourceText)) return "edo";
-  if (sourceText.includes(".")) return CENTS_RE.test(sourceText) ? "cents" : "unknown";
-  if (INTEGER_RE.test(sourceText)) return "integer";
-  return "unknown";
-}
-
 export function parseExactInterval(sourceText, options = {}) {
-  // The parser is intentionally permissive about input kinds, but only ratios
-  // and integers produce exact monzos. Cents and EDO values remain usable pitch
-  // targets for rationalisation without pretending to be exact JI identities.
   const basis = options.basis ?? CANONICAL_MONZO_BASIS;
-  const kind = classifyIntervalText(sourceText);
-  const trimmed = typeof sourceText === "string" ? sourceText.trim() : "";
-
+  const token = parseIntervalToken(sourceText);
+  const kind = token?.kind ?? "unknown";
   if (kind === "ratio" || kind === "integer") {
-    const match = kind === "ratio" ? trimmed.match(RATIO_RE) : trimmed.match(INTEGER_RE);
-    const numerator = match[1];
-    const denominator = kind === "ratio" ? match[2] : "1";
-    const ratio = fractionFromRatioParts(numerator, denominator);
+    const ratio = fractionFromRatioParts(token.numerator, token.denominator);
     const { monzo, residual, fullMonzo } = ratioToMonzoParts(ratio, basis);
     return {
       sourceText,
@@ -152,49 +133,16 @@ export function parseExactInterval(sourceText, options = {}) {
     };
   }
 
-  if (kind === "edo") {
-    const [, stepsText, edoText] = trimmed.match(EDO_RE);
-    const steps = Number.parseInt(stepsText, 10);
-    const edo = Number.parseInt(edoText, 10);
-    return {
-      sourceText,
-      kind,
-      exact: false,
-      cents: (steps * 1200) / edo,
-      ratio: null,
-      monzo: null,
-      basis: cloneBasis(basis),
-      residual: null,
-      edo: { steps, edo },
-      primeLimit: null,
-    };
-  }
-
-  if (kind === "cents") {
-    return {
-      sourceText,
-      kind,
-      exact: false,
-      cents: Number.parseFloat(trimmed),
-      ratio: null,
-      monzo: null,
-      basis: cloneBasis(basis),
-      residual: null,
-      edo: null,
-      primeLimit: null,
-    };
-  }
-
   return {
     sourceText,
-    kind: "unknown",
+    kind,
     exact: false,
-    cents: null,
+    cents: token?.cents ?? null,
     ratio: null,
     monzo: null,
     basis: cloneBasis(basis),
     residual: null,
-    edo: null,
+    edo: kind === "edo" ? { steps: token.steps, edo: token.divisions } : null,
     primeLimit: null,
   };
 }

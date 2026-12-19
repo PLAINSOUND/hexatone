@@ -126,7 +126,7 @@ it("reloads the saved sound and its text drafts without saving current changes",
 it("saves, names, copies, recalls and deletes sound snapshots", () => {
   const onApply = vi.fn();
   render(<UserSounds settings={{ dsf_attack: 37 }} oscBrightness={0.4} onApply={onApply} />);
-  expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(false);
   for (const name of ["Save", "Save as copy", "Export .json"])
     expect(screen.getByRole("button", { name }).closest("fieldset").querySelector("legend").textContent).toBe("Built-in & User Sounds");
   expect(screen.getByLabelText("Sound description").closest("fieldset").querySelector("legend").textContent).toBe("Name and Description");
@@ -384,17 +384,17 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
   expect(loadUserSounds()).toEqual([]);
 });
 
-it("requires a copy of built-in sounds before allowing Save", () => {
+it("saves built-in sounds as user copies with either Save action", () => {
   render(<UserSounds settings={{}} onApply={vi.fn()} />);
   const menu = screen.getByLabelText("User sounds");
   for (const value of ["Default", "Reed Organ"].map(builtinValue)) {
     fireEvent.change(menu, { target: { value } });
-    expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(false);
     expect(screen.getByRole("button", { name: "Save as copy" }).disabled).toBe(false);
   }
   fireEvent.input(screen.getByLabelText("Sound name"), { target: { value: "My test tone" } });
-  expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Save as copy" }));
+  expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(loadUserSounds().map(sound => sound.name)).toEqual(["My test tone"]);
   expect(menu.value).toBe("user:My test tone");
   expect(screen.getByRole("button", { name: "Save" }).disabled).toBe(false);

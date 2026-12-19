@@ -367,82 +367,7 @@
   will-change: scroll-position;
 }
 
-.sequencer-fieldset__save-row,
-.sound-fieldset__save-row,
-.scale-fieldset__save-row {
-  position: sticky;
-  left: 0;
-  bottom: 0.65rem;
-  z-index: 7;
-  justify-content: flex-start;
-  margin-top: 0.28em;
-  margin-bottom: 0;
-  padding: 0.38em 0 0.16em;
-  background: linear-gradient(
-    to bottom,
-    rgba(250, 249, 248, 0) 0%,
-    rgba(250, 249, 248, 0.92) 26%,
-    rgba(250, 249, 248, 1) 100%
-  );
-}
-
-/* Leave room for the Save fade before the transport legend. */
-.settings-form__action-row.sound-fieldset__save-row {
-  margin-bottom: 1rem;
-}
-
-.sequencer-fieldset__save-row::after,
-.sound-fieldset__save-row::after,
-.scale-fieldset__save-row::after {
-  content: "";
-  position: absolute;
-  left: 1px;
-  right: 1px;
-  top: 100%;
-  height: 0.6rem;
-  background: linear-gradient(
-    to bottom,
-    rgba(250, 249, 248, 0.96) 0%,
-    rgba(250, 249, 248, 1) 52%,
-    rgba(250, 249, 248, 1) 100%
-  );
-  pointer-events: none;
-}
-
-.sidebar-top-action {
-  position: sticky;
-  left: 0;
-  bottom: 0.65rem;
-  z-index: 7;
-  justify-content: flex-end;
-  margin-top: 0.28em;
-  margin-bottom: 0;
-  padding: 0.38em 0 0.16em;
-  background: linear-gradient(
-    to bottom,
-    rgb(250 249 248 / 0) 0%,
-    rgb(250 249 248 / 0.92) 26%,
-    rgb(250 249 248 / 1) 100%
-  );
-}
-
-.sidebar-top-action::after {
-  content: "";
-  position: absolute;
-  left: 1px;
-  right: 1px;
-  top: 100%;
-  height: 0.6rem;
-  background: linear-gradient(
-    to bottom,
-    rgb(250 249 248 / 0.96) 0%,
-    rgb(250 249 248 / 1) 52%,
-    rgb(250 249 248 / 1) 100%
-  );
-  pointer-events: none;
-}
-
-@media (max-width: 480px) {
+@media (max-width: 480px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   /* Keep Save pinned through blur so the tap target stays in place. */
   #sidebar fieldset:has(> .sequencer-scroll-panel input:focus)
     .sequencer-playback-block {
@@ -451,37 +376,15 @@
     bottom: auto;
   }
 
+}
+
+@media (max-width: 480px) {
   .sequencer-scroll-panel {
     max-height: calc(100vh - 14.6rem);
     /* Continue a vertical swipe into the sidebar at either list edge. */
     overscroll-behavior-y: auto;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-  }
-}
-
-@media (max-width: 480px), (max-height: 500px) and (orientation: landscape) {
-  .settings-form__action-row:is(.scale-fieldset__save-row, .sound-fieldset__save-row, .sequencer-fieldset__save-row) {
-    bottom: 2.75rem;
-    justify-content: center;
-    padding-left: 0.2rem;
-    /* Extend the background without shifting the centred controls. */
-    margin-right: -0.5rem;
-    padding-right: 0.7rem;
-  }
-}
-
-@media (max-height: 500px) and (orientation: landscape) {
-  .settings-form__action-row:is(.scale-fieldset__save-row, .sound-fieldset__save-row, .sequencer-fieldset__save-row) {
-    bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
-  }
-}
-
-@media (max-width: 480px) and (orientation: portrait) {
-  .sidebar-top-action {
-    bottom: 3rem;
-    padding-right: 0.2rem;
-    padding-left: 0.2rem;
   }
 }
 
@@ -710,7 +613,7 @@
   flex: 0 0 auto;
 }
 
-@media (min-width: 481px) {
+@media (width > 480px) {
   .sequencer-playback-block {
     top: 2.1em;
   }
@@ -1187,8 +1090,7 @@
   line-height: 1.5em;
 }
 
-.sequencer-copy-block__copy-row .sequencer-copy-block__summary,
-.floating-save__status {
+.sequencer-copy-block__copy-row .sequencer-copy-block__summary {
   margin-top: 0;
   min-width: 0;
   color: var(--color-text-status);
@@ -1196,15 +1098,6 @@
   line-height: 1.5em;
   text-align: right;
   white-space: nowrap;
-}
-
-.floating-save__status {
-  margin-left: 0.1em;
-}
-
-.settings-form__action-row .floating-save:last-child {
-  align-items: baseline;
-  margin-left: 0;
 }
 
 .sequencer-copy-block__copy-actions {
@@ -1473,7 +1366,7 @@
   line-height: 1;
 }
 
-@media (max-width: 480px), (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
+@media (max-width: 480px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   .sequencer-bars-add__meter-separator {
     left: 0;
   }
@@ -3444,7 +3337,7 @@
   }
 }
 
-@media (max-height: 480px) and (orientation: landscape) {
+@media (max-height: 500px) and (orientation: landscape) {
   #sidebar .sequencer-bars-add__meter-input:not(.sequencer-bars-add__meter-input--numerator),
   #sidebar
     .sequencer-tempo-row
@@ -3489,5 +3382,27 @@
     font-size: 1rem;
     min-height: 1.2rem;
     line-height: 1.2;
+  }
+}
+
+#sidebar .sequence-sign {
+  display: none;
+}
+
+@media (max-width: 480px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .sequencer-event__cell:has(> input:focus + .sequence-sign) {
+    position: relative;
+  }
+
+  #sidebar input:focus + .sequence-sign {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: 100%;
+    z-index: 6;
+    min-width: 2rem;
+    min-height: 2rem;
+    padding: 0;
+    touch-action: manipulation;
   }
 }

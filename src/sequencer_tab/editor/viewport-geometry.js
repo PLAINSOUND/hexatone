@@ -1,10 +1,11 @@
+import { browserVisualViewportBounds, compactWidth } from "../../shared/ui/layout-queries.js";
 // A sequencer scroll panel can extend below the browser viewport when controls
 // above it wrap. Scroll decisions must use only the portion a user can see.
 
 export function sequencerScrollClearance() {
   // Portrait transport wraps into taller rows. Leave clearance below its
   // painted edge in both virtualized navigation and measured page following.
-  return window.matchMedia?.("(max-width: 480px) and (orientation: portrait)")?.matches ? 16 : 6;
+  return window.matchMedia?.(`${compactWidth} and (orientation: portrait)`)?.matches ? 16 : 6;
 }
 
 export function intersectRectWithViewport(
@@ -23,20 +24,6 @@ export function intersectRectWithViewport(
     top,
     bottom: Math.max(top, bottom),
     height: Math.max(0, bottom - top),
-  };
-}
-
-export function browserVisualViewportBounds() {
-  const visualViewport = window.visualViewport;
-  const top = Number.isFinite(Number(visualViewport?.offsetTop))
-    ? Number(visualViewport.offsetTop)
-    : 0;
-  const fallbackHeight =
-    Number(document.documentElement?.clientHeight) || Number(window.innerHeight) || 0;
-  const height = Number(visualViewport?.height) || fallbackHeight;
-  return {
-    top,
-    bottom: height > 0 ? top + height : Infinity,
   };
 }
 
@@ -83,7 +70,7 @@ export function bottomOcclusionHeight(containerBounds, occluder, minimumOcclusio
 // when the outer sidebar has also scrolled.
 export function scrollToSequenceStart(panel, transport) {
   panel.scrollTop = 0;
-  if (!transport || !window.matchMedia?.("(max-width: 480px)")?.matches) return;
+  if (!transport || !window.matchMedia?.(compactWidth)?.matches) return;
   const sidebar = panel.closest("#sidebar");
   if (!sidebar || sidebar.scrollTop <= 0) return;
   const panelTop = panel.getBoundingClientRect().top;

@@ -1,44 +1,58 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { isTextEntryElement } from "./text-entry.js";
 
-export function usePrimarySaveRow(enabled, onVisible) {
+export function useElementVisibility(enabled, onVisible, threshold = 0) {
   const ref = useRef(null);
   useEffect(() => {
     if (!onVisible) return;
     if (!enabled || !ref.current) return void onVisible(false);
     if (typeof IntersectionObserver !== "function") return void onVisible(true);
     const observer = new IntersectionObserver(([entry]) => {
-      onVisible(Boolean(entry?.isIntersecting));
-    }, { threshold: 0.01 });
+      onVisible(Boolean(entry?.isIntersecting && (entry.intersectionRatio ?? 1) >= threshold));
+    }, { threshold });
     observer.observe(ref.current);
     return () => {
       observer.disconnect();
       onVisible(false);
     };
-  }, [enabled, onVisible]);
+  }, [enabled, onVisible, threshold]);
   return ref;
 }
 
-// Resolve the save in the library's render after the focused field commits.
-export function useFloatingSave(save) {
-  const [requested, setRequested] = useState(false);
+// Save from the render after blur so a field's final commit is included.
+export function useLibrarySave({ visible, dirty, label = "Save", save, copy, onAction, onVisibility, pending, onError }) {
+  const [request, setRequest] = useState(null);
+  const primaryRef = useElementVisibility(visible, onVisibility, 0.95);
+  const action = useCallback(() => setRequest("save"), []);
+  const saveCopy = useCallback(() => setRequest("copy"), []);
+  const status = pending ? "Pending edit" : dirty ? "Edited" : "Saved";
   useLayoutEffect(() => {
-    if (!requested) return;
-    setRequested(false);
-    save();
-  }, [requested, save]);
-  return useCallback(() => setRequested(true), []);
+    if (!request) return;
+    setRequest(null);
+    try {
+      if (request === "copy") copy();
+      else save();
+    } catch (error) {
+      onError(error.message);
+    }
+  }, [request, save, copy, onError]);
+  useEffect(() => {
+    onAction?.(visible ? { visible, label, action, status } : hidden);
+  }, [action, label, onAction, status, visible]);
+  useEffect(() => () => onAction?.(hidden), [onAction]);
+  return { primaryRef, action, saveCopy, status, label };
 }
 
-export default function FloatingSave({ label, status, onSave, disabled }) {
+const hidden = { visible: false, label: "", action: null, status: "" };
+
+function SaveButton({ label, onSave, disabled, buttonRef }) {
   const touch = useRef(null);
   const activate = () => {
     const field = document.activeElement;
     if (isTextEntryElement(field)) field.blur();
     onSave();
   };
-  return <span class="settings-form__action-group settings-form__action-group--wrap floating-save">
-    <button type="button" class="preset-action-btn" disabled={disabled}
+  return <button ref={buttonRef} type="button" class="preset-action-btn" disabled={disabled}
       onMouseDown={event => {
         if (isTextEntryElement(document.activeElement)) event.preventDefault();
       }}
@@ -57,7 +71,19 @@ export default function FloatingSave({ label, status, onSave, disabled }) {
         activate();
       }}
       onClick={activate}
-    >{label}</button>
+    >{label}</button>;
+}
+
+export function LibrarySaveButtons({ actions, disabled }) {
+  return <>
+    <SaveButton buttonRef={actions.primaryRef} label={actions.label} disabled={disabled} onSave={actions.action} />
+    <SaveButton label="Save as copy" disabled={disabled} onSave={actions.saveCopy} />
+  </>;
+}
+
+export default function FloatingSave({ label, status, onSave, disabled }) {
+  return <span class="settings-form__action-group settings-form__action-group--wrap floating-save">
+    <SaveButton label={label} onSave={onSave} disabled={disabled} />
     {status && <em class="floating-save__status">{status}</em>}
   </span>;
 }

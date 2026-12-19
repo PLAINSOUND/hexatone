@@ -202,7 +202,8 @@ describe("sounds", () => {
     const clean = (await findUnsavedWork(state)).find((item) => item.id === "sounds");
     expect(clean).toBeUndefined();
 
-    state.sound.settings = { ...builtin.settings, dsf_volume: (builtin.settings.dsf_volume ?? 0.5) / 2 };
+    state.sound.settings = { ...builtin.settings, dsf_partials: 16, dsf_volumeEnvelope: true, dsf_timbreEnvelope: false,
+      dsf_volume: (builtin.settings.dsf_volume ?? 0.5) / 2 };
     const unsaved = await findUnsavedWork(state);
     expect(unsaved.find((item) => item.id === "sounds")).toEqual({ id: "sounds", label: "Sound", name: builtin.name });
     const download = vi.fn();
@@ -211,6 +212,9 @@ describe("sounds", () => {
     expect(state.sound.markSaved).toHaveBeenCalledWith(expect.objectContaining({ selection: `user:${builtin.name} 2` }));
     const file = JSON.parse(download.mock.calls[0][0].json);
     expect(file.sections.sounds.selected).toEqual({ source: "user", name: `${builtin.name} 2` });
+    expect(file.sections.sounds.records[0].settings).toMatchObject({
+      dsf_harmonicPartials: 16, dsf_volumeAdsr: true, dsf_timbreAdsr: false,
+    });
     expect(file.sections.sounds.records[0].type).toBe("hexatone-user-sound");
   });
 });

@@ -97,34 +97,23 @@ td.scale-name-col input {
 
 }
 
-@media (hover: none), (pointer: coarse) {
-  td.scale-color-col .color-cell {
-    gap: 1px;
+@media (max-width: 480px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  /* Let the native colour sheet own editing. Focus can outlive the sheet,
+     so only :open reveals the canvas, including on cancel or no change. */
+  #sidebar:has(td.scale-color-col .color-picker-hidden:open) {
+    opacity: 0;
   }
 
   td.scale-color-col .color-cell:focus-within {
-    min-width: 6.75em !important;
-    width: 6.75em !important;
-    max-width: 6.75em !important;
-    flex-direction: row;
-    justify-content: flex-end;
-    right: 0.18em;
-    overflow: hidden;
+    position: relative;
+    min-width: 0;
+    right: auto;
+    box-shadow: none;
+    background: transparent;
   }
 
-  td.scale-color-col .color-cell:focus-within .color-input {
-    display: block;
-    width: 5.05em !important;
-    min-width: 5.05em !important;
-    max-width: 5.05em !important;
-    order: 1;
-  }
-
-  td.scale-color-col .color-cell:focus-within .color-swatch-hitbox {
-    order: 2;
-    margin-left: 0.4em;
-  }
-
+  td.scale-color-col .color-input,
+  td.scale-color-col .color-cell:focus-within .color-input,
   td.scale-color-col .color-cell-btn,
   td.scale-color-col .color-suggestion-btn {
     display: none;
@@ -711,7 +700,7 @@ input.equiv-cell:disabled,
 
 /* Bottom line, 1em below the scale-generating buttons (Divide, Add Scale
    Degree): Edit Scala File on the right, in place; Save User Tuning on the
-   left, floating (sequencer.css) while the primary save is out of view. */
+   left, floating (library-save.css) while the primary save is out of view. */
 .scale-fieldset__edit-row {
   justify-content: flex-end;
   margin-top: 1em;

@@ -149,9 +149,8 @@ export function PitchBendingInterval({ settings, onChange }) {
     <label title="The musical interval at full pitch bend in either direction.">
       Pitch Bending Interval (ratio/cents)
       <ScalaInput
-        context="interval"
+        context="bend"
         value={settings.midiin_bend_range ?? "28/27"}
-        allowNegative
         onChange={str => onChange("midiin_bend_range", str)}
         showCanonicalOnCommit
         wrapperClass="sidebar-input"

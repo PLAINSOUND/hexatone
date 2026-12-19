@@ -114,6 +114,26 @@ const renderCueMarker = ({ snapshot, event, sequenceTime, firstSnapshotCueEventI
   );
 };
 
+// Decimal keypads may omit the minus key. Keep focus and the existing draft
+// scope, and let the field's own input handler process the sign change.
+function toggleSign(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  const field = event.currentTarget.previousElementSibling;
+  if (field !== document.activeElement) return;
+  const negative = field.value.startsWith("-");
+  field.setRangeText(negative ? "" : "-", 0, negative ? 1 : 0, "preserve");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function SignButton() {
+  return <button type="button" class="sequence-sign" aria-label="Change sign"
+    tabIndex={-1} onPointerDown={event => {
+      event.preventDefault();
+      event.stopPropagation();
+    }} onClick={toggleSign}>±</button>;
+}
+
 const EventRow = ({
   snapshot,
   snapshotIndex,
@@ -414,6 +434,7 @@ const EventRow = ({
             );
           }}
         />
+        <SignButton />
       </div>
       <div
         class={`sequencer-event__cell sequencer-event__kind-cell sequencer-grid-offset${isSoundingAttack ? " sequencer-event__kind-cell--active" : ""}`}
@@ -475,6 +496,7 @@ const EventRow = ({
             },
           )}
         />
+        <SignButton />
       </div>
       <div class="sequencer-event__cell sequencer-grid-offset" {...lockedPitchProps}>
         <input

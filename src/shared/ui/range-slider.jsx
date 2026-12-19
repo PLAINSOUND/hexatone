@@ -36,6 +36,10 @@ function touchRate(distance) {
 export default function CustomRangeSlider({
   ariaLabel,
   ariaValueText,
+  bipolar = false,
+  formatAriaValue,
+  deadZone,
+  releaseZone,
   bindingTarget,
   bindingLabel,
   min,
@@ -54,6 +58,7 @@ export default function CustomRangeSlider({
   onCommitValue,
 }) {
   const trackRef = useRef(null);
+  const lastValue = useRef(null);
   const draggingRef = useRef(false);
   const pointerIdRef = useRef(null);
   const dragPositionRef = useRef(null);
@@ -81,6 +86,7 @@ export default function CustomRangeSlider({
     const snappedValue = Number.isFinite(defaultValue) && nextValue === defaultValue
       ? clamp(defaultValue, safeMin, safeMax)
       : clamp(snapToStep(Number(nextValue), safeMin, activeStep), safeMin, safeMax);
+    lastValue.current = snappedValue;
     onInputValue?.(snappedValue);
     if (commit) onCommitValue?.(snappedValue);
     return snappedValue;
@@ -108,6 +114,25 @@ export default function CustomRangeSlider({
     return valueAtPosition(ratio, shiftKey);
   };
 
+  const center = logarithmic && Number.isFinite(defaultValue) ? positionFor(defaultValue) : defaultValue;
+  const span = logarithmic ? 1 : safeMax - safeMin;
+  const engageThreshold = deadZone ?? span * 0.01;
+  const releaseThreshold = releaseZone ?? span * (52 / 2400);
+  const extentFor = offset => offset < 0
+    ? center - (logarithmic ? 0 : safeMin)
+    : (logarithmic ? 1 : safeMax) - center;
+
+  // A grabbed thumb is already snapped. Invert the sticky mapping once
+  // so the first small movement continues from its displayed value.
+  const grabPosition = () => {
+    if (!Number.isFinite(defaultValue) || clampedValue === defaultValue) return position;
+    const offset = (logarithmic ? position : clampedValue) - center;
+    const extent = extentFor(offset);
+    if (extent <= releaseThreshold) return position;
+    const raw = center + offset + Math.sign(offset) * releaseThreshold * (1 - Math.abs(offset) / extent);
+    return logarithmic ? raw : positionFor(raw);
+  };
+
   const valueAtPosition = (ratio, shiftKey, precise = false) => {
     const raw = logarithmic
       ? safeMin * (safeMax / safeMin) ** ratio
@@ -118,21 +143,14 @@ export default function CustomRangeSlider({
       : safeMin + ratio ** safeExponent * (safeMax - safeMin);
     if (precise || (coarseStep && shiftKey)) return raw;
     if (!Number.isFinite(defaultValue)) return raw;
-    const defaultPosition = logarithmic
-      ? Math.log(defaultValue / safeMin) / Math.log(safeMax / safeMin)
-      : undefined;
-    const offset = logarithmic ? ratio - defaultPosition : raw - defaultValue;
-    const extent = logarithmic
-      ? (offset < 0 ? defaultPosition : 1 - defaultPosition)
-      : (offset < 0 ? defaultValue - safeMin : safeMax - defaultValue);
+    const offset = (logarithmic ? ratio : raw) - center;
+    const extent = extentFor(offset);
     const stickyOffset = deriveStickyCenterValue(offset, {
-      lockRef,
-      engageThreshold: logarithmic ? 0.01 : (safeMax - safeMin) * 0.01,
-      releaseThreshold: logarithmic ? 52 / 2400 : (safeMax - safeMin) * (52 / 2400),
+      lockRef, engageThreshold, releaseThreshold,
       maxAbs: extent, outputMaxAbs: extent,
     }).outputValue;
     const stickyValue = logarithmic
-      ? safeMin * (safeMax / safeMin) ** (defaultPosition + stickyOffset)
+      ? safeMin * (safeMax / safeMin) ** (center + stickyOffset)
       : defaultValue + stickyOffset;
     return coarseStep && ratio > 0 ? Math.round(stickyValue / coarseStep) * coarseStep : stickyValue;
   };
@@ -141,12 +159,13 @@ export default function CustomRangeSlider({
     if (disabled || draggingRef.current || event.button > 0) return;
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
+    lastValue.current = clampedValue;
     draggingRef.current = true;
     pointerIdRef.current = event.pointerId;
     dragPositionRef.current = null;
     setIsActive(true);
     lockRef.current = Number.isFinite(defaultValue) &&
-      Math.abs(clampedValue - defaultValue) <= (safeMax - safeMin) * 0.01;
+      Math.abs((logarithmic ? position : clampedValue) - center) <= engageThreshold;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     if (event.pointerType === "touch") {
       const { left, width } = event.currentTarget.getBoundingClientRect();
@@ -156,7 +175,7 @@ export default function CustomRangeSlider({
         // Allow grabbing the thumb without changing an already precise value.
         const grab = Math.abs(x - left - position * width) <= 10;
         const current = grab ? clampedValue : commitNumericValue(valueAtPosition(ratio, false));
-        touchRef.current = { x, y: event.clientY, width, ratio: grab ? position : ratio,
+        touchRef.current = { x, y: event.clientY, width, ratio: grab ? grabPosition() : ratio,
           current, precise: false };
         return;
       }
@@ -195,20 +214,20 @@ export default function CustomRangeSlider({
     // A lift or cancellation can report a different pointer position.
     const touch = touchRef.current;
     touchRef.current = null;
-    if (touch) {
-      setPrecision("");
-      if (!disabled) onCommitValue?.(touch.current);
+    if (touch) setPrecision("");
+    if (!disabled) {
+      if (touch || event.type.toLowerCase() !== "pointerup") {
+        onCommitValue?.(touch ? touch.current : lastValue.current);
+      } else {
+        commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), true,
+          event.shiftKey && fineDrag && safeFineStep > 0);
+      }
     }
-    const nextValue = touch ? touch.current : disabled
-      ? clampedValue
-      : commitNumericValue(valueFromClientX(event.clientX, event.shiftKey), true,
-        event.shiftKey && fineDrag && safeFineStep > 0);
     draggingRef.current = false;
     pointerIdRef.current = null;
     dragPositionRef.current = null;
     setIsActive(false);
-    event.currentTarget.releasePointerCapture?.(event.pointerId);
-    return nextValue;
+    if (event.type.toLowerCase() === "pointerup") event.currentTarget.releasePointerCapture?.(event.pointerId);
   };
 
   const handleKeyDown = (event) => {
@@ -222,8 +241,8 @@ export default function CustomRangeSlider({
       : typeof safeStep === "function" ? safeStep(clampedValue + direction * 1e-6) : safeStep;
     if (event.key === "ArrowLeft" || event.key === "ArrowDown") nextValue -= keyStep || 1;
     else if (event.key === "ArrowRight" || event.key === "ArrowUp") nextValue += keyStep || 1;
-    else if (event.key === "Home") nextValue = safeMin;
-    else if (event.key === "End") nextValue = safeMax;
+    else if (event.key === "Home") nextValue = bipolar ? 0 : safeMin;
+    else if (event.key === "End") nextValue = bipolar && clampedValue < 0 ? safeMin : safeMax;
     else return;
 
     if (coarseStep && !event.shiftKey && event.key.startsWith("Arrow")) {
@@ -236,6 +255,7 @@ export default function CustomRangeSlider({
 
   const position = positionFor(clampedValue);
   const percent = position * 100;
+  const base = bipolar ? "sequencer-playback-slider" : "settings-range-slider";
 
   return (
     <div
@@ -251,19 +271,21 @@ export default function CustomRangeSlider({
       aria-valuemin={safeMin}
       aria-valuemax={safeMax}
       aria-valuenow={clampedValue}
-      aria-valuetext={ariaValueText}
-      class={`settings-range-slider${isActive ? " settings-range-slider--active" : ""}${disabled ? " settings-range-slider--disabled" : ""}`}
+      aria-valuetext={formatAriaValue ? formatAriaValue(clampedValue) : ariaValueText}
+      class={`${base}${isActive ? ` ${base}--active` : ""}${disabled ? " settings-range-slider--disabled" : ""}`}
       onClick={event => event.preventDefault()}
       ondblclick={disabled ? undefined : resetFaderOnDoubleClick(defaultValue, next => commitNumericValue(next, true))}
       onPointerDown={beginDrag}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onKeyDown={handleKeyDown}
     >
-      <span class="settings-range-slider__track" aria-hidden="true" />
+      <span class={`${base}__track`} aria-hidden="true" />
+      {bipolar && <span class={`${base}__center`} aria-hidden="true" style={{ left: "50%" }} />}
       <span
-        class="settings-range-slider__thumb"
+        class={`${base}__thumb`}
         aria-hidden="true"
         style={{ left: `${percent}%` }}
       />
@@ -272,6 +294,10 @@ export default function CustomRangeSlider({
 }
 
 CustomRangeSlider.propTypes = {
+  bipolar: PropTypes.bool,
+  formatAriaValue: PropTypes.func,
+  deadZone: PropTypes.number,
+  releaseZone: PropTypes.number,
   ariaLabel: PropTypes.string,
   min: PropTypes.oneOfType([PropTypes.number, PropTypes.string]).isRequired,
   max: PropTypes.oneOfType([PropTypes.number, PropTypes.string]).isRequired,

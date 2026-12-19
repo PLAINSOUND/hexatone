@@ -103,3 +103,21 @@ it("coalesces pointer previews and display updates, then commits the final pitch
     });
   }
 });
+
+it("uses fine touch movement on the bipolar pitch slider and preserves the last preview on lift", () => {
+  const pitch = vi.fn();
+  render(<PlaybackModifiersRow sequencePlaybackSpeed={1} sequencePlaybackPitchOffset={0}
+    onSequencePlaybackPitchOffsetChange={pitch} />);
+  const slider = screen.getByLabelText("sequence playback pitch slider");
+  slider.getBoundingClientRect = () => ({ left: 0, width: 240 });
+  const touch = (type, clientX, clientY) => {
+    const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
+    Object.defineProperty(event, "pointerType", { value: "touch" });
+    fireEvent(slider, event);
+  };
+  touch("PointerDown", 120, 200);
+  touch("PointerMove", 125, 80);
+  expect(slider.dataset.precision).toBe("×0.1");
+  touch("PointerUp", 240, 200);
+  expect(pitch).toHaveBeenLastCalledWith(5);
+});

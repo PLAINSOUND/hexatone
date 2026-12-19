@@ -348,6 +348,21 @@ describe("ScaleTable — scale value inputs", () => {
     );
   });
 
+  it.each(["", "invalid", ".", "3/0", "3/2x", "1\\", "1\\12x", "2.3.4"])(
+    "restores the saved degree after leaving an invalid draft %j",
+    draft => {
+      const onChange = vi.fn();
+      render(<ScaleTable settings={settingsBase} onChange={onChange} />);
+      const input = screen.getByLabelText("pitch value 4");
+      const original = input.value;
+      fireEvent.input(input, { target: { value: draft } });
+      expect(input.value).toBe(draft);
+      fireEvent.blur(input);
+      expect(input.value).toBe(original);
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps invalid negative Scala values visible with a warning preview while still committing them", () => {
     const onChange = vi.fn();
     render(<ScaleTable settings={settingsBase} onChange={onChange} />);
@@ -393,6 +408,27 @@ describe("ScaleTable — explicit colors", () => {
     const updated = onChange.mock.calls[0][1];
     expect(updated[2]).toBe("#ff0000");
     expect(updated[0]).toBe("#ffffff");
+  });
+
+  it("previews phone swatches and saves only the final native change", async () => {
+    const onChange = vi.fn();
+    const updateColors = vi.fn();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      render(<ScaleTable settings={settingsBase} onChange={onChange} keysRef={{ current: { updateColors } }} />);
+      const picker = screen.getByLabelText("open colour picker for color2").nextElementSibling;
+      fireEvent.input(picker, { target: { value: "#123456" } });
+      await waitFor(() => expect(updateColors).toHaveBeenCalled());
+      expect(updateColors.mock.lastCall[0].note_colors[2]).toBe("123456");
+      expect(onChange).not.toHaveBeenCalled();
+      picker.value = "#abcdef";
+      fireEvent(picker, new Event("change", { bubbles: true }));
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange.mock.lastCall[0]).toBe("note_colors");
+      expect(onChange.mock.lastCall[1][2]).toBe("#abcdef");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows compare and save controls for manual edits without an auto suggestion", async () => {

@@ -1,4 +1,4 @@
-import FloatingSave, { useFloatingSave, usePrimarySaveRow } from "../shared/ui/floating-save.jsx";
+import FloatingSave, { useLibrarySave, LibrarySaveButtons } from "../shared/ui/floating-save.jsx";
 import { beginNameEdit } from "../shared/ui/text-entry.js";
 import { countAudioTestEvent } from "../shared/audio/runtime-diagnostics.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -131,7 +131,6 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
   };
   // Returns the saved record; throws when the name is taken.
   const saveRecord = copy => {
-    if (!copy && selected.startsWith("builtin:")) return null;
     let record = capture();
     if (copy) {
       record = { ...record, id: undefined, name: availableUserSoundName(record.name, sounds) };
@@ -153,9 +152,7 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
   };
   const save = copy => attempt(() => saveRecord(copy));
   const [primaryVisible, setPrimaryVisible] = useState(true);
-  const primarySaveRowRef = usePrimarySaveRow(true, setPrimaryVisible);
   const builtin = selected.startsWith("builtin:");
-  const saveLatest = useFloatingSave(() => save(builtin));
   // Export writes a saved sound. Unsaved changes are saved first; a built-in
   // sound is saved as a copy, since built-ins cannot be overwritten.
   const exportSound = record => downloadJson(libraryExportFile(SOUND_LIBRARY.kind,
@@ -168,6 +165,11 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
   // While the sound has unsaved edits, the menu shows a hidden "Name *" entry,
   // so choosing the sound itself is a change and reloads it.
   const [edited, setEdited] = useState(false);
+  const actions = useLibrarySave({
+    onError: setError,
+    visible: true, dirty: edited || !selectedSound, onVisibility: setPrimaryVisible,
+    save: () => save(builtin), copy: () => save(true),
+  });
   const editedLabel = selectedSound ? `${selectedSound.name} *` : "";
   const pickerValue = edited && editedLabel ? EDITED_VALUE : selected;
   const pickerValueRef = useRef(pickerValue);
@@ -242,10 +244,9 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
           updateSelection(defaultSelection, defaultSound.name, defaultSound.description);
       })}>Delete</button>}
     </div>
-    <div ref={primarySaveRowRef} class="settings-form__action-row settings-form__action-row--top">
+    <div class="settings-form__action-row settings-form__action-row--top">
       <span class="settings-form__action-group settings-form__action-group--wrap">
-        <button type="button" class="preset-action-btn" disabled={!name.trim() || selected.startsWith("builtin:")} onClick={() => save(false)}>Save</button>
-        <button type="button" class="preset-action-btn" disabled={!name.trim()} onClick={() => save(true)}>Save as copy</button>
+        <LibrarySaveButtons actions={actions} disabled={!name.trim()} />
       </span>
       <span class="settings-form__action-group">
         <ExportAllButton library={SOUND_LIBRARY} records={orderLibrary(sounds, orderMode)}
@@ -268,8 +269,8 @@ export default function UserSounds({ settings, onApply, workingSoundChanges, sou
       onInput={event => updateSelection(selected, name, event.currentTarget.value)} /></label>
   </fieldset>
   {children}
-  {!primaryVisible && <div class="settings-form__action-row sound-fieldset__save-row">
-    <FloatingSave label="Save User Sound" disabled={!name.trim()} onSave={saveLatest}
-      status={edited || !selectedSound ? "Edited" : builtin ? "" : "Saved"} />
+  {!primaryVisible && <div class="settings-form__action-row library-save-row sound-fieldset__save-row">
+    <FloatingSave label="Save User Sound" disabled={!name.trim()} onSave={actions.action}
+      status={actions.status} />
   </div>}</>;
 }

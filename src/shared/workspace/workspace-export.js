@@ -20,7 +20,6 @@ import {
 import { loadPresetSequenceByName } from "../../sequencer_tab/library/preset-sequences/index.js";
 import {
   availableUserSoundName, loadUserSounds, saveUserSounds, SOUND_LIBRARY,
-  userSoundHasChanges,
 } from "../persistence/user-sounds.js";
 import { soundState } from "./sound-state.js";
 import { BINDINGS_LIBRARY } from "../input/keybindings.js";
@@ -100,11 +99,11 @@ const sequences = {
     if (sequence.source === "builtin") {
       const builtIn = await loadPresetSequenceByName(sequence.builtInName);
       if (!builtIn) return null;
-      const dirty = !sameSequenceBuffer(record, normalizeSequenceRecord(builtIn), sequence.includeSound) || name !== sequence.builtInName;
+      const dirty = !sameSequenceBuffer(record, normalizeSequenceRecord(builtIn), sequence.includeSound, name);
       return dirty ? { name: name || "User Sequence" } : null;
     }
     const saved = loadUserSequences().find((entry) => entry.name === sequence.savedName);
-    const dirty = !saved || !sameSequenceBuffer(record, saved, sequence.includeSound) || name !== sequence.savedName;
+    const dirty = !saved || !sameSequenceBuffer(record, saved, sequence.includeSound, name);
     return dirty ? { name: name || "User Sequence" } : null;
   },
   save(source) {
@@ -138,11 +137,8 @@ const sounds = {
     return { source: selection.selection.startsWith("builtin:") ? "builtin" : "user", name: selectedSound.name };
   },
   async unsaved(source) {
-    const { selection, selectedSound, capture } = soundState(source);
-    // As the Sounds tab's name field: without a selected sound nothing is edited.
-    if (!selectedSound) return null;
-    const dirty = !String(selection.name ?? "").trim() || userSoundHasChanges(capture(), selectedSound);
-    return dirty ? { name: named(selection.name, "User Sound") } : null;
+    const { selection, isDirty } = soundState(source);
+    return isDirty() ? { name: named(selection.name, "User Sound") } : null;
   },
   save(source) {
     const state = soundState(source);

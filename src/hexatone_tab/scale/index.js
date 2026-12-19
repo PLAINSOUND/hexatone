@@ -1,4 +1,4 @@
-import FloatingSave, { usePrimarySaveRow } from "../../shared/ui/floating-save.jsx";
+import FloatingSave, { useElementVisibility } from "../../shared/ui/floating-save.jsx";
 // This component renders the full Scale settings panel.
 // It composes labels, colours, table editing, and Scala import/export around
 // the current tuning settings, but delegates pure parsing and preview logic out
@@ -161,7 +161,7 @@ const Scale = (props) => {
     typeof props.tuningSaveActionState.action === "function";
   const showEditScala = !collapsed && !importing;
   const [editVisible, setEditVisible] = useState(true);
-  const editButton = usePrimarySaveRow(showEditScala, setEditVisible);
+  const editButton = useElementVisibility(showEditScala, setEditVisible);
 
   return (
     <fieldset class={hasMusicalSurface ? undefined : "settings-fieldset--blank-surface"}>
@@ -348,7 +348,7 @@ const Scale = (props) => {
       {showTuningSave && (
         // Save User Tuning floats (sticky) while the primary save is out of
         // view; at rest it shares the bottom line with Edit Scala File.
-        <div class={`settings-form__action-row scale-fieldset__save-row${showEditScala ? " scale-fieldset__save-row--beside-edit" : ""} ${showEditScala && editVisible ? "scale-fieldset__save-row--edit-visible" : ""}`}>
+        <div class={`settings-form__action-row library-save-row scale-fieldset__save-row${showEditScala ? " scale-fieldset__save-row--beside-edit" : ""} ${showEditScala && editVisible ? "scale-fieldset__save-row--edit-visible" : ""}`}>
           <FloatingSave
             label={props.tuningSaveActionState.label === "Save" ? "Save User Tuning" : props.tuningSaveActionState.label}
             status={props.tuningSaveActionState.status}

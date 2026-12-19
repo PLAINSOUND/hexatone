@@ -12,25 +12,21 @@ import { normaliseDegree, parseScalaInterval } from "../../shared/tuning/parse-s
  *
  * Behaviour:
  *  - Displays a cents preview to the right while typing.
- *  - Red border when the current value is negative, zero (interval context), or unparseable.
- *  - On blur: coerces "0", "0/1", "1/1" → "0." in 'degree' context;
- *             reverts to `value` prop if the entry is invalid.
- *  - Calls `onChange(newStr)` only when the value is syntactically valid AND
- *    passes context rules (non-negative; non-zero for 'interval').
+ *  - Revert invalid drafts on blur. Negative degrees can be explicitly
+ *    permitted with a warning, and signed bend intervals without one.
  *    Still calls `onAnyChange(newStr)` on every keystroke (for live settings sync).
  *
  * Props:
  *  value         {string}             Current canonical value (controlled).
  *  onChange      {(str) => void}      Called with valid string on blur.
  *  onAnyChange   {(str) => void}      Called on every keystroke (optional).
- *  context       {'degree'|'interval'} Default 'degree'.
+ *  context       {'degree'|'interval'|'bend'} Default 'degree'.
  *  style         {object}             Extra style for the <input>.
  *  inputClass    {string}             CSS class for the <input>.
  *  wrapperStyle  {object}             Extra style for the outer <span> wrapper.
  *  wrapperClass  {string}             CSS class for the outer <span> wrapper.
  *  showCents     {boolean}            Show ¢ preview. Default true.
  *  showCanonicalOnCommit {boolean}    Replace typed display with committed canonical value.
- *  allowNegative {boolean}            Accept signed intervals without marking invalid.
  *  commitNegative {boolean}           Commit negative values while keeping warning styling.
  *  ...rest       Passed to <input> (name, aria-label, disabled, etc.).
  */
@@ -46,28 +42,9 @@ const ScalaInput = ({
   wrapperClass,
   showCents = true,
   showCanonicalOnCommit = false,
-  allowNegative = false,
   commitNegative = false,
   ...rest
 }) => {
-  const parseDraftValue = (str) => {
-    if (!allowNegative || typeof str !== "string") {
-      return parseScalaInterval(str, context);
-    }
-    const trimmed = str.trim();
-    if (!trimmed.startsWith("-")) {
-      return parseScalaInterval(trimmed, context);
-    }
-    const unsigned = trimmed.slice(1).trim();
-    const parsed = parseScalaInterval(unsigned, context);
-    if (!parsed.valid) return parsed;
-    return {
-      cents: parsed.cents == null ? parsed.cents : -parsed.cents,
-      valid: true,
-      error: null,
-    };
-  };
-
   // Local draft while the user is typing.
   const [draft, setDraft] = useState(value ?? "");
   const lastCommittedRef = useRef({ canonical: null, display: null });
@@ -85,7 +62,7 @@ const ScalaInput = ({
     setDraft(nextValue);
   }, [value]);
 
-  const parsedDraft = parseDraftValue(draft);
+  const parsedDraft = parseScalaInterval(draft, context);
   const { cents, valid, error } = parsedDraft;
 
   const previewText = Number.isFinite(cents) ? `${Math.round(cents)}¢` : (error ?? "");
@@ -104,6 +81,11 @@ const ScalaInput = ({
   };
 
   const handleBlur = () => {
+    if (!valid && !(commitNegative && error === "negative")) {
+      const last = lastCommittedRef.current;
+      setDraft(last.canonical != null && last.canonical === value ? last.display : (value ?? ""));
+      return;
+    }
     let displayStr = draft.trim();
     if (displayStr.endsWith(".")) displayStr = `${displayStr}0`;
     const typedBareInteger = displayStr !== "" && !/[/.\\]/.test(displayStr);
@@ -112,8 +94,7 @@ const ScalaInput = ({
     // explicit Scala forms such as 1/1 or 0\12 in the display layer.
     let finalStr = displayStr;
     if (context === "degree") {
-      const { cents: c } = parseScalaInterval(displayStr, "degree");
-      if (c === 0 && /^0(?:\.0+)?$/.test(displayStr)) {
+      if (cents === 0 && /^0(?:\.0+)?$/.test(displayStr)) {
         finalStr = "0.";
         displayStr = "0.0";
       } else if (displayStr !== "") {
@@ -124,16 +105,10 @@ const ScalaInput = ({
       finalStr = normaliseDegree(displayStr);
     }
 
-    const result = parseDraftValue(displayStr);
-    if (result.valid || (commitNegative && result.error === "negative")) {
-      const committedDisplay = showCanonicalOnCommit || typedBareInteger ? finalStr : displayStr;
-      setDraft(committedDisplay);
-      lastCommittedRef.current = { canonical: finalStr, display: committedDisplay };
-      onChange(finalStr);
-    } else {
-      // Keep invalid but parseable entries visible so the user can correct them.
-      setDraft(displayStr);
-    }
+    const committedDisplay = showCanonicalOnCommit || typedBareInteger ? finalStr : displayStr;
+    setDraft(committedDisplay);
+    lastCommittedRef.current = { canonical: finalStr, display: committedDisplay };
+    onChange(finalStr);
   };
 
   const resolvedWrapperClass = ["scala-input__wrapper", wrapperClass].filter(Boolean).join(" ");

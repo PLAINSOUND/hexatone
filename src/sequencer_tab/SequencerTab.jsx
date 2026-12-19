@@ -1,6 +1,5 @@
 import FloatingSave from "../shared/ui/floating-save.jsx";
 import { normalizeDecimalInput } from "../shared/ui/text-entry.js";
-import { phoneTableFieldProps } from "../shared/ui/phone-table-field.js";
 /**
  * Sequencer workspace coordinator.
  *
@@ -41,7 +40,7 @@ import {
   SEQUENCER_VIEWPORT_OWNER_TIMED_PLAYBACK,
 } from "./transport/timed-playback-visual-presenter.js";
 import useSequencerAutoscroll from "./editor/autoscroll-controller.js";
-import { watchSequenceEditVisibility } from "./editor/edit-visibility.js";
+import { watchTableEditVisibility } from "../shared/ui/table-editor-visibility.js";
 import { bottomOcclusionHeight, visibleElementBounds, sequencerScrollClearance } from "./editor/viewport-geometry.js";
 import { deriveDragAutoscrollVelocity } from "./editor/drag-autoscroll.js";
 import {
@@ -131,7 +130,7 @@ const Sequencer = ({
   activeSequenceName,
   activeSequenceSavedName,
   activeSequenceDescription,
-  sequenceIncludeSound, onSequenceIncludeSoundChange, captureSequenceSound,
+  sequenceIncludeSound, onSequenceIncludeSoundChange, captureSequenceSound, hasSoundEdits,
   sequenceLegato,
   sequencePlaybackSpeed = 1,
   sequencePlaybackPitchOffset = 0,
@@ -1047,7 +1046,7 @@ const Sequencer = ({
   );
   useLayoutEffect(() => {
     const panel = scrollPanelRef.current;
-    if (!controllerOnly && workspaceVisible && panel) return watchSequenceEditVisibility(panel);
+    if (!controllerOnly && workspaceVisible && panel) return watchTableEditVisibility(panel);
   }, [controllerOnly, workspaceVisible, scrollPanelRef]);
 
   const rememberScrollPosition = useCallback(
@@ -1089,11 +1088,7 @@ const Sequencer = ({
         Number(rect.height) || Number(saveRow.offsetHeight) || Number(saveRow.clientHeight) || 0,
       );
       const bottomInset = Math.max(0, Number.parseFloat(style.bottom) || 0);
-      // Include the footer's ::after fade, whose CSS height is 0.6rem, and the
-      // same small visual gap used by row alignment. This is scrollable space,
-      // not a guessed occlusion offset; live geometry still chooses the target.
-      const fadeAndGap = 0.6 * (Number.parseFloat(style.fontSize) || 16) + 6;
-      const nextClearance = Math.ceil(rowHeight + bottomInset + fadeAndGap);
+      const nextClearance = Math.ceil(rowHeight + bottomInset + 6);
       setSequenceSaveFooterClearance((current) =>
         current === nextClearance ? current : nextClearance,
       );
@@ -3301,6 +3296,9 @@ const Sequencer = ({
         activeSequenceDescription={activeSequenceDescription ?? ""}
         sequenceIncludeSound={sequenceIncludeSound}
         captureSequenceSound={captureSequenceSound}
+        hasSoundEdits={hasSoundEdits}
+        pendingEdit={[eventSequenceDrafts, barRelativeDrafts, tempoBarRelativeDrafts, repeatBarRelativeDrafts]
+          .some(drafts => Object.keys(drafts).length > 0)}
         onSequenceIncludeSoundChange={onSequenceIncludeSoundChange}
         onNameChange={onSequenceNameChange}
         onDescriptionChange={onSequenceDescriptionChange}
@@ -3706,7 +3704,7 @@ const Sequencer = ({
 
         <div
           ref={bindScrollPanel}
-          class="sequencer-scroll-panel" {...phoneTableFieldProps}
+          class="sequencer-scroll-panel"
           onScroll={rememberScrollPosition}
           onDragOver={(event) => {
             if (dragIdRef.current != null) updateSnapshotDragAutoscroll(event.clientY);
@@ -3785,7 +3783,7 @@ const Sequencer = ({
               {sequenceSaveFooterClearance > 0 && (
                 <div
                   class="sequencer-scroll-end-clearance"
-                  style={{ height: `${sequenceSaveFooterClearance}px` }}
+                  style={{ height: `calc(${sequenceSaveFooterClearance}px + var(--library-save-fade))` }}
                   aria-hidden="true"
                 />
               )}
@@ -3798,7 +3796,7 @@ const Sequencer = ({
           typeof sequenceSaveActionState.action === "function" && (
             <div
               ref={sequenceSaveRowRef}
-              class="settings-form__action-row sequencer-fieldset__save-row"
+              class="settings-form__action-row library-save-row sequencer-fieldset__save-row"
             >
               <FloatingSave
                 label={sequenceSaveActionState.label === "Save" ? "Save User Sequence" : sequenceSaveActionState.label}

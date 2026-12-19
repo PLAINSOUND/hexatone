@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { watchSequenceEditVisibility } from "./edit-visibility.js";
+import { watchTableEditVisibility } from "./table-editor-visibility.js";
 
 let stop;
 afterEach(() => {
@@ -30,7 +30,7 @@ function setup(phone = true) {
     return { top, bottom: top + 24 };
   };
   panel.scrollLeft = 104;
-  stop = watchSequenceEditVisibility(panel);
+  stop = watchTableEditVisibility(panel);
   field.focus();
   flush();
   return { sidebar, panel, field, viewport, flush };
@@ -83,4 +83,13 @@ it("keeps the editor above the pinned Save row", () => {
   viewport.dispatchEvent(new Event("resize"));
   flush();
   expect(field.getBoundingClientRect().bottom).toBe(470);
+});
+
+it("moves only the sidebar to reveal scale fields on rotation", () => {
+  const { sidebar, panel, viewport, flush } = setup();
+  panel.className = "scale-table-workspace";
+  viewport.height = 350;
+  viewport.dispatchEvent(new Event("resize"));
+  flush();
+  expect([sidebar.scrollTop, panel.scrollTop, panel.scrollLeft]).toEqual([244, 0, 104]);
 });

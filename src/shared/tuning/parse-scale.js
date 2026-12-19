@@ -1,3 +1,4 @@
+import { parseIntervalToken, tokenCents } from "./interval-syntax.js";
 /*
   Parsing scale information encoded in the Scala .scl format.
   http://www.huygens-fokker.org/scala/scl_format.html
@@ -80,10 +81,7 @@ export const parseScale = (scala) => {
     errors: [],
   };
   const isIntegerLine = (value) => /^\s*[0-9]+\s*$/.test(value);
-  const isIntervalLine = (value) =>
-    /^\s*-?[0-9]+(?:\.[0-9]*)?\s*$/.test(value) ||
-    /^\s*-?[0-9]+\s*\/\s*-?[0-9]+\s*$/.test(value) ||
-    /^\s*-?[0-9]+\s*\\\s*[0-9]+\s*$/.test(value);
+  const isIntervalLine = value => !!parseIntervalToken(value);
   var lines = scala.split("\n");
   let sawComment = false;
   for (let i = 0; i < lines.length; i++) {
@@ -139,38 +137,17 @@ export const parseScale = (scala) => {
       out.description = trimmed;
     } else if (!out.equivSteps && line.match(/^\s*[0-9]+\s*$/)) {
       out.equivSteps = parseInt(line.trim());
-    } else if (
-      (match = line.match(/^\s*(-?[0-9]+\.[0-9]*|[0-9]+\/[0-9]*|[0-9]+\\[0-9]*|[0-9]+)\s*$/))
-    ) {
-      out.scale.push(match[1]);
-      out.labels.push(null);
-      out.colors.push(null);
-    } else if (
-      (match = line.match(
-        /^\s*(-?[0-9]+\.[0-9]*|[0-9]+\/[0-9]*|[0-9]+\\[0-9]*|[0-9]+)\s+(#[a-fA-F0-9]{6})$/,
-      ))
-    ) {
-      out.scale.push(match[1]);
-      out.labels.push(null);
-      out.colors.push(match[2].toLowerCase());
-    } else if (
-      (match = line.match(
-        /^\s*(-?[0-9]+\.[0-9]*|[0-9]+\/[0-9]*|[0-9]+\\[0-9]*|[0-9]+)\s+(.*)\s+(#[a-fA-F0-9]{6})$/,
-      ))
-    ) {
-      out.scale.push(match[1]);
-      out.labels.push(match[2].trim());
-      out.colors.push(match[3].toLowerCase());
-    } else if (
-      (match = line.match(
-        /^\s*(-?[0-9]+\.[0-9]*|[0-9]+\/[0-9]*|[0-9]+\\[0-9]*|[0-9]+\\[0-9]*|[0-9]+)\s+(.*)\s*$/,
-      ))
-    ) {
-      out.scale.push(match[1]);
-      out.labels.push(match[2].trim());
-      out.colors.push(null);
     } else {
-      out.errors.push({ line: i, value: line, error: "Unexpected token." });
+      // Only the first field is pitch syntax. Keep optional labels and Hexatone colours.
+      const [, pitch, rest = ""] = line.trim().match(/^(\S+)(?:\s+(.*))?$/) ?? [];
+      if (!parseIntervalToken(pitch)) {
+        out.errors.push({ line: i, value: line, error: "Unexpected token." });
+        continue;
+      }
+      const color = rest.match(/(?:^|\s)(#[a-fA-F0-9]{6})$/);
+      out.scale.push(pitch);
+      out.labels.push((color ? rest.slice(0, color.index) : rest).trim() || null);
+      out.colors.push(color ? color[1].toLowerCase() : null);
     }
   }
   if (out.equivSteps !== out.scale.length) {
@@ -234,54 +211,22 @@ export const scalaToCents = (line) => {
   if (typeof line === "number") {
     return line > 0 ? (1200 * Math.log(line)) / Math.log(2) : 0;
   }
-  const text = typeof line === "string" ? line.trim() : "";
-  if (text === "") {
-    return NaN;
-  }
-  if (text === "0") {
-    return 0;
-  }
-  if (text.match(/\//)) {
-    const nd = text.split("/");
-    return (1200 * Math.log(parseInt(nd[0]) / parseInt(nd[1]))) / Math.log(2);
-  } else if (text.match(/\./)) {
-    return parseFloat(text);
-  } else if (text.match(/\\/)) {
-    const edo = text.split("\\");
-    return (parseFloat(edo[0]) * 1200) / parseFloat(edo[1]);
-  } else {
-    return (1200 * Math.log(parseInt(text))) / Math.log(2);
-  }
+  return tokenCents(parseIntervalToken(line));
 };
 
-/**
- * Parse and validate a Scala-style interval string.
- *
- * @param {string} str   Raw user input (ratio, cents, EDO step, plain integer).
- * @param {'degree'|'interval'} context
- *   'degree'   — 0¢ is valid (unison in a scale).
- *   'interval' — 0¢ is invalid (meaningless bend / equave range).
- * @returns {{ cents: number|null, valid: boolean, error: string|null }}
- */
+// Zero is valid for both a degree and a disabled bend range. Negative
+// degrees retain their export warning. Reverse MIDI bends use reciprocal ratios or signed cents.
 export function parseScalaInterval(str, context = "degree") {
-  if (typeof str !== "string" || str.trim() === "") {
+  if (typeof str !== "string" || !str.trim()) {
     return { cents: null, valid: false, error: "empty" };
   }
-  let cents;
-  try {
-    cents = scalaToCents(str);
-  } catch {
-    return { cents: null, valid: false, error: "parse error" };
-  }
-  if (!isFinite(cents) || isNaN(cents)) {
+  const token = parseIntervalToken(str);
+  const cents = tokenCents(token);
+  if (context === "bend" && token?.kind === "edo" && str.trim().startsWith("-")) {
     return { cents: null, valid: false, error: "invalid" };
   }
-  if (cents < 0) {
-    return { cents, valid: false, error: "negative" };
-  }
-  if (cents === 0 && context === "interval") {
-    return { cents: 0, valid: true, error: null };
-  }
+  if (!Number.isFinite(cents)) return { cents: null, valid: false, error: "invalid" };
+  if (cents < 0 && context !== "bend") return { cents, valid: false, error: "negative" };
   return { cents, valid: true, error: null };
 }
 
@@ -292,17 +237,10 @@ export const normaliseDegree = (line) => {
   if (!line) return "0.";
   const text = String(line).trim();
   if (text === "0") return "0.";
-  if (text.match(/\//)) return text; // ratio — keep as-is
-  if (text.match(/\./)) {
-    return text.endsWith(".") ? `${text}0` : text; // cents — keep as-is, but normalise trailing dot
-  }
-  if (text.match(/\\/)) {
-    // EDO step — convert to cents
-    const cents = scalaToCents(text);
-    return cents.toFixed(6);
-  }
-  // plain integer — treat as ratio n/1
-  return `${parseInt(text)}/1`;
+  const token = parseIntervalToken(text);
+  if (token?.kind === "edo") return token.cents.toFixed(6);
+  if (token?.kind === "integer") return String(token.numerator) + "/1";
+  return token?.kind === "cents" && text.endsWith(".") ? text + "0" : text;
 };
 
 // Normalise a HEJI anchor ratio/cents field to a canonical Scala string,

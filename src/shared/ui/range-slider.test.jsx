@@ -240,3 +240,21 @@ it("keeps track taps and allows fractional touch edits on a coarse fader", () =>
   pointer(slider, "pointerup", 77, { pointerType: "touch", clientY: 200 });
   expect(commit.mock.lastCall[0]).toBeCloseTo(79.7);
 });
+
+it("continues from a grabbed sticky thumb and keeps the last value on capture loss", () => {
+  const input = vi.fn(), commit = vi.fn();
+  render(<CustomRangeSlider min={0} max={100} step={0.1} value={25} defaultValue={0}
+    onInputValue={input} onCommitValue={commit} />);
+  const slider = screen.getByRole("slider");
+  slider.getBoundingClientRect = () => ({ left: 0, width: 100 });
+  pointer(slider, "pointerdown", 25, { pointerType: "touch" });
+  pointer(slider, "pointermove", 26, { pointerType: "touch" });
+  expect(input.mock.lastCall[0]).toBeCloseTo(26);
+  const event = new MouseEvent("LostPointerCapture", { bubbles: true });
+  Object.defineProperty(event, "pointerId", { value: 1 });
+  fireEvent(slider, event);
+  expect(commit).toHaveBeenCalledTimes(1);
+  pointer(slider, "pointerup", 0);
+  expect(commit).toHaveBeenCalledTimes(1);
+  expect(commit.mock.lastCall[0]).toBeCloseTo(26);
+});

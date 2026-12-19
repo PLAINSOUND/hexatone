@@ -649,7 +649,7 @@ td.scale-color-col .color-input {
 }
 
 /* Laptop/desktop: always show hex value in the scale table colour column */
-@media (min-width: 481px) {
+@media (width > 480px) {
   td.scale-color-col .color-cell {
     width: max-content;
   }
@@ -1587,7 +1587,7 @@ td.scale-color-col .color-input {
   min-width: fit-content;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 480px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   #sidebar :is(.sequencer-scroll-panel, .scale-table-workspace) input[type="text"][data-wide-editor]:focus {
     position: relative;
     z-index: 5;
@@ -1602,7 +1602,7 @@ td.scale-color-col .color-input {
   }
 }
 
-.settings-range-slider[data-precision]::after {
+:is(.settings-range-slider, .sequencer-playback-slider)[data-precision]::after {
   content: attr(data-precision);
   position: absolute;
   right: 0;

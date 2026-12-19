@@ -65,7 +65,9 @@ export function beginNameEdit(input, name, setEditing) {
   setEditing(true);
 }
 
-function trackSidebarInput({ target }) {
+function trackSidebarInput(event) {
+  normalizeDecimalInput(event);
+  const { target } = event;
   const edit = edits.get(target);
   if (edit) edit.typed = target.value;
 }

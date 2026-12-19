@@ -4568,9 +4568,15 @@ describe("Sequencer", () => {
     fireEvent.click(container.querySelectorAll(".sequencer-event-row")[1]);
     expect(onSelectMarker).toHaveBeenCalledWith(10, 0.5);
 
-    fireEvent.input(screen.getAllByLabelText("snapshot 1 attack offset")[0], {
-      target: { value: "0,250000" },
-    });
+    const offset = screen.getAllByLabelText("snapshot 1 attack offset")[0];
+    offset.focus();
+    fireEvent.input(offset, { target: { value: "0,250000" } });
+    const sign = offset.parentElement.querySelector(".sequence-sign");
+    fireEvent.click(sign);
+    expect(offset.value).toBe("-0.250000");
+    expect(document.activeElement).toBe(offset);
+    fireEvent.click(sign);
+    expect(offset.value).toBe("0.250000");
     fireEvent.click(screen.getAllByLabelText("commit snapshot 1 attack sequence placement")[0]);
     expect(onUpdateSnapshot).toHaveBeenCalledWith(10, {
       notes: [

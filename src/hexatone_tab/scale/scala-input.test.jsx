@@ -53,27 +53,24 @@ describe("ScalaInput", () => {
     expect(input.value).toBe("2/1");
   });
 
-  it("accepts signed bend intervals when negatives are allowed", () => {
+  it.each(["27/28", "-63.0"])("accepts reverse bend %s", value => {
     const onChange = vi.fn();
-    render(
-      <ScalaInput
-        value="28/27"
-        context="interval"
-        allowNegative
-        onChange={onChange}
-        aria-label="Pitch Bending Interval (ratio/cents)"
-      />,
-    );
-
-    const input = screen.getByLabelText("Pitch Bending Interval (ratio/cents)");
-    fireEvent.input(input, { target: { value: "-28/27" } });
-
-    expect(input.style.border).not.toContain("c0392b");
-
+    render(<ScalaInput value="28/27" context="bend" onChange={onChange} aria-label="Bend" />);
+    const input = screen.getByLabelText("Bend");
+    fireEvent.input(input, { target: { value } });
     fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith(value);
+    expect(input.value).toBe(value);
+  });
 
-    expect(onChange).toHaveBeenCalledWith("-28/27");
-    expect(input.value).toBe("-28/27");
+  it.each(["-28/27", "-1\\12", "28/27x", "28/0"])("reverts invalid bend %s", value => {
+    const onChange = vi.fn();
+    render(<ScalaInput value="27/28" context="bend" onChange={onChange} aria-label="Bend" />);
+    const input = screen.getByLabelText("Bend");
+    fireEvent.input(input, { target: { value } });
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe("27/28");
   });
 
   it("can commit a negative scale degree while keeping the warning preview", () => {
@@ -98,6 +95,28 @@ describe("ScalaInput", () => {
     expect(onChange).toHaveBeenCalledWith("32/33");
     expect(input.value).toBe("32/33");
     expect(screen.getByText("-53¢")).toBeTruthy();
+  });
+
+  it("returns to the last committed equal division on Enter after an invalid edit", () => {
+    const onChange = vi.fn();
+    const Harness = () => {
+      const [value, setValue] = useState("3/2");
+      return <ScalaInput value={value} aria-label="Degree" onChange={next => {
+        setValue(next);
+        onChange(next);
+      }} />;
+    };
+    render(<Harness />);
+    const input = screen.getByLabelText("Degree");
+    input.focus();
+    fireEvent.input(input, { target: { value: "7\\12" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith("700.000000");
+    input.focus();
+    fireEvent.input(input, { target: { value: "7\\" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.value).toBe("7\\12");
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 
   it("does not fight deletion while editing before commit", () => {
