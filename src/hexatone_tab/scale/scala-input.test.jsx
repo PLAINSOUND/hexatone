@@ -3,6 +3,16 @@ import { useState } from "preact/hooks";
 import ScalaInput from "./scala-input.js";
 
 describe("ScalaInput", () => {
+  it("accepts a decimal comma while retaining text entry for ratios", () => {
+    const onChange = vi.fn();
+    render(<ScalaInput value="3/2" onChange={onChange} aria-label="Degree" />);
+    const field = screen.getByLabelText("Degree");
+    fireEvent.input(field, { target: { value: "701,955" } });
+    expect(field.value).toBe("701.955");
+    fireEvent.blur(field);
+    expect(onChange).toHaveBeenCalledWith("701.955");
+  });
+
   it("commits a bare integer interval as an explicit ratio", () => {
     const onChange = vi.fn();
     render(

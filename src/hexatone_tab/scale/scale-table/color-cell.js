@@ -2,7 +2,6 @@
 // It keeps hex-string input local until commit and normalizes the entered value
 // into the canonical #rrggbb form expected by settings persistence.
 
-import { phoneEditor } from "../../../shared/ui/layout-queries.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 // Normalise a hex string to the form #rrggbb.
@@ -105,18 +104,6 @@ const ColorCell = ({
     onPreviewColor?.(hex);
   };
 
-  // Preact compat maps onChange to input. Capture the native change event
-  // separately so previewing colours never saves each intermediate shade.
-  const handlePickerChange = (event) => {
-    const picker = event.currentTarget;
-    applyDraft(picker.value);
-    if (picker.closest(".scale-color-col") && phoneEditor()) {
-      commitDraft();
-    } else {
-      onPreviewColor?.(picker.value);
-    }
-  };
-
   // Text input — update swatch live while typing
   const handleTextInput = (e) => {
     const hex = normaliseHex(e.target.value);
@@ -159,7 +146,7 @@ const ColorCell = ({
           value={visibleColor}
           disabled={disabled}
           onInput={handlePickerInput}
-          onChangeCapture={handlePickerChange}
+          onChangeCapture={handlePickerInput}
           tabIndex={-1}
         />
       </span>
@@ -194,6 +181,7 @@ const ColorCell = ({
               return nextComparing;
             })
           }
+          aria-pressed={comparing}
           title="Compare with original colour"
           aria-label={`compare original colour for ${name}`}
         >

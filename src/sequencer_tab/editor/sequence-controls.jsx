@@ -1,3 +1,4 @@
+import { normalizeIntervalInput } from "../../shared/ui/text-entry.js";
 import { resetFaderOnDoubleClick } from "../../shared/ui/sticky-center.js";
 import { transportButtons, snapBinding } from "../../shared/input/workspace-bindings.js";
 // SequenceControls renders the transport and playback control strips.
@@ -1105,6 +1106,7 @@ export function PlaybackModifiersRow({
                 class="sidebar-input sequencer-playback-input"
                 aria-label="sequence playback pitch"
                 value={pitchDraft}
+                onInputCapture={normalizeIntervalInput}
                 onFocus={(e) => {
                   pitchTextCommittedRef.current = false;
                   selectControlValue(e);

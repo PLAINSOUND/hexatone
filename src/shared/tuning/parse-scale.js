@@ -231,7 +231,7 @@ export function parseScalaInterval(str, context = "degree") {
 }
 
 // Normalise a scale degree to either ratio or cents string.
-// EDO steps (n\m) and plain integers are converted to cents.
+// EDO steps become cents and plain integers become explicit ratios.
 // Ratios and cents strings are returned unchanged.
 export const normaliseDegree = (line) => {
   if (!line) return "0.";

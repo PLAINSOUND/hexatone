@@ -78,12 +78,11 @@ function isSnapshotKeyEvent(e) {
   return !e.repeat && isPlainKey(e) && (e.code === "Enter" || e.code === "NumpadEnter");
 }
 
-// Arrows: octave up and down, OCT mode on the next note or at once.
-const octaveCommands = { ArrowUp: "octave-up", ArrowDown: "octave-down", ArrowLeft: "octave-next", ArrowRight: "octave-now" };
-export function resolveOctaveShortcut(e) {
-  if (!isPlainKey(e) || e.repeat) return null;
-  return octaveCommands[e.code] ?? null;
-}
+const transportShortcuts = {
+  ArrowLeft: "marker-back", ArrowRight: "marker-forward",
+  ArrowUp: "step-back", ArrowDown: "step-forward",
+  Escape: "start",
+};
 
 // Keyboard commands run the same app actions as the on-screen buttons.
 function runCommand(keys, id, fallback) {
@@ -225,18 +224,18 @@ function keyDown(e) {
     runCommand(this, "panic", () => this.panic());
     return;
   }
-  // Esc gives up focus from a menu, fader, checkbox or button, and does nothing else.
-  if (releaseControlFocus(e)) return;
+  // An editing control owns Escape. A transport button can still have
+  // focus from the click that started playback, so let Escape rewind.
+  if (releaseControlFocus(e) && !e.target?.closest?.("button, input[type=checkbox]")) return;
   if (this.keyboardPlays === false) return;
   // Opening a menu list from the keyboard takes the keyboard like a click does.
   // A user binding on that key has already consumed it.
   if (opensMenuFromKeyboard(e)) releaseHeldKeys(this);
   // Faders keep their arrows; a control reached with Tab keeps arrows, Space and Enter.
   if (controlKeepsKey(e)) return;
-  const octave = resolveOctaveShortcut(e);
-  if (octave) {
+  if (isPlainKey(e) && Object.hasOwn(transportShortcuts, e.code)) {
     e.preventDefault();
-    runCommand(this, octave);
+    if (!e.repeat) runCommand(this, "transport:" + transportShortcuts[e.code]);
     return;
   }
 
@@ -319,7 +318,7 @@ export function onKeyUp(e) {
       (this.state.spaceSustainReleasePending || this.state.spaceSustainHeld)) {
     e.preventDefault();
     this.state.spaceSustainReleasePending = false;
-    releaseSpacePedal(this);
+    releaseSpacePedal(this, { clearLatch: true });
     return;
   }
   if (e.code === "Space" && this.state.sustainKeyHeld) {

@@ -1216,7 +1216,6 @@ const App = () => {
     shiftOctave,
     resetOctave,
     toggleOctaveDeferred,
-    setOctaveDeferredMode,
     onVolumeChange,
     applyDsfControls,
     applySampleEnvelope,
@@ -4676,14 +4675,14 @@ const App = () => {
     },
     panic: panicPlayback,
     snapshot: onTakeSnapshot,
-    // Keyboard only: ← and → choose the OCT mode directly.
-    "octave-next": () => setOctaveDeferredMode(true),
-    "octave-now": () => setOctaveDeferredMode(false),
   };
   const canvasActionsRef = useRef(canvas);
   canvasActionsRef.current = canvas;
   // Keyboard commands run the same actions as the on-screen buttons.
-  const onCanvasCommand = useCallback(id => canvasActionsRef.current[id]?.(), []);
+  const onCanvasCommand = useCallback(id => {
+    if (id.startsWith("transport:")) return transportCommandsRef.current?.run(id.slice("transport:".length));
+    return canvasActionsRef.current[id]?.();
+  }, []);
   function canvasControlProps(id) {
     return {
       "data-binding-target": "recall:canvas:" + id,
@@ -6930,7 +6929,7 @@ const App = () => {
         {/* Contextual help hides the workspace without disposing its transport. */}
         <Suspense fallback={activeManualView ? null : <SidebarLoadingFallback />}>
           <div hidden={Boolean(activeManualView)}>
-            {(performanceWorkspaceTab === "sequencer" || (boundTransport && snapshots.length > 0)) && (
+            {(performanceWorkspaceTab === "sequencer" || ((keyboardPlays || boundTransport) && snapshots.length > 0)) && (
               <>
                 <div
                   hidden={workspaceTab !== "sequencer"}

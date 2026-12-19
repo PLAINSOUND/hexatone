@@ -1,3 +1,4 @@
+import { normalizeIntervalInput } from "../shared/ui/text-entry.js";
 /**
  * Calculator workspace UI, seeded from Hexatone but edited independently.
  * Owns committed/draft inputs, linked frequencies, result selection and search
@@ -178,7 +179,7 @@ IntervalPairOutput.propTypes = {
   decimals: PropTypes.number.isRequired,
 };
 
-const CommitTextInput = ({ ariaLabel, value, onCommit, inputMode = "text", className = "" }) => {
+const CommitTextInput = ({ interval = false, ariaLabel, value, onCommit, inputMode = "text", className = "" }) => {
   const [draft, setDraft] = useState(value);
   const commit = () => {
     const next = onCommit(draft);
@@ -191,6 +192,7 @@ const CommitTextInput = ({ ariaLabel, value, onCommit, inputMode = "text", class
       class={`sidebar-input ${className}`.trim()}
       aria-label={ariaLabel}
       value={draft}
+      onInputCapture={interval ? normalizeIntervalInput : undefined}
       {...buildAutoSelectInputProps()}
       onInput={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
@@ -202,6 +204,7 @@ const CommitTextInput = ({ ariaLabel, value, onCommit, inputMode = "text", class
 };
 
 CommitTextInput.propTypes = {
+  interval: PropTypes.bool,
   ariaLabel: PropTypes.string.isRequired,
   value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   onCommit: PropTypes.func.isRequired,
@@ -504,7 +507,7 @@ const CalculatorTab = ({
         </label>
         <label>
           Reference Offset (Ratio/Cents from 1/1)
-          <CommitTextInput
+          <CommitTextInput interval
             key={`reference-interval-${referenceInterval}`}
             ariaLabel="Calculator reference ratio or cents"
             value={referenceInterval}
@@ -529,7 +532,7 @@ const CalculatorTab = ({
         <legend>HEJI Anchor (Spelling with 0¢ Deviation)</legend>
         <label>
           Ratio/Cents from 1/1
-          <CommitTextInput
+          <CommitTextInput interval
             key={`anchor-interval-${anchorInterval}`}
             ariaLabel="Calculator HEJI anchor ratio or cents"
             value={anchorInterval}
@@ -538,7 +541,7 @@ const CalculatorTab = ({
         </label>
         <label>
           Ratio/Cents from Reference
-          <CommitTextInput
+          <CommitTextInput interval
             key={`anchor-reference-interval-${anchorReferenceInterval}`}
             ariaLabel="Calculator HEJI anchor ratio or cents from reference"
             value={anchorReferenceInterval}
@@ -605,7 +608,7 @@ const CalculatorTab = ({
         <p class="calculator-field-hint settings-form__helper-text">Choose an offset and a pitch as ratio or cents</p>
         <label>
           Offset (from HEJI Notation Anchor)
-          <CommitTextInput
+          <CommitTextInput interval
             key={`offset-${offsetInterval}`}
             ariaLabel="Calculator lookup offset ratio or cents"
             value={offsetInterval}
@@ -620,7 +623,7 @@ const CalculatorTab = ({
         </label>
         <label>
           Pitch (from Offset)
-          <CommitTextInput
+          <CommitTextInput interval
             key={`query-${queryInterval}`}
             ariaLabel="Calculator lookup ratio or cents"
             value={queryInterval}

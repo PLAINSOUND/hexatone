@@ -1,3 +1,4 @@
+import { normalizeIntervalInput } from "../../shared/ui/text-entry.js";
 import { onCancelEdit } from "../../shared/ui/text-entry.js";
 // KeyLabels renders the label/spelling controls for the current scale.
 // It coordinates HEJI anchor data, label modes, and notation structure editing
@@ -537,6 +538,7 @@ const KeyLabels = (props) => {
               class="sidebar-input"
               placeholder={props.heji_anchor_ratio_eff || "e.g. 1/1  |  0.0¢  |  0\\12"}
               value={anchorRatioDraft}
+              onInputCapture={normalizeIntervalInput}
               disabled={hejiDisabled}
               onInput={(e) => setAnchorRatioDraft(e.target.value)}
               onKeyDown={(e) => {

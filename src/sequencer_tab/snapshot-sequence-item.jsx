@@ -1,3 +1,4 @@
+import { normalizeIntervalInput } from "../shared/ui/text-entry.js";
 // SnapshotSequenceItem renders one snapshot plus its expanded structural/event rows.
 // It composes the bar, tempo, repeat, and note-row subcomponents that make up
 // the visible event list for a snapshot in the sequencer.
@@ -47,6 +48,7 @@ const PitchFrameField = ({ value, label, onCommit, disabled, interval = false, i
       inputMode={inputMode}
       type="text"
       class="sequencer-pitch-frame__input"
+      onInputCapture={interval ? normalizeIntervalInput : undefined}
       defaultValue={text}
       aria-label={label}
       disabled={disabled}

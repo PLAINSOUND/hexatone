@@ -64,9 +64,12 @@ export function releaseMidiPedals(keys, prefix = "") {
 
 // Space up frees Shift-latched notes into whatever sustain remains, as
 // documented: releasing Space clears sustained notes, including Shift latches.
-export function releaseSpacePedal(keys) {
+export function releaseSpacePedal(keys, { clearLatch = false } = {}) {
   if (!keys.state.spaceSustainHeld) return;
   keys.state.spaceSustainHeld = false;
+  // A real pedal-up unlatches. Focus loss and menu cleanup only release
+  // the temporary pedal. MIDI pedals continue holding their own notes.
+  if (clearLatch) keys.state.latch = false;
   settleSustain(keys, { releaseShiftLatches: true });
 }
 

@@ -171,7 +171,7 @@ it("saves an edited built-in set as a copy before export, and exports the user l
     fireEvent.click(screen.getByText("Save and export"));
     expect(downloads).toEqual(["my-set.json"]);
     expect(screen.getByLabelText("User keybindings").value).toBe("user:My Set");
-    fireEvent.click(screen.getByText("Export All"));
+    fireEvent.click(screen.getByText("Export All Keybindings"));
     expect(downloads).toEqual(["my-set.json", "user-keybindings.json"]);
     expect(screen.getByRole("status").textContent).toBe("Exported 1 keybinding set.");
   } finally {

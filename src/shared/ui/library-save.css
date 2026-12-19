@@ -22,6 +22,9 @@
 /* Leave room for the Save fade before the transport legend. */
 .settings-form__action-row.sound-fieldset__save-row {
   margin-bottom: 1rem;
+  /* This strip sits outside the fieldset. Match its border and inline inset. */
+  --save-inset: calc(0.75em + 1px);
+  margin-inline: var(--save-inset);
 }
 
 .library-save-row::after {
@@ -46,7 +49,7 @@
     justify-content: center;
     padding-left: 0.2rem;
     /* Extend the background without shifting the centred controls. */
-    margin-right: -0.5rem;
+    margin-right: calc(var(--save-inset, 0px) - 0.5rem);
     padding-right: 0.7rem;
   }
 }

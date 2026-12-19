@@ -121,8 +121,17 @@ export const sidebarEntryProps = {
 export function normalizeDecimalInput(event) {
   const field = event.target;
   if (field.type !== "text" || field.inputMode !== "decimal" || event.isComposing) return;
+  normalizeIntervalInput(event);
+}
+
+// Scala fields use a text keyboard for ratios and equal divisions, but
+// accept the same decimal separator as a numeric keyboard.
+export function normalizeIntervalInput(event) {
+  const field = event.target;
+  if (event.isComposing || !/^[+-]?\d*,\d*$/.test(field.value)) return;
   const comma = field.value.indexOf(",");
-  if (comma >= 0 && !field.value.includes(".")) {
-    field.setRangeText(".", comma, comma + 1, "preserve");
-  }
+  field.setRangeText(".", comma, comma + 1, "preserve");
+  // A field's capture handler runs after the sidebar has recorded the draft.
+  const edit = edits.get(field);
+  if (edit) edit.typed = field.value;
 }

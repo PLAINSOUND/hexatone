@@ -1,3 +1,4 @@
+import { normalizeIntervalInput } from "../../shared/ui/text-entry.js";
 /**
  * Reusable Scala interval text editor for scale and related settings.
  * Keeps an editable draft and normalises committed ratios/cents/equal divisions
@@ -123,6 +124,7 @@ const ScalaInput = ({
         autoCorrect="off"
         spellCheck={false}
         value={draft}
+        onInputCapture={normalizeIntervalInput}
         onInput={handleChange}
         onBlur={handleBlur}
         onKeyDown={(e) => {

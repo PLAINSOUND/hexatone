@@ -3406,3 +3406,16 @@
     touch-action: manipulation;
   }
 }
+
+/* Put touch sensitivity in the label's place, clear of the numeric readout. */
+.sequencer-playback-modifier:has([data-precision]) .sequencer-playback-modifier__label {
+  visibility: hidden;
+}
+
+#sidebar .sequencer-playback-slider[data-precision]::after {
+  left: 0;
+  right: auto;
+  bottom: calc(100% + 0.15em);
+  padding: 0;
+  font-size: 0.8em;
+}

@@ -2643,6 +2643,33 @@ describe("App workspace tabs", () => {
     }
   });
 
+  it("steps the canvas transport without a custom binding and rewinds manual and timed playback", async () => {
+    localStorage.setItem("hexatone_persist_on_reload", "true");
+    sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({
+      snapshots: [1, 2].map(id => ({
+        id, length: 100, notes: [{ id: String(id), midicents: 60 + id, start: 0 }],
+      })),
+      bars: [], tempi: [], repeats: [],
+    }));
+    render(<App />);
+    const keys = { stopSnapshot: vi.fn(), playSnapshot: vi.fn(), synth: { currentTime: () => 0 } };
+    await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
+    act(() => lastKeyboardProps.onKeysReady(keys));
+    const command = id => act(() => lastKeyboardProps.onCanvasCommand("transport:" + id));
+    command("step-forward");
+    await waitFor(() => expect(keys.playSnapshot).toHaveBeenCalled());
+    command("start");
+    expect(keys.stopSnapshot).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "SEQUENCER" }));
+    fireEvent.click(await screen.findByLabelText("play timed transport"));
+    expect(screen.getByLabelText("pause timed transport")).toBeTruthy();
+    command("start");
+    await waitFor(() => expect(screen.queryByLabelText("pause timed transport")).toBeNull());
+    keys.playSnapshot.mockClear();
+    command("marker-forward");
+    await waitFor(() => expect(keys.playSnapshot.mock.lastCall?.[0][0].midicents).toBe(61));
+  });
+
   it("hands timed playback over to manual PLAY FROM buttons in both workspaces", async () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     localStorage.setItem("hexatone_persist_on_reload", "true");

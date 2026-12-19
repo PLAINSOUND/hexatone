@@ -410,7 +410,7 @@ describe("ScaleTable — explicit colors", () => {
     expect(updated[0]).toBe("#ffffff");
   });
 
-  it("previews phone swatches and saves only the final native change", async () => {
+  it.each([false, true])("keeps the phone picker result as a draft until confirmed (revert: %s)", async revert => {
     const onChange = vi.fn();
     const updateColors = vi.fn();
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
@@ -423,9 +423,18 @@ describe("ScaleTable — explicit colors", () => {
       expect(onChange).not.toHaveBeenCalled();
       picker.value = "#abcdef";
       fireEvent(picker, new Event("change", { bubbles: true }));
+      expect(onChange).not.toHaveBeenCalled();
+      const save = screen.getByLabelText("save colour for color2");
+      expect(save.textContent).toBe("✓");
+      if (revert) {
+        fireEvent.click(screen.getByLabelText("compare original colour for color2"));
+        expect(save.textContent).toBe("x");
+        expect(picker.value).toBe(scale_colors[2]);
+      }
+      fireEvent.click(save);
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChange.mock.lastCall[0]).toBe("note_colors");
-      expect(onChange.mock.lastCall[1][2]).toBe("#abcdef");
+      expect(onChange.mock.lastCall[1][2]).toBe(revert ? scale_colors[2] : "#abcdef");
     } finally {
       vi.unstubAllGlobals();
     }

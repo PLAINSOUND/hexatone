@@ -792,7 +792,7 @@ describe("Keys MIDI input integration", () => {
 
     const ends = {
       midi: ({ cc }) => cc(64, 0),
-      latch: ({ keys }) => keys.latchToggle(),
+      latch: ({ keys }) => { if (keys.state.latch) keys.latchToggle(); },
       space: ({ keys }) => keys.onKeyUp({ code: "Space", preventDefault: vi.fn() }),
     };
     const orders = [["midi", "latch", "space"], ["midi", "space", "latch"], ["latch", "midi", "space"],
@@ -807,11 +807,11 @@ describe("Keys MIDI input integration", () => {
         const note = t.voice();
         for (const [index, source] of order.entries()) {
           ends[source](t);
-          const last = index === order.length - 1;
+          const last = index >= Math.max(order.indexOf("space"), order.indexOf("midi"));
           expect(note.noteOff).toHaveBeenCalledTimes(last ? 1 : 0);
           expect(t.keys.state.sustain).toBe(!last);
           // SUSTAIN lights for the latch alone.
-          expect(t.keys.onLatchChange).toHaveBeenLastCalledWith(order.indexOf("latch") > index);
+          expect(t.keys.onLatchChange).toHaveBeenLastCalledWith(Math.min(order.indexOf("latch"), order.indexOf("space")) > index);
         }
         expect(t.keys.state.sustainedNotes).toHaveLength(0);
       } finally { t.keys.deconstruct(); }
@@ -1618,16 +1618,6 @@ describe("Keys MIDI input integration", () => {
 
       // A focus/modifier change must not swallow the matching pedal-up.
       keys.onKeyUp({ ...space, metaKey: true });
-      if (globalLatch) {
-        // Space ends only its own pedal: the latch still holds, now with the
-        // freed Shift latch, until the latch itself goes off.
-        expect(keys.state.latch).toBe(true);
-        expect(keys.state.sustain).toBe(true);
-        expect(shiftHex.noteOff).not.toHaveBeenCalled();
-        expect(midiHex.noteOff).not.toHaveBeenCalled();
-        expect(keys.state.shiftSustainedKeys.size).toBe(0);
-        keys.latchToggle();
-      }
       expect(shiftHex.noteOff).toHaveBeenCalledExactlyOnceWith(0);
       expect(midiHex.noteOff).toHaveBeenCalledExactlyOnceWith(55);
       expect(keys.state.sustain).toBe(false);
@@ -1763,7 +1753,7 @@ describe("Keys MIDI input integration", () => {
       expect(keys.onCanvasCommand).not.toHaveBeenCalled();
       if (!fader && !keeps) {
         expect(press("ArrowUp")).toBe(true);
-        expect(keys.onCanvasCommand).toHaveBeenCalledWith("octave-up");
+        expect(keys.onCanvasCommand).toHaveBeenCalledWith("transport:step-back");
       }
       // Enter with no notes sounding: a clicked control does not receive it.
       expect(press("Enter")).toBe(!keeps);
@@ -2085,7 +2075,7 @@ describe("Keys MIDI input integration", () => {
         const arrow = { code: "ArrowUp", target: menu, preventDefault: vi.fn() };
         keys.onCanvasCommand = vi.fn();
         keys.onKeyDown(arrow);
-        expect(keys.onCanvasCommand).toHaveBeenCalledWith("octave-up");
+        expect(keys.onCanvasCommand).toHaveBeenCalledWith("transport:step-back");
       } finally { unbind(); menu.remove(); }
     });
 

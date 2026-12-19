@@ -1,3 +1,4 @@
+import { normalizeIntervalInput } from "../../shared/ui/text-entry.js";
 // EventRow renders one sequencer note-on or note-off row.
 // It is the leaf editor for note timing, pitch, expression, and drag/drop
 // movement between snapshots, while delegating all mutation policy back up to
@@ -537,6 +538,7 @@ const EventRow = ({
             inputMode="text"
             class={`sequencer-event__input sequencer-event__scala${event.displayLabelEdited ? " sequencer-event__input--draft sequencer-event__pitch-draft" : ""}`}
             defaultValue={currentScalaInterval}
+            onInputCapture={normalizeIntervalInput}
             aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} scala`}
             {...stopProps}
             disabled={editing.snapSequenceToCurrentTuning || !sourceSnapshot.pitchFrame}

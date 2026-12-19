@@ -129,20 +129,22 @@ const ScalaImport = (props) => {
           class="settings-form__hidden-file-input"
           onChange={handleFileOpen}
         />
-        <button type="button" onClick={() => fileInputRef.current && fileInputRef.current.click()}>
-          Open .scl / .ascl file
-        </button>
-        &nbsp;&nbsp;
-        <button
-          type="button"
-          onClick={() => {
-            commitScaleImportDraft(scaleImportDraft);
-            props.onImport(scaleImportDraft, { newTuning: openedFileRef.current });
-            openedFileRef.current = false;
-          }}
-        >
-          Build Layout
-        </button>
+        <div class="settings-form__action-group settings-form__action-group--wrap">
+          <button class="preset-action-btn" type="button" onClick={() => fileInputRef.current && fileInputRef.current.click()}>
+            Open .scl / .ascl file
+          </button>
+          <button
+            class="preset-action-btn"
+            type="button"
+            onClick={() => {
+              commitScaleImportDraft(scaleImportDraft);
+              props.onImport(scaleImportDraft, { newTuning: openedFileRef.current });
+              openedFileRef.current = false;
+            }}
+          >
+            Build Layout
+          </button>
+        </div>
       </fieldset>
 
       {/* ── Export section ─────────────────────────────────────────────── */}
@@ -170,24 +172,28 @@ const ScalaImport = (props) => {
         <p class="settings-form__helper-text">
           <b>Plain Scala</b> — standard .scl format, compatible with all Scala-aware software
         </p>
-        <button
-          type="button"
-          disabled={hasNegativeExportValues}
-          onClick={() => downloadFile(settingsToPlainScala(props.settings), `${name}.scl`)}
-        >
-          Save .scl
-        </button>
-        &nbsp;&nbsp;
-        <button
-          type="button"
-          onClick={() => downloadFile(settingsToKbm(props.settings, props.exportAnchor), `${name}.kbm`)}
-        >
-          Save .kbm
-        </button>
+        <div class="settings-form__action-group settings-form__action-group--wrap">
+          <button
+            class="preset-action-btn"
+            type="button"
+            disabled={hasNegativeExportValues}
+            onClick={() => downloadFile(settingsToPlainScala(props.settings), `${name}.scl`)}
+          >
+            Save .scl
+          </button>
+          <button
+            class="preset-action-btn"
+            type="button"
+            onClick={() => downloadFile(settingsToKbm(props.settings, props.exportAnchor), `${name}.kbm`)}
+          >
+            Save .kbm
+          </button>
+        </div>
         <p class="settings-form__helper-text">
           <b>Ableton Scala</b> — .ascl format, embeds the .kbm data in comments
         </p>
         <button
+          class="preset-action-btn"
           type="button"
           disabled={hasNegativeExportValues}
           onClick={() => downloadFile(settingsToAbletonScala(props.settings, props.exportAnchor), `${name}.ascl`)}
@@ -198,6 +204,7 @@ const ScalaImport = (props) => {
           <b>User Preset JSON</b> — export current Tuning as a JSON file
         </p>
         <button
+          class="preset-action-btn"
           type="button"
           disabled={!props.exportTuning}
           onClick={() => {

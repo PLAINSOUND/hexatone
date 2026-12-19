@@ -91,7 +91,7 @@ describe("Export All round trip", () => {
     const onReport = vi.fn();
     const [, library, records] = areas[0];
     render(<ExportAllButton library={library} records={[...records].reverse()} name="user-tunings" onReport={onReport} />);
-    fireEvent.click(screen.getByText("Export All"));
+    fireEvent.click(screen.getByText("Export All Tunings"));
     expect(downloads[0].filename).toBe("user-tunings.json");
     const written = JSON.parse(await readBlob(downloads[0].blob));
     expect(written.map((record) => record.name)).toEqual(["Mine B", "Mine A"]);
@@ -101,7 +101,7 @@ describe("Export All round trip", () => {
 
   it("is hidden for an empty library", () => {
     render(<ExportAllButton library={TUNING_LIBRARY} records={[]} name="user-tunings" />);
-    expect(screen.queryByText("Export All")).toBeNull();
+    expect(screen.queryByText("Export All Tunings")).toBeNull();
   });
 });
 

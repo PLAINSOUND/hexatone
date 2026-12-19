@@ -110,27 +110,27 @@ describe("computer keyboard switch", () => {
 describe("keyboard commands", () => {
   const key = (code, extra = {}) => ({ code, shiftKey: false, repeat: false, preventDefault: vi.fn(), ...extra });
 
-  it("maps plain arrows to octave commands and ignores other forms", () => {
-    expect(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map(code => input.resolveOctaveShortcut(key(code))))
-      .toEqual(["octave-up", "octave-down", "octave-next", "octave-now"]);
-    expect(input.resolveOctaveShortcut(key("ArrowUp", { shiftKey: true }))).toBeNull();
-    expect(input.resolveOctaveShortcut(key("ArrowUp", { repeat: true }))).toBeNull();
-    for (const modifier of ["metaKey", "ctrlKey", "altKey"])
-      expect(input.resolveOctaveShortcut(key("ArrowUp", { [modifier]: true }))).toBeNull();
-    expect(input.resolveOctaveShortcut(key("KeyA"))).toBeNull();
+  it("leaves modified arrows alone and suppresses repeated transport steps", () => {
+    const keys = makeKeys();
+    keys.onCanvasCommand = vi.fn();
+    keys.settings = { keyCodeToCoords: {} };
+    for (const modifier of ["shiftKey", "altKey", "ctrlKey", "metaKey", "repeat"])
+      input.onKeyDown.call(keys, key("ArrowUp", { [modifier]: true }));
+    expect(keys.onCanvasCommand).not.toHaveBeenCalled();
   });
 
-  it("runs PANIC, MOD, Snapshot and octave through the app's on-screen actions", () => {
+  it("runs PANIC, MOD, Snapshot and transport through the app's on-screen actions", () => {
     const keys = makeKeys();
     keys.settings = { centerHexOffset: new Point(0, 0), keyCodeToCoords: {} };
     keys.onCanvasCommand = vi.fn();
     keys.panic = vi.fn();
     keys.toggleModulationArm = vi.fn();
     keys.state.activeMidi.set(60, {});
-    for (const event of [key("Backspace"), key("Backquote"), key("Enter"), key("ArrowUp"), key("ArrowLeft")])
+    for (const event of [key("Backspace"), key("Backquote"), key("Enter"), key("ArrowUp"), key("ArrowDown"), key("ArrowLeft"), key("ArrowRight"), key("Escape")])
       input.onKeyDown.call(keys, event);
     expect(keys.onCanvasCommand.mock.calls.map(([id]) => id))
-      .toEqual(["panic", "mod", "snapshot", "octave-up", "octave-next"]);
+      .toEqual(["panic", "mod", "snapshot", "transport:step-back", "transport:step-forward",
+        "transport:marker-back", "transport:marker-forward", "transport:start"]);
     expect(keys.panic).not.toHaveBeenCalled();
     expect(keys.toggleModulationArm).not.toHaveBeenCalled();
   });

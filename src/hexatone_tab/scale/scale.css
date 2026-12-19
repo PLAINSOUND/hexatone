@@ -114,9 +114,25 @@ td.scale-name-col input {
 
   td.scale-color-col .color-input,
   td.scale-color-col .color-cell:focus-within .color-input,
-  td.scale-color-col .color-cell-btn,
   td.scale-color-col .color-suggestion-btn {
     display: none;
+  }
+
+  /* Keep the swatch stationary. Draft actions extend over the adjacent
+     cell without changing the table width or relying on picker focus. */
+  td.scale-color-col .color-cell-btn {
+    position: absolute;
+    z-index: 6;
+    top: 50%;
+    transform: translateY(-50%);
+    right: calc(100% + 2px);
+    width: 1.8rem;
+    height: 1.8rem;
+    touch-action: manipulation;
+  }
+
+  td.scale-color-col .color-cell-btn--save {
+    right: calc(100% + 1.8rem + 4px);
   }
 
   td.scale-color-col .color-swatch-hitbox,

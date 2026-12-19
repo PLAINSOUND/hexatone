@@ -2,7 +2,7 @@
 
 ## Canvas
 
-Click the canvas or close the sidebar to play from the computer keyboard. The 46 note keys follow physical positions. On a US keyboard the rows are:
+Enable Computer Keyboard Plays Canvas with F8 to play from the computer keyboard. The 46 note keys follow physical positions. On a US keyboard the rows are:
 
 ```text
 1 2 3 4 5 6 7 8 9 0 - =
@@ -17,15 +17,17 @@ Z X C V B N M , . /
 |---|---|
 | Note key | Play a note until release. Press an individually latched note again to release it. |
 | Shift + note key | Latch or release that note. |
-| Hold Space | Sustain while held. Releasing Space also releases Shift-latched notes. |
-| Shift + Esc or F8 | Toggle sustain. |
-| Shift + Enter | Capture a snapshot of playing or sustained notes, including notes played via MIDI or touch. |
-| Shift + Backquote or Shift + IntlBackslash | Arm or disarm modulation. IntlBackslash is the extra key beside left Shift on an ISO keyboard. |
-| Shift + Backspace or ⌘ + forward Delete | Panic. |
-| Shift + ↑ / ↓ | Shift up / down one octave. |
-| Shift + ← / → | Select deferred / immediate octave changes. |
+| Hold Space | Sustain while held. Release to clear SUSTAIN and Shift latches. MIDI pedals remain independent. |
+| Shift + Space | Toggle sustain. |
+| F8 | Toggle computer keyboard playing. |
+| Enter | Capture a snapshot of playing or sustained notes, including MIDI and touch. |
+| Backquote or IntlBackslash | Arm or disarm modulation. |
+| Backspace or Delete | Panic. |
+| ← / → | Previous / next cue. |
+| ↑ / ↓ | Previous / next snapshot. |
+| Esc | Stop manual or timed playback and rewind to the beginning. |
 
-Note keys and momentary Space sustain require an active playing keyboard. The other performance shortcuts can also work with the sidebar open. Text-entry fields take priority. Focused menus and sliders retain their arrow keys. Press **Esc** to release focus from a custom fader.
+F8, Shift + Space, Delete and Shift + Backspace also work when keyboard playing is off. Text fields and dialogs take priority. Focused faders and menus reached with Tab keep their arrows. Esc cancels an edit or releases fader or menu focus first. Use the on-screen OCT controls or assign octave commands in BIND.
 
 ## HEXATONE
 
@@ -33,7 +35,7 @@ Note keys and momentary Space sustain require an active playing keyboard. The ot
 
 ## SEQUENCER
 
-**Shift + Enter** captures a snapshot. **Enter** commits supported event, bar, tempo, and repeat fields. On a focused snap-locked pitch, **Enter** or **Space** requests disabling Snap for editing. **Alt/Option + drag** duplicates a snapshot or copies an event note to another snapshot.
+**Enter** captures a snapshot. **Enter** commits supported event, bar, tempo, and repeat fields. On a focused snap-locked pitch, **Enter** or **Space** requests disabling Snap for editing. **Alt/Option + drag** duplicates a snapshot or copies an event note to another snapshot.
 
 The following keys apply when the **Playback Speed** or **Playback Pitch** slider has focus.
 
@@ -56,7 +58,7 @@ On a focused sound fader, **← / ↓** decrease the value and **→ / ↑** inc
 
 ## BIND
 
-**Esc** cancels the binding dialog. While **Listen for keybinding…** is active, press a supported physical key to capture it. For linear and reverse MIDI CC bindings, hold **Shift** while moving the controller for one-tenth-speed adjustment. This works across tabs.
+**Esc** cancels the binding dialog. While **Listen for keybinding…** is active, press a supported physical key to capture it. For linear and reverse MIDI CC bindings, hold **Ctrl** while moving the controller for one-tenth-speed adjustment. This works across tabs.
 
 **Built-in Commands** uses the on-screen controls, keyboard shortcuts and controller-specific MIDI handling without adding assignments in BIND.
 

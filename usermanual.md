@@ -129,10 +129,10 @@ Buttons along the bottom of the app, also mapped to key commands (see [Mouse, To
   - `Snap to current tuning` fits the chord to the nearest notes of the current scale, taking the whole chord into account
   - edit snapshots into a score for timed playback in SEQUENCER
 - `OCT` changes the octave
-  - *↑/↓* changes octave
-  - click OCT to switch between retuning the next played note and (darker colour) retuning all sounds immediately; *←* selects the next note, *→* immediately
+  - use the on-screen arrows or assign octave controls in BIND
+  - click OCT to switch between retuning the next played note and retuning all sounds immediately (darker colour)
 - `SUSTAIN` (*Shift+Space*) toggles hands-free sustain; playing a sustained note again turns it off rather than adding another voice
-  - hold *Space* for momentary pedal sustain, even with the sidebar open. Playing a note again adds a voice while earlier voices keep sounding, layering the same pitch. Releasing *Space* also ends Shift latches: their notes stop with the rest of the sustain. Physically held notes continue until released.
+  - hold *Space* for momentary pedal sustain, even with the sidebar open. Playing a note again adds a voice while earlier voices keep sounding, layering the same pitch. Releasing *Space* clears the SUSTAIN latch and Shift-latched notes. Physically held notes and notes held by a MIDI pedal continue until released.
   - *Shift+note key* sustains one note on its own; play it again or click its hex to release it
   - a MIDI sustain pedal (down from value 64), *Space* and the SUSTAIN latch combine, in any order: sustained notes are released only when none of them still holds. SUSTAIN lights only while latched. A binding on SUSTAIN toggles the latch. Binding a sustain pedal to it (CC64, or the Exquis sustain button) replaces the pedal's normal sustain with the latch, so each press toggles; BIND asks you to confirm. PANIC clears all three
 - `MOD` (*Backquote*, or *°* on some keyboards) switches modulation mode on and off; see [Modulation](#manual-modulation)
@@ -154,16 +154,17 @@ Click or tap the hexes to play. The computer keyboard plays the canvas as a simp
 | Key | While on |
 | --- | --- |
 | note keys | play; *Shift+note* latches or releases |
-| *Space* | hold for momentary sustain |
-| *↑/↓* | octave |
-| *←/→* | OCT for the next note / immediately |
+| *Space* | hold to sustain, release to unlatch |
+| *←/→* | previous / next cue |
+| *↑/↓* | previous / next snapshot |
+| *Esc* | stop manual or timed playback and rewind to the beginning |
 | *Enter* | snapshot, while notes sound |
 | *Backspace* | PANIC |
 | *Backquote*, ISO key beside left *Shift* | MOD |
 
 When the switch is off, the keyboard is free for your own bindings and plays nothing. These stay active in both states: *F8* (the switch), *Shift+Space* (sustain latch), and *Delete* or *Shift+Backspace* (PANIC). Binding a built-in key in BIND shows a warning; your binding overrides it. On a Mac, function keys may need *Fn* unless they are set as standard function keys in System Settings.
 
-Typing in a text or number field, or in an open dialog, never plays notes. A key pressed in a field stays with the field until it is released. Menus, checkboxes and buttons clicked with the mouse or touched leave the keyboard playing; reached with *Tab*, they keep *Space*, *Enter* and the arrows for themselves. A focused fader keeps the arrows, *Home* and *End*. *Esc* releases focus from a control.
+Typing in a text or number field, or in an open dialog, never plays notes. A key pressed in a field stays with the field until it is released. Menus, checkboxes and buttons clicked with the mouse or touched leave the keyboard playing; reached with *Tab*, they keep *Space*, *Enter* and the arrows for themselves. A focused fader keeps the arrows, *Home* and *End*. *Esc* cancels a field edit or dismisses a menu or fader focus before it can rewind playback.
 
 Pressing on a menu, or switching to another window, releases notes held on the computer keyboard. Shift-latched notes, the SUSTAIN latch, and MIDI, mouse and touch notes keep sounding.
 
@@ -464,7 +465,7 @@ Tunings, sequences, sounds and keybinding sets are stored in four user libraries
 
 - **Open File(s)** adds items to a library. Hexatone numbers conflicting names and reports unreadable entries. Opening a workspace file here imports only the corresponding library. User Tunings also accepts Scala `.scl` and `.ascl` files and folders.
 - **Export** writes the current item to a file, offering to save changes first.
-- **Export All** writes the entire user library to one file.
+- **Export All Tunings**, **Export All Sequences**, **Export All Sounds** and **Export All Keybindings** each write only the named user library to one file.
 - **A–Z** sorts items alphabetically. **Custom** lets you arrange them using ↑ and ↓. Next/Previous keybindings follow the menu order.
 
 **Export Workspace** saves all four user libraries and their current selections in a single JSON file. With `Automatically save current tabs` enabled, Hexatone saves edits to the libraries first. Otherwise, the file includes only previously saved versions.
@@ -582,7 +583,7 @@ Input Mode has two settings:
 
 Input Mode is remembered per controller. 2D controllers default to MIDI to Hex Layout; Haken Continuum (1D pitch glissando) defaults to MIDI to Nearest Scale Degree. Each controller also keeps its own pitch bend and wheel settings: Pitch Bending Interval, MPE Pitch Bend Range, Bypass Bend, the MPE member channels and manager channel, Channel Pressure → Most Recent Note and its Pressure Fade, Pitch Wheel → Most Recent Note, the handoff portamento and its time, and the Pitch Wheel Range. On controllers with separate modes, such as LinnStrument 2D and bypass, each mode keeps its own values. A keyboard Hexatone does not recognise plays as Generic Keyboard, without MPE input; for an MPE controller it does not recognise, choose `Generic MPE` under `Controller Geometry`.
 
-Set `MPE Pitch Bend Range` to match your controller in semitones. At 48, a quarter of the positive bend range raises the pitch by 12 semitones. For a different musical span, enable `Custom Pitch Bending Interval` and enter a ratio or cents value. A controller that already had its own interval saved starts with this option on. Nearest Scale Degree still uses the hardware range to identify the starting note. A range of 0 disables both ordinary and custom bends. Continuum uses its own glide controls.
+Set `MPE Pitch Bend Range` to match your controller in semitones. At 48, a quarter of the positive bend range raises the pitch by 12 semitones. For a different musical span, enable `Custom Pitch Bending Interval` and enter a ratio or cents value. Reverse a bend with a reciprocal ratio such as `27/28` or negative cents such as `-63.0`. Scala fields accept a decimal comma and display a period. A controller that already had its own interval saved starts with this option on. Nearest Scale Degree still uses the hardware range to identify the starting note. A range of 0 disables both ordinary and custom bends. Continuum uses its own glide controls.
 
 ### Controllers
 

@@ -99,6 +99,8 @@ export function exportLibrary(library, records, name) {
 export function ExportAllButton({ library, records, name, onReport }) {
   if (!records.length) return null;
   const label = library.itemLabel ?? library.kind.label;
+  const plural = library.kind.label === "keybindings" ? "Keybindings" :
+    library.kind.label[0].toUpperCase() + library.kind.label.slice(1) + "s";
   return (
     <button type="button" class="preset-utility-btn library-export-all"
       onClick={() => {
@@ -109,7 +111,7 @@ export function ExportAllButton({ library, records, name, onReport }) {
           onReport?.({ text: error.message, isError: true });
         }
       }}>
-      Export All
+      Export All {plural}
     </button>
   );
 }

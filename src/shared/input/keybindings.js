@@ -23,8 +23,10 @@ export const computerKeyboard = "computer_keyboard";
 export const isKeyboardSwitchKey = e => e.code === "F8" && !e.metaKey && !e.ctrlKey && !e.altKey;
 // Built-in computer-keyboard keys. A user binding runs first and overrides them.
 const builtinKeys = {
-  Space: "the sustain pedal (Shift+Space toggles sustain)", ArrowUp: "Octave Up", ArrowDown: "Octave Down",
-  ArrowLeft: "OCT on the next note", ArrowRight: "OCT immediately", Enter: "Snapshot", NumpadEnter: "Snapshot",
+  Space: "the sustain pedal (Shift+Space toggles sustain)",
+  ArrowUp: "Previous Snapshot", ArrowDown: "Next Snapshot",
+  ArrowLeft: "Previous Cue", ArrowRight: "Next Cue", Escape: "Stop and rewind",
+  Enter: "Snapshot", NumpadEnter: "Snapshot",
   Backspace: "PANIC", Delete: "PANIC", Backquote: "MOD", IntlBackslash: "MOD",
 };
 // Explains what a user binding on this key replaces, or "" for a free key.
@@ -118,7 +120,7 @@ const engineSwitches = [...engines].map((id, index) => ({
 
 export const builtinKeybindings = [
   { name: "Built-in Commands", description: [
-    "Note keys play the canvas (H is the centre); Shift+note latches a note. Space sustains, ↑/↓ change octave, ←/→ set OCT to the next note or now, Enter takes a snapshot, Backspace is PANIC, Backquote is MOD.",
+    "Note keys play the canvas (H is the centre). Shift+note latches a note. Shift+Space toggles sustain. Hold Space to sustain and release to unlatch. ←/→ step through cues, ↑/↓ through snapshots. Esc stops and rewinds. Enter takes a snapshot, Backspace is PANIC, Backquote is MOD.",
     "MIDI follows the selected input’s settings.",
   ].join("\n"), bindings: [] },
   { name: "Engine Switches", description: "Built-in Commands, plus F1–F4 to switch the DSF Oscillator, Internal Sounds, FluidSynth and SuperCollider on and off.",
