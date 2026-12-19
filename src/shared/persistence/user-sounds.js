@@ -11,7 +11,7 @@ import { alignDsfExpressionProfiles, readDsfExpressionProfiles, writeDsfExpressi
 import { readSampleVolume } from "../audio/sample-volume.js";
 import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "./builtin-user-sounds.js";
 import { soundfontSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
-import { readManualSoundfont, readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
+import { matchSoundfontVariant, readManualSoundfont, readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
 import { readFluidSynthReverb } from "../audio/fluidsynth/reverb.js";
 import { announceLibraryChange } from "./library-changes.js";
 import { loadLibraryOrder, orderLibrary } from "./library-order.js";
@@ -33,8 +33,11 @@ const storedNumber = (key, fallback) => {
   const raw = localStorage.getItem(key);
   return raw === null ? fallback : Number(raw);
 };
-const matchesSoundfontReference = (current, reference) =>
-  !!reference && current.name === reference.name && current.preset === reference.preset;
+function matchesSoundfontReference(current, reference) {
+  if (!reference) return false;
+  const bank = current.name === reference.name ? reference : matchSoundfontVariant(reference, current.name);
+  return !!bank && current.preset === bank.preset;
+}
 
 export function normalizeUserSound(record) {
   if (record?.format !== "hexatone-user-sound" || ![1, 2, 3].includes(record.version) ||
@@ -119,8 +122,7 @@ export function captureUserSound(name, settings, { id, engine, description = "",
     smoothing: editedMix?.smoothing ?? mix?.smoothing ?? readFluidSynthSmoothing(),
   };
   if (referenceSoundfont?.fallback &&
-      (matchesSoundfontReference(soundfont, referenceSoundfont) ||
-        matchesSoundfontReference(soundfont, referenceSoundfont.fallback))) {
+      matchesSoundfontReference(soundfont, referenceSoundfont)) {
     soundfont.name = referenceSoundfont.name;
     soundfont.preset = referenceSoundfont.preset;
     soundfont.fallback = referenceSoundfont.fallback;
@@ -138,8 +140,7 @@ const sameFields = (left, right) => Object.keys(right).every(key => Object.is(le
 export function userSoundHasChanges(current, saved) {
   if (!sameFields(current.settings, saved.settings) || current.name !== saved.name ||
       current.description !== saved.description || current.sampleVolume !== saved.sampleVolume) return true;
-  const referenceMatches = matchesSoundfontReference(current.soundfont, saved.soundfont) ||
-    matchesSoundfontReference(current.soundfont, saved.soundfont.fallback);
+  const referenceMatches = matchesSoundfontReference(current.soundfont, saved.soundfont);
   return !referenceMatches || !sameFields(current.soundfont.smoothing, saved.soundfont.smoothing) ||
     ["volume", "reverb"].some(key => current.soundfont[key] !== saved.soundfont[key]);
 }

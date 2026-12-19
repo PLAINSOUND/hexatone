@@ -6,18 +6,16 @@ const sixteenBitEditions = new Map([
   ["PlainsoundHarpsichord.sf2", "PlainsoundHarpsichord16.sf2"],
 ]);
 
-function prefers16BitBanks(device) {
-  const ua = device?.userAgent ?? "";
-  // Blink desktops also advertise AppleWebKit for compatibility.
-  return isMobileDevice(device) || (/AppleWebKit\//i.test(ua) && /Safari\/|Macintosh/i.test(ua) && !/(?:Chrome|Chromium)\//i.test(ua));
-}
+const otherEdition = new Map(sixteenBitEditions);
+for (const [full, compact] of sixteenBitEditions) otherEdition.set(compact, full);
 
 export function fullBankEdition(name, device = globalThis.navigator) {
-  return prefers16BitBanks(device) ? sixteenBitEditions.get(name) ?? name : name;
+  if (!otherEdition.has(name)) return name;
+  return sixteenBitEditions.has(name) === isMobileDevice(device) ? otherEdition.get(name) : name;
 }
 
 export function offeredSoundfonts(device = globalThis.navigator) {
-  const alternate = prefers16BitBanks(device) ? sixteenBitEditions.keys() : sixteenBitEditions.values();
+  const alternate = isMobileDevice(device) ? sixteenBitEditions.keys() : sixteenBitEditions.values();
   const excluded = new Set(alternate);
   return HOSTED_SOUNDFONTS.filter(name => !excluded.has(name));
 }
@@ -55,12 +53,18 @@ export const catalogDownloadMB = name => downloadMB[name];
 
 // These full editions are roughly 400 MB each, before FluidSynth allocations.
 export const isLargeHostedSoundfont = name =>
-  sixteenBitEditions.has(name) || [...sixteenBitEditions.values()].includes(name);
+  otherEdition.has(name);
 
 // User Sounds declare a primary bank and an optional equivalent bank. Each
 // entry carries its own bank:program, even when both provide the same timbre.
 export function soundfontVariantsFor(reference) {
-  return [reference, reference?.fallback].filter(bank => bank?.name);
+  const variants = [reference, reference?.fallback].filter(bank => bank?.name);
+  // Both full editions share programs. Single registers require an explicit mapping.
+  for (const bank of variants) {
+    const name = otherEdition.get(bank.name);
+    if (name && !variants.some(item => item.name === name)) variants.push({ name, preset: bank.preset });
+  }
+  return variants;
 }
 
 export function matchSoundfontVariant(reference, name) {

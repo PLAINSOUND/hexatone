@@ -1,6 +1,6 @@
 /** Cache-first SoundFont file access, independent of UI and native loading. */
 import { isSoundfontAllocationError } from "./load-error.js";
-import { catalogDownloadMB, hostedSoundfontUrl, isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
+import { catalogDownloadMB, fullBankEdition, hostedSoundfontUrl, isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 import { isMobileDevice } from "../../ui/device.js";
 
@@ -112,8 +112,11 @@ export function createSoundfontSource({
 // slim bank first. The other variant is the fallback.
 export function recallCandidates(reference, device = globalThis.navigator) {
   const slimFirst = isMobileDevice(device);
-  return soundfontVariantsFor(reference).sort((a, b) =>
-    (Number(isSlimSoundfont(b.name)) - Number(isSlimSoundfont(a.name))) * (slimFirst ? 1 : -1));
+  const priority = ({ name }) => {
+    if (isSlimSoundfont(name)) return slimFirst ? 0 : 2;
+    return Number(fullBankEdition(name, device) !== name) + Number(slimFirst);
+  };
+  return soundfontVariantsFor(reference).sort((a, b) => priority(a) - priority(b));
 }
 
 // Check every equivalent resident bank before looking at files on disk.

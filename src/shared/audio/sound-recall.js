@@ -108,7 +108,9 @@ export function createSoundRecall(getBindings) {
       const currentBank = engine => engine && !engine.pendingSoundfont && engine.soundfontId != null &&
         matchSoundfontVariant(reference, engine.soundfontSource?.name);
       const readyTarget = engine => {
-        const candidate = enteringFluid && currentBank(engine);
+        // Keep a live handoff safe when switching banks would wait for silence.
+        const candidate = enteringFluid && policy !== "rearticulate" &&
+          bindings.canLoadColdBank?.() === false && currentBank(engine);
         return candidate ? { active: engine, candidate } : readySoundfontRecall(reference, engine);
       };
       const engine = peekFluidSynthEngine();

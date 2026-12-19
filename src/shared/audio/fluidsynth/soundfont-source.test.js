@@ -109,11 +109,11 @@ it("orders the full bank first on laptops and the slim bank first on phones", ()
     fallback: { name: "PlainsoundOrganPrincipal.sf2", preset: "0:3" } };
   const names = device => recallCandidates(reference, device).map(bank => bank.name);
   expect(names({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", maxTouchPoints: 0 }))
-    .toEqual(["PlainsoundOrgan.sf2", "PlainsoundOrganPrincipal.sf2"]);
+    .toEqual(["PlainsoundOrgan.sf2", "PlainsoundOrgan16.sf2", "PlainsoundOrganPrincipal.sf2"]);
   expect(names({ userAgent: "Mozilla/5.0 (Linux; Android 14)" }))
-    .toEqual(["PlainsoundOrganPrincipal.sf2", "PlainsoundOrgan.sf2"]);
+    .toEqual(["PlainsoundOrganPrincipal.sf2", "PlainsoundOrgan16.sf2", "PlainsoundOrgan.sf2"]);
   expect(names({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)" }))
-    .toEqual(["PlainsoundOrganPrincipal.sf2", "PlainsoundOrgan.sf2"]);
+    .toEqual(["PlainsoundOrganPrincipal.sf2", "PlainsoundOrgan16.sf2", "PlainsoundOrgan.sf2"]);
 });
 
 it("reuses a resident full bank before reading a slim bank from disk", async () => {
@@ -153,4 +153,23 @@ it("checks GET headers before consuming the body when HEAD is unavailable", asyn
   const beforeRead = vi.fn();
   expect((await make({ allowDownload: true }).arrayBuffer(undefined, beforeRead)).byteLength).toBe(4);
   expect(beforeRead).toHaveBeenCalledWith(4);
+});
+
+it.each(["PlainsoundOrgan", "PlainsoundOrgan16"])("prefers loaded %s over active Gedackt on desktop Safari", async name => {
+  vi.stubGlobal("navigator", { userAgent: "Macintosh AppleWebKit/605.1.15 Safari/605.1.15" });
+  const slim = { name: "PlainsoundOrganGedackt.sf2", preset: "0:1" };
+  const engine = { soundfontSource: slim, soundfontCache: { keys: [url.replace("PlainsoundOrgan", name)] } };
+  const result = await resolveSoundfontRecall({ name: "PlainsoundOrgan.sf2", preset: "0:1", fallback: slim },
+    () => engine, () => true);
+  expect(result.candidate).toMatchObject({ name: name + ".sf2", preset: "0:1" });
+  expect(storage.read).not.toHaveBeenCalled();
+});
+
+it("uses the full Harpsichord program from a phone sound on a desktop with only the 24-bit bank loaded", async () => {
+  const reference = { name: "PlainsoundHarpsichordLute.sf2", preset: "0:0",
+    fallback: { name: "PlainsoundHarpsichord16.sf2", preset: "0:3" } };
+  const engine = { soundfontCache: { keys: [url.replace("Organ", "Harpsichord")] } };
+  const result = await resolveSoundfontRecall(reference, () => engine, () => true);
+  expect(result.candidate).toMatchObject({ name: "PlainsoundHarpsichord.sf2", preset: "0:3" });
+  expect(storage.read).not.toHaveBeenCalled();
 });

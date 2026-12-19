@@ -35,7 +35,7 @@ it.each([
 });
 
 it.each([
-  ["AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", "16"],
+  ["AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", ""],
   ["AppleWebKit/537.36 Chrome/131.0 Safari/537.36", ""],
   ["Gecko/20100101 Firefox/133.0", ""],
 ])("offers and recalls the desktop browser's edition for both full banks (%s)", (userAgent, suffix) => {
