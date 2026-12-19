@@ -59,3 +59,31 @@ it("captures a factory reference only for an unedited patch", () => {
   expect(captureDefaultSound(source).id).toBeUndefined();
   expect(captureDefaultSound(source).sampleVolume).toBe(0.317);
 });
+
+it.each([[false, false], [true, false], [false, true]])("recalls volume ADSR %s and timbre ADSR %s with their hidden parameters", async (volume, timbre) => {
+  const { createSoundRecall } = await import("../../shared/audio/sound-recall.js");
+  const { dsfControlsFromSettings } = await import("../../shared/audio/dsf/controls.js");
+  const sound = BUILTIN_USER_SOUNDS[0];
+  storeSoundSelection({ selection: "builtin:0", name: sound.name, description: sound.description });
+  const settings = { ...sound.settings, output_fluidsynth: false, dsf_expressionMode: "envelopes",
+    dsf_volumeEnvelope: volume, dsf_timbreEnvelope: timbre, dsf_attack: 78, dsf_timbreAttack: 345 };
+  const { defaultSound } = roundTrip(captureDefaultSound({ sound: { settings } }));
+  expect(defaultSound.settings).toMatchObject({ dsf_volumeAdsr: volume, dsf_timbreAdsr: timbre });
+  let applied;
+  const recall = createSoundRecall(() => ({ discardEdits() {}, beginPatch(outputs) { applied = outputs; } }));
+  await recall.recall(resolveDefaultSound(defaultSound));
+  expect(dsfControlsFromSettings(applied)).toMatchObject({
+    volumeEnvelope: volume, timbreEnvelope: timbre, attack: 78, timbreAttack: 345,
+  });
+});
+
+it("uses the active ADSR profile for omitted flags and respects explicit off values", () => {
+  const file = SOUND_LIBRARY.toFile(BUILTIN_USER_SOUNDS[0]);
+  delete file.settings.dsf_volumeAdsr;
+  file.settings.dsf_expressionProfiles.envelopes.volumeAdsr = false;
+  file.settings.dsf_timbreAdsr = "false";
+  file.settings.dsf_expressionProfiles.envelopes.timbreAdsr = true;
+  expect(roundTrip(file).defaultSound.settings).toMatchObject({
+    dsf_volumeAdsr: false, dsf_timbreAdsr: false,
+  });
+});

@@ -1276,6 +1276,17 @@ describe("App input runtime", () => {
 });
 
 describe("App workspace tabs", () => {
+  it.each([[64, 48], [12, 12]])("applies phone sizing only to the canvas for Hex Size %i", async (size, rendered) => {
+    const previous = settings;
+    const width = vi.spyOn(window.screen, "width", "get").mockReturnValue(390);
+    onTestFinished(() => { settings = previous; width.mockRestore(); });
+    settings = { ...settings, hexSize: size };
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    render(<App />);
+    await waitFor(() => expect(lastKeyboardProps?.settings.hexSize).toBe(rendered));
+    expect(settings.hexSize).toBe(size);
+  });
+
   it("finishes a sidebar field on Enter without swallowing a composition or a newline", async () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     render(<App />);

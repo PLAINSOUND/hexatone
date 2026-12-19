@@ -181,7 +181,7 @@ Hexatone includes built-in tunings and supports user presets. Import a Scala fil
 
 ### Scale Settings / Hexatone Layout
 
-`Scale Settings` reveals the `HEJI Spelling` controls, the scale table, and related features. `Hexatone Layout` reveals the mapping from scale to canvas, the rotation, `Central Scale Degree`, and `Hex Size`.
+`Scale Settings` reveals the `HEJI Spelling` controls, the scale table, and related features. `Hexatone Layout` reveals the mapping from scale to canvas, the rotation, `Central Scale Degree`, and `Hex Size`. The minimum size is 12. Phones automatically reduce larger hexes on the canvas. The layout field and exported tuning keep the original size.
 
 - assign a reference frequency (Hz) to any scale degree, to 1/1 (degree 0), or to the `HEJI Anchor (Spelling with 0¢ Deviation)`; the three update each other
 - change the scale size
@@ -337,7 +337,7 @@ The sequencer offers three connected ways to play: snapshots play captured note 
 
 The `User Sequences` menu saves sequences to a user library, loads them from disk, saves copies, and exports them. Give each a `Name and Description`. A saved sequence holds its snapshots, note-event edits, bars, tempo and repeat markers, snapshot label mode, name, description, the auto-create-bars preference, and the arpeggiation and legato settings. Tuning snap belongs to the session, not the sequence.
 
-With `Include Sound` checked, `Save`, `Save as copy` and `Export .json` include the sound currently in use. Refresh (⟳) reloads the sequence and its saved sound.
+With `Include Sound` checked, `Save`, `Save as copy` and `Export .json` include the sound currently in use. Refresh (⟳) reloads the sequence and its saved sound. The sound stores both DSF ADSR switches independently of the envelope values, so you can leave either envelope off and enable it later.
 
 With `Include Sound` unchecked, **Save removes any embedded sound from the saved sequence**. The current sound and the User Sounds library stay unchanged. Refresh reloads the sequence alone. `Save as copy` and `Export .json` omit the sound from the new copy and leave the original intact.
 

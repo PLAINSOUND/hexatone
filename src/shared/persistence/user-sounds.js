@@ -6,8 +6,8 @@ import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
 import { SETTINGS_REGISTRY } from "./settings-registry.js";
-import { dsfControlsFromSettings } from "../audio/dsf/controls.js";
-import { alignDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
+import { DSF_DEFAULTS, dsfControlsFromSettings } from "../audio/dsf/controls.js";
+import { alignDsfExpressionProfiles, readDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
 import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "./builtin-user-sounds.js";
 import { soundfontSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
@@ -54,7 +54,18 @@ export function normalizeUserSound(record) {
       : bounded(value, fallback, entry.min ?? releaseControls[entry.key]?.min ?? 0,
         entry.max ?? releaseControls[entry.key]?.max ?? 1);
   }
-  const dsf = dsfControlsFromSettings(input);
+  // Explicit switches win even when the file retains a complete envelope.
+  // Read profile-only switches before alignment can replace them with defaults.
+  let controls = input;
+  if (input.dsf_expressionProfiles && (input.dsf_volumeEnvelope == null || input.dsf_timbreEnvelope == null)) {
+    const mode = input.dsf_expressionMode ?? DSF_DEFAULTS.expressionMode;
+    const profile = readDsfExpressionProfiles(input.dsf_expressionProfiles)[mode];
+    if (profile) controls = { ...input,
+      dsf_volumeEnvelope: input.dsf_volumeEnvelope ?? profile.volumeEnvelope,
+      dsf_timbreEnvelope: input.dsf_timbreEnvelope ?? profile.timbreEnvelope,
+    };
+  }
+  const dsf = dsfControlsFromSettings(controls);
   for (const [key, value] of Object.entries(dsf)) settings[`dsf_${key}`] = value;
   const expressionProfiles = alignDsfExpressionProfiles(input.dsf_expressionProfiles, dsf, dsf.expressionMode);
   settings.dsf_expressionProfiles = writeDsfExpressionProfiles(expressionProfiles, dsf);

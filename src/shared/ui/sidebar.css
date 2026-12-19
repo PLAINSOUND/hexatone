@@ -1050,6 +1050,22 @@ td.scale-color-col .color-input {
   margin-top: 0.75em;
 }
 
+/* The replacement summary may cover several libraries. Give the actions
+   their own line so the whole confirmation fits inside the sidebar. */
+.workspace-import__actions .preset-actions__confirm {
+  flex: 1 1 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.workspace-import__actions .preset-actions__confirm-text {
+  display: block;
+  flex-basis: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* A heading inside a section, below a divider: bold like the section title. */
 .settings-form__subheading {
   color: var(--color-text);

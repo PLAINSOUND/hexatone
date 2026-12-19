@@ -11,6 +11,18 @@ const minimalSettings = {
 };
 
 describe("Layout panel", () => {
+  it("accepts a radius of 12 and rejects smaller values", () => {
+    const onChange = vi.fn();
+    render(<Layout settings={minimalSettings} onChange={onChange} />);
+    const size = screen.getByLabelText("Hex Size");
+    size.value = "11";
+    fireEvent.blur(size);
+    expect(size.value).toBe("60");
+    size.value = "12";
+    fireEvent.blur(size);
+    expect(onChange).toHaveBeenCalledWith("hexSize", 12);
+  });
+
   it("highlights the Central Scale Degree row", () => {
     render(<Layout settings={minimalSettings} onChange={() => {}} />);
     const label = screen.getByText("Central Scale Degree").closest("label");

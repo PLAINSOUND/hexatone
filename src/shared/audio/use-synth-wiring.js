@@ -571,7 +571,11 @@ const useSynthWiring = (
   const dsfRequestsRef = useRef(null);
   if (!dsfRequestsRef.current) dsfRequestsRef.current = createOutputCandidateRequests();
   useEffect(() => {
-    if (!patchUpdate) applyDsfControls(dsfControlsFromSettings(soundSessionRef?.current?.settings(settings) ?? settings));
+    const controls = dsfControlsFromSettings(soundSessionRef?.current?.settings(settings) ?? settings);
+    // Keep the incoming patch current during asynchronous startup without
+    // changing the sound of the previous patch's held voices.
+    if (patchUpdate && !patchUpdate.scope) dsfControlsRef.current = controls;
+    else applyDsfControls(controls);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only committed DSF controls affect the engine.
   }, [
     settings.dsf_partials, settings.dsf_timbre, settings.dsf_timbreTiltFrequency, settings.dsf_timbreTiltAmount, settings.dsf_attack, settings.dsf_decay, settings.dsf_sustain, settings.dsf_release,

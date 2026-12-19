@@ -1,3 +1,4 @@
+import { scaleHexSizeForScreen } from "../keyboard/hex-size.js";
 /**
  * Tests for src/hooks/use-presets.js
  */
@@ -59,7 +60,6 @@ import {
   clearScaleSettings,
   mergePresetIntoSettings,
   mergeRestoredPresetIntoSettings,
-  scaleHexSizeForScreen,
   default as usePresets,
 } from "./use-presets.js";
 
@@ -101,6 +101,16 @@ describe("scaleHexSizeForScreen", () => {
     window.innerHeight = 844;
 
     expect(scaleHexSizeForScreen(42)).toBe(31);
+  });
+
+  it("keeps the original radius through repeated phone restores and preserves small sizes", () => {
+    display(390, 844);
+    const loaded = mergePresetIntoSettings({}, { hexSize: 64 });
+    expect(loaded.hexSize).toBe(64);
+    expect(scaleHexSizeForScreen(loaded.hexSize)).toBe(48);
+    expect(mergeRestoredPresetIntoSettings({}, loaded).hexSize).toBe(64);
+    expect(scaleHexSizeForScreen(32)).toBeGreaterThanOrEqual(scaleHexSizeForScreen(31));
+    expect(scaleHexSizeForScreen(12)).toBe(12);
   });
 
   it("scales large preset hex sizes on phone landscape screens", () => {

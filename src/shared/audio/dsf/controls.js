@@ -23,6 +23,7 @@ export const dsfRange = key => DSF_RANGES[key] ?? unitRange;
 const bounded = (value, fallback, low, high) => Number.isFinite(Number(value))
   ? Math.max(low, Math.min(high, Number(value))) : fallback;
 const legacyAmount = (value, fallback) => value === false ? 0 : value === true ? 1 : fallback;
+const envelopeEnabled = value => value !== false && value !== "false" && value !== 0;
 export function normalizeDsfControls(values = {}) {
   const expressionMode = DSF_EXPRESSION_MODES.includes(values.expressionMode)
     ? values.expressionMode : DSF_DEFAULTS.expressionMode;
@@ -53,8 +54,8 @@ export function normalizeDsfControls(values = {}) {
     decay: control("decay"),
     sustain: control("sustain"),
     release: control("release"),
-    volumeEnvelope: values.volumeEnvelope !== false,
-    timbreEnvelope: values.timbreEnvelope !== false,
+    volumeEnvelope: envelopeEnabled(values.volumeEnvelope),
+    timbreEnvelope: envelopeEnabled(values.timbreEnvelope),
     timbrePeakOffset: control("timbrePeakOffset"),
     timbreAttack: control("timbreAttack"),
     timbreDecay: control("timbreDecay"),

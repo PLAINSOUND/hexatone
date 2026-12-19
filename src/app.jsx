@@ -1,3 +1,4 @@
+import { MIN_HEX_SIZE, scaleHexSizeForScreen } from "./shared/keyboard/hex-size.js";
 import { captureDefaultSound, resolveDefaultSound } from "./sequencer_tab/library/default-sound.js";
 import RestoreOnReload from "./shared/ui/restore-on-reload.jsx";
 import MasterOutputBar from "./shared/ui/master-output-bar.jsx";
@@ -4816,12 +4817,12 @@ const App = () => {
   // Validate that all required settings are present and consistent.
   // This prevents Keys from being constructed with invalid state that would crash.
   const isValid = useMemo(() => {
-    // Layout validation: hexSize must be >= 20, rotation must be a number
+    // Layout validation: hexSize must meet the layout minimum, rotation must be a number
     const hasLayout =
       settings.rSteps &&
       settings.drSteps &&
       settings.hexSize &&
-      settings.hexSize >= 20 &&
+      settings.hexSize >= MIN_HEX_SIZE &&
       typeof settings.rotation === "number";
 
     // Scale validation: must have a scale array with at least one element
@@ -4874,6 +4875,7 @@ const App = () => {
   activeInputControllerIdRef.current = inputController?.id ?? null;
   const layoutSettings = useMemo(() => ({
     ...settings, ...effectiveExquisLayout(settings, inputController?.id),
+    hexSize: scaleHexSizeForScreen(settings.hexSize),
   }), [settings, inputController?.id]);
 
   // Tuning/runtime derivation for the live Hexatone surface.

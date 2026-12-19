@@ -1,3 +1,4 @@
+import { DEFAULT_HEX_SIZE } from "../keyboard/hex-size.js";
 import { TIMING_OFFSET_LIMITS } from "../audio/engine-timing.js";
 import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
 /**
@@ -146,7 +147,7 @@ export const SETTINGS_REGISTRY = [
   { key: "rSteps", tier: "url", type: "int", default: 2, presetSkip: true },
   { key: "drSteps", tier: "url", type: "int", default: 1, presetSkip: true },
   { key: "center_degree", tier: "url", type: "int", default: 0, presetSkip: true },
-  { key: "hexSize", tier: "url", type: "int", default: 42, presetSkip: true },
+  { key: "hexSize", tier: "url", type: "int", default: DEFAULT_HEX_SIZE, presetSkip: true },
   { key: "rotation", tier: "url", type: "float", default: -16.102113751, presetSkip: true },
 
   // ── Per-controller local preferences ─────────────────────────────────────────

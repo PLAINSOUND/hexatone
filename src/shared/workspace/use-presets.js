@@ -1,3 +1,4 @@
+import { DEFAULT_HEX_SIZE } from "../keyboard/hex-size.js";
 /**
  * src/hooks/use-presets.js
  *
@@ -98,21 +99,6 @@ function withBuiltinPreset(name, apply) {
 function hasRestorableWorkspace(settings = {}) {
   return Array.isArray(settings?.scale) && settings.scale.length > 0;
 }
-
-// Scale preset hexSize down on phone-sized screens, but not below 20.
-// Use the display's short edge so phone landscape matches portrait behaviour.
-// Window dimensions also describe split desktop windows, not just phones.
-export const scaleHexSizeForScreen = (hexSize) => {
-  const size = hexSize || 42;
-  const shortEdge =
-    typeof window === "undefined"
-      ? Infinity
-      : Math.min(window.screen?.width || Infinity, window.screen?.height || Infinity);
-  if (shortEdge <= 600 && size > 31) {
-    return Math.max(20, Math.floor(size * 0.75));
-  }
-  return size;
-};
 
 function sessionIntOrFallback(key, fallback) {
   if (typeof sessionStorage === "undefined") return fallback;
@@ -267,6 +253,7 @@ export const mergePresetIntoSettings = (settings, preset, controllerId = setting
     ...clearedPresetAnchorFields,
     ...Object.fromEntries(EXQUIS_PRESET_LAYOUT_FIELDS.map(key => [key, undefined])),
     ...presetWithoutControllerAnchors,
+    hexSize: preset.hexSize || DEFAULT_HEX_SIZE,
     ...keyColorFlags,
     ...Object.fromEntries(EXQUIS_LAYOUT_FIELDS.map(key => [key, settings[key]])),
     midiin_mpe_input: mpeInput,
@@ -424,13 +411,6 @@ function clearRestorablePresetPayload() {
   sessionStorage.removeItem(RESTORED_PRESET_PAYLOAD_KEY);
 }
 
-function adjustPresetForRestore(preset = {}) {
-  return {
-    ...preset,
-    hexSize: scaleHexSizeForScreen(preset.hexSize),
-  };
-}
-
 /**
  * Manages preset state: active preset identity, dirty detection, and all
  * load/revert operations. Persists the active preset selection to sessionStorage
@@ -538,7 +518,7 @@ const usePresets = (
     setRestoredOnMount(true);
     setActiveSource(libraryPreset ? savedSource : "user");
     setActivePresetName(libraryPreset ? savedName : null);
-    const merged = mergeRestoredPresetIntoSettings(settings, adjustPresetForRestore(preset), getActiveControllerId?.());
+    const merged = mergeRestoredPresetIntoSettings(settings, preset, getActiveControllerId?.());
     const savedLibrary = normalizeModulationHistory(preset.modulation_library, { zeroCounts: true });
     if (sessionSource && libraryPreset && !localStorage.getItem(RESTORED_PRESET_PAYLOAD_KEY))
       writeRestorablePresetPayload(savedSource, merged, savedLibrary);
@@ -564,8 +544,7 @@ const usePresets = (
     setActivePresetName(presetName);
     sessionStorage.setItem("hexatone_preset_source", "builtin");
     sessionStorage.setItem("hexatone_preset_name", presetName);
-    const adjustedPreset = adjustPresetForRestore(presetData);
-    const merged = mergePresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
+    const merged = mergePresetIntoSettings(settings, presetData, getActiveControllerId?.());
     bumpImportCount?.();
     const savedLibrary = normalizeModulationHistory(presetData.modulation_library, {
       zeroCounts: true,
@@ -628,8 +607,7 @@ const usePresets = (
     } else {
       sessionStorage.removeItem("hexatone_preset_name");
     }
-    const adjustedPreset = adjustPresetForRestore(preset);
-    const merged = mergePresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
+    const merged = mergePresetIntoSettings(settings, preset, getActiveControllerId?.());
     bumpImportCount?.();
     const savedLibrary = normalizeModulationHistory(preset.modulation_library, {
       zeroCounts: true,
@@ -686,10 +664,7 @@ const usePresets = (
     onUserInteraction();
     setRestoredOnMount(false);
     if (activePresetName) withBuiltinPreset(activePresetName, (presetData) => {
-      const adjustedPreset = {
-        ...adjustPresetForRestore(presetData),
-      };
-      const merged = mergePresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
+      const merged = mergePresetIntoSettings(settings, presetData, getActiveControllerId?.());
       bumpImportCount?.();
       const savedLibrary = normalizeModulationHistory(presetData.modulation_library, {
         zeroCounts: true,
@@ -709,8 +684,7 @@ const usePresets = (
     if (activePresetName) {
       const saved = loadUserTunings().find((p) => p.name === activePresetName);
       if (saved) {
-        const adjustedPreset = adjustPresetForRestore(saved);
-        const merged = mergePresetIntoSettings(settings, adjustedPreset, getActiveControllerId?.());
+        const merged = mergePresetIntoSettings(settings, saved, getActiveControllerId?.());
         bumpImportCount?.();
         const savedLibrary = normalizeModulationHistory(saved.modulation_library, {
           zeroCounts: true,

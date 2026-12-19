@@ -1,3 +1,4 @@
+import { MAX_HEX_SIZE, MIN_HEX_SIZE } from "../shared/keyboard/hex-size.js";
 /**
  * Hexatone lattice/layout editor: size, directions, rotation and related settings.
  * Emits settings changes to the parent; Keys and its geometry/renderer modules
@@ -86,8 +87,8 @@ const Layout = (props) => {
           class="sidebar-input"
           key={props.settings.hexSize}
           defaultValue={props.settings.hexSize}
-          min="20"
-          max="1000"
+          min={MIN_HEX_SIZE}
+          max={MAX_HEX_SIZE}
           disabled={!hasMusicalSurface}
           {...buildAutoSelectInputProps()}
           onKeyDown={(e) => {
@@ -95,7 +96,7 @@ const Layout = (props) => {
           }}
           onBlur={(e) => {
             const val = parseInt(e.target.value);
-            if (!isNaN(val) && val >= 20 && val <= 1000) {
+            if (!isNaN(val) && val >= MIN_HEX_SIZE && val <= MAX_HEX_SIZE) {
               props.onChange("hexSize", val);
             } else {
               e.target.value = props.settings.hexSize;

@@ -5,11 +5,12 @@ import useSynthWiring from "./use-synth-wiring.js";
 import { smoothOutputToggle } from "./output-toggle.js";
 import { WebMidi } from "../midi/webmidi-runtime.js";
 
-const factories = vi.hoisted(() => ({ sample: vi.fn(), osc: vi.fn(), local: vi.fn(), mpe: vi.fn(), mts: vi.fn(), fluid: vi.fn() }));
+const factories = vi.hoisted(() => ({ dsf: vi.fn(), sample: vi.fn(), osc: vi.fn(), local: vi.fn(), mpe: vi.fn(), mts: vi.fn(), fluid: vi.fn() }));
 const fluid = vi.hoisted(() => ({ engine: null }));
 vi.mock("./fluidsynth/index.js", () => ({ peekFluidSynthEngine: () => fluid.engine, subscribeFluidSynthEngine: listener => { fluid.notify = listener; return () => { fluid.notify = null; }; } }));
 vi.mock("./fluidsynth/synth.js", () => ({ createFluidSynth: factories.fluid }));
 vi.mock("./supersonic/index.js", () => ({ create_supersonic_synth: factories.local }));
+vi.mock("./dsf/index.js", () => ({ createDsfSynth: factories.dsf }));
 vi.mock("./sample/index.js", () => ({ create_sample_synth: factories.sample }));
 vi.mock("./osc/index.js", () => ({ create_osc_synth: factories.osc }));
 vi.mock("./mpe/index.js", () => ({ default: factories.mpe }));
@@ -94,6 +95,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   sessionStorage.clear();
+  factories.dsf.mockReset();
   factories.sample.mockReset();
   factories.osc.mockReset();
   factories.local.mockReset();
@@ -978,4 +980,22 @@ it.each(["mpe", "mts"])("disposes late %s creation when its route is disabled", 
   await waitFor(() => expect(candidate.shutdown).toHaveBeenCalledOnce());
   expect(candidate.allSoundOff).not.toHaveBeenCalled();
   expect(current.synth.children).toEqual([]);
+});
+
+it("initializes a pending DSF patch with the latest ADSR switches", async () => {
+  const opening = deferred();
+  factories.dsf.mockReturnValue(opening.promise);
+  const transition = { current: { policy: "preserve" } };
+  const settings = { ...base, output_sample: false, output_dsf: true,
+    dsf_volumeEnvelope: true, dsf_timbreEnvelope: true, dsf_attack: 92 };
+  const view = render(<Harness settings={settings} patchTransitionRef={transition} />);
+  await waitFor(() => expect(factories.dsf).toHaveBeenCalledOnce());
+  view.rerender(<Harness settings={{ ...settings, dsf_volumeEnvelope: false, dsf_timbreEnvelope: false }}
+    patchTransitionRef={transition} />);
+  const dsf = { ...engine(), setControls: vi.fn() };
+  opening.resolve(dsf);
+  await waitFor(() => expect(current.synth?.children).toContain(dsf));
+  expect(dsf.setControls).toHaveBeenLastCalledWith(expect.objectContaining({
+    volumeEnvelope: false, timbreEnvelope: false, attack: 92,
+  }));
 });
