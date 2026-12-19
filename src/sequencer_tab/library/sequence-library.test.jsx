@@ -290,6 +290,7 @@ describe("SequenceLibrary", () => {
     );
 
     await waitFor(() => {
+      expect(screen.queryByText("Edited")).toBeNull();
       expect(onSaveActionStateChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ status: "Edited" }),
       );
@@ -298,6 +299,7 @@ describe("SequenceLibrary", () => {
     fireEvent.click(screen.getByText("Save"));
 
     await waitFor(() => {
+      expect(screen.queryByText("Saved")).toBeNull();
       expect(onSaveActionStateChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ status: "Saved" }),
       );
@@ -815,7 +817,7 @@ describe("SequenceLibrary", () => {
       expect.objectContaining({
         visible: true,
         label: "Save",
-        status: "",
+        status: "Saved",
       }),
     );
   });

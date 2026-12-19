@@ -307,6 +307,7 @@ const SequenceLibrary = ({
   const exportReady =
     (workspaceStatus === "saved-clean" && sequenceName === savedSequenceName) ||
     (workspaceStatus === "builtin-clean" && sequenceName === activeBuiltInName);
+  const saveStatus = exportReady ? "Saved" : "Edited";
   const showDraftOption = activeSource !== "builtin" && workspaceStatus === "draft";
   const menuValue =
     activeSource === "builtin"
@@ -464,12 +465,7 @@ const SequenceLibrary = ({
             visible: true,
             label: saveLabel,
             action: saveLatest,
-            status:
-              workspaceStatus === "saved-clean"
-                ? "Saved"
-                : workspaceStatus === "builtin-clean"
-                  ? ""
-                  : "Edited",
+            status: saveStatus,
           }
         : {
             visible: false,
@@ -478,7 +474,7 @@ const SequenceLibrary = ({
             status: "",
           },
     );
-  }, [saveLatest, onSaveActionStateChange, saveLabel, workspaceHasContent, workspaceStatus]);
+  }, [saveLatest, onSaveActionStateChange, saveLabel, workspaceHasContent, saveStatus]);
 
   useEffect(
     () => () => {

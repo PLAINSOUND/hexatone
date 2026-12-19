@@ -1,4 +1,4 @@
-import FloatingSave from "../../shared/ui/floating-save.jsx";
+import FloatingSave, { usePrimarySaveRow } from "../../shared/ui/floating-save.jsx";
 // This component renders the full Scale settings panel.
 // It composes labels, colours, table editing, and Scala import/export around
 // the current tuning settings, but delegates pure parsing and preview logic out
@@ -160,6 +160,8 @@ const Scale = (props) => {
     props.tuningSaveActionState?.visible &&
     typeof props.tuningSaveActionState.action === "function";
   const showEditScala = !collapsed && !importing;
+  const [editVisible, setEditVisible] = useState(true);
+  const editButton = usePrimarySaveRow(showEditScala, setEditVisible);
 
   return (
     <fieldset class={hasMusicalSurface ? undefined : "settings-fieldset--blank-surface"}>
@@ -338,7 +340,7 @@ const Scale = (props) => {
       {showEditScala && (
         // Edit Scala File stays in place at the right of the bottom line.
         <div class={`settings-form__action-group scale-fieldset__edit-row${showTuningSave ? " scale-fieldset__edit-row--beside-save" : ""}`}>
-          <button type="button" class="preset-action-btn" onClick={startImporting}>
+          <button ref={editButton} type="button" class="preset-action-btn" onClick={startImporting}>
             Edit Scala File
           </button>
         </div>
@@ -346,7 +348,7 @@ const Scale = (props) => {
       {showTuningSave && (
         // Save User Tuning floats (sticky) while the primary save is out of
         // view; at rest it shares the bottom line with Edit Scala File.
-        <div class={`settings-form__action-row scale-fieldset__save-row${showEditScala ? " scale-fieldset__save-row--beside-edit" : ""}`}>
+        <div class={`settings-form__action-row scale-fieldset__save-row${showEditScala ? " scale-fieldset__save-row--beside-edit" : ""} ${showEditScala && editVisible ? "scale-fieldset__save-row--edit-visible" : ""}`}>
           <FloatingSave
             label={props.tuningSaveActionState.label === "Save" ? "Save User Tuning" : props.tuningSaveActionState.label}
             status={props.tuningSaveActionState.status}

@@ -386,6 +386,11 @@
   );
 }
 
+/* Leave room for the Save fade before the transport legend. */
+.settings-form__action-row.sound-fieldset__save-row {
+  margin-bottom: 1rem;
+}
+
 .sequencer-fieldset__save-row::after,
 .sound-fieldset__save-row::after,
 .scale-fieldset__save-row::after {
@@ -453,12 +458,9 @@
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
+}
 
-  /* Leave room for the Save fade before the transport legend. */
-  .settings-form__action-row.sound-fieldset__save-row {
-    margin-bottom: 1rem;
-  }
-
+@media (max-width: 480px), (max-height: 500px) and (orientation: landscape) {
   .settings-form__action-row:is(.scale-fieldset__save-row, .sound-fieldset__save-row, .sequencer-fieldset__save-row) {
     bottom: 2.75rem;
     justify-content: center;
@@ -466,6 +468,12 @@
     /* Extend the background without shifting the centred controls. */
     margin-right: -0.5rem;
     padding-right: 0.7rem;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .settings-form__action-row:is(.scale-fieldset__save-row, .sound-fieldset__save-row, .sequencer-fieldset__save-row) {
+    bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
   }
 }
 

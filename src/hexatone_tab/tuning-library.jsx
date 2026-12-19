@@ -183,7 +183,7 @@ const TuningLibrary = ({
   ]);
 
   const saveLatest = useFloatingSave(handleSave);
-  const status = dirtyBuffer ? "Edited" : activeSource === "user" ? "Saved" : "";
+  const status = dirtyBuffer ? "Edited" : "Saved";
   useEffect(() => {
     onSaveActionStateChange?.(
       showWorkspaceActions

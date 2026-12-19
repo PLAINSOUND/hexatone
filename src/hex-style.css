@@ -282,6 +282,11 @@ a:hover {
 
 /* Landscape: retain enough scroll room for the fixed bottom controls. */
 @media (max-height: 500px) and (orientation: landscape) {
+  /* Keep the sticky footer inside the viewport as browser controls move. */
+  #sidebar {
+    height: 100dvh;
+  }
+
   #sidebar-spacer {
     top: 75vh;
     height: calc(4.5em + env(safe-area-inset-bottom, 0px));

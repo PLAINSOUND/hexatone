@@ -7,7 +7,7 @@
  * The ScalaImport confirm button is labelled "Build Layout".
  */
 
-import { render, screen, fireEvent } from "@testing-library/preact";
+import { act, render, screen, fireEvent } from "@testing-library/preact";
 import { useState } from "preact/hooks";
 import { normalizeColors } from "../../shared/persistence/normalize-settings.js";
 import useSettingsChange from "../../shared/workspace/use-settings-change.js";
@@ -178,6 +178,28 @@ describe("Scale panel — default state", () => {
     fireEvent.input(scaleSize, { target: { value: "1" } });
     fireEvent.blur(scaleSize);
     expect(onChange).toHaveBeenCalledWith("equivSteps", 1);
+  });
+
+  it("tracks Edit Scala File visibility for the floating phone Save button", () => {
+    const observers = new Map();
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback) { this.callback = callback; }
+      observe(element) { observers.set(element, this.callback); }
+      disconnect() {}
+    });
+    try {
+      render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}}
+        primaryTuningSaveVisible={false}
+        tuningSaveActionState={{ visible: true, label: "Save", action: vi.fn() }} />);
+      const notify = observers.get(screen.getByRole("button", { name: /edit scala file/i }));
+      const row = screen.getByRole("button", { name: "Save User Tuning" }).closest(".scale-fieldset__save-row");
+      for (const isIntersecting of [false, true, false]) {
+        act(() => notify([{ isIntersecting }]));
+        expect(row.classList.contains("scale-fieldset__save-row--edit-visible")).toBe(isIntersecting);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows the tuning save action below the scale actions when the primary save is out of view", () => {

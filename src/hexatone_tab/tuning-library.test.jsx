@@ -75,6 +75,21 @@ function TuningLibraryHarness({
 }
 
 describe("TuningLibrary", () => {
+  it.each([["builtin", false, "Saved"], ["builtin", true, "Edited"],
+    ["user", false, "Saved"], ["user", true, "Edited"]])(
+    "shows %s tuning status for dirty=%s only in the floating action",
+    (source, dirty, status) => {
+      const notify = vi.fn();
+      const settings = { name: source === "builtin" ? "Built A" : "Mine", scale: ["100.", "1200."] };
+      if (source === "user") saveUserTunings([settings]);
+      render(<TuningLibrary presetGroups={presetGroups} settings={settings}
+        currentModulationLibrary={[]} activeSource={source} activePresetName={settings.name}
+        isPresetDirty={dirty} onSaveActionStateChange={notify} />);
+      expect(screen.queryByText(status)).toBeNull();
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({ visible: true, status }));
+    },
+  );
+
   it.each([["exquis", 17, 12], ["lumatone", 41, 2]])(
     "overwrites an existing %s preset anchor on Save without reloading the instrument",
     (id, note, channel) => {
