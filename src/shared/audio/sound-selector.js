@@ -1,18 +1,10 @@
 import { instruments } from "./sample/instruments.js";
 import { peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { soundfontStorageKey } from "./fluidsynth/soundfont-storage.js";
-import { LAST_SOUNDFONT_KEY, rememberBankPreset } from "./fluidsynth/soundfont-catalog.js";
-import { MANUAL_SOUNDFONT_KEY } from "../persistence/io-reload-policy.js";
+import { rememberWorkingBank, rememberBankPreset } from "./fluidsynth/soundfont-catalog.js";
 
 const samples = instruments.flatMap(group => group.instruments.map(instrument => instrument.fileName));
 export const isSoundSelector = id => id === "select:instrument" || id === "select:fluid-program";
-
-export function rememberWorkingBank() {
-  try {
-    const working = sessionStorage.getItem(LAST_SOUNDFONT_KEY);
-    if (working) sessionStorage.setItem(MANUAL_SOUNDFONT_KEY, working);
-  } catch { /* Storage is optional. */ }
-}
 
 export function selectActiveProgram(engine, preset, recall, onChange, settings) {
   recall?.noteSelection?.();

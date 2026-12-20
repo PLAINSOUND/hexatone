@@ -1,3 +1,5 @@
+import { forgetSoundSessionBank, MANUAL_SOUNDFONT_KEY } from "../../persistence/io-reload-policy.js";
+import { LAST_BANK_KEY, LAST_SOUNDFONT_KEY, readManualSoundfont, readRememberedSoundfont } from "./soundfont-catalog.js";
 import { soundfontStorageKey } from "./soundfont-storage.js";
 
 export const performanceBankRemovals = new EventTarget();
@@ -50,13 +52,24 @@ export function rememberPerformanceBanks(previous, sources, preload) {
   return next;
 }
 
-export function forgetPerformanceBank(previous, key) {
+// Removal and confirmed storage eviction must clear the same physical bank,
+// without dropping the other edition or the selected sound's logical reference.
+export function forgetSoundfontReferences(key, name) {
+  for (const storage of [sessionStorage, localStorage]) {
+    const remembered = readRememberedSoundfont(storage);
+    if (remembered && soundfontStorageKey(remembered) === key) {
+      if (storage === sessionStorage && readManualSoundfont()) storage.removeItem(MANUAL_SOUNDFONT_KEY);
+      storage.removeItem(LAST_SOUNDFONT_KEY);
+    }
+    if (storage.getItem(LAST_BANK_KEY) === name) storage.removeItem(LAST_BANK_KEY);
+  }
+  forgetSoundSessionBank(source => soundfontStorageKey(source) === key);
+  const previous = readPerformanceBanks();
   const next = previous.filter(bank => soundfontStorageKey(bank) !== key);
   if (next.length !== previous.length) {
     localStorage.setItem(LIBRARY_KEY, JSON.stringify(next));
     performanceBankRemovals.dispatchEvent(new CustomEvent("change", { detail: next }));
   }
-  return next;
 }
 
 export function canLoadColdSoundfont(keys) {

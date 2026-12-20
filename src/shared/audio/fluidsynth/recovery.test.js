@@ -261,8 +261,13 @@ it.each([
     // Both the checkbox (open first) and a new preset (load directly) must
     // rebuild the old cache in usage order before selecting the requested bank.
     const older = "local:Older.sf2", newer = "local:Newer.sf2";
-    freshNode.emit({ type: "soundfont-cache", keys: [newer, older], restartEntries: [[newer, 3], [older, 1]],
+    const unloaded = peekFluidSynthEngine().soundfontSource;
+    const removed = unloaded.url || "local:" + unloaded.name;
+    freshNode.emit({ type: "soundfont-cache", keys: [newer, older, removed],
+      restartEntries: [[newer, 3], [older, 1], [removed, 2]],
       preparedKeys: [newer], estimatedBytes: 32 });
+    // Shut down before the next cache report arrives.
+    freshNode.emit({ type: "soundfont-unloaded", soundfontId: peekFluidSynthEngine().soundfontId });
     const storage = await import("./soundfont-storage.js");
     const read = vi.spyOn(storage, "readWorkingSoundfont").mockImplementation(async key =>
       ({ name: key.slice(6), blob: { size: 8, arrayBuffer: async () => new ArrayBuffer(8) } }));

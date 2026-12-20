@@ -1,11 +1,11 @@
 import { soundfontAdmission } from "./cache-budget.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 import { inspectPresetFile, extractPresetFile } from "./preset-file.js";
-import { LAST_BANK_KEY, LAST_SOUNDFONT_KEY, BANK_PRESETS_KEY, readManualSoundfont, readRememberedSoundfont, legacyLocalSoundfontKey } from "./soundfont-catalog.js";
+import { rememberWorkingBank, isLargeHostedSoundfont, matchSoundfontVariant, BANK_PRESETS_KEY, readManualSoundfont, readRememberedSoundfont, legacyLocalSoundfontKey } from "./soundfont-catalog.js";
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "./index.js";
-import { forgetPerformanceBank, readPerformanceBanks } from "./performance-banks.js";
+import { forgetSoundfontReferences, readPerformanceBanks } from "./performance-banks.js";
 import { isSoundfontAllocationError } from "./load-error.js";
-import { forgetSoundSessionBank, MANUAL_SOUNDFONT_KEY, restoreSoundOnReload } from "../../persistence/io-reload-policy.js";
+import { restoreSoundOnReload } from "../../persistence/io-reload-policy.js";
 import { findSound, loadUserSounds, restoreSelection } from "../../persistence/user-sounds.js";
 import { createSoundfontSource, resolveSoundfontRecall } from "./soundfont-source.js";
 
@@ -83,16 +83,7 @@ function forgetMissingBank(key, name) {
   const engine = peekFluidSynthEngine();
   if (engine?.soundfontCache?.keys?.includes(key) ||
       (engine?.soundfontId != null && engine.soundfontSource && soundfontStorageKey(engine.soundfontSource) === key)) return;
-  for (const storage of [sessionStorage, localStorage]) {
-    const remembered = readRememberedSoundfont(storage);
-    if (remembered && soundfontStorageKey(remembered) === key) {
-      if (storage === sessionStorage && readManualSoundfont()) storage.removeItem(MANUAL_SOUNDFONT_KEY);
-      storage.removeItem(LAST_SOUNDFONT_KEY);
-    }
-    if (storage.getItem(LAST_BANK_KEY) === name) storage.removeItem(LAST_BANK_KEY);
-  }
-  forgetSoundSessionBank(source => soundfontStorageKey(source) === key);
-  forgetPerformanceBank(readPerformanceBanks(), key);
+  forgetSoundfontReferences(key, name);
 }
 
 export async function restorePerformanceSoundfonts({ signal, canLoadColdBank, onProgress } = {}) {
@@ -155,37 +146,55 @@ export async function restoreLocalSoundfont({ signal, preferredPreset, canLoadCo
   let source;
   let preset;
   let fileBytes;
-  if (restoreCurrentSound && !working) {
+  const selectedReference = () => {
     const sounds = loadUserSounds();
-    const reference = findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
+    return findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
+  };
+  let reference;
+  if (restoreCurrentSound && !working) {
+    reference = selectedReference();
+  } else {
+    const remembered = working ?? readRememberedSoundfont();
+    if (!remembered?.name) return null;
+    if (initialEngine?.soundfontId != null && initialEngine.soundfontSource?.name === remembered.name) return null;
+    const key = soundfontStorageKey(remembered);
+    const resident = initialEngine?.soundfontCache?.keys?.includes(key);
+    let bank;
+    if (!resident) {
+      try { bank = await readWorkingSoundfont(key); }
+      catch (error) {
+        if (forceSelectedSound) throw new Error(`Couldn't read ${remembered.name}: ${error.message}`);
+        return null;
+      }
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(BANK_PRESETS_KEY) || "{}");
+      preset = (working && preferredPreset) ?? saved[key] ?? saved[legacyLocalSoundfontKey(key)];
+    } catch { preset = preferredPreset; }
+    if (resident || bank?.blob) {
+      source = createSoundfontSource({ name: remembered.name, url: key, cachedBank: bank, signal });
+      fileBytes = bank?.blob.size;
+    } else {
+      signal?.throwIfAborted();
+      forgetMissingBank(key, remembered.name);
+      if (!restoreCurrentSound) return null;
+      // Only substitute an equivalent register. Never silently change an edited program.
+      reference = selectedReference();
+      const variant = matchSoundfontVariant(reference, remembered.name);
+      if (!variant || (preset != null && preset !== variant.preset)) {
+        // An edited full-bank program is portable between bit depths only.
+        if (!isLargeHostedSoundfont(remembered.name) || !preset) return null;
+        reference = { name: remembered.name, preset };
+      }
+    }
+  }
+  if (!source) {
     if (!reference?.name) return null;
     const target = await resolveSoundfontRecall(reference, peekFluidSynthEngine, () => !signal?.aborted);
     if (!target?.source) return null;
     source = target.source;
     preset = target.candidate.preset;
     fileBytes = target.fileBytes ?? source.size;
-  } else {
-    const remembered = working ?? readRememberedSoundfont();
-    if (!remembered?.name) return null;
-    if (initialEngine?.soundfontId != null && initialEngine.soundfontSource?.name === remembered.name) return null;
-    const key = soundfontStorageKey(remembered);
-    let bank;
-    try { bank = await readWorkingSoundfont(key); }
-    catch (error) {
-      if (forceSelectedSound) throw new Error(`Couldn't read ${remembered.name}: ${error.message}`);
-      return null;
-    }
-    if (!bank?.blob) {
-      signal?.throwIfAborted();
-      forgetMissingBank(key, remembered.name);
-      return null;
-    }
-    source = createSoundfontSource({ name: remembered.name, url: key, cachedBank: bank, signal });
-    fileBytes = bank.blob.size;
-    try {
-      const saved = JSON.parse(localStorage.getItem(BANK_PRESETS_KEY) || "{}");
-      preset = (working && preferredPreset) ?? saved[key] ?? saved[legacyLocalSoundfontKey(key)];
-    } catch { /* Use the current preset preference. */ }
   }
   signal?.throwIfAborted();
   // A selection made while the browser copy was being read takes precedence.
@@ -195,6 +204,7 @@ export async function restoreLocalSoundfont({ signal, preferredPreset, canLoadCo
   const result = await loadPlayableSoundfont(source, preset ?? preferredPreset, fileBytes,
     { signal, canLoadColdBank, forceSelectedSound, forceExtract, onProgress });
   signal?.throwIfAborted();
+  if (working && reference && !forceExtract) rememberWorkingBank();
   const engine = peekFluidSynthEngine();
   engine?.setVolume(readMixer?.("fluidsynth_internal_volume") ?? Number(localStorage.getItem("fluidsynth_internal_volume") ?? 100));
   const reverb = readMixer?.("fluidsynth_internal_reverb");

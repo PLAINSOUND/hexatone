@@ -1,6 +1,6 @@
 /** Cache-first SoundFont file access, independent of UI and native loading. */
 import { isSoundfontAllocationError } from "./load-error.js";
-import { catalogDownloadMB, fullBankEdition, hostedSoundfontUrl, isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
+import { catalogDownloadBytes, fullBankEdition, hostedSoundfontUrl, isSlimSoundfont, soundfontVariantsFor } from "./soundfont-catalog.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 import { isMobileDevice } from "../../ui/device.js";
 
@@ -84,9 +84,7 @@ export function createSoundfontSource({
       let checkedSize;
       if (beforeRead) {
         checkedSize = await remoteSoundfontSize(url, signal);
-        const estimateMB = url === hostedSoundfontUrl(name) && catalogDownloadMB(name);
-        // Use the upper edge of Finder's rounded size for admission.
-        if (!checkedSize && estimateMB) checkedSize = Math.ceil((estimateMB + 0.05) * 1e6);
+        if (!checkedSize && url === hostedSoundfontUrl(name)) checkedSize = catalogDownloadBytes(name);
         if (checkedSize) await beforeRead(checkedSize);
       }
       signal?.throwIfAborted();

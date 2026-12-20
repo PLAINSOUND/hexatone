@@ -1,5 +1,5 @@
 import { restoresOnReload } from "../../shared/persistence/restore-preferences.js";
-import { rememberWorkingBank, selectActiveProgram } from "../../shared/audio/sound-selector.js";
+import { selectActiveProgram } from "../../shared/audio/sound-selector.js";
 import TimingOffsetFader from "../timing-offset-fader.jsx";
 import { useSoundfontCopyKeys } from "../../shared/audio/fluidsynth/use-soundfont-copy-keys.js";
 import { isMobileDevice } from "../../shared/ui/device.js";
@@ -18,7 +18,6 @@ import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import { findSound, loadUserSounds, restoreSelection } from "../../shared/persistence/user-sounds.js";
 import { createSoundfontSource, recallCandidates, readySoundfontRecall } from "../../shared/audio/fluidsynth/soundfont-source.js";
 import { importedSoundfonts, rememberImportedSoundfont, removeSoundfontCopy, soundfontStorageKey, readWorkingSoundfont, storeSoundfontCopy, saveSoundfontFile } from "../../shared/audio/fluidsynth/soundfont-storage.js";
-import { rememberSoundSession } from "../../shared/persistence/io-reload-policy.js";
 import {
   clearPreparedSoundfonts,
   loadFluidSynthSoundFont,
@@ -28,8 +27,8 @@ import {
   waitForColdBankGap,
 } from "../../shared/audio/fluidsynth/index.js";
 
-import { isLargeHostedSoundfont, matchSoundfontVariant, BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, LAST_BANK_KEY, LAST_SOUNDFONT_KEY, legacyLocalSoundfontKey, readRememberedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
-import { canLoadColdSoundfont, forgetPerformanceBank, performanceBankRemovals, readPerformanceBanks, rememberExtractedSoundfontOrigin, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
+import { rememberWorkingBank, isLargeHostedSoundfont, matchSoundfontVariant, BANK_PRESETS_KEY, HOSTED_SOUNDFONTS, LAST_BANK_KEY, legacyLocalSoundfontKey, readRememberedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
+import { canLoadColdSoundfont, forgetSoundfontReferences, performanceBankRemovals, readPerformanceBanks, rememberExtractedSoundfontOrigin, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
 import MixerFader from "../mixer-fader.jsx";
 import { placeBelowWorkspaceTabs } from "../../shared/ui/place-below-tabs.js";
 import { overrideSilenceWait } from "../../shared/audio/audio-suspension.js";
@@ -162,13 +161,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
     await removeSoundfontCopy(key);
     clearPreparedSoundfonts(key);
     importedSoundfonts.delete(bank.name);
-    for (const storage of [sessionStorage, localStorage]) {
-      const remembered = readRememberedSoundfont(storage);
-      if (remembered && soundfontStorageKey(remembered) === key) storage.removeItem(LAST_SOUNDFONT_KEY);
-      if (storage.getItem(LAST_BANK_KEY) === bank.name) storage.removeItem(LAST_BANK_KEY);
-    }
-    rememberSoundSession(settings);
-    forgetPerformanceBank(readPerformanceBanks(), key);
+    forgetSoundfontReferences(key, bank.name);
     if (settings.output_fluidsynth && noticeRevision === (soundRecall?.state?.revision ?? 0) &&
         matchSoundfontVariant(requiredBank, bank.name)) {
       soundRecall?.bankRemoved(requiredBank);

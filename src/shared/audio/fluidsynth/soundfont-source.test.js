@@ -173,3 +173,13 @@ it("uses the full Harpsichord program from a phone sound on a desktop with only 
   expect(result.candidate).toMatchObject({ name: "PlainsoundHarpsichord.sf2", preset: "0:3" });
   expect(storage.read).not.toHaveBeenCalled();
 });
+
+it.each([["PlainsoundOrgan16", 299_875_088], ["PlainsoundHarpsichord16", 284_153_510]])(
+  "uses the catalog byte count for %s before GET and rechecks the actual download size", async (bank, bytes) => {
+    fetch.mockResolvedValueOnce(new Response(null, { status: 405 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(4), { headers: { "content-length": "4" } }));
+    const beforeRead = vi.fn();
+    const source = make({ name: bank + ".sf2", url: url.replace("PlainsoundOrgan", bank), allowDownload: true });
+    await source.arrayBuffer(undefined, beforeRead);
+    expect(beforeRead.mock.calls).toEqual([[bytes], [4]]);
+  });

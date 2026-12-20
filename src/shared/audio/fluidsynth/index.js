@@ -375,6 +375,7 @@ async function createWorkletNode(context) {
         const cache = active.soundfontCache;
         active.soundfontCache = { ...cache,
           keys: (cache.keys ?? []).filter(key => key !== removedKey),
+          restartEntries: cache.restartEntries?.filter(([key]) => key !== removedKey),
           preparedKeys: (cache.preparedKeys ?? []).filter(key => key !== removedKey),
         };
       }

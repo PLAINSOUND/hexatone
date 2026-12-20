@@ -49,7 +49,19 @@ const downloadMB = {
   "PlainsoundSrutibox.sf2": 83.1,
 };
 
-export const catalogDownloadMB = name => downloadMB[name];
+const exactBytes = {
+  "PlainsoundOrgan16.sf2": 299_875_088,
+  "PlainsoundHarpsichord16.sf2": 284_153_510,
+};
+
+export function catalogDownloadBytes(name) {
+  // For rounded Finder sizes use the upper edge when checking memory.
+  if (exactBytes[name]) return exactBytes[name];
+  if (downloadMB[name]) return Math.ceil((downloadMB[name] + 0.05) * 1e6);
+}
+
+export const catalogDownloadMB = name => downloadMB[name] ?? (exactBytes[name] && exactBytes[name] / 1e6);
+export const needsSizeLookup = name => downloadMB[name] == null;
 
 // These full editions are roughly 400 MB each, before FluidSynth allocations.
 export const isLargeHostedSoundfont = name =>
@@ -113,6 +125,13 @@ export function readRememberedSoundfont(storage = localStorage) {
     const name = storage.getItem(LAST_BANK_KEY);
     return name ? { name, url: hostedSoundfontUrl(name) } : null;
   } catch { return null; }
+}
+
+export function rememberWorkingBank() {
+  try {
+    const working = sessionStorage.getItem(LAST_SOUNDFONT_KEY);
+    if (working) sessionStorage.setItem(MANUAL_SOUNDFONT_KEY, working);
+  } catch { /* Storage is optional. */ }
 }
 
 // Only a deliberate Current SoundFont or preset edit overrides the User Sound.

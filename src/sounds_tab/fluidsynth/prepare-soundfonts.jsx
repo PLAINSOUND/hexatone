@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { soundfontAdmission, soundfontCacheBudget } from "../../shared/audio/fluidsynth/cache-budget.js";
 import { isSoundfontAllocationError, soundfontErrorDetail } from "../../shared/audio/fluidsynth/load-error.js";
 import { isMobileDevice } from "../../shared/ui/device.js";
-import { catalogDownloadMB, HOSTED_SOUNDFONTS, hostedSoundfontUrl, isLargeHostedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
+import { catalogDownloadMB, needsSizeLookup, HOSTED_SOUNDFONTS, hostedSoundfontUrl, isLargeHostedSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "../../shared/audio/fluidsynth/index.js";
 import { createSoundfontSource, remoteSoundfontSize } from "../../shared/audio/fluidsynth/soundfont-source.js";
 import { markSoundfontDownload, readWorkingSoundfont, saveSoundfontFile, soundfontStorageKey, storeSoundfontCopy } from "../../shared/audio/fluidsynth/soundfont-storage.js";
@@ -52,16 +52,15 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
   const catalogMB = catalogDownloadMB(name);
   const [sizeResult, setSizeResult] = useState(null);
   useEffect(() => {
-    if (!downloadable || catalogMB) return;
+    if (!downloadable || !needsSizeLookup(name)) return;
     const controller = new AbortController();
     remoteSoundfontSize(hostedSoundfontUrl(name), controller.signal).then(bytes => {
       if (!controller.signal.aborted) setSizeResult({ name, bytes });
     }).catch(() => {});
     return () => controller.abort();
-  }, [name, downloadable, catalogMB]);
-  // Shown only once the size is known.
-  const sizeKnown = !!catalogMB || (sizeResult?.name === name && !!sizeResult.bytes);
-  const sizeText = catalogMB ? `ca. ${Math.round(Number(catalogMB))} MB` : sizeKnown ? `ca. ${Math.round(sizeResult.bytes / 1e6)} MB` : "";
+  }, [name, downloadable]);
+  const measuredBytes = sizeResult?.name === name && sizeResult.bytes;
+  const sizeMB = measuredBytes ? measuredBytes / 1e6 : catalogMB;
   const mobile = isMobileDevice();
   // Saving a hosted bank as a file is always an option before it is in the browser.
   const directDownload = !state && !busy && HOSTED_SOUNDFONTS.includes(name);
@@ -251,8 +250,8 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
       {/* Text left, the menu's buttons right; when both don't fit, the buttons
           go above the text (wrap-reverse), next to the menu they act on. */}
       <div class="fluidsynth-settings__status-row">
-        {downloadable && sizeKnown &&
-          <span class="settings-form__feedback fluidsynth-settings__download-size">Download {sizeText}</span>}
+        {downloadable && !!sizeMB &&
+          <span class="settings-form__feedback fluidsynth-settings__download-size">Download ca. {Math.round(sizeMB)} MB</span>}
       <div class="preset-actions preset-actions--end fluidsynth-settings__prepare-actions fluidsynth-settings__menu-buttons">
         {name && (state || (!HOSTED_SOUNDFONTS.includes(name) && references.has(name))) &&
           <button type="button" class="preset-action-btn" disabled={disabled || busy}

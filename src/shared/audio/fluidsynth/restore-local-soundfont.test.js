@@ -14,6 +14,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   vi.resetAllMocks();
+  mocks.read.mockResolvedValue(undefined);
   localStorage.setItem(LAST_SOUNDFONT_KEY, JSON.stringify({ name: "Organ.sf2", url: "" }));
 });
 it("restores a locally saved bank with its saved preset and no network", async () => {
@@ -205,4 +206,29 @@ it("restores Default on the resident full organ even when Gedackt is active", as
   expect(mocks.load).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name }),
     expect.objectContaining({ preferredPreset: "0:1" }));
   expect(mocks.read).not.toHaveBeenCalled();
+});
+
+it.each(["0:1", "0:9"])("handles a missing manual Organ16 copy with program %s", async preferredPreset => {
+  const name = "PlainsoundOrgan16.sf2";
+  const other = "PlainsoundOrgan.sf2";
+  const working = JSON.stringify({ name });
+  sessionStorage.setItem(LAST_SOUNDFONT_KEY, working);
+  sessionStorage.setItem("hexatone_manual_soundfont", working);
+  rememberPerformanceBanks([], [{ name }, { name: other }], true);
+  mocks.peek.mockReturnValue({ soundfontCache: { keys: ["https://soundfonts.plainsound.org/" + other] }, setVolume: vi.fn() });
+  mocks.load.mockResolvedValue({ presets: [] });
+  await restoreLocalSoundfont({ restoreSelectedSound: true, preferredPreset });
+  expect(sessionStorage.getItem("hexatone_manual_soundfont")).toBeNull();
+  expect(readPerformanceBanks().map(bank => bank.name)).toEqual([other]);
+  expect(mocks.load).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: other }),
+    expect.objectContaining({ preferredPreset }));
+});
+
+it("does not substitute Gedackt for an edited full-bank program", async () => {
+  const working = JSON.stringify({ name: "PlainsoundOrgan16.sf2" });
+  sessionStorage.setItem(LAST_SOUNDFONT_KEY, working);
+  sessionStorage.setItem("hexatone_manual_soundfont", working);
+  mocks.peek.mockReturnValue({ soundfontCache: { keys: ["https://soundfonts.plainsound.org/PlainsoundOrganGedackt.sf2"] } });
+  await restoreLocalSoundfont({ restoreSelectedSound: true, preferredPreset: "0:9" });
+  expect(mocks.load).not.toHaveBeenCalled();
 });
