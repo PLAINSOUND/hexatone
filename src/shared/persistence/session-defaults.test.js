@@ -219,7 +219,7 @@ it("migrates the old velocity switch and restores independent amounts", async ()
   }
 });
 
-it("uses the DSF sound defaults when no DSF settings or legacy switches are saved", async () => {
+it("uses the selected Default patch when no DSF settings or legacy switches are saved", async () => {
   const { DSF_DEFAULTS } = await import("../audio/dsf/controls.js");
   const keys = Object.keys(DSF_DEFAULTS).map(key => `dsf_${key}`);
   const saved = keys.map(key => localStorage.getItem(key));
@@ -227,8 +227,8 @@ it("uses the DSF sound defaults when no DSF settings or legacy switches are save
     keys.forEach(key => localStorage.removeItem(key));
     vi.resetModules();
     const defaults = (await import("./session-defaults.js")).default;
-    for (const [key, value] of Object.entries(DSF_DEFAULTS))
-      expect(defaults[`dsf_${key}`]).toBe(value);
+    const { defaultSound } = await import("./user-sounds.js");
+    for (const key of keys) expect(defaults[key]).toBe(defaultSound.settings[key]);
   } finally {
     keys.forEach((key, i) => saved[i] === null ? localStorage.removeItem(key) : localStorage.setItem(key, saved[i]));
   }

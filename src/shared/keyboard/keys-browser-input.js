@@ -274,6 +274,7 @@ function keyDown(e) {
 
   if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+  if (this.settings?.sequenceOnlyPlayback) return;
   // Only note keys are taken; Tab, F-keys and every other key reach the page.
   if (!Object.hasOwn(this.settings?.keyCodeToCoords ?? {}, e.code)) return;
   e.preventDefault();

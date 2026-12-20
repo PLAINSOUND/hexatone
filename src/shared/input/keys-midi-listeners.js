@@ -777,6 +777,7 @@ export function setupMidiInput() {
               this._midiLearnCallback = null;
               return;
             }
+            if (this.settings?.sequenceOnlyPlayback) return;
             if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "noteon", {
               channel: e.message.channel,
               note: e.note.number,
@@ -825,6 +826,7 @@ export function setupMidiInput() {
           "noteOffIn",
           { channel: e.message.channel, note: e.note.number, value: e.note.rawRelease },
           () => {
+            if (this.settings?.sequenceOnlyPlayback) return;
             if (debugEnabled("MIDImonitoring")) debugLog("MIDImonitoring", "noteoff", {
               channel: e.message.channel,
               note: e.note.number,

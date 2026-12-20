@@ -5765,6 +5765,7 @@ const App = () => {
       sequenceOnlyPlaybackSurface
         ? {
             ...normalizedSettings,
+            sequenceOnlyPlayback: true,
             scale: [0],
             equivSteps: 1,
             equivInterval: 1200,

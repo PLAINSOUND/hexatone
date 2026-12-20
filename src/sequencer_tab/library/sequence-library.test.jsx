@@ -114,6 +114,21 @@ describe("SequenceLibrary", () => {
     window.confirm = vi.fn(() => true);
   });
 
+  it.each([false, true])("checks actual startup sound edits before opening Harmonic Series (edited=%s)", async edited => {
+    sessionStorage.clear();
+    const { default: defaults } = await import("../../shared/persistence/session-defaults.js");
+    const { soundState } = await import("../../shared/workspace/sound-state.js");
+    const settings = edited ? { ...defaults, dsf_volume: 0.37 } : defaults;
+    const onLoadSpy = vi.fn();
+    render(<SequenceLibraryHarness onLoadSpy={onLoadSpy}
+      hasSoundEdits={() => soundState({ sound: { settings } }).isDirty()} />);
+    const option = screen.getByRole("option", { name: /^Harmonic Series/ });
+    fireEvent.change(screen.getByLabelText("Built-in sequences"), { target: { value: option.value } });
+    await waitFor(() => expect(onLoadSpy).toHaveBeenCalledOnce());
+    expect(window.confirm).toHaveBeenCalledTimes(edited ? 1 : 0);
+    expect(onLoadSpy.mock.calls[0][0].defaultSound.name).toBe("Soft Sine ISO226");
+  });
+
   it("offers audio-context activation only while requested", () => {
     const activateAudioContext = vi.fn();
     const { rerender } = render(

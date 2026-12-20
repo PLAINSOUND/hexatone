@@ -83,7 +83,7 @@
     "dsf_volumeAdsr": true,
     "dsf_generateYZ": false,
     "dsf_expressionMode": "envelopes",
-    "dsf_harmonicPartials": 1,
+    "dsf_harmonicPartials": 16,
     "dsf_timbre": 0,
     "dsf_timbreAdsr": false,
     "dsf_timbreTiltFrequencyHz": 1000,

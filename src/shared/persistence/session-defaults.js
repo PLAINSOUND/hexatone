@@ -15,6 +15,7 @@
  * loaded.
  */
 
+import { defaultSound, findSound, restoreSelection, cachedUserSounds } from "./user-sounds.js";
 import { SETTINGS_REGISTRY, CROSS_CONTROLLER_ENTRIES } from "./settings-registry.js";
 import { applyIOReloadPolicy, dropRetiredUrlSoundSettings, restoreSoundSession } from "./io-reload-policy.js";
 import { initializeSoundfontStorage } from "../audio/fluidsynth/soundfont-storage.js";
@@ -113,15 +114,25 @@ function restoreLocal(entry) {
   }
 }
 
+// The menu and working buffer must start from the same patch. Stored edits
+// still win per field, including legacy switches handled by restoreLocal.
+const library = cachedUserSounds();
+const patch = findSound(restoreSelection(library).selection, library) ?? defaultSound;
+function startupEntry(entry) {
+  const value = entry.key === "fluidsynth_preset" ? patch.soundfont.preset
+    : entry.soundEngine ? patch.settings[entry.key] : undefined;
+  return value == null ? entry : { ...entry, default: value };
+}
+
 const sessionDefaults = {
   // Session-scoped keys (sessionStorage) — device/output choices.
   ...Object.fromEntries(
-    SETTINGS_REGISTRY.filter((e) => e.tier === "session").map((e) => [e.key, restoreSession(e)]),
+    SETTINGS_REGISTRY.filter((e) => e.tier === "session").map((e) => [e.key, restoreSession(startupEntry(e))]),
   ),
   // Cross-controller local keys (localStorage, not per-controller) — restored
   // here so they are available immediately on page load without waiting for the
   // user to select a MIDI device (which is when loadControllerPrefs normally fires).
-  ...Object.fromEntries(CROSS_CONTROLLER_ENTRIES.map((e) => [e.key, restoreLocal(e)])),
+  ...Object.fromEntries(CROSS_CONTROLLER_ENTRIES.map((e) => [e.key, restoreLocal(startupEntry(e))])),
 };
 
 export default sessionDefaults;

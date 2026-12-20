@@ -553,6 +553,7 @@ describe("preset runtime reset wiring", () => {
 
 describe("sequence-only playback surface", () => {
   it("mounts a hidden playback runtime when a sequence is loaded without a Hexatone scale", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     const previousSettings = settings;
     settings = {
       ...settings,
@@ -581,6 +582,7 @@ describe("sequence-only playback surface", () => {
 
     await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
     expect(lastKeyboardProps.hidden).toBe(true);
+    expect(lastKeyboardProps.settings.sequenceOnlyPlayback).toBe(true);
     expect(lastKeyboardProps.settings.scale).toEqual([0]);
     expect(lastKeyboardProps.tuningRuntime).toMatchObject({
       scale: [0],

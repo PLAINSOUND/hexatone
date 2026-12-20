@@ -174,6 +174,25 @@ describe("Keys MIDI input integration", () => {
     keys.deconstruct();
   });
 
+  it.each([true, false])("gates live notes on a single degree when sequenceOnlyPlayback is %s", sequenceOnlyPlayback => {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const keys = createKeys({ midiin_device: "input-1", scale: [0], equivSteps: 1, sequenceOnlyPlayback });
+    try {
+      keys.settings.keyCodeToCoords = { KeyH: new Point(2, 1) };
+      keys.hexOn = vi.fn(() => null);
+      keys.midinoteOn = vi.fn();
+      keys.midinoteOff = vi.fn();
+      keys.onKeyDown({ code: "KeyH", preventDefault: vi.fn() });
+      listeners.noteon(makeMidiEvent(60));
+      listeners.noteoff(makeMidiEvent(60));
+      for (const handler of [keys.hexOn, keys.midinoteOn, keys.midinoteOff]) {
+        expect(handler).toHaveBeenCalledTimes(sequenceOnlyPlayback ? 0 : 1);
+      }
+    } finally { keys.deconstruct(); }
+  });
+
   it("delivers MIDI attacks and releases in order during a canvas activation", () => {
     const listeners = {};
     vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Lumatone",

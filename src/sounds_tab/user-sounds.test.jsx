@@ -653,3 +653,24 @@ it("floats Save User Sound below the engines, copies a built-in and then updates
     vi.unstubAllGlobals();
   }
 });
+
+it("starts clean before and after the first Default bank loads and only prompts for genuine edits", async () => {
+  const { default: settings } = await import("../shared/persistence/session-defaults.js");
+  const { soundState } = await import("../shared/workspace/sound-state.js");
+  const source = { sound: { settings } };
+  const working = soundState(source);
+  expect(working.capture()).toEqual(working.selectedSound);
+  expect(working.isDirty()).toBe(false);
+  const changes = new EventTarget();
+  render(<UserSounds settings={settings} workingSoundChanges={changes} onApply={vi.fn()} />);
+  expect(screen.getByLabelText("Sound name").value).toBe("Default");
+  fluidMock.engine = { soundfontId: 1, soundfontSource: { name: "PlainsoundOrganGedackt.sf2" },
+    selectedPreset: { bank: 0, program: 1 }, volume: 100, reverb: 20 };
+  changes.dispatchEvent(new Event("change"));
+  expect(working.isDirty()).toBe(false);
+  expect(screen.getByLabelText("Sound name").value).toBe("Default");
+  fluidMock.engine.selectedPreset.program = 3;
+  changes.dispatchEvent(new Event("change"));
+  expect(working.isDirty()).toBe(true);
+  await waitFor(() => expect(screen.getByLabelText("Sound name").value).toBe("Default *"));
+});
