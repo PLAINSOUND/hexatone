@@ -1,6 +1,6 @@
 # SuperSonic / native SuperCollider comparison
 
-Comparison laboratory using pinned SuperSonic 0.105.0 packages. The separate lab
+Comparison laboratory using pinned SuperSonic 0.106.3 packages. The separate lab
 does not modify Hexatone's audio context or routing. An experimental integrated
 output is now available separately in I/O (see below).
 Use one laboratory tab at a time; its dedicated group/node range is shared by
@@ -16,6 +16,14 @@ Both packages are local file dependencies on the committed vendor distribution,
 keeping the client matched to the custom DFM1 core.
 After regenerating the vendor bundle, run `yarn install` to refresh those file
 dependencies and the lockfile before staging or building.
+
+### 0.106.3 upgrade (2026-12-21)
+
+The client and DFM1 core use SuperSonic `2cbb6a2ee` and its pinned Clockwork
+`a8ccc959`. The 0.105 registration patch still applies unchanged. Keep the
+per-node release ordering guard in Hexatone. The new `clock.settled()` API
+addresses clock startup and recovery, while consecutive cues can still read
+the same audio block during playback.
 
 ### 0.105 upgrade (2026-12-09)
 
@@ -201,14 +209,14 @@ from node_modules or the ignored generated directory, not bundled into the appli
 Toolchain versions are recorded in `TOOLCHAIN.md`. Fetch the pinned sources once:
 
 ```sh
-git clone https://github.com/samaaron/supersonic.git tools/supersonic/upstream-105
-git -C tools/supersonic/upstream-105 checkout 468afc743cde5e7532184aac9874d487c6d85a93
-git -C tools/supersonic/upstream-105 submodule update --init --recursive
+git clone https://github.com/samaaron/supersonic.git tools/supersonic/upstream-106
+git -C tools/supersonic/upstream-106 checkout 2cbb6a2eec440bd20f85b457f580d4aacb986cb0
+git -C tools/supersonic/upstream-106 submodule update --init --recursive
 git clone https://github.com/supercollider/sc3-plugins.git tools/supersonic/sc3-plugins
 git -C tools/supersonic/sc3-plugins checkout fa926d6b554acef35b2fd9deb2f996085fa86bd7
 ```
 
-Run `npm ci` inside `tools/supersonic/upstream-105`. Activate the installed Emscripten
+Run `npm ci` inside `tools/supersonic/upstream-106`. Activate the installed Emscripten
 SDK in the build shell (`source /Users/marcsabat/Dev/emsdk/emsdk_env.sh` on this
 machine), with Rust/Cargo on PATH. Before applying the extension, the optional
 unmodified comparison core can be built and saved from the upstream directory:
@@ -222,7 +230,7 @@ cp -R packages/supersonic-scsynth-core/. ../generated/baseline-core/
 Then from Hexatone's root:
 
 ```sh
-bash tools/supersonic/build-dfm1-105.sh
+bash tools/supersonic/build-dfm1-106.sh
 node tools/supersonic/browser-smoke.mjs dfm1
 node tools/supersonic/browser-smoke.mjs dfm1 sab
 ```
@@ -322,6 +330,6 @@ Three adapter tests, ESLint for the prototype, credits check and production buil
 
 See ../../codex/planning/SUPERSONIC_SYNTHDEF_IMPLEMENTATION_NOTES.md for the DSP
 comparison and articulation recommendations. The client and core dependency
-licences are supplied in their installed packages. The 0.105 distribution is
+licences are supplied in their installed packages. The 0.106.3 distribution is
 AGPL-3.0-or-later; the linked scsynth and original DFM1 also retain their supplied
 GPL licences. Corresponding source archives are included in the vendor bundle.

@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import assert from "node:assert/strict";
-import { chromium } from "./upstream-105/node_modules/playwright/index.mjs";
+import { chromium } from "./upstream-106/node_modules/playwright/index.mjs";
 
 const core = process.argv[2] ?? "dfm1";
 const mode = process.argv[3] ?? "postMessage";
