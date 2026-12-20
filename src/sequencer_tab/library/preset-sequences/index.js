@@ -1,3 +1,4 @@
+import { BUILTIN_USER_SOUNDS, SOUND_LIBRARY } from "../../../shared/persistence/user-sounds.js";
 import { decodeSequenceFile } from "../sequence-file.js";
 /**
  * src/sequencer/preset-sequences/index.js
@@ -29,6 +30,17 @@ function categoryNameFromSlug(slug) {
     .join(" ");
 }
 
+// Only bundled scores use IDs. Expand before editing, saving or exporting
+// so a portable file retains the patch even if the factory sound changes.
+function decodePreset(record) {
+  const sequence = decodeSequenceFile(record);
+  if (!sequence?.builtinSoundId) return sequence;
+  const { builtinSoundId, ...score } = sequence;
+  const sound = BUILTIN_USER_SOUNDS.find(entry => entry.id === builtinSoundId);
+  if (!sound) throw new Error(`Unknown built-in sound: ${builtinSoundId}`);
+  return { ...score, defaultSound: SOUND_LIBRARY.toFile(sound) };
+}
+
 function normalizeSequenceModule(pathname, moduleValue, metadata = null) {
   if (typeof moduleValue === "function") {
     const categorySlug = categorySlugFromPath(pathname);
@@ -43,7 +55,7 @@ function normalizeSequenceModule(pathname, moduleValue, metadata = null) {
       },
     };
   }
-  const sequence = decodeSequenceFile(moduleValue?.default ?? moduleValue);
+  const sequence = decodePreset(moduleValue?.default ?? moduleValue);
   if (!sequence || typeof sequence !== "object") return null;
   const name = String(sequence.name ?? "").trim();
   if (!name) return null;
@@ -171,7 +183,7 @@ export async function loadPresetSequenceByName(name) {
     return descriptor;
   }
   const moduleValue = await descriptor.load();
-  const sequence = decodeSequenceFile(moduleValue?.default ?? moduleValue);
+  const sequence = decodePreset(moduleValue?.default ?? moduleValue);
   if (!sequence || typeof sequence !== "object") return null;
   loadedPresetSequences.set(target, sequence);
   return sequence;

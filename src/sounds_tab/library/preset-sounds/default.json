@@ -1,0 +1,51 @@
+{
+  "type": "hexatone-user-sound",
+  "version": 3,
+  "format": "hexatone-user-sound",
+  "id": "hexatone.default",
+  "name": "Default",
+  "settings": {
+    "useInternalSounds": false,
+    "internalInstrument": "MKII",
+    "useDsfOscillator": true,
+    "dsf_expressionMode": "envelopes",
+    "dsf_volume": 0.1,
+    "dsf_iso226Percent": 50,
+    "dsf_volumeAdsr": true,
+    "dsf_attackMs": 30,
+    "dsf_decayMs": 800,
+    "dsf_sustainPercent": 120,
+    "dsf_releaseMs": 130,
+    "dsf_harmonicPartials": 1024,
+    "dsf_timbre": 0.25,
+    "dsf_timbreTiltFrequencyHz": 660,
+    "dsf_timbreTiltAmount": -0.1,
+    "dsf_timbreAdsr": true,
+    "dsf_timbrePeakOffsetPercent": -50,
+    "dsf_timbreAttackMs": 100,
+    "dsf_timbreDecayMs": 3000,
+    "dsf_timbreSustainOffsetPercent": -30,
+    "dsf_timbreReleaseMs": 5,
+    "dsf_velocityToVolumeDb": 3,
+    "dsf_velocityToTimbreDepth": 0.0625,
+    "dsf_velocityToAttackFactor": 2,
+    "dsf_releaseVelocityToReleaseFactor": 2,
+    "dsf_pressureToVolumePeakDb": 6,
+    "dsf_pressureToTimbreOffset": 0.1,
+    "dsf_timbreLagMs": 300,
+    "dsf_releaseAmountPercent": 25,
+    "dsf_releaseSpeedMs": 6,
+    "dsf_releaseDurationMs": 100,
+    "dsf_expressionYPercent": 50,
+    "dsf_generateYZ": false,
+    "sc_releaseTimeMs": 500
+  },
+  "soundfont": {
+    "name": "PlainsoundOrgan.sf2",
+    "preset": "0:1",
+    "fallback": {
+      "name": "PlainsoundOrganGedackt.sf2",
+      "preset": "0:1"
+    }
+  }
+}

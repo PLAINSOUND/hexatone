@@ -1,1 +1,800 @@
-{"type":"hexatone-sequence","version":7,"defaultSound":{"type":"hexatone-user-sound","version":3,"format":"hexatone-user-sound","name":"Soft Sine ISO226","settings":{"useDsfOscillator":true,"useInternalSounds":false,"useFluidSynth":false,"useSuperCollider":false,"internalInstrument":"Reed (9 Harmonics)","dsf_expressionProfiles":{"envelopes":{"volumeAdsr":true,"generateYZ":false,"timbreAdsr":false,"attackMs":40,"decayMs":0,"releaseMs":60,"timbreLagMs":0,"releaseSpeedMs":8,"releaseDurationMs":180,"timbreAttackMs":750,"timbreDecayMs":5000,"timbreReleaseMs":2,"sustainPercent":100,"timbrePeakOffsetPercent":-50,"timbreSustainOffsetPercent":-75,"velocityToVolumeDb":0,"velocityToTimbreDepth":0,"velocityToAttackFactor":1,"releaseVelocityToReleaseFactor":1,"pressureToVolumePeakDb":0,"pressureToTimbreOffset":0,"releaseAmountPercent":0,"expressionYPercent":0,"pressureToPhaseDegrees":0},"pressure":{"generateYZ":false,"timbreLagMs":0,"releaseSpeedMs":8,"releaseDurationMs":180,"velocityToVolumeDb":0,"velocityToTimbreDepth":0,"releaseVelocityToReleaseFactor":1,"pressureToVolumePeakDb":0,"pressureToVolumeCurveExponent":1,"pressureToTimbreOffset":0,"releaseAmountPercent":0,"expressionYPercent":0,"pressureToPhaseDegrees":0},"handoff":{"volumeAdsr":true,"generateYZ":false,"timbreAdsr":false,"attackMs":40,"decayMs":0,"releaseMs":60,"timbreLagMs":0,"releaseSpeedMs":8,"releaseDurationMs":180,"timbreAttackMs":750,"timbreDecayMs":5000,"timbreReleaseMs":2,"sustainPercent":100,"timbrePeakOffsetPercent":-50,"timbreSustainOffsetPercent":-75,"velocityToVolumeDb":0,"velocityToTimbreDepth":0,"velocityToAttackFactor":1,"releaseVelocityToReleaseFactor":1,"pressureToVolumePeakDb":0,"pressureToVolumeCurveExponent":1,"pressureToTimbreOffset":0,"releaseAmountPercent":0,"expressionYPercent":0,"pressureToPhaseDegrees":0}},"dsf_volume":0.25,"dsf_volumeAdsr":true,"dsf_generateYZ":false,"dsf_expressionMode":"envelopes","dsf_harmonicPartials":16,"dsf_timbre":0,"dsf_timbreAdsr":false,"dsf_timbreTiltFrequencyHz":1000,"dsf_timbreTiltAmount":0,"dsf_attackMs":40,"dsf_decayMs":0,"dsf_releaseMs":60,"dsf_timbreLagMs":0,"dsf_releaseSpeedMs":8,"dsf_releaseDurationMs":180,"dsf_timbreAttackMs":750,"dsf_timbreDecayMs":5000,"dsf_timbreReleaseMs":2,"dsf_iso226Percent":100,"dsf_sustainPercent":100,"dsf_timbrePeakOffsetPercent":-50,"dsf_timbreSustainOffsetPercent":-75,"dsf_velocityToVolumeDb":0,"dsf_velocityToTimbreDepth":0,"dsf_velocityToAttackFactor":1,"dsf_releaseVelocityToReleaseFactor":1,"dsf_pressureToVolumePeakDb":0,"dsf_pressureToVolumeCurveExponent":1,"dsf_pressureToTimbreOffset":0,"dsf_releaseAmountPercent":0,"dsf_expressionYPercent":0,"sc_brightnessPercent":20,"sc_releaseEnvelopePercent":50,"sc_releaseTimeMs":250,"sc_releaseRasterOnly":false,"sc_retriggerBuzzFormant":true,"sc_pluck":0.5,"sc_buzz":0.5,"sc_formant":0.5,"sc_saw":0.5,"dsf_phaseDegrees":0,"dsf_phaseRandomDegrees":0,"dsf_phaseLevelCompensation":true,"dsf_pressureToPhaseDegrees":0,"timingOffsetInternalMs":0,"timingOffsetDsfMs":0,"timingOffsetFluidSynthMs":0,"timingOffsetSuperColliderMs":0},"description":"A test tone with a softer attack and release using full ISO226 correction to maintain consistent loudness across different frequencies.","sampleVolume":0.5,"soundfont":{"name":"","preset":"0:0","volume":100,"reverb":20,"smoothing":{"pressureMs":0,"expressionMs":0,"minimumMs":0}},"id":"hexatone.soft-sine-iso226"},"name":"Harmonic Series (C)","description":"This example uses Soft Sine ISO226. The first 16 snapshots are partials of C2, the lowest string of the violoncello. Walking through the Snapshots plays the individual notes and walking through Cues 1-32 gradually overlaps the notes and then releases them from lowest to highest, showing two just intonation phenomena: fusion of tones into a single timbre, and how the ear keeps a virtual fundamental after the actual note disappears. Try playing the example forwards and backwards in the PLAY FROM transport. Transpose the sound using the slider. You can also type a value using the \"Scala\" file format: a fraction represents a JI interval (3/2 is a perfect fifth) and a number with a decimal like 100. represents an interval measured in cents.","snapshotLabelMode":"proportion","autoCreateBars":true,"manualArpeggiation":{"mode":"off","styleId":"positional","initialSpreadMs":2000,"spreadVariation":0.3,"timingVariation":0.5,"decayMode":"timed","decayMs":500,"decayVariation":0.3,"styleParameters":{}},"legatoMode":"all-common-tones","transport":{"unit":"sequence","anchorSeconds":0},"tempi":[{"id":"tempo:default","position":1,"bpm":60,"beatNumerator":1,"beatDenominator":1,"beatLength":4,"mode":"immediate"}],"snapshots":[{"id":12,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[0,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:23.98065155843271:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":13,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[1,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:35.98065155843271:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":14,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[2,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:43.000201567086584:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":15,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[3,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:47.98065155843271:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":16,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[4,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:51.84378869708105:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":17,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[5,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:55.000201567086584:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":18,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[6,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:57.668910623123956:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":19,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[7,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:59.98065155843271:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":20,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[8,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:62.01975157574046:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":21,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[9,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:63.84378869708105:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":22,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[10,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:65.49383098208028:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":23,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[11,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:67.00020156708658:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":24,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[12,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:68.38592817612582:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":25,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[13,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:69.66891062312396:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":26,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[14,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:70.86333870573493:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":27,"length":1,"description":"1","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[[15,{"attackVelocity":72,"releaseVelocity":1,"expression":{"timbre":0},"id":"__seq__:71.98065155843271:0:1","start":0,"end":16,"__selectedTime":16}]],"pitchFrameId":"frame-1"},{"id":28,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":29,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":30,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":31,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":32,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":33,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":34,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":35,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":36,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":37,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":38,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":39,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":40,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":41,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":42,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"},{"id":43,"length":1,"description":"","descriptionManual":false,"manualTrigger":{"articulation":"chord","styleId":null,"styleParameters":null},"notes":[],"pitchFrameId":"frame-1"}],"pitchFrames":[{"id":"frame-1","referenceLabel":"A4","referenceFrequency":441,"referenceInterval":"27/32","hejiAnchorLabel":"A","hejiAnchorInterval":"27/16"}],"bars":[{"id":9,"position":1,"numerator":1,"denominator":1},{"id":10,"position":2,"numerator":1,"denominator":1},{"id":11,"position":3,"numerator":1,"denominator":1},{"id":12,"position":4,"numerator":1,"denominator":1},{"id":13,"position":5,"numerator":1,"denominator":1},{"id":14,"position":6,"numerator":1,"denominator":1},{"id":15,"position":7,"numerator":1,"denominator":1},{"id":16,"position":8,"numerator":1,"denominator":1},{"id":17,"position":9,"numerator":1,"denominator":1},{"id":18,"position":10,"numerator":1,"denominator":1},{"id":19,"position":11,"numerator":1,"denominator":1},{"id":20,"position":12,"numerator":1,"denominator":1},{"id":21,"position":13,"numerator":1,"denominator":1},{"id":22,"position":14,"numerator":1,"denominator":1},{"id":23,"position":15,"numerator":1,"denominator":1},{"id":24,"position":16,"numerator":1,"denominator":1},{"id":25,"position":17,"numerator":1,"denominator":1},{"id":26,"position":18,"numerator":1,"denominator":1},{"id":27,"position":19,"numerator":1,"denominator":1},{"id":28,"position":20,"numerator":1,"denominator":1},{"id":29,"position":21,"numerator":1,"denominator":1},{"id":30,"position":22,"numerator":1,"denominator":1},{"id":31,"position":23,"numerator":1,"denominator":1},{"id":32,"position":24,"numerator":1,"denominator":1},{"id":33,"position":25,"numerator":1,"denominator":1},{"id":34,"position":26,"numerator":1,"denominator":1},{"id":35,"position":27,"numerator":1,"denominator":1},{"id":36,"position":28,"numerator":1,"denominator":1},{"id":37,"position":29,"numerator":1,"denominator":1},{"id":38,"position":30,"numerator":1,"denominator":1},{"id":39,"position":31,"numerator":1,"denominator":1},{"id":40,"position":32,"numerator":1,"denominator":1}],"repeats":[],"pitches":[{"midicents":35.98065155843271,"displayLabel":"C","ratioText":"1/1","monzo":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":0,"hejiName":"C2","scalaInterval":"1/8"},{"midicents":47.98065155843271,"displayLabel":"C","ratioText":"1/1","monzo":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":1,"hejiName":"C3","scalaInterval":"1/4"},{"midicents":55.000201567086584,"displayLabel":"G","ratioText":"3/4","monzo":[-2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":2,"hejiName":"G3","scalaInterval":"3/8"},{"midicents":59.98065155843271,"displayLabel":"C","ratioText":"1/1","monzo":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":3,"hejiName":"C4","scalaInterval":"1/2"},{"midicents":63.84378869708105,"displayLabel":"E","ratioText":"5/4","monzo":[-2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":3,"hejiName":"E4","scalaInterval":"5/8"},{"midicents":67.00020156708658,"displayLabel":"G","ratioText":"3/2","monzo":[-1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":3,"hejiName":"G4","scalaInterval":"3/4"},{"midicents":69.66891062312396,"displayLabel":"B","ratioText":"7/8","monzo":[-3,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":4,"hejiName":"B4"},{"midicents":71.98065155843271,"displayLabel":"C","ratioText":"1/1","monzo":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":5,"hejiName":"C5"},{"midicents":74.01975157574046,"displayLabel":"D","ratioText":"9/8","monzo":[-3,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":5,"hejiName":"D5"},{"midicents":75.84378869708105,"displayLabel":"E","ratioText":"5/4","monzo":[-2,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":5,"hejiName":"E5"},{"midicents":77.49383098208028,"displayLabel":"F","ratioText":"11/8","monzo":[-3,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":5,"hejiName":"F5"},{"midicents":79.00020156708658,"displayLabel":"G","ratioText":"3/2","monzo":[-1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":6,"hejiName":"G5"},{"midicents":80.38592817612582,"displayLabel":"A","ratioText":"13/16","monzo":[-4,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":7,"hejiName":"A5","scalaInterval":"13/8"},{"midicents":81.66891062312396,"displayLabel":"B","ratioText":"7/8","monzo":[-3,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":8,"hejiName":"B5","scalaInterval":"7/4"},{"midicents":82.86333870573493,"displayLabel":"B","ratioText":"15/16","monzo":[-4,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":7,"hejiName":"B5","scalaInterval":"15/8"},{"midicents":83.98065155843271,"displayLabel":"C","ratioText":"1/1","monzo":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"rationalContext":9,"hejiName":"C6","scalaInterval":"2/1"}],"rationalContexts":[{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-4,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":3598.065155843271},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-4,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":4798.065155843271},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-5,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":5998.065155843271},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-4,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":5998.065155843271},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-5,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":7198.065155843271},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-4,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":7198.065155843271},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-4,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":7198.06515584327},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-5,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":8398.065155843271},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-5,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":8398.065155843273},{"version":1,"anchorLabel":null,"anchorRatioText":null,"anchorOctave":4,"globalOffsetMonzo":[-4,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"midiCentsOffset":8398.065155843271}],"inferVelocity":true,"inferScala":true}
+{
+  "type": "hexatone-sequence",
+  "version": 7,
+  "builtinSoundId": "hexatone.soft-sine-iso226",
+  "name": "Harmonic Series (C)",
+  "description": "This example uses Soft Sine ISO226. The first 16 snapshots are partials of C2, the lowest string of the violoncello. Walking through the first 16 Snapshots plays the individual notes. The next 16 snapshots are \"Empty\", allowing Cues 1-32 (and Timed Transport) to gradually overlap the notes and then release them from lowest to highest. This shows two just intonation phenomena: fusion of tones into a single timbre, and how the ear perceives a virtual fundamental even after the actual note disappears. Try playing the example forwards and backwards in the PLAY FROM transport. Transpose the sound using the slider. You can also type a value using the \"Scala\" file format: a fraction represents a JI interval (3/2 is a perfect fifth) and a number with a decimal like 100. represents an interval measured in cents.",
+  "snapshotLabelMode": "proportion",
+  "autoCreateBars": true,
+  "manualArpeggiation": {
+    "mode": "off",
+    "styleId": "positional",
+    "initialSpreadMs": 2000,
+    "spreadVariation": 0.3,
+    "timingVariation": 0.5,
+    "decayMode": "timed",
+    "decayMs": 500,
+    "decayVariation": 0.3,
+    "styleParameters": {}
+  },
+  "legatoMode": "all-common-tones",
+  "transport": { "unit": "sequence", "anchorSeconds": 0 },
+  "tempi": [
+    {
+      "id": "tempo:default",
+      "position": 1,
+      "bpm": 60,
+      "beatNumerator": 1,
+      "beatDenominator": 1,
+      "beatLength": 4,
+      "mode": "immediate"
+    }
+  ],
+  "snapshots": [
+    {
+      "id": 12,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          0,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:23.98065155843271:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 13,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          1,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:35.98065155843271:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 14,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          2,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:43.000201567086584:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 15,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          3,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:47.98065155843271:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 16,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          4,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:51.84378869708105:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 17,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          5,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:55.000201567086584:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 18,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          6,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:57.668910623123956:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 19,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          7,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:59.98065155843271:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 20,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          8,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:62.01975157574046:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 21,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          9,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:63.84378869708105:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 22,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          10,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:65.49383098208028:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 23,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          11,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:67.00020156708658:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 24,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          12,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:68.38592817612582:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 25,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          13,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:69.66891062312396:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 26,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          14,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:70.86333870573493:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 27,
+      "length": 1,
+      "description": "1",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [
+        [
+          15,
+          {
+            "attackVelocity": 72,
+            "releaseVelocity": 1,
+            "expression": { "timbre": 0 },
+            "id": "__seq__:71.98065155843271:0:1",
+            "start": 0,
+            "end": 16,
+            "__selectedTime": 16
+          }
+        ]
+      ],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 28,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 29,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 30,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 31,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 32,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 33,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 34,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 35,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 36,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 37,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 38,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 39,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 40,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 41,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 42,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    },
+    {
+      "id": 43,
+      "length": 1,
+      "description": "",
+      "descriptionManual": false,
+      "manualTrigger": { "articulation": "chord", "styleId": null, "styleParameters": null },
+      "notes": [],
+      "pitchFrameId": "frame-1"
+    }
+  ],
+  "pitchFrames": [
+    {
+      "id": "frame-1",
+      "referenceLabel": "A4",
+      "referenceFrequency": 441,
+      "referenceInterval": "27/32",
+      "hejiAnchorLabel": "A",
+      "hejiAnchorInterval": "27/16"
+    }
+  ],
+  "bars": [
+    { "id": 9, "position": 1, "numerator": 1, "denominator": 1 },
+    { "id": 10, "position": 2, "numerator": 1, "denominator": 1 },
+    { "id": 11, "position": 3, "numerator": 1, "denominator": 1 },
+    { "id": 12, "position": 4, "numerator": 1, "denominator": 1 },
+    { "id": 13, "position": 5, "numerator": 1, "denominator": 1 },
+    { "id": 14, "position": 6, "numerator": 1, "denominator": 1 },
+    { "id": 15, "position": 7, "numerator": 1, "denominator": 1 },
+    { "id": 16, "position": 8, "numerator": 1, "denominator": 1 },
+    { "id": 17, "position": 9, "numerator": 1, "denominator": 1 },
+    { "id": 18, "position": 10, "numerator": 1, "denominator": 1 },
+    { "id": 19, "position": 11, "numerator": 1, "denominator": 1 },
+    { "id": 20, "position": 12, "numerator": 1, "denominator": 1 },
+    { "id": 21, "position": 13, "numerator": 1, "denominator": 1 },
+    { "id": 22, "position": 14, "numerator": 1, "denominator": 1 },
+    { "id": 23, "position": 15, "numerator": 1, "denominator": 1 },
+    { "id": 24, "position": 16, "numerator": 1, "denominator": 1 },
+    { "id": 25, "position": 17, "numerator": 1, "denominator": 1 },
+    { "id": 26, "position": 18, "numerator": 1, "denominator": 1 },
+    { "id": 27, "position": 19, "numerator": 1, "denominator": 1 },
+    { "id": 28, "position": 20, "numerator": 1, "denominator": 1 },
+    { "id": 29, "position": 21, "numerator": 1, "denominator": 1 },
+    { "id": 30, "position": 22, "numerator": 1, "denominator": 1 },
+    { "id": 31, "position": 23, "numerator": 1, "denominator": 1 },
+    { "id": 32, "position": 24, "numerator": 1, "denominator": 1 },
+    { "id": 33, "position": 25, "numerator": 1, "denominator": 1 },
+    { "id": 34, "position": 26, "numerator": 1, "denominator": 1 },
+    { "id": 35, "position": 27, "numerator": 1, "denominator": 1 },
+    { "id": 36, "position": 28, "numerator": 1, "denominator": 1 },
+    { "id": 37, "position": 29, "numerator": 1, "denominator": 1 },
+    { "id": 38, "position": 30, "numerator": 1, "denominator": 1 },
+    { "id": 39, "position": 31, "numerator": 1, "denominator": 1 },
+    { "id": 40, "position": 32, "numerator": 1, "denominator": 1 }
+  ],
+  "repeats": [],
+  "pitches": [
+    {
+      "midicents": 35.98065155843271,
+      "displayLabel": "C",
+      "ratioText": "1/1",
+      "monzo": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 0,
+      "hejiName": "C2",
+      "scalaInterval": "1/8"
+    },
+    {
+      "midicents": 47.98065155843271,
+      "displayLabel": "C",
+      "ratioText": "1/1",
+      "monzo": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 1,
+      "hejiName": "C3",
+      "scalaInterval": "1/4"
+    },
+    {
+      "midicents": 55.000201567086584,
+      "displayLabel": "G",
+      "ratioText": "3/4",
+      "monzo": [-2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 2,
+      "hejiName": "G3",
+      "scalaInterval": "3/8"
+    },
+    {
+      "midicents": 59.98065155843271,
+      "displayLabel": "C",
+      "ratioText": "1/1",
+      "monzo": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 3,
+      "hejiName": "C4",
+      "scalaInterval": "1/2"
+    },
+    {
+      "midicents": 63.84378869708105,
+      "displayLabel": "E",
+      "ratioText": "5/4",
+      "monzo": [-2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 3,
+      "hejiName": "E4",
+      "scalaInterval": "5/8"
+    },
+    {
+      "midicents": 67.00020156708658,
+      "displayLabel": "G",
+      "ratioText": "3/2",
+      "monzo": [-1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 3,
+      "hejiName": "G4",
+      "scalaInterval": "3/4"
+    },
+    {
+      "midicents": 69.66891062312396,
+      "displayLabel": "B",
+      "ratioText": "7/8",
+      "monzo": [-3, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 4,
+      "hejiName": "B4"
+    },
+    {
+      "midicents": 71.98065155843271,
+      "displayLabel": "C",
+      "ratioText": "1/1",
+      "monzo": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 5,
+      "hejiName": "C5"
+    },
+    {
+      "midicents": 74.01975157574046,
+      "displayLabel": "D",
+      "ratioText": "9/8",
+      "monzo": [-3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 5,
+      "hejiName": "D5"
+    },
+    {
+      "midicents": 75.84378869708105,
+      "displayLabel": "E",
+      "ratioText": "5/4",
+      "monzo": [-2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 5,
+      "hejiName": "E5"
+    },
+    {
+      "midicents": 77.49383098208028,
+      "displayLabel": "F",
+      "ratioText": "11/8",
+      "monzo": [-3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 5,
+      "hejiName": "F5"
+    },
+    {
+      "midicents": 79.00020156708658,
+      "displayLabel": "G",
+      "ratioText": "3/2",
+      "monzo": [-1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 6,
+      "hejiName": "G5"
+    },
+    {
+      "midicents": 80.38592817612582,
+      "displayLabel": "A",
+      "ratioText": "13/16",
+      "monzo": [-4, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 7,
+      "hejiName": "A5",
+      "scalaInterval": "13/8"
+    },
+    {
+      "midicents": 81.66891062312396,
+      "displayLabel": "B",
+      "ratioText": "7/8",
+      "monzo": [-3, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 8,
+      "hejiName": "B5",
+      "scalaInterval": "7/4"
+    },
+    {
+      "midicents": 82.86333870573493,
+      "displayLabel": "B",
+      "ratioText": "15/16",
+      "monzo": [-4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 7,
+      "hejiName": "B5",
+      "scalaInterval": "15/8"
+    },
+    {
+      "midicents": 83.98065155843271,
+      "displayLabel": "C",
+      "ratioText": "1/1",
+      "monzo": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "rationalContext": 9,
+      "hejiName": "C6",
+      "scalaInterval": "2/1"
+    }
+  ],
+  "rationalContexts": [
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 3598.065155843271
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 4798.065155843271
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 5998.065155843271
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 5998.065155843271
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 7198.065155843271
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 7198.065155843271
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 7198.06515584327
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 8398.065155843271
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 8398.065155843273
+    },
+    {
+      "version": 1,
+      "anchorLabel": null,
+      "anchorRatioText": null,
+      "anchorOctave": 4,
+      "globalOffsetMonzo": [-4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "midiCentsOffset": 8398.065155843271
+    }
+  ],
+  "inferVelocity": true,
+  "inferScala": true
+}

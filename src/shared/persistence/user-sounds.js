@@ -9,7 +9,7 @@ import { SETTINGS_REGISTRY } from "./settings-registry.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings } from "../audio/dsf/controls.js";
 import { alignDsfExpressionProfiles, readDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
-import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "./builtin-user-sounds.js";
+import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "../../sounds_tab/library/index.js";
 import { soundfontSmoothing, readFluidSynthSmoothing } from "../audio/fluidsynth/smoothing.js";
 import { matchSoundfontVariant, readManualSoundfont, readRememberedSoundfont } from "../audio/fluidsynth/soundfont-catalog.js";
 import { readFluidSynthReverb } from "../audio/fluidsynth/reverb.js";
@@ -221,7 +221,7 @@ export const BUILTIN_USER_SOUNDS = builtinSoundDefinitions().map(record => {
   if (!id || id !== record.id || builtinIds.has(id))
     throw new Error(`Built-in sound requires a unique stable id: ${record.name}`);
   builtinIds.add(id);
-  return normalizeUserSound({ format: "hexatone-user-sound", version: 3, ...record });
+  return normalizeUserSound(record);
 });
 
 export const defaultSound = BUILTIN_USER_SOUNDS.find(sound => sound.id === DEFAULT_BUILTIN_SOUND_ID);

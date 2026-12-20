@@ -1,4 +1,4 @@
-import { builtinSoundDefinitions } from "../../shared/persistence/builtin-user-sounds.js";
+import { builtinSoundDefinitions } from "../../sounds_tab/library/index.js";
 import { beforeEach, expect, it } from "vitest";
 import { BUILTIN_USER_SOUNDS, SOUND_LIBRARY, loadUserSounds, saveUserSounds, storeSoundSelection } from "../../shared/persistence/user-sounds.js";
 import { buildSequenceRecord, parseSequenceJson, SEQUENCE_LIBRARY } from "./sequence-library.jsx";
@@ -115,6 +115,10 @@ it("opens the first JI Sound Example with the built-in Soft Sine after Test Tone
   const index = BUILTIN_USER_SOUNDS.findIndex(sound => sound.name === "Test Tone");
   const sound = BUILTIN_USER_SOUNDS[index + 1];
   expect(sound.name).toBe("Soft Sine ISO226");
+  expect(sequence).not.toHaveProperty("builtinSoundId");
+  expect(sequence.defaultSound).toEqual(SOUND_LIBRARY.toFile(sound));
+  const exported = SEQUENCE_LIBRARY.toFile(sequence);
+  expect(exported.defaultSound).toEqual(SOUND_LIBRARY.toFile(sound));
   expect(resolveDefaultSound(sequence.defaultSound)).toBe(sound);
   expect(loadUserSounds()).toHaveLength(0);
 });

@@ -2,7 +2,7 @@ import { offeredSoundfonts } from "../audio/fluidsynth/soundfont-catalog.js";
 import { toUserSoundFile } from "./user-sound-format.js";
 import { beforeEach, expect, it } from "vitest";
 import { BUILTIN_USER_SOUNDS, availableUserSoundName, cachedUserSounds, orderedUserSounds, captureUserSound, normalizeUserSound, parseUserSounds, loadUserSounds, saveUserSounds, userSoundHasChanges } from "./user-sounds.js";
-import { builtinSoundDefinitions } from "./builtin-user-sounds.js";
+import { builtinSoundDefinitions } from "../../sounds_tab/library/index.js";
 import { saveLibraryOrder } from "./library-order.js";
 beforeEach(() => localStorage.clear());
 
