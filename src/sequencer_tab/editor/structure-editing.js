@@ -10,6 +10,7 @@ import {
   normalizeBarMarker,
   normalizeRepeatMarker,
   normalizeTempoMarkers,
+  normalizeTempoMode,
 } from "../transport/transport.js";
 
 function normalizeStructuralPosition(value) {
@@ -167,6 +168,48 @@ export function shiftStructuralMarkersAfterSnapshotDeletion({
   };
 }
 
+// Opening markers belong to the following snapshot. Closing markers
+// belong to the preceding one, including the terminal boundary.
+export function markersInSnapshotRange(markers, range, type) {
+  const start = range.startPosition;
+  const end = range.endPosition + 1;
+  const selected = (markers ?? []).filter(marker => {
+    const position = normalizeStructuralPosition(marker.position);
+    const closing = type === "repeats" ? marker.kind === "end" :
+      type === "tempi" && normalizeTempoMode(marker.mode) === "gradual";
+    return closing ? position > start && position <= end : position >= start && position < end;
+  });
+  if (type !== "repeats" || !selected.length) return selected;
+
+  // Preserve both signs of a repeat crossing the selection. Standalone
+  // signs remain editable. At a shared boundary the end comes first.
+  const keep = new Set(selected);
+  const stack = [];
+  for (const marker of [...markers].sort((a, b) =>
+    a.position - b.position || Number(a.kind === "start") - Number(b.kind === "start"))) {
+    if (marker.kind !== "end") stack.push(marker);
+    else if (stack.length) {
+      const opening = stack.pop();
+      if (keep.has(opening) !== keep.has(marker)) {
+        keep.delete(opening);
+        keep.delete(marker);
+      }
+    }
+  }
+  return selected.filter(marker => keep.has(marker));
+}
+
+export function removeRangeMarkers(sources, range, include) {
+  const changes = {};
+  if (!range.valid) return changes;
+  for (const type of ["bars", "repeats", "tempi"]) {
+    if (!include[type]) continue;
+    const removed = new Set(markersInSnapshotRange(sources[type], range, type));
+    if (removed.size) changes[type] = sources[type].filter(marker => !removed.has(marker));
+  }
+  return changes;
+}
+
 export function shiftStructuralMarkersAfterSnapshotRangeDeletion({
   bars = [],
   tempi = [],
@@ -186,34 +229,31 @@ export function shiftStructuralMarkersAfterSnapshotRangeDeletion({
     ...marker,
     _originalPosition: normalizeStructuralPosition(marker?.position),
   });
-  const isWithinDeletedRange = (marker) => {
-    const position = normalizeStructuralPosition(marker?.position);
-    return (
-      position != null &&
-      position >= normalizedStartPosition - 1e-9 &&
-      position < normalizedEndPosition + 1 - 1e-9
-    );
+  const sources = {
+    bars: Array.isArray(bars) ? bars : [],
+    tempi: Array.isArray(tempi) ? tempi : [],
+    repeats: Array.isArray(repeats) ? repeats : [],
   };
+  const remaining = { ...sources, ...removeRangeMarkers(sources, {
+    valid: true, startPosition: normalizedStartPosition, endPosition: normalizedEndPosition,
+  }, { bars: deleteBarsInRange, tempi: deleteTempiInRange, repeats: deleteRepeatsInRange }) };
 
   const nextBars = dedupeStructuralCollisions(
-    (Array.isArray(bars) ? bars : [])
-      .filter((bar) => !(deleteBarsInRange && isWithinDeletedRange(bar)))
+    remaining.bars
       .map(annotateOriginalPosition)
       .map((bar) =>
         shiftMarkerAfterRangeDeletion(bar, normalizedStartPosition, normalizedEndPosition),
       ),
   );
 
-  const nextTempi = (Array.isArray(tempi) ? tempi : [])
-    .filter((tempo) => !(deleteTempiInRange && isWithinDeletedRange(tempo)))
+  const nextTempi = remaining.tempi
     .map((tempo) =>
       shiftMarkerAfterRangeDeletion(tempo, normalizedStartPosition, normalizedEndPosition, {
         collapseWithinRange: true,
       }),
     );
 
-  const nextRepeats = (Array.isArray(repeats) ? repeats : [])
-    .filter((repeat) => !(deleteRepeatsInRange && isWithinDeletedRange(repeat)))
+  const nextRepeats = remaining.repeats
     .map((repeat) =>
       shiftMarkerAfterRangeDeletion(repeat, normalizedStartPosition, normalizedEndPosition, {
         collapseWithinRange: true,

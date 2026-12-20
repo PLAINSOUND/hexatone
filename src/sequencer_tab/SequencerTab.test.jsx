@@ -46,7 +46,7 @@ describe("Sequencer", () => {
     }
     expect(start.value).toBe("148");
     expect(screen.queryByText(/Delete: snapshots/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Delete Selected Range", hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete All Selected Events", hidden: true }));
     expect(onDeleteSnapshotRange).toHaveBeenCalledWith(expect.objectContaining({
       startPosition: "148", endPosition: "277",
     }));
@@ -625,6 +625,27 @@ describe("Sequencer", () => {
     expect(screen.getAllByLabelText("snapshot 1 release offset")[0].value).toBe("1.000");
   });
 
+  it("deletes only checked marker types and reverts without deleting snapshots", () => {
+    const removeSnapshots = vi.fn();
+    const original = [{ id: 1, position: 1, numerator: 3, denominator: 4 }];
+    const replace = vi.fn();
+    function Harness() {
+      const [bars, setBars] = useState(original);
+      return <Sequencer snapshots={[{ id: 1, length: 1, notes: [] }]} bars={bars} repeats={[]} tempi={[]}
+        onDeleteSnapshotRange={removeSnapshots}
+        onReplaceRangeMarkers={changes => { replace(changes); setBars(changes.bars); }} />;
+    }
+    render(<Harness />);
+    const button = screen.getByRole("button", { name: "Delete Bars/Repeats/Tempi" });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Bars"));
+    fireEvent.click(button);
+    expect(replace).toHaveBeenCalledWith({ bars: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Revert changes" }));
+    expect(replace).toHaveBeenLastCalledWith({ bars: original });
+    expect(removeSnapshots).not.toHaveBeenCalled();
+  });
+
   it("deletes the selected range from the Copy & Insert controls", () => {
     const Harness = () => {
       const [snapshots, setSnapshots] = useState([
@@ -707,7 +728,7 @@ describe("Sequencer", () => {
     expect(screen.getByDisplayValue("A")).not.toBeNull();
     expect(screen.getByDisplayValue("B")).not.toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete Selected Range" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete All Selected Events" }));
 
     expect(screen.queryByDisplayValue("A")).toBeNull();
     expect(screen.getByDisplayValue("B")).not.toBeNull();

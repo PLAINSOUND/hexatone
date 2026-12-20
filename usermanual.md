@@ -370,7 +370,8 @@ Choosing another saved sequence while the workspace has unsaved changes asks onc
   - reset `Note Offsets` to their default positions
   - set the range’s snapshots to `chord` or `arp`
   - revert the last range edit
-  - delete the snapshots
+  - `Delete Bars/Repeats/Tempi` removes only the checked marker types, leaving snapshots in place. `Revert changes` restores the last marker deletion
+  - `Delete All Selected Events` removes the snapshots and the checked marker types. Both commands use the exact range in either direction. A closing repeat or gradual tempo target belongs to the preceding snapshot. Repeats crossing a boundary are preserved
 - `Copy Selection` stores the checked items. Changing Bars, Repeats or Tempi updates the original copy and its counts immediately
 - copy, then insert at a bar or snapshot position; later events move accordingly, and the inserted range is selected for further edits
 

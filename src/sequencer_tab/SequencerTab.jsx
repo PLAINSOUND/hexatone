@@ -9,6 +9,7 @@ import { normalizeDecimalInput } from "../shared/ui/text-entry.js";
  * runtime modules so virtualization never becomes a second source of truth.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { removeRangeMarkers } from "./editor/structure-editing.js";
 import SequenceLibrary from "./library/sequence-library.jsx";
 import { createTransportCommands } from "./transport/transport-commands.js";
 import SequenceControls, { SequenceMarkerControls } from "./editor/sequence-controls.jsx";
@@ -209,6 +210,7 @@ const Sequencer = ({
   onSetSnapshotRangeArticulation,
   onRestoreSnapshotRangeChanges,
   onDeleteSnapshotRange,
+  onReplaceRangeMarkers,
   onUpdateSnapshot,
   onUpdateSnapshots,
   onResetSnapshotDescription,
@@ -720,11 +722,20 @@ const Sequencer = ({
 
   useEffect(() => {
     if (!rangeEditUndo) return;
+    if (rangeEditUndo.markers) {
+      const current = { bars, repeats, tempi };
+      const unchanged = Object.entries(rangeEditUndo.markers.after)
+        .every(([type, value]) => current[type] === value);
+      if (!unchanged || rangeEditUndo.start !== resolvedDeleteRange.startPosition ||
+          rangeEditUndo.end !== resolvedDeleteRange.endPosition) setRangeEditUndo(null);
+      return;
+    }
     const sameRange =
       rangeEditUndo.snapshotIds.length === resolvedCopyRangeSnapshotIds.length &&
       rangeEditUndo.snapshotIds.every((id, index) => id === resolvedCopyRangeSnapshotIds[index]);
     if (!sameRange) setRangeEditUndo(null);
-  }, [rangeEditUndo, resolvedCopyRangeSnapshotIds]);
+  }, [rangeEditUndo, resolvedCopyRangeSnapshotIds, bars, repeats, tempi,
+    resolvedDeleteRange.startPosition, resolvedDeleteRange.endPosition]);
 
   const copyInsertAtBarBoundary = useMemo(() => {
     const position = Math.round(Number(copyInsertPosition) || 0);
@@ -2451,6 +2462,28 @@ const Sequencer = ({
     requireValidCopyRange,
   ]);
 
+  function handleDeleteRangeMarkers() {
+    if (!resolvedDeleteRange.valid || !onReplaceRangeMarkers) return;
+    const source = { bars, repeats, tempi };
+    const after = removeRangeMarkers(source, resolvedDeleteRange, {
+      bars: copyIncludeBars, repeats: copyIncludeRepeats, tempi: copyIncludeTempi,
+    });
+    const types = Object.keys(after);
+    if (!types.length) {
+      setCopyInsertStatus("No selected markers to delete in this range.");
+      return;
+    }
+    const before = Object.fromEntries(types.map(type => [type, source[type]]));
+    const count = types.reduce((n, type) => n + before[type].length - after[type].length, 0);
+    resetDraftEditingState();
+    onReplaceRangeMarkers(after);
+    setRangeEditUndo({
+      markers: { before, after },
+      start: resolvedDeleteRange.startPosition, end: resolvedDeleteRange.endPosition,
+    });
+    setCopyInsertStatus(`Deleted ${count} marker${count === 1 ? "" : "s"}.`);
+  }
+
   const handleDeleteSnapshotRange = useCallback(() => {
     if (!requireValidCopyRange()) return;
     resetDraftEditingState();
@@ -2538,6 +2571,12 @@ const Sequencer = ({
 
   const handleRevertSnapshotRangeChanges = useCallback(() => {
     if (!rangeEditUndo) return;
+    if (rangeEditUndo.markers) {
+      onReplaceRangeMarkers(rangeEditUndo.markers.before);
+      setRangeEditUndo(null);
+      setCopyInsertStatus("Restored deleted markers.");
+      return;
+    }
     const result = onRestoreSnapshotRangeChanges?.(rangeEditUndo.snapshots);
     if (typeof result === "string" && result) {
       setCopyInsertStatus("Unable to revert changes for the selected range.");
@@ -2551,7 +2590,7 @@ const Sequencer = ({
     setCopyInsertStatus(
       `Reverted changes in ${restoredCount} snapshot${restoredCount === 1 ? "" : "s"}.`,
     );
-  }, [setCopyInsertStatus, onManualArpeggiationChange, onRestoreSnapshotRangeChanges, rangeEditUndo]);
+  }, [setCopyInsertStatus, onManualArpeggiationChange, onRestoreSnapshotRangeChanges, onReplaceRangeMarkers, rangeEditUndo]);
 
   const { updateEventField, toggleEventReattack, restoreEventPitchLabel, commitEventPitchLabel } =
     useEventEditingController(onUpdateSnapshot);
@@ -3537,6 +3576,16 @@ const Sequencer = ({
           <div class="sequencer-copy-block__range-final-actions">
             <button
               type="button"
+              class="preset-utility-btn sequencer-copy-block__delete-range-btn"
+              onClick={handleDeleteRangeMarkers}
+              disabled={!resolvedDeleteRange.valid || !(copyIncludeBars || copyIncludeRepeats || copyIncludeTempi)}
+            >
+              Delete Bars/Repeats/Tempi
+            </button>
+          </div>
+          <div class="sequencer-copy-block__range-final-actions">
+            <button
+              type="button"
               class="preset-utility-btn"
               onClick={handleRevertSnapshotRangeChanges}
               disabled={!rangeEditUndo}
@@ -3549,7 +3598,7 @@ const Sequencer = ({
               onClick={handleDeleteSnapshotRange}
               disabled={!resolvedCopyRange?.valid}
             >
-              Delete Selected Range
+              Delete All Selected Events
             </button>
           </div>
         </fieldset>

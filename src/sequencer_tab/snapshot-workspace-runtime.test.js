@@ -1,3 +1,4 @@
+import { removeRangeMarkers } from "./editor/structure-editing.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -773,6 +774,39 @@ describe("descending snapshot copies", () => {
   const snapshots = Array.from({ length: 7 }, (_, i) => ({
     id: i + 1, notes: [{ id: "n", start: 0.25, end: 0.75, midicents: 60 + i }],
   }));
+  it.each([[2, 4], [4, 2]])("deletes only the owned markers of snapshots %i through %i", (startPosition, endPosition) => {
+    const source = {
+      bars: [1, 2, 4, 5].map(position => ({ position })),
+      repeats: [
+        { position: 1, kind: "start" }, { position: 2, kind: "end" },
+        { position: 2, kind: "start" }, { position: 5, kind: "end", repeatCount: 3 },
+        { position: 5, kind: "start" }, { position: 7, kind: "end" },
+      ],
+      tempi: [
+        { position: 2, mode: "gradual" }, { position: 2, mode: "immediate" },
+        { position: 3.5, mode: "immediate" },
+        { position: 5, mode: "gradual" }, { position: 5, mode: "immediate" },
+      ],
+    };
+    const range = resolveSnapshotCopyRange({ snapshots, startPosition, endPosition });
+    const result = removeRangeMarkers(source, range, { bars: true, repeats: true, tempi: true });
+    expect(result.bars.map(b => b.position)).toEqual([1, 5]);
+    expect(result.repeats).toEqual([...source.repeats.slice(0, 2), ...source.repeats.slice(4)]);
+    expect(result.tempi).toEqual([source.tempi[0], source.tempi[4]]);
+    const block = buildSnapshotCopyBlock({ snapshots, ...source, startPosition, endPosition, includeRepeats: true });
+    expect(block.repeats.map(r => [r.kind, r.position])).toEqual([["start", 1], ["end", 4]]);
+    expect(block.repeats[1].repeatCount).toBe(3);
+  });
+
+  it("preserves repeats crossing either boundary of a marker deletion", () => {
+    const repeats = [
+      { position: 1, kind: "start" }, { position: 3, kind: "end" },
+      { position: 4, kind: "start" }, { position: 6, kind: "end" },
+    ];
+    const range = resolveSnapshotCopyRange({ snapshots, startPosition: 2, endPosition: 4 });
+    expect(removeRangeMarkers({ repeats }, range, { repeats: true })).toEqual({});
+  });
+
   it("reverses whole bars with their meters and paired repeats including the closing boundary", () => {
     const block = buildSnapshotCopyBlock({
       snapshots, startPosition: 5, endPosition: 3, includeBars: true, includeRepeats: true,

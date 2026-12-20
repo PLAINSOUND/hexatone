@@ -4120,6 +4120,15 @@ const App = () => {
     [persistSequenceWorkspace],
   );
 
+  const onReplaceRangeMarkers = useCallback(({ bars, repeats, tempi }) => {
+    if (bars) {
+      sequenceBarsRef.current = bars;
+      setSequenceBars(bars);
+    }
+    if (repeats) setSequenceRepeats(repeats);
+    if (tempi) setSequenceTempi(tempi);
+  }, []);
+
   const onDeleteSnapshotRange = useCallback(
     (selection) => {
       appendPersistedSequencerCrashDiagnostic({
@@ -7056,6 +7065,7 @@ const App = () => {
                     onResetSnapshotRangeNoteOffsetsInPlace={onResetSnapshotRangeNoteOffsetsInPlace}
                     onSetSnapshotRangeArticulation={onSetSnapshotRangeArticulation}
                     onRestoreSnapshotRangeChanges={onRestoreSnapshotRangeChanges}
+                    onReplaceRangeMarkers={onReplaceRangeMarkers}
                     onDeleteSnapshotRange={onDeleteSnapshotRange}
                     onUpdateSnapshot={onUpdateSnapshot}
                     onUpdateSnapshots={onUpdateSnapshots}

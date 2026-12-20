@@ -11,6 +11,7 @@ import {
   normalizeManualSnapshotTrigger,
 } from "./manual-snapshot-arpeggiation.js";
 import {
+  markersInSnapshotRange,
   shiftStructuralMarkersAfterSnapshotRangeDeletion,
   shiftStructuralMarkersAfterSnapshotDeletion,
   shiftStructuralMarkersAfterSnapshotInsertion,
@@ -218,7 +219,6 @@ export function buildSnapshotCopyBlock({
 
   const startIndex = range.startPosition - 1;
   const endIndex = range.endPosition - 1;
-  const selectionEndBoundary = range.endPosition + 1;
   const copiedSnapshots = (snapshots ?? []).slice(startIndex, endIndex + 1).map((snapshot) => {
     const copiedSnapshot = clone(snapshot);
     if (resetNoteOffsets === true) {
@@ -256,35 +256,13 @@ export function buildSnapshotCopyBlock({
     };
   };
 
-  const isMarkerWithinRange = (marker) => {
-    const position = normalizeMarkerPosition(marker?.position);
-    return (
-      position != null &&
-      position >= range.startPosition - 1e-9 &&
-      position < selectionEndBoundary - 1e-9
-    );
-  };
-
+  const copyMarkers = (type, markers) =>
+    sortMarkers(markersInSnapshotRange(markers, range, type).map(mapMarkerIntoBlock));
   return {
     ...block,
-    bars:
-      includeBars === true
-        ? sortMarkers(
-            (bars ?? []).filter(isMarkerWithinRange).map(mapMarkerIntoBlock).filter(Boolean),
-          )
-        : [],
-    tempi:
-      includeTempi === true
-        ? sortMarkers(
-            (tempi ?? []).filter(isMarkerWithinRange).map(mapMarkerIntoBlock).filter(Boolean),
-          )
-        : [],
-    repeats:
-      includeRepeats === true
-        ? sortMarkers(
-            (repeats ?? []).filter(isMarkerWithinRange).map(mapMarkerIntoBlock).filter(Boolean),
-          )
-        : [],
+    bars: includeBars ? copyMarkers("bars", bars) : [],
+    tempi: includeTempi ? copyMarkers("tempi", tempi) : [],
+    repeats: includeRepeats ? copyMarkers("repeats", repeats) : [],
   };
 }
 
