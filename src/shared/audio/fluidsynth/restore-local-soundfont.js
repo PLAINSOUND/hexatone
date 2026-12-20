@@ -1,7 +1,7 @@
 import { soundfontAdmission } from "./cache-budget.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 import { inspectPresetFile, extractPresetFile } from "./preset-file.js";
-import { LAST_BANK_KEY, LAST_SOUNDFONT_KEY, BANK_PRESETS_KEY, matchSoundfontVariant, readManualSoundfont, readRememberedSoundfont, legacyLocalSoundfontKey } from "./soundfont-catalog.js";
+import { LAST_BANK_KEY, LAST_SOUNDFONT_KEY, BANK_PRESETS_KEY, readManualSoundfont, readRememberedSoundfont, legacyLocalSoundfontKey } from "./soundfont-catalog.js";
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "./index.js";
 import { forgetPerformanceBank, readPerformanceBanks } from "./performance-banks.js";
 import { isSoundfontAllocationError } from "./load-error.js";
@@ -159,7 +159,6 @@ export async function restoreLocalSoundfont({ signal, preferredPreset, canLoadCo
     const sounds = loadUserSounds();
     const reference = findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
     if (!reference?.name) return null;
-    if (initialEngine?.soundfontId != null && matchSoundfontVariant(reference, initialEngine.soundfontSource?.name)) return null;
     const target = await resolveSoundfontRecall(reference, peekFluidSynthEngine, () => !signal?.aborted);
     if (!target?.source) return null;
     source = target.source;

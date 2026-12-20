@@ -115,14 +115,13 @@ export function captureUserSound(name, settings, { id, engine, description = "",
   const editedMix = useReference && matchesSoundfontReference(bankMix ?? {}, referenceSoundfont) ? bankMix : null;
   const soundfont = {
     name: identity?.name ?? source?.name ?? "",
-    preset: identity?.preset ?? engine?.pendingSoundfont?.preferredPreset ?? (engine?.selectedPreset
+    preset: identity?.preset ?? engine?.pendingSoundfont?.preferredPreset ?? (loaded && engine?.selectedPreset
       ? `${engine.selectedPreset.bank}:${engine.selectedPreset.program}` : settings.fluidsynth_preset),
     volume: mixer.fluidsynth_internal_volume ?? editedMix?.volume ?? mix?.volume ?? storedNumber("fluidsynth_internal_volume", 100),
     reverb: mixer.fluidsynth_internal_reverb ?? editedMix?.reverb ?? mix?.reverb ?? readFluidSynthReverb(),
     smoothing: editedMix?.smoothing ?? mix?.smoothing ?? readFluidSynthSmoothing(),
   };
-  if (referenceSoundfont?.fallback &&
-      matchesSoundfontReference(soundfont, referenceSoundfont)) {
+  if (matchesSoundfontReference(soundfont, referenceSoundfont)) {
     soundfont.name = referenceSoundfont.name;
     soundfont.preset = referenceSoundfont.preset;
     soundfont.fallback = referenceSoundfont.fallback;

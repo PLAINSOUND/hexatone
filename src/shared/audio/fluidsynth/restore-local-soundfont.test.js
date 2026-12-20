@@ -193,3 +193,16 @@ it.each([false, true])("recalls Default with a stale Srutibox session entry and 
     expect.objectContaining({ preferredPreset: "0:1" }));
   expect(mocks.read).not.toHaveBeenCalled();
 });
+
+it("restores Default on the resident full organ even when Gedackt is active", async () => {
+  const name = "PlainsoundOrgan16.sf2";
+  mocks.peek.mockReturnValue({
+    soundfontId: 2, soundfontSource: { name: "PlainsoundOrganGedackt.sf2" }, setVolume: vi.fn(),
+    soundfontCache: { keys: ["https://soundfonts.plainsound.org/" + name] },
+  });
+  mocks.load.mockResolvedValue({ presets: [] });
+  await restoreLocalSoundfont({ restoreSelectedSound: true });
+  expect(mocks.load).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name }),
+    expect.objectContaining({ preferredPreset: "0:1" }));
+  expect(mocks.read).not.toHaveBeenCalled();
+});

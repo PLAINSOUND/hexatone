@@ -1,8 +1,8 @@
 import { getFluidSynthEngine, ensureFluidSynthEngineAwake, peekFluidSynthEngine } from "./index.js";
 import { fluidSynthDeclined, setFluidSynthDeclined } from "../../persistence/io-reload-policy.js";
 import { findSound, loadUserSounds, restoreSelection } from "../../persistence/user-sounds.js";
-import { matchSoundfontVariant, readManualSoundfont, readRememberedSoundfont } from "./soundfont-catalog.js";
-import { resolveSoundfontRecall } from "./soundfont-source.js";
+import { readManualSoundfont, readRememberedSoundfont } from "./soundfont-catalog.js";
+import { readySoundfontRecall, resolveSoundfontRecall } from "./soundfont-source.js";
 
 export async function enableFluidPlayer(canLoadColdBank, signal, load, currentReference) {
   signal.throwIfAborted();
@@ -15,14 +15,19 @@ export async function enableFluidPlayer(canLoadColdBank, signal, load, currentRe
     const sounds = loadUserSounds();
     presetBank = findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
   }
-  const reference = wasDeclined ? presetBank : readManualSoundfont() ??
+  const manual = !wasDeclined && readManualSoundfont();
+  const reference = wasDeclined ? presetBank : manual ??
     (presetBank?.name ? presetBank : readRememberedSoundfont());
   if (engine.soundfontId != null) {
     if (!await ensureFluidSynthEngineAwake()) throw new Error("FluidSynth could not resume.");
     signal.throwIfAborted();
-    const active = matchSoundfontVariant(reference, engine.soundfontSource?.name);
-    if (!reference || (active && !wasDeclined)) return;
-    if (active) return load(engine.soundfontSource, signal, active.preset);
+    if (!reference || (manual && engine.soundfontSource?.name === manual.name)) return;
+    const ready = readySoundfontRecall(reference, engine);
+    if (ready?.active) {
+      // Preserve live preset edits on mute/unmute.
+      if (!wasDeclined) return;
+      return load(engine.soundfontSource, signal, ready.candidate.preset);
+    }
   }
   if (!reference?.name) return;
   const target = await resolveSoundfontRecall(reference, peekFluidSynthEngine, () => !signal.aborted);

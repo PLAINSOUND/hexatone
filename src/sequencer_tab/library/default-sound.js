@@ -1,3 +1,4 @@
+import { comparableSoundfont } from "../../shared/audio/fluidsynth/soundfont-catalog.js";
 import {
   availableUserSoundName, BUILTIN_USER_SOUNDS, loadUserSounds, normalizeUserSound,
   saveUserSounds, SOUND_LIBRARY, userSoundHasChanges,
@@ -27,7 +28,8 @@ export function normalizeDefaultSound(record) {
 // profiles. A renamed local copy can be reused without duplicating it.
 function samePatch(a, b) {
   const patch = sound => JSON.stringify({
-    ...SOUND_LIBRARY.toFile(sound), id: undefined, name: undefined, description: undefined,
+    ...SOUND_LIBRARY.toFile(sound), soundfont: comparableSoundfont(sound.soundfont),
+    id: undefined, name: undefined, description: undefined,
   });
   return patch(a) === patch(b);
 }

@@ -1,4 +1,4 @@
-import { LAST_SOUNDFONT_KEY, matchSoundfontVariant } from "./fluidsynth/soundfont-catalog.js";
+import { LAST_SOUNDFONT_KEY } from "./fluidsynth/soundfont-catalog.js";
 import { soundfontAdmission } from "./fluidsynth/cache-budget.js";
 import { soundfontErrorDetail } from "./fluidsynth/load-error.js";
 import { ensureFluidSynthEngineAwake, isFluidSynthEngineRunning, loadFluidSynthSoundFont, peekFluidSynthEngine, waitForColdBankGap } from "./fluidsynth/index.js";
@@ -105,14 +105,10 @@ export function createSoundRecall(getBindings) {
       const needsBank = outputs.output_fluidsynth && !!reference.name;
       const policy = patchPolicy();
       const enteringFluid = needsBank && bindings.fluidOutputEnabled === false;
-      const currentBank = engine => engine && !engine.pendingSoundfont && engine.soundfontId != null &&
-        matchSoundfontVariant(reference, engine.soundfontSource?.name);
-      const readyTarget = engine => {
-        // Keep a live handoff safe when switching banks would wait for silence.
-        const candidate = enteringFluid && policy !== "rearticulate" &&
-          bindings.canLoadColdBank?.() === false && currentBank(engine);
-        return candidate ? { active: engine, candidate } : readySoundfontRecall(reference, engine);
-      };
+      const readyTarget = engine => readySoundfontRecall(reference, engine, {
+        // Avoid waiting for silence on a live handoff with a compatible bank.
+        keepActive: enteringFluid && policy !== "rearticulate" && bindings.canLoadColdBank?.() === false,
+      });
       const engine = peekFluidSynthEngine();
       const residentTarget = needsBank && readyTarget(engine);
       const readyToSwitch = residentTarget && (!enteringFluid ||

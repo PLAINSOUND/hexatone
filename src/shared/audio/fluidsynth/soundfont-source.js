@@ -120,10 +120,11 @@ export function recallCandidates(reference, device = globalThis.navigator) {
 }
 
 // Check every equivalent resident bank before looking at files on disk.
-export function readySoundfontRecall(reference, engine) {
+export function readySoundfontRecall(reference, engine, { keepActive = false } = {}) {
   if (!engine) return null;
   const candidates = recallCandidates(reference);
   const active = !engine.pendingSoundfont && candidates.find(bank => bank.name === engine.soundfontSource?.name);
+  if (active && keepActive) return { candidate: active, active: engine };
   for (const candidate of candidates) {
     const key = soundfontStorageKey(candidate);
     if (active && isSlimSoundfont(candidate.name) === isSlimSoundfont(active.name)) {

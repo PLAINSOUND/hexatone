@@ -67,6 +67,16 @@ export function soundfontVariantsFor(reference) {
   return variants;
 }
 
+// Compare portable patches independently of the device's preferred full edition
+// and register order. Preserve the declared order for unrelated custom banks.
+export function comparableSoundfont(reference) {
+  const variants = soundfontVariantsFor(reference);
+  if (!variants.some(bank => isLargeHostedSoundfont(bank.name))) return reference;
+  const { volume, reverb, smoothing } = reference;
+  const programs = variants.map(bank => [bank.name, bank.preset]).sort();
+  return { programs, volume, reverb, smoothing };
+}
+
 export function matchSoundfontVariant(reference, name) {
   return soundfontVariantsFor(reference).find(bank => bank.name === name);
 }

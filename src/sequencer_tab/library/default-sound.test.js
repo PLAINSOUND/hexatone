@@ -1,3 +1,4 @@
+import { builtinSoundDefinitions } from "../../shared/persistence/builtin-user-sounds.js";
 import { beforeEach, expect, it } from "vitest";
 import { BUILTIN_USER_SOUNDS, SOUND_LIBRARY, loadUserSounds, saveUserSounds, storeSoundSelection } from "../../shared/persistence/user-sounds.js";
 import { buildSequenceRecord, parseSequenceJson, SEQUENCE_LIBRARY } from "./sequence-library.jsx";
@@ -87,3 +88,18 @@ it("uses the active ADSR profile for omitted flags and respects explicit off val
     dsf_volumeAdsr: false, dsf_timbreAdsr: false,
   });
 });
+
+it.each(["Default", "Baroque Organ", "Harpsichord"])(
+  "reuses %s across phone and desktop editions but keeps a changed fallback program", name => {
+    const installed = BUILTIN_USER_SOUNDS.find(sound => sound.name === name);
+    const phone = builtinSoundDefinitions({ userAgent: "iPhone" }).find(sound => sound.name === name);
+    const backup = { ...SOUND_LIBRARY.toFile(installed),
+      soundfont: { ...installed.soundfont, ...phone.soundfont } };
+    expect(resolveDefaultSound(roundTrip(backup).defaultSound)).toBe(installed);
+    expect(loadUserSounds()).toHaveLength(0);
+    backup.soundfont.fallback.preset = "0:9";
+    const custom = resolveDefaultSound(roundTrip(backup).defaultSound);
+    expect(custom.soundfont.fallback.preset).toBe("0:9");
+    expect(loadUserSounds()).toHaveLength(1);
+  },
+);

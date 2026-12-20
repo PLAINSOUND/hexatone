@@ -234,3 +234,31 @@ it("steps through 200 user sounds without re-parsing the library", () => {
   const perStep = (performance.now() - start) / 100;
   expect(perStep).toBeLessThan(1);
 });
+
+it("retains a saved full bank's identity when only the other edition is resident", () => {
+  const saved = captureUserSound("Solo", { output_fluidsynth: true }, {
+    engine: { soundfontSource: { name: "PlainsoundOrgan.sf2" }, selectedPreset: { bank: 0, program: 3 } },
+  });
+  const current = captureUserSound(saved.name, saved.settings, {
+    referenceSoundfont: saved.soundfont,
+    engine: { soundfontSource: { name: "PlainsoundOrgan16.sf2" }, selectedPreset: { bank: 0, program: 3 } },
+  });
+  expect(current).toEqual(saved);
+});
+
+it("preserves the manual program while a player without a bank still reports its old program", () => {
+  const saved = BUILTIN_USER_SOUNDS[0];
+  const manual = JSON.stringify({ name: "PlainsoundOrgan.sf2" });
+  sessionStorage.setItem("fluidsynth_last_soundfont_source", manual);
+  sessionStorage.setItem("hexatone_manual_soundfont", manual);
+  try {
+    const current = captureUserSound(saved.name, { ...saved.settings, fluidsynth_preset: "0:7" }, {
+      referenceSoundfont: saved.soundfont, engine: { selectedPreset: { bank: 0, program: 1 } },
+    });
+    expect(current.soundfont.preset).toBe("0:7");
+    expect(userSoundHasChanges(current, saved)).toBe(true);
+  } finally {
+    sessionStorage.removeItem("fluidsynth_last_soundfont_source");
+    sessionStorage.removeItem("hexatone_manual_soundfont");
+  }
+});

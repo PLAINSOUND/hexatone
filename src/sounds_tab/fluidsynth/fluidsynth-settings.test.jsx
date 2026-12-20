@@ -35,6 +35,7 @@ import { useLayoutEffect, useState } from "preact/hooks";
 import { useSoundSession } from "../../shared/audio/use-sound-session.js";
 import { applyMixerParameter } from "../../shared/audio/sound-mixer.js";
 import { createSoundRecall } from "../../shared/audio/sound-recall.js";
+import UserSounds from "../user-sounds.jsx";
 import FluidSynthSettingsView from "./fluidsynth-settings.jsx";
 import { fluidSynthDeclined, setFluidSynthDeclined, ACTIVE_SOUND_KEY, SOUND_RESTORE_KEY } from "../../shared/persistence/io-reload-policy.js";
 import { captureUserSound, BUILTIN_USER_SOUNDS, saveUserSounds } from "../../shared/persistence/user-sounds.js";
@@ -74,6 +75,36 @@ async function chooseCurrent(name) {
 }
 
 describe("FluidSynth settings", () => {
+  it("clears the dirty star after loading Default's full bank and still detects a program edit", async () => {
+    const sound = BUILTIN_USER_SOUNDS.find(item => item.name === "Default");
+    const name = "PlainsoundOrgan16.sf2";
+    workingSoundfontKeys.mockResolvedValue([hostedUrl(name)]);
+    const engine = fluidsynthMock.engine = {
+      soundfontSource: { name: "Other.sf2" }, soundfontId: 1, reverb: 65,
+      selectedPreset: { bank: 0, program: 9 },
+      setReverb(value) { this.reverb = value; },
+    };
+    const presets = [{ bank: 0, program: 1 }, { bank: 0, program: 3 }];
+    fluidsynthMock.load.mockImplementation(async source => {
+      Object.assign(engine, { soundfontSource: source, selectedPreset: presets[0], presets });
+      fluidsynthMock.listeners.forEach(listener => listener(engine, "bank-selected"));
+      return { presets, selectedPreset: presets[0] };
+    });
+    const changes = new EventTarget();
+    render(<>
+      <UserSounds settings={sound.settings} onApply={vi.fn()} workingSoundChanges={changes} />
+      <FluidSynthSettings settings={sound.settings} onChange={vi.fn()}
+        onWorkingChange={() => changes.dispatchEvent(new Event("change"))} />
+    </>);
+    expect(screen.getByLabelText("Sound name").value).toBe("Default *");
+    await chooseCurrent(name);
+    await vi.waitFor(() => expect(screen.getByLabelText("Sound name").value).toBe("Default"));
+    expect(engine.reverb).toBe(sound.soundfont.reverb);
+    engine.selectedPreset = presets[1];
+    changes.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(screen.getByLabelText("Sound name").value).toBe("Default *"));
+  });
+
   it.each(["Download to Hexatone", "local file"])("selects Default's newly resident bank and program after %s", async action => {
     const name = "PlainsoundOrganGedackt.sf2";
     const engine = { soundfontCache: { keys: [], preparedKeys: [] } };
