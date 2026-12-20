@@ -2241,6 +2241,19 @@ describe("App workspace tabs", () => {
     }
   });
 
+  it("leaves Space available after opening and closing the sidebar by pointer", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const { container } = render(<App />);
+    const toggle = container.querySelector("#sidebar-button");
+    const user = userEvent.setup();
+    await user.click(toggle);
+    expect(document.activeElement).not.toBe(toggle);
+    // Simulate a touch browser that focuses the button before click.
+    toggle.focus();
+    fireEvent.click(toggle, { detail: 1 });
+    expect(document.activeElement).not.toBe(toggle);
+  });
+
   it("resizes and redraws the keyboard after toggling the sidebar", async () => {
     vi.useFakeTimers();
     const { container } = render(<App />);

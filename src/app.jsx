@@ -6278,15 +6278,19 @@ const App = () => {
       )}
       <button
         id="sidebar-button"
-        onKeyDown={e => { if (e.code === "Space") e.preventDefault(); }}
-        onKeyUp={e => { if (e.code === "Space") e.preventDefault(); }}
+        onMouseDown={e => {
+          // Keep canvas focus, but allow a sidebar editor to blur and commit.
+          if (!sidebarRef.current?.contains(document.activeElement)) e.preventDefault();
+        }}
         className={[
           latch ? "latch-active" : "",
           landscapeSafeSide !== "none" ? `landscape-safe-${landscapeSafeSide}` : "",
         ]
           .filter(Boolean)
           .join(" ")}
-        onClick={() => {
+        onClick={e => {
+          // Touch and clicks from an editor can still focus the toggle.
+          if (e.detail > 0) e.currentTarget.blur();
           primeAudioFromUserInteraction();
           setActive((s) => !s);
         }}
