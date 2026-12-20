@@ -11,12 +11,12 @@ import { normalizeDecimalInput } from "../shared/ui/text-entry.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import SequenceLibrary from "./library/sequence-library.jsx";
 import { createTransportCommands } from "./transport/transport-commands.js";
-import SequenceControls from "./editor/sequence-controls.jsx";
+import SequenceControls, { SequenceMarkerControls } from "./editor/sequence-controls.jsx";
 import SnapshotSequenceItem from "./snapshot-sequence-item.jsx";
 import BarRow from "./editor/bar-row.jsx";
 import TempoRow from "./editor/tempo-row.jsx";
 import RepeatRow from "./editor/repeat-row.jsx";
-import { buildSnapshotCopyBlock, resolveSnapshotCopyRange, shouldCreateInsertionBars } from "./snapshot-workspace-runtime.js";
+import { buildSnapshotCopyBlock, MAX_EMPTY_SNAPSHOTS_PER_APPEND, resolveSnapshotCopyRange, shouldCreateInsertionBars } from "./snapshot-workspace-runtime.js";
 import { absolutePositionToBarBeat } from "./transport/transport.js";
 import {
   barDisplayBucket,
@@ -228,10 +228,6 @@ const Sequencer = ({
 
   // Local state is presentation or draft state only. Committed snapshots and
   // structural markers flow back through the App-owned mutation callbacks.
-  // Editing disclosure does not alter the always-open sequence rows.
-  const [editControlsExpanded, setEditControlsExpanded] = useState(
-    () => sessionStorage.getItem("hexatone_sequencer_edit_play_expanded") === "true",
-  );
   const [copyInsertCollapsed, setCopyInsertCollapsed] = useState(
     () => sessionStorage.getItem("hexatone_sequencer_copy_insert_collapsed") !== "false",
   );
@@ -256,6 +252,10 @@ const Sequencer = ({
   const [newBarDenominator, setNewBarDenominator] = useState("4");
   const [newBarPositionIsSuggested, setNewBarPositionIsSuggested] = useState(true);
   const [newBarMeterIsSuggested, setNewBarMeterIsSuggested] = useState(true);
+  const [emptyCountDraft, setEmptyCountDraft] = useState("1");
+  const emptyCount = Number(emptyCountDraft);
+  const validEmptyCount = Number.isInteger(emptyCount) && emptyCount >= 1 &&
+    emptyCount <= MAX_EMPTY_SNAPSHOTS_PER_APPEND;
   const [confirmClearSnapshots, setConfirmClearSnapshots] = useState(false);
   const [confirmDisableSnap, setConfirmDisableSnap] = useState(false);
   const requestDisableSnap = useCallback(() => setConfirmDisableSnap(true), []);
@@ -1471,20 +1471,31 @@ const Sequencer = ({
     cancelPendingStartAnchor: cancelVirtualSequenceAnchor,
     releaseStartAnchorLayout: releaseVirtualSequenceAnchor,
   } = sequenceVirtualization;
-  const redirectPlaybackSelectWheel = useCallback(
+  const handleTransportWheel = useCallback(
     (event) => {
       const deltaY = Number(event.deltaY) || 0;
-      if (Math.abs(deltaY) < Math.abs(Number(event.deltaX) || 0)) return;
-      if (event.cancelable) event.preventDefault();
-      event.currentTarget.blur();
-      cancelVirtualSequenceAnchor();
+      if (!deltaY || event.ctrlKey || event.defaultPrevented ||
+          Math.abs(deltaY) < Math.abs(Number(event.deltaX) || 0)) return;
+      if (event.target instanceof HTMLSelectElement) event.target.blur();
+      // PLAY FROM always scrolls the sidebar so settings remain reachable
+      // without changing the event list position.
+      if (event.target.closest(".sequencer-playback-row--manual")) return;
       const panel = scrollPanelRef.current;
-      if (!(panel instanceof HTMLElement) || deltaY === 0) return;
+      if (!workspaceVisible || controllerOnly || !(panel instanceof HTMLElement)) return;
+
+      // The sticky transport is a sibling of the list. At either edge leave
+      // the wheel to the sidebar so the settings and first row stay reachable.
+      const top = panel.scrollTop;
+      const limit = panel.scrollHeight - panel.clientHeight;
+      if (limit <= 0 || (deltaY < 0 ? top <= 0 : top >= limit)) return;
+      if (event.cancelable) event.preventDefault();
+      cancelNavigationAutoscroll();
+      cancelVirtualSequenceAnchor();
       const multiplier =
         event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? panel.clientHeight : 1;
-      panel.scrollTop += deltaY * multiplier;
+      panel.scrollTop = Math.max(0, Math.min(limit, top + deltaY * multiplier));
     },
-    [cancelVirtualSequenceAnchor, scrollPanelRef],
+    [cancelNavigationAutoscroll, cancelVirtualSequenceAnchor, controllerOnly, scrollPanelRef, workspaceVisible],
   );
   const materializeVirtualViewport = useCallback(
     (firstIndex, lastIndex = firstIndex) => {
@@ -2341,13 +2352,6 @@ const Sequencer = ({
     },
     [onSelectSnapshot, snapshots],
   );
-
-  const toggleEditPlayLayout = useCallback(() => {
-    setEditControlsExpanded((value) => {
-      sessionStorage.setItem("hexatone_sequencer_edit_play_expanded", !value);
-      return !value;
-    });
-  }, []);
 
   const handleSnapshotRowClick = selectSnapshotForEditing;
 
@@ -3326,9 +3330,24 @@ const Sequencer = ({
           <button type="button" class="preset-action-btn" onClick={onTakeSnapshot}>
             Capture
           </button>
-          <button type="button" class="preset-action-btn" onClick={onAddEmptySnapshot}>
-            Append Empty Snapshot
-          </button>
+          <span class="sequencer-number-control">
+            <button type="button" class="preset-action-btn settings-form__inline-button--nowrap" disabled={!validEmptyCount}
+              onClick={() => onAddEmptySnapshot?.(emptyCount)}>
+              Append Empty Snapshot(s)
+            </button>
+            <input
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max={MAX_EMPTY_SNAPSHOTS_PER_APPEND}
+              aria-label="Number of empty snapshots"
+              class={emptyCount === 1 ? "sequencer-bars-add__position--hint" : ""}
+              value={emptyCountDraft}
+              {...buildAutoSelectInputProps()}
+              onInput={e => setEmptyCountDraft(e.currentTarget.value)}
+              onBlur={() => setEmptyCountDraft(validEmptyCount ? String(emptyCount) : "1")}
+            />
+          </span>
           {snapshots.length > 0 && (
             <span class="preset-actions__clear-slot">
               {confirmClearSnapshots ? (
@@ -3366,7 +3385,7 @@ const Sequencer = ({
         </div>
       </fieldset>
 
-      <fieldset>
+      <fieldset class="sequencer-copy-block">
         <legend>
           <b>Copy & Insert</b>
           <button
@@ -3389,7 +3408,7 @@ const Sequencer = ({
         <div class="settings-form__action-row settings-form__action-row--top sequencer-copy-block__range-row">
           <span class="sequencer-copy-block__range-label">Select Snapshot Range</span>
           <span class="sequencer-copy-block__range-controls">
-            <label class="sequencer-copy-block__range-item sequencer-copy-block__range-item--start">
+            <label class="sequencer-number-control sequencer-copy-block__range-item--start">
               <span class="sequencer-copy-block__range-item-label">Start</span>
               <input
                 type="number"
@@ -3403,7 +3422,7 @@ const Sequencer = ({
                 onBlur={(e) => commitCopyRangeEndpoint(e.currentTarget.value, setCopyRangeStart)}
               />
             </label>
-            <label class="sequencer-copy-block__range-item sequencer-copy-block__range-item--end">
+            <label class="sequencer-number-control sequencer-copy-block__range-item--end">
               <span class="sequencer-copy-block__range-item-label">End</span>
               <input
                 type="number"
@@ -3537,7 +3556,7 @@ const Sequencer = ({
         <div class="settings-form__action-row settings-form__action-row--top sequencer-copy-block__insert-row">
           <span class="sequencer-copy-block__insert-label">Insert at</span>
           <span class="sequencer-copy-block__insert-controls">
-            <label class="sequencer-copy-block__range-item">
+            <label class="sequencer-number-control">
               <span class="sequencer-copy-block__range-item-label">Position</span>
               <input
                 type="number"
@@ -3553,7 +3572,7 @@ const Sequencer = ({
                 }}
               />
             </label>
-            <label class="sequencer-copy-block__range-item">
+            <label class="sequencer-number-control">
               <span class="sequencer-copy-block__range-item-label">Bar</span>
               <input
                 type={insertIsInsideBar ? "text" : "number"}
@@ -3607,58 +3626,43 @@ const Sequencer = ({
             </button>
           </div>
         </div>
+        {!copyInsertCollapsed && (
+          <SequenceMarkerControls
+            newTempoPosition={newTempoPosition}
+            setNewTempoPosition={updateNewTempoPosition}
+            newTempoBpm={newTempoBpm}
+            newTempoBpmIsSuggested={newTempoBpmIsSuggested}
+            setNewTempoBpm={updateNewTempoBpm}
+            newTempoBeatNumerator={newTempoBeatNumerator}
+            newTempoBeatDenominator={newTempoBeatDenominator}
+            newTempoBeatFractionIsSuggested={newTempoBeatFractionIsSuggested}
+            updateNewTempoBeatFractionField={updateNewTempoBeatFractionField}
+            addTempoAtRequestedPosition={addTempoAtRequestedPosition}
+            addTempoTransitionAtRequestedPosition={addTempoTransitionAtRequestedPosition}
+            newBarPosition={newBarPosition}
+            newBarPositionIsSuggested={newBarPositionIsSuggested}
+            setNewBarPosition={updateNewBarPosition}
+            addBarAtRequestedPosition={addBarAtRequestedPosition}
+            newBarNumerator={newBarNumerator}
+            newBarDenominator={newBarDenominator}
+            newBarMeterIsSuggested={newBarMeterIsSuggested}
+            updateNewBarMeterField={updateNewBarMeterField}
+            sequenceAutoCreateBars={sequenceAutoCreateBars}
+            onSequenceAutoCreateBarsChange={onSequenceAutoCreateBarsChange}
+            onAddBarsBeforeSnapshots={onAddBarsBeforeSnapshots}
+            newRepeatPosition={newRepeatPosition}
+            setNewRepeatPosition={setNewRepeatPosition}
+            onAddRepeatMarker={addRepeatAtRequestedPosition}
+          />
+        )}
       </fieldset>
 
       <fieldset>
-        <legend>
-          <b>Edit & Play</b>
-          <button
-            type="button"
-            class="section-collapse-toggle"
-            aria-label={editControlsExpanded ? "Hide Edit & Play settings" : "Show Edit & Play settings"}
-            aria-expanded={editControlsExpanded}
-            title={editControlsExpanded ? "Toggle to hide Edit & Play settings" : "Toggle to show Edit & Play settings"}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleEditPlayLayout();
-            }}
-          >
-            <span
-              class={`disclosure-toggle-glyph disclosure-toggle-glyph--${editControlsExpanded ? "expanded" : "collapsed"}`}
-              aria-hidden="true"
-            />
-          </button>
-        </legend>
+        <legend><b>Edit & Play</b></legend>
 
         <SequenceControls commands={commands}
           onRefreshTransportReadout={refreshManualReadout}
           transportTarget={transportTarget}
-          editControlsExpanded={editControlsExpanded}
-          newTempoPosition={newTempoPosition}
-          setNewTempoPosition={updateNewTempoPosition}
-          newTempoBpm={newTempoBpm}
-          newTempoBpmIsSuggested={newTempoBpmIsSuggested}
-          setNewTempoBpm={updateNewTempoBpm}
-          newTempoBeatNumerator={newTempoBeatNumerator}
-          newTempoBeatDenominator={newTempoBeatDenominator}
-          newTempoBeatFractionIsSuggested={newTempoBeatFractionIsSuggested}
-          updateNewTempoBeatFractionField={updateNewTempoBeatFractionField}
-          addTempoAtRequestedPosition={addTempoAtRequestedPosition}
-          addTempoTransitionAtRequestedPosition={addTempoTransitionAtRequestedPosition}
-          newBarPosition={newBarPosition}
-          newBarPositionIsSuggested={newBarPositionIsSuggested}
-          setNewBarPosition={updateNewBarPosition}
-          addBarAtRequestedPosition={addBarAtRequestedPosition}
-          newBarNumerator={newBarNumerator}
-          newBarDenominator={newBarDenominator}
-          newBarMeterIsSuggested={newBarMeterIsSuggested}
-          updateNewBarMeterField={updateNewBarMeterField}
-          sequenceAutoCreateBars={sequenceAutoCreateBars}
-          onSequenceAutoCreateBarsChange={onSequenceAutoCreateBarsChange}
-          onAddBarsBeforeSnapshots={onAddBarsBeforeSnapshots}
-          newRepeatPosition={newRepeatPosition}
-          setNewRepeatPosition={setNewRepeatPosition}
-          onAddRepeatMarker={addRepeatAtRequestedPosition}
           snapshotLabelMode={snapshotLabelMode}
           onSetSnapshotLabelMode={onSetSnapshotLabelMode}
           manualArpeggiation={normalizedManualArpeggiation}
@@ -3698,7 +3702,7 @@ const Sequencer = ({
           impliedPendingCueIndex={impliedPendingCueIndex}
           timedTransportUiState={timedTransportUiState}
           getTimedTransportDisplay={getTimedTransportDisplay}
-          onPlaybackSelectWheel={redirectPlaybackSelectWheel}
+          onTransportWheel={handleTransportWheel}
           terminalSequenceTarget={terminalSequenceTarget}
         />
 

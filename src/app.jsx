@@ -1620,10 +1620,11 @@ const App = () => {
   }, [manualPlayingSnapshotIds, playingSnapshotId, selectedSnapshotMarker, sequencePlayhead.stepIndex, snapshotPaletteCollapsed, snapshots, workspaceTab]);
 
   const appendSequenceSnapshot = useCallback(
-    (notes = []) => {
+    (notes = [], count = 1) => {
       const snapshotCountBefore = snapshotsRef.current.length;
       const nextSnapshotId = snapshotIdRef.current + 1;
       const result = appendSnapshotToWorkspace({
+        count,
         snapshots: snapshotsRef.current,
         notes,
         snapshotLabelMode,
@@ -1723,7 +1724,7 @@ const App = () => {
     }
   }, [appendSequenceSnapshot, selectedSnapshotId, workspaceTab]);
 
-  const onAddEmptySnapshot = useCallback(() => {
+  const onAddEmptySnapshot = useCallback((count) => {
     appendPersistedSequencerCrashDiagnostic({
       type: "snapshot-capture-requested",
       detail: "Requested empty snapshot append",
@@ -1736,7 +1737,7 @@ const App = () => {
         workspaceTab,
       },
     });
-    appendSequenceSnapshot([]);
+    appendSequenceSnapshot([], count);
   }, [appendSequenceSnapshot, selectedSnapshotId, workspaceTab]);
 
   const onLoadSequence = useCallback(

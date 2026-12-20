@@ -108,9 +108,8 @@ Consult it alongside B12–B16 before changing backend lifecycle behaviour.
 
 ## Transport transitions (B05–B08)
 
-Sequence note rows stay open regardless of the Edit & Play or Copy & Insert
-disclosure preferences. These toggles hide controls only and do not reanchor
-the viewport. Virtualization still bounds mounted rows; newly mounted rows
+Edit & Play and the sequence note rows stay open. The Copy & Insert toggle
+shows or hides range edits and marker controls without moving the viewport. Virtualization still bounds mounted rows; newly mounted rows
 receive highlights in a layout effect before paint, not on another animation
 frame. Audio dispatch must not synchronously render the editor.
 The pre-cleanup implementation is preserved in the

@@ -20,6 +20,19 @@ import {
 } from "./snapshot-workspace-runtime.js";
 
 describe("snapshot workspace runtime", () => {
+  it("appends empty snapshots together, preserving existing bars and selecting the last rest", () => {
+    const result = appendSnapshotToWorkspace({
+      count: 3, nextSnapshotId: 7, nextBarId: 4,
+      sequenceBars: [{ id: 4, position: 1, numerator: 3, denominator: 8 }],
+    });
+    expect(result.snapshots.map(s => s.id)).toEqual([7, 8, 9]);
+    expect(result.snapshots[0].notes).not.toBe(result.snapshots[1].notes);
+    expect(result.bars.map(b => b.position)).toEqual([1, 2, 3]);
+    expect(result.ids).toEqual({ snapshotId: 9, barId: 6 });
+    expect(result.selectedSnapshotId).toBe(9);
+    expect(appendSnapshotToWorkspace({ count: 3, sequenceAutoCreateBars: false }).bars).toEqual([]);
+  });
+
   it("appends a snapshot and auto-creates a matching bar when needed", () => {
     const result = appendSnapshotToWorkspace({
       snapshots: [{ id: 1, length: 1, description: "a", descriptionManual: false, notes: [] }],

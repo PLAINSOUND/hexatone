@@ -315,7 +315,7 @@ The small retuning control beside scale entries and the reference frequency lets
 
 The sequencer offers three connected ways to play: snapshots play captured note collections, cues trigger events grouped by position, and timed playback follows the full timeline of notes, bars, tempi, and repeats. The concepts are explained under [Sequencing](#manual-sequencing).
 
-- load a built-in sequence such as “FALL”, scroll down to `Edit & Play`, and open its toggle
+- load a built-in sequence such as “FALL”, scroll down to `Edit & Play`
 - the sequence starts at position 1.000000 with several events:
   - repeat start (removable)
   - tempo 1/4 = 58 bpm
@@ -356,7 +356,7 @@ Choosing another saved sequence while the workspace has unsaved changes asks onc
 
 ### Snapshots
 
-- `Capture`, `Append Empty Snapshot`, and `Clear All`
+- `Capture`, `Append Empty Snapshot(s)` (enter the number of rests beside the button), and `Clear All`
 - an empty snapshot serves as a bar rest, a structural position, or a timed sustain
 - each snapshot in the event list has a `chord`/`arp` box that sets where arpeggiation applies when `Snapshot Arpeggiation` (in Edit & Play) is set to `Per Snapshot`
 
@@ -374,9 +374,7 @@ Choosing another saved sequence while the workspace has unsaved changes asks onc
 - `Copy Selection` stores the checked items. Changing Bars, Repeats or Tempi updates the original copy and its counts immediately
 - copy, then insert at a bar or snapshot position; later events move accordingly, and the inserted range is selected for further edits
 
-### Edit & Play
-
-The editing controls are behind the section’s toggle.
+Expand `Copy & Insert` to add tempo, bar and repeat markers.
 
 `Choose Tempo Position` inserts a tempo marker; click its label to make it a gradual `target` transition from the previous tempo marker.
 
@@ -384,7 +382,9 @@ The editing controls are behind the section’s toggle.
 
 `Choose Repeat Position` inserts a repeat start or end at any position. A new end repeat adds a start at the beginning of the sequence or at the previous end repeat. If a start is deleted later, an earlier one is used.
 
-`Snapshot Labels` can be `Note Names`, `Frequencies (Hz)`, `MIDIcents`, `Chord Intervals from Lowest Note (¢)`, `Chord Proportions`, or `Odd Partial Proportions`. Each snapshot’s label can be customised; the reset button restores the generated label.
+### Edit & Play
+
+`Names` can be `Note Names`, `Frequencies (Hz)`, `MIDIcents`, `Chord Intervals from Lowest Note (¢)`, `Chord Proportions`, or `Odd Partial Proportions`. Each snapshot’s label can be customised; the reset button restores the generated label.
 
 `Snapshot Arpeggiation` applies only to manual stepping by snapshot. It spreads note-ons and note-offs over the `Initial Spread` time, shaped by `Spread Variation` and `Timing Variation`; timing variation sets how strongly the notes’ positions from timed playback shape the arpeggio. Notes at the same position are arpeggiated upward, although the event list shows the highest note first, as in staff notation. `Decay` is immediate, timed up to 10 s, or sustained; it begins when a new snapshot is triggered and can vary with `Decay Variation`, so the arpeggios of successive snapshots may overlap.
 

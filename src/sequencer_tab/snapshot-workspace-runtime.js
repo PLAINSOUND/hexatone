@@ -746,7 +746,10 @@ export function deleteSnapshotRangeFromWorkspace({
   };
 }
 
+export const MAX_EMPTY_SNAPSHOTS_PER_APPEND = 999;
+
 export function appendSnapshotToWorkspace({
+  count = 1,
   snapshots = [],
   notes = [],
   snapshotLabelMode = "proportion",
@@ -759,35 +762,35 @@ export function appendSnapshotToWorkspace({
   const snapshotNotes = (Array.isArray(notes) ? notes : []).map((note) =>
     pitchFrame ? captureSequenceNoteHejiName(note, pitchFrame) : note,
   );
-  const snapshot = {
-    id: nextSnapshotId,
-    length: 1,
-    description: buildSnapshotDescription(snapshotNotes, snapshotLabelMode),
-    descriptionManual: false,
-    manualTrigger: normalizeManualSnapshotTrigger(),
-    notes: snapshotNotes,
-    ...(pitchFrame ? { pitchFrameId: pitchFrame.id, pitchFrame } : {}),
-  };
-  const nextSnapshots = [...(snapshots ?? []), snapshot];
-  let bars = sequenceBars ?? [];
+  const amount = !snapshotNotes.length && Number.isInteger(count) &&
+    count > 0 && count <= MAX_EMPTY_SNAPSHOTS_PER_APPEND ? count : 1;
+  const nextSnapshots = [...(snapshots ?? [])];
+  const existingBars = sequenceBars ?? [];
+  const addedBars = [];
   let barId = nextBarId;
-
-  if (sequenceAutoCreateBars) {
-    const nextPosition = nextSnapshots.length;
-    if (!bars.some((bar) => Math.abs(Number(bar.position) - nextPosition) < 1e-9)) {
-      barId += 1;
-      bars = [...bars, { id: barId, position: nextPosition, numerator: 4, denominator: 4 }];
+  const description = buildSnapshotDescription(snapshotNotes, snapshotLabelMode);
+  for (let i = 0; i < amount; i++) {
+    nextSnapshots.push({
+      id: nextSnapshotId + i,
+      length: 1,
+      description,
+      descriptionManual: false,
+      manualTrigger: normalizeManualSnapshotTrigger(),
+      notes: i === 0 ? snapshotNotes : [],
+      ...(pitchFrame ? { pitchFrameId: pitchFrame.id, pitchFrame } : {}),
+    });
+    const position = nextSnapshots.length;
+    if (sequenceAutoCreateBars && !existingBars.some(bar => Math.abs(Number(bar.position) - position) < 1e-9)) {
+      addedBars.push({ id: ++barId, position, numerator: 4, denominator: 4 });
     }
   }
 
+  const snapshotId = nextSnapshotId + amount - 1;
   return {
     snapshots: nextSnapshots,
-    bars,
-    ids: {
-      snapshotId: nextSnapshotId,
-      barId,
-    },
-    selectedSnapshotId: nextSnapshotId,
+    bars: addedBars.length ? [...existingBars, ...addedBars] : existingBars,
+    ids: { snapshotId, barId },
+    selectedSnapshotId: snapshotId,
     selectedSnapshotMarker: null,
   };
 }

@@ -11,6 +11,9 @@ export function replaceAndSelectInputValue(event, nextValue) {
 export function buildSelectAllOnFirstPointerDown({ stop = false } = {}) {
   return (event) => {
     if (stop) event.stopPropagation();
+    // A touch may be the beginning of a scroll. Let a completed tap focus
+    // the field natively so a swipe cannot summon the software keyboard.
+    if (event.pointerType === "touch") return;
     if (event.currentTarget.ownerDocument?.activeElement === event.currentTarget) return;
     event.preventDefault();
     event.currentTarget.focus();

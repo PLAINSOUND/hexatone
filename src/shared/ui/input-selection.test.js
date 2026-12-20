@@ -37,6 +37,29 @@ describe("buildAutoSelectInputProps", () => {
     input.remove();
   });
 
+  it("waits for native focus on touch so a swipe can start over an editor", () => {
+    const input = document.createElement("input");
+    input.value = "12345";
+    document.body.append(input);
+    const props = buildAutoSelectInputProps({ stop: true });
+    const event = {
+      currentTarget: input, pointerType: "touch",
+      preventDefault: vi.fn(), stopPropagation: vi.fn(),
+    };
+    try {
+      props.onPointerDown(event);
+      expect(event.stopPropagation).toHaveBeenCalledOnce();
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(input);
+      input.addEventListener("focus", props.onFocus);
+      input.focus();
+      expect(input.selectionStart).toBe(0);
+      expect(input.selectionEnd).toBe(5);
+    } finally {
+      input.remove();
+    }
+  });
+
   it("allows caret placement after the field is already focused", () => {
     const input = document.createElement("input");
     document.body.append(input);

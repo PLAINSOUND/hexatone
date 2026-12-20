@@ -1875,7 +1875,6 @@ describe("App workspace tabs", () => {
   });
 
   it.each(["next sequence step", "next sequence marker"])("replays an edited sounding note after %s with the resolved HEJI pitch", async (trigger) => {
-    sessionStorage.setItem("hexatone_sequencer_edit_play_expanded", "true");
     window.matchMedia = vi.fn().mockReturnValue({
       matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     });
@@ -1960,7 +1959,6 @@ describe("App workspace tabs", () => {
   );
 
   it("keeps a restored invalid HEJI edit clean after Enter followed by blur", async () => {
-    sessionStorage.setItem("hexatone_sequencer_edit_play_expanded", "true");
     window.matchMedia = vi.fn().mockReturnValue({
       matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     });

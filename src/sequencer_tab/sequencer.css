@@ -944,7 +944,7 @@
   gap: 0.35em;
 }
 
-.sequencer-copy-block__range-item {
+.sequencer-number-control {
   display: inline-flex;
   flex-direction: row;
   align-items: baseline;
@@ -962,8 +962,7 @@
   line-height: 1.5em;
 }
 
-.sequencer-copy-block__range-row input,
-.sequencer-copy-block__insert-row input {
+.sequencer-number-control > input {
   width: 5.5em;
   height: 1.65em;
   box-sizing: border-box;
@@ -1050,7 +1049,15 @@
   margin-right: 1em;
 }
 
-/* Copy & Insert rows are 0.25em apart, as in the library panels. */
+/* Keep stacked actions and marker controls equally spaced, including
+   the Auto-Create Bars label, which otherwise inherits sidebar margins. */
+#sidebar .sequencer-copy-block > .sequencer-option-row,
+.sequencer-copy-block__articulation-row,
+.sequencer-copy-block__range-final-actions,
+.sequencer-copy-block__insert-actions {
+  margin-block: 6px 0;
+}
+
 .sequencer-copy-block__summary,
 .sequencer-copy-block__status {
   margin: 0.25em 0 0;
@@ -1140,7 +1147,6 @@
   justify-content: space-between;
   gap: 0.55em;
   width: 100%;
-  margin-top: 6px; /* stacked button rows sit 6 px apart */
 }
 
 .sequencer-copy-block__range-label,
@@ -1163,7 +1169,6 @@
   justify-content: space-between;
   gap: 0.55em;
   width: 100%;
-  margin-top: 6px; /* stacked button rows sit 6 px apart */
 }
 
 .sequencer-copy-block__delete-range-btn {
@@ -1182,7 +1187,6 @@
   justify-content: flex-end;
   gap: 0.25em 0.55em;
   width: 100%;
-  margin-top: 0.25em;
 }
 
 .sequencer-copy-block__insert-actions .preset-actions {

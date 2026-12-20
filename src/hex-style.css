@@ -384,12 +384,29 @@ label.dsf-pressure-off {
 /* ── 5. Master output bar: Mute, Master Volume, dB ───────── */
 /* → shared/ui/master-output-bar.jsx */
 
-/* Desktop: spans OCT to MOD (OCT starts at 50% - 13rem), 8 px above them. */
-#master-output-bar {
+/* The buttons size the columns. The volume bar spans their exact width. */
+#main-bottom-controls {
   position: fixed;
-  bottom: 3.75rem;
-  left: calc(50% - 13rem);
-  width: 24rem;
+  inset-inline: 0;
+  bottom: 1.2em;
+  width: max-content;
+  margin-inline: auto;
+  z-index: 11;
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  align-items: center;
+  gap: 0.6em 1em;
+  font-size: 0.85em;
+  pointer-events: none;
+}
+
+#main-bottom-controls > * {
+  pointer-events: auto;
+}
+
+#master-output-bar {
+  grid-column: 1 / -1;
+  contain: inline-size;
   box-sizing: border-box;
   z-index: 11;
   display: flex;
@@ -399,7 +416,6 @@ label.dsf-pressure-off {
   border-radius: var(--btn-radius-pill);
   background-color: var(--color-bg-btn);
   border: 1px solid var(--color-border);
-  font-size: 0.85em;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -464,32 +480,10 @@ label.dsf-pressure-off {
   white-space: nowrap;
 }
 
-/* Phone landscape: the islands use a 0.95em font, so OCT starts at
-   50% - 12.35rem and MOD ends near 50% + 9.75rem. */
-@media (max-height: 500px) and (orientation: landscape) {
-  #master-output-bar {
-    left: calc(50% - 12.35rem);
-    width: 22.1rem;
-  }
-}
-
-/* Phone portrait: a full-width first row of the bottom controls grid. */
-@media (max-width: 600px) and (orientation: portrait) {
-  #master-output-bar {
-    position: static;
-    grid-column: 1 / -1;
-    width: auto;
-    font-size: 0.8em;
-  }
-}
-
 /* ── 5a. Octave island ────────────────────────────────────── */
 /* → app.jsx */
 
 #octave-island {
-  position: fixed;
-  bottom: 1.2em;
-  left: calc(50% - 13em);
   z-index: 11;
   display: flex;
   align-items: center;
@@ -507,8 +501,8 @@ label.dsf-pressure-off {
   background: none;
   border: none;
   color: var(--bound-control-color, var(--color-accent));
-  font-size: 0.85em;
-  padding: 0.45em 0.75em;
+  font-size: inherit;
+  padding: 0.45em 0.68em;
   font-family: inherit;
   line-height: 1;
   transition: var(--btn-transition);
@@ -531,7 +525,6 @@ label.dsf-pressure-off {
 
 .octave-display {
   color: var(--bound-control-color, var(--color-accent));
-  font-size: 0.95em;
   font-family: inherit;
   font-weight: bold;
   letter-spacing: 0.04em;
@@ -543,40 +536,20 @@ label.dsf-pressure-off {
   pointer-events: none;
 }
 
-/* Phone portrait: all three bottom islands collapse into one centred flex row */
+/* Portrait includes PANIC in the row under the volume bar. */
 @media (max-width: 600px) and (orientation: portrait) {
   #main-bottom-controls {
-    position: fixed;
-    bottom: 1.2em;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 11;
-    display: grid;
+    font-size: 0.8em;
     grid-template-columns: repeat(4, max-content);
-    align-items: center;
     gap: 0.5em 0.6em;
-  }
-
-  #main-bottom-controls #octave-island,
-  #main-bottom-controls #sustain-island,
-  #main-bottom-controls #modulation-island,
-  #main-bottom-controls #panic-button {
-    position: static !important;
-    bottom: auto !important;
-    left: auto !important;
-    right: auto !important;
-    transform: none !important;
-    margin: 0 !important;
   }
 
   #main-bottom-controls #sustain-island {
     padding: 0.38em 1.05em !important;
-    font-size: 0.8em !important;
   }
 
   #main-bottom-controls #modulation-island {
     padding: 0.38em 1.05em !important;
-    font-size: 0.8em !important;
     display: inline-flex !important;
     flex-direction: column !important;
     align-items: center !important;
@@ -584,12 +557,12 @@ label.dsf-pressure-off {
   }
 
   #main-bottom-controls #panic-button {
+    position: static;
     padding: 0.38em 0.9em !important;
-    font-size: 0.8em !important;
   }
 
-  #main-bottom-controls #octave-island {
-    font-size: 0.8em !important;
+  .octave-btn {
+    padding-inline: 0.75em;
   }
 
   #main-bottom-controls #modulation-island .modulation-route {
@@ -611,33 +584,13 @@ label.dsf-pressure-off {
 
 /* Phone landscape: keep panic button clear of right edge */
 @media (max-height: 500px) and (orientation: landscape) {
-  #main-bottom-controls #sustain-island {
-    padding: 0.32em 0.92em !important;
-    font-size: 0.95em !important;
-  }
-
+  #main-bottom-controls #sustain-island,
   #main-bottom-controls #modulation-island {
-    padding: 0.32em 0.92em !important;
-    font-size: 0.95em !important;
+    padding: 0.32em 0.9em !important;
   }
 
   #main-bottom-controls #panic-button {
     padding: 0.32em 0.78em !important;
-    font-size: 0.95em !important;
-  }
-
-  #main-bottom-controls #octave-island {
-    font-size: 0.95em !important;
-  }
-
-  #sustain-island {
-    left: 50%;
-    transform: translateX(-50%);
-  }
-
-  #modulation-island {
-    left: calc(50% + 5.8em);
-    transform: none;
   }
 
   #panic-button {
@@ -652,15 +605,13 @@ label.dsf-pressure-off {
 
 #sustain-island,
 #modulation-island {
-  position: fixed;
-  bottom: 1.2em;
   z-index: 11;
-  padding: 0.45em 1.6em;
+  padding: 0.45em 1.4em;
   border-radius: var(--btn-radius-pill);
   background-color: var(--color-bg-btn);
   border: 1px solid var(--color-border);
   color: var(--bound-control-color, var(--color-accent));
-  font-size: 0.95em;
+  font-size: inherit;
   font-family: inherit;
   letter-spacing: 0.04em;
   -webkit-touch-callout: none;
@@ -672,14 +623,7 @@ label.dsf-pressure-off {
     color 0.15s ease;
 }
 
-#sustain-island {
-  left: 50%;
-  transform: translateX(-50%);
-}
-
 #modulation-island {
-  left: calc(50% + 6.2em);
-  transform: none;
   display: inline-flex;
   align-items: baseline;
   gap: 0.55em;
@@ -1646,7 +1590,7 @@ label.dsf-pressure-off {
   background-color: var(--color-bg-btn);
   border: 1px solid var(--color-border);
   color: var(--bound-control-color, var(--color-accent));
-  font-size: 0.95em;
+  font-size: inherit;
   font-family: inherit;
   letter-spacing: 0.04em;
   -webkit-touch-callout: none;

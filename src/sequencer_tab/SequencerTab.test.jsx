@@ -176,7 +176,7 @@ describe("Sequencer", () => {
   });
 
   it("keeps notes open and highlights timed playback with editing controls closed", async () => {
-    sessionStorage.removeItem("hexatone_sequencer_edit_play_expanded");
+    sessionStorage.removeItem("hexatone_sequencer_copy_insert_collapsed");
     render(<Sequencer
       snapshots={[{ id: 10, length: 2, notes: [{ id: "a", midicents: 69, start: 0, end: 2 }] }]}
       bars={[]} tempi={[]} repeats={[]}
@@ -191,16 +191,22 @@ describe("Sequencer", () => {
     });
     fireEvent.click(screen.getByLabelText("pause timed transport"));
   });
-  it("defaults to closed editing controls and hides Selected Range until Copy & Insert is expanded", () => {
-    sessionStorage.removeItem("hexatone_sequencer_edit_play_expanded");
+  it("keeps Edit & Play open and groups marker controls with Copy & Insert", () => {
     sessionStorage.removeItem("hexatone_sequencer_copy_insert_collapsed");
     render(<Sequencer snapshots={[]} bars={[]} tempi={[]} repeats={[]} />);
-    expect(screen.getByRole("button", { name: "Show Edit & Play settings" })).not.toBeNull();
+    const playback = screen.getByText("Edit & Play").closest("fieldset");
+    const copy = screen.getByText("Copy & Insert").closest("fieldset");
+    expect(playback.querySelector("legend button")).toBeNull();
+    expect(playback.contains(screen.getByText("Names"))).toBe(true);
+    expect(screen.queryByLabelText("new tempo position")).toBeNull();
     const selectedRange = screen.getByText("Edit Selected Range").closest("fieldset");
     expect(selectedRange.hidden).toBe(true);
     expect(screen.getByLabelText("copy snapshot range start")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show Copy & Insert settings" }));
     expect(selectedRange.hidden).toBe(false);
+    for (const kind of ["tempo", "bar", "repeat"]) {
+      expect(copy.contains(screen.getByLabelText(`new ${kind} position`))).toBe(true);
+    }
     fireEvent.click(screen.getByRole("button", { name: "Hide Copy & Insert settings" }));
     expect(selectedRange.hidden).toBe(true);
   });
@@ -232,7 +238,6 @@ describe("Sequencer", () => {
 
   beforeEach(() => {
     sessionStorage.clear();
-    sessionStorage.setItem("hexatone_sequencer_edit_play_expanded", "true");
     sessionStorage.setItem("hexatone_sequencer_copy_insert_collapsed", "false");
     localStorage.clear();
   });
@@ -384,8 +389,13 @@ describe("Sequencer", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Append Empty Snapshot" }));
-    expect(onAddEmptySnapshot).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Append Empty Snapshot(s)" }));
+    expect(onAddEmptySnapshot).toHaveBeenCalledWith(1);
+    const count = screen.getByLabelText("Number of empty snapshots");
+    expect(count.value).toBe("1");
+    fireEvent.input(count, { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Append Empty Snapshot(s)" }));
+    expect(onAddEmptySnapshot).toHaveBeenLastCalledWith(3);
 
     fireEvent.click(screen.getByRole("button", { name: "chord snapshot 1" }));
     expect(onUpdateSnapshot).toHaveBeenCalledWith(1, {
@@ -1065,7 +1075,7 @@ describe("Sequencer", () => {
     expect(onCueSequenceSnapshot).toHaveBeenLastCalledWith(2);
 
     onCueSequenceSnapshot.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Append Empty Snapshot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Append Empty Snapshot(s)" }));
     await waitFor(() => expect(onCueSequenceSnapshot).toHaveBeenCalledWith(3));
   });
 
@@ -3341,10 +3351,30 @@ describe("Sequencer", () => {
     expect(scrollTopValue).toBe(414);
     expect(document.activeElement).not.toBe(snapshotTarget);
 
+    const transport = container.querySelector(".sequencer-playback-block");
+    const wheel = (target, deltaY, options = {}) =>
+      fireEvent.wheel(target, { deltaY, cancelable: true, ...options });
     snapshotTarget.focus();
-    fireEvent.wheel(snapshotTarget, { deltaY: 80, deltaMode: 0 });
-    expect(scrollTopValue).toBe(494);
+    expect(wheel(snapshotTarget, -80)).toBe(true);
     expect(document.activeElement).not.toBe(snapshotTarget);
+    expect(wheel(screen.getByText("PLAY FROM"), -80)).toBe(true);
+    expect(wheel(screen.getByLabelText("next sequence step"), 80)).toBe(true);
+    expect(scrollTopValue).toBe(414);
+
+    expect(wheel(transport.querySelector(".sequencer-playback-row--timed"), 80)).toBe(false);
+    expect(wheel(transport.querySelector(".sequencer-playback-row--modifiers"), 80)).toBe(false);
+    expect(scrollTopValue).toBe(574);
+    expect(wheel(transport, 2, { deltaMode: 2 })).toBe(false);
+    expect(scrollTopValue).toBe(800);
+    expect(wheel(transport, 10)).toBe(true);
+    expect(wheel(transport, -5, { deltaMode: 1 })).toBe(false);
+    expect(scrollTopValue).toBe(720);
+    expect(wheel(transport, -20, { ctrlKey: true })).toBe(true);
+    expect(wheel(transport, -5, { deltaX: 40 })).toBe(true);
+    expect(scrollTopValue).toBe(720);
+    expect(wheel(transport, -800)).toBe(false);
+    expect(scrollTopValue).toBe(0);
+    expect(wheel(transport, -10)).toBe(true);
 
     scrollTopValue = 300;
     fireEvent.click(screen.getByLabelText("next sequence step"));
@@ -3352,7 +3382,7 @@ describe("Sequencer", () => {
     expect(scrollTopValue).toBe(414);
 
     scrollTopValue = 300;
-    fireEvent.click(screen.getByRole("button", { name: "Hide Edit & Play settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide Copy & Insert settings" }));
 
     expect(scrollTopValue).toBe(300);
 
@@ -3748,7 +3778,7 @@ describe("Sequencer", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide Edit & Play settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide Copy & Insert settings" }));
 
     expect(screen.getByLabelText("snapshot 1 events")).toBeTruthy();
     expect(screen.getByLabelText("snapshot 2 events")).toBeTruthy();
@@ -3818,7 +3848,7 @@ describe("Sequencer", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide Edit & Play settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide Copy & Insert settings" }));
     fireEvent.change(screen.getByLabelText("next cue target"), { target: { value: "1" } });
 
     expect(screen.getByLabelText("snapshot 1 events")).toBeTruthy();
@@ -3877,7 +3907,7 @@ describe("Sequencer", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide Edit & Play settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide Copy & Insert settings" }));
 
     expect(screen.queryByText("Names")).not.toBeNull();
     expect(screen.queryByText("Choose Tempo Position")).toBeNull();
@@ -3945,7 +3975,7 @@ describe("Sequencer", () => {
 
     render(<Harness />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide Edit & Play settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide Copy & Insert settings" }));
     expect(screen.getByLabelText("snapshot 1 events")).toBeTruthy();
 
     fireEvent.click(screen.getByText("1 note"));
@@ -4032,7 +4062,7 @@ describe("Sequencer", () => {
 
     fireEvent.input(rangeStart, { target: { value: "1" } });
     fireEvent.input(rangeEnd, { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Hide Edit & Play settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide Copy & Insert settings" }));
     fireEvent.click(screen.getByLabelText("snapshot 2 description"));
 
     expect(rangeStart.value).toBe("2");
