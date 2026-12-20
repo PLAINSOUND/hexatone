@@ -1,3 +1,4 @@
+import { source as fluidSynthSource } from "../../../vendor/fluidsynth/manifest.json";
 import { formatMB, formatMemory } from "./prepare-soundfonts.jsx";
 import { Blob as FileBlob, Buffer } from "node:buffer";
 import { sineSoundfont } from "../../../tools/fluidsynth/sine-soundfont.mjs";
@@ -245,6 +246,7 @@ describe("FluidSynth settings", () => {
     const onChange = vi.fn();
     render(<FluidSynthSettings settings={{ output_fluidsynth: false }} onChange={onChange} />);
     expect(screen.getByLabelText("Use FluidSynth output")).toBeTruthy();
+    expect(screen.getByText(`(${fluidSynthSource.release})`).classList.contains("settings-form__feedback")).toBe(true);
     expect(screen.queryByText("Loaded: None")).toBeNull();
     expect(screen.queryByLabelText("Load SoundFonts")).toBeNull();
     const mib = 1024 * 1024;

@@ -35,6 +35,9 @@ for (const type of ["load-soundfont", "replace-soundfont"]) {
   processor.handleMessage({ type, bytes: bank });
   assert.deepEqual(errors, []);
   assert.ok(processor.soundfontId >= 0);
+  // Direct native note-ons bypass the worklet’s lazy per-channel program selection.
+  const { bank: bankNumber, program } = processor.selectedProgram;
+  assert.equal(module._ps_select_program(processor.synth, 0, processor.soundfontId, bankNumber, program), 0);
   const left = module._malloc(128 * 4), right = module._malloc(128 * 4);
   assert.equal(module._ps_note_on(processor.synth, 0, 60, 100), 0);
   assert.equal(module._ps_channel_pressure(processor.synth, 0, 127), 0);

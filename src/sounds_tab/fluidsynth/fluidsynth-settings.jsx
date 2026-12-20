@@ -1,3 +1,4 @@
+import { source as fluidSynthSource } from "../../../vendor/fluidsynth/manifest.json";
 import { restoresOnReload } from "../../shared/persistence/restore-preferences.js";
 import { selectActiveProgram } from "../../shared/audio/sound-selector.js";
 import TimingOffsetFader from "../timing-offset-fader.jsx";
@@ -667,7 +668,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       </legend>
 
       <div class="settings-form__engine-row">
-        <span>Use FluidSynth Sounds</span>
+        <span>Use FluidSynth Sounds <span class="settings-form__feedback">({fluidSynthSource.release})</span></span>
         <span class="settings-form__engine-switch">
           <button type="button" class="preset-utility-btn" disabled={!canShutdown}
             onClick={shutdownPlayer}>Shut Down FluidSynth</button>

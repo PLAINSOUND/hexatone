@@ -39,7 +39,12 @@ run("tar", ["-czf", join(vendor, "sources/fluidsynth-smoothing.tar.gz"), "--null
   { cwd: source, input: files.join("\0") + "\0", stdio: ["pipe", "inherit", "inherit"] });
 const manifestPath = join(vendor, "manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-manifest.version = "2.6.1-plainsound-attenuation-smoothing";
+const versionHeader = readFileSync(join(build, "include/fluidsynth/version.h"), "utf8");
+const version = versionHeader.match(/#define\s+FLUIDSYNTH_VERSION\s+"([^"]+)"/)?.[1];
+if (!version) throw new Error("Missing FluidSynth version in generated header");
+manifest.version = `${version}-plainsound-attenuation-smoothing`;
+manifest.source.release = `v${version}`;
+manifest.source.toolchain.cmake = execFileSync("cmake", ["--version"], { encoding: "utf8" }).split(/\s+/)[2];
 manifest.source.revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: source, encoding: "utf8" }).trim();
 manifest.source.workingTreeSnapshot = "sources/fluidsynth-smoothing.tar.gz";
 manifest.source.patches = [];

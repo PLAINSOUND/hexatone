@@ -1,10 +1,10 @@
 {
-  "version": "2.6.1-plainsound-attenuation-smoothing",
+  "version": "2.6.4-plainsound-attenuation-smoothing",
   "source": {
     "repository": "https://github.com/PLAINSOUND/fluidsynth",
     "upstreamRepository": "https://github.com/FluidSynth/fluidsynth",
-    "revision": "7fcbe51168f5fe9bfbe21d7a6cefd77fed3c8f0a",
-    "release": "v2.6.1",
+    "revision": "ff6bb3097fb176207e4cda06d2294673ef823e5a",
+    "release": "v2.6.4",
     "patches": [],
     "submodules": {
       "gcem": "012ae73c6d0a2cb09ffe86475f5c6fba3926e200",
@@ -12,14 +12,14 @@
     },
     "toolchain": {
       "emscripten": "4.0.21",
-      "cmake": "4.4.3"
+      "cmake": "4.4.4"
     },
     "workingTreeSnapshot": "sources/fluidsynth-smoothing.tar.gz"
   },
   "files": {
-    "README.md": "fc503c46ebbf8dc09a55887e01b67ef8323a111ed3bf115e9297c6f992a9eed6",
+    "README.md": "20b63b2d74864c7d39941ccfc4590ff2dc9d45a8dccdb806ca26505080ef8a71",
     "fluidsynth.js": "26355df4d5ee20b6f12dd1a8fdee40f9ad64daa7204106312e97ce1d104e9476",
-    "fluidsynth.wasm": "d7defd2d366e2ab443e1cbdf2e095a6df7ccdbb49c2ce0319f4d7980046def50",
+    "fluidsynth.wasm": "16e807defb795a502bd7c97b2ad48f31c7a6a6d30f57f2e6a7160023618ff00a",
     "licenses/FLUIDSYNTH-LGPL-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
     "licenses/GCEM-APACHE-2.0.txt": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
     "licenses/SIGNALSMITH-MIT.txt": "b81eab3abab58e20eb74c74e70b8f3cbf7160ae3b3f1951b8f5e6692b52d10b5",
@@ -27,7 +27,7 @@
     "sources/adapter_core.cpp": "4d4c8831fdfb30a695b8f265ed81ba05e8a85c6a259e2ed8807d75aadd7dcc6e",
     "sources/emscripten-cxx17.patch": "71b1b33e85e1fb8c54cf9436fc98dacd0e7116f7eed6f6d03b46612f020b134a",
     "sources/fluidsynth-2.6.1-71e85b2.tar.gz": "188840c6bb017405e596f0e9dc09f55684559e3fe00ce255652bae2951a619cc",
-    "sources/fluidsynth-smoothing.tar.gz": "aa392261605235c9e00131c095e46ae85371434d9dd60533e9ee44d316069321",
+    "sources/fluidsynth-smoothing.tar.gz": "bd664bd6ff44ab0a8d5a9e0afb3e5e0d7b4c81f183bbfee25b6080806b17356b",
     "sources/gcem-012ae73.tar.gz": "e289e5d6e793bb70b54bd5302256b46b26fb3180dd862e75e5dd421e6d4c8c1f",
     "sources/signalsmith-audio-basics-012d2be.tar.gz": "610b10d909731508d2b8326a387d723c49e69ff966cd586d4c19fd3e7fee1071"
   }

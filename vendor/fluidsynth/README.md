@@ -33,8 +33,8 @@ unchanged. `node tools/fluidsynth/pitch-smoke.mjs` checks the rendered WASM
 pitch using a generated sine SoundFont; an optional bank path and program
 number also check real instruments without a browser or MIDI device.
 
-The runtime was built with Emscripten SDK 4.0.21 and CMake 4.4.3 from the
-FluidSynth 2.6.1 source snapshot and the dependency revisions above. The
+The runtime was built with Emscripten SDK 4.0.21 and CMake 4.4.4 from the
+FluidSynth 2.6.4 source snapshot and the dependency revisions above. The
 FluidSynth library is single-threaded and does not use Wasm Workers,
 `SharedArrayBuffer`, or cross-origin isolation. Audio rendering is hosted by
 `processor.js` in a browser AudioWorklet. The complete build and integration
