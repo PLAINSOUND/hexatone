@@ -46,6 +46,33 @@ describe("local OSC transport", () => {
       transport.release();
     }
   });
+  it.each([["/n_set", "off_vel", 64, "gate", 0], ["/n_set", "gate", -1.05], ["/n_free"]])(
+    "orders %s after its node's attack when separate cue batches see the same audio block",
+    (address, ...controls) => {
+      const { sonic, transport, encode } = setup();
+      sonic.audioContext.sampleRate = 48000;
+      let now = 100;
+      const timer = vi.spyOn(performance, "now").mockImplementation(() => now);
+      try {
+        withOutputTransaction(() => transport.send("/s_new", typed("tone", 101, 1, 1), 57101, 120));
+        now += 2;
+        withOutputTransaction(() => {
+          transport.send(address, typed(101, ...controls), 57101, 121);
+          transport.send("/s_new", typed("tone", 102, 1, 1), 57101, 121);
+        });
+        const [attack, release, other] = encode.mock.calls.map(([time]) => time);
+        expect(attack).toBe(1000.02);
+        expect(release - attack).toBeCloseTo(128 / 48000, 7);
+        expect(other).toBe(1000.019);
+        transport.send("/n_set", typed(102, "gate", 0), 57101, 160);
+        expect(encode.mock.calls.at(-1)[0]).toBe(1000.058);
+      } finally {
+        timer.mockRestore();
+        transport.release();
+      }
+    },
+  );
+
   it("records synchronous send failures without swallowing or retrying them", () => {
     const { sonic, transport } = setup();
     sonic.send.mockImplementationOnce(() => { throw new Error("OSC message too large to send"); });

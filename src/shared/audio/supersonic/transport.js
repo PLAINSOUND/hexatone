@@ -15,11 +15,18 @@ export function stopRetiredSuperSonicOutputs() {
   for (const stop of [...retiring]) stop();
 }
 
+function endsNode(address, args) {
+  return address === "/n_free" || (address === "/n_set" && args.some((value, index) =>
+    index % 2 === 1 && value === "gate" && args[index + 1] <= 0));
+}
+
 export function createLocalOscTransport(sonic, encodeBundle, dispose) {
   const outputDiagnostics = createOutputDiagnostics(sonic);
   const groups = new Map([57101, 57102, 57103, 57104].map((port, i) => [port, 9100 + i]));
   const nodes = new Map();
   const tails = new Map();
+  const scheduledAttacks = new Map();
+  let guardedReleases = 0;
   const touchStarts = new Map();
   const recentAttacks = [];
   const serverFailures = [];
@@ -76,15 +83,31 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
         acknowledgedAtMs: null, endedAtMs: null }, 24);
     }
     const scheduled = delay > 0 || (Number.isFinite(timestamp) && !!getOutputTransaction());
-    if (scheduled) scheduledMessages++;
-    else immediateMessages++;
+    let time;
     try {
-      if (scheduled) sonic.sendOSC(encodeBundle(scheduledOutputTime(sonic.audioContext, timestamp, sonic.clock), [[address, ...args]]));
+      time = scheduled ? scheduledOutputTime(sonic.audioContext, timestamp, sonic.clock) : null;
+      // Consecutive cue transactions can read the same block clock while
+      // performance.now() advances. Order gates on the final OSC clock so a
+      // release cannot run before /s_new or in its first render block.
+      const attack = scheduledAttacks.get(args[0]);
+      if (attack != null && endsNode(address, args)) {
+        const { renderQuantumSize = 128, sampleRate = 48000 } = sonic.audioContext;
+        const earliest = attack + renderQuantumSize / sampleRate;
+        if ((time ?? scheduledOutputTime(sonic.audioContext, undefined, sonic.clock)) < earliest) {
+          time = earliest;
+          guardedReleases++;
+        }
+      }
+      if (time != null) scheduledMessages++;
+      else immediateMessages++;
+      if (time != null) sonic.sendOSC(encodeBundle(time, [[address, ...args]]));
       else sonic.send(address, ...args);
+      if (address === "/s_new" && time != null) scheduledAttacks.set(args[1], time);
+      if (address === "/n_free") scheduledAttacks.delete(args[0]);
     } catch (error) {
       sendErrorCount++;
       remember(sendErrors, { receivedAtMs: performance.now(), address,
-        message: String(error?.message ?? error), scheduled }, 12);
+        message: String(error?.message ?? error), scheduled: time != null }, 12);
       throw error;
     }
   };
@@ -124,6 +147,7 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
       touchStarts.delete(message[1]);
     }
     if (message[0] === "/n_end") {
+      scheduledAttacks.delete(message[1]);
       touchStarts.delete(message[1]);
       nodes.delete(message[1]);
       tails.delete(message[1]);
@@ -171,7 +195,7 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
           outputPeak: tree.nodes?.reduce((peak, node) => Math.max(peak, node.outPeak || 0), 0),
           deviceOutput: outputDiagnostics(),
           transport: { pending: pending.length, purging, draining, closed },
-          dispatch: { scheduledMessages, immediateMessages,
+          dispatch: { scheduledMessages, immediateMessages, guardedReleases,
             queueRefusals: queueDiagnostics,
             recentAttacks: recentAttacks.map(attack => ({ ...attack, controls: { ...attack.controls },
               nonFiniteControls: [...attack.nonFiniteControls] })),
@@ -201,6 +225,7 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
       } else if (address === "/g_freeAll") {
         args[0] = group;
         for (const [id, owner] of nodes) if (owner === port) {
+          scheduledAttacks.delete(id);
           nodes.delete(id);
           tails.delete(id);
         }
@@ -226,12 +251,11 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
         // allSoundOff followed by clearRecoveryEvents otherwise loses its
         // /g_deepFree, leaving orphan voices in a parked warm engine.
         pending = pending.filter(([address, args]) =>
-          ["/g_deepFree", "/g_freeAll", "/n_free"].includes(address) ||
-          (address === "/n_set" && args.some((value, index) =>
-            index % 2 === 1 && value === "gate" && args[index + 1] <= 0)));
+          address === "/g_deepFree" || address === "/g_freeAll" || endsNode(address, args));
         return purgePromise;
       }
       pending = [];
+      scheduledAttacks.clear();
       purging = true;
       // First acknowledge the worklet purge, then clear in the OSC stream too:
       // 0.92's purge marks due ingress stale but preserves future bundles still
@@ -256,6 +280,7 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
     panic() {
       if (closed) return;
       this.cancelScheduled();
+      scheduledAttacks.clear();
       nodes.clear();
       tails.clear();
       // This transport owns the entire local engine. Keep its groups, but
@@ -284,6 +309,7 @@ export function createLocalOscTransport(sonic, encodeBundle, dispose) {
       pending = [];
       sonic.send("/clearSched");
       for (const group of groups.values()) sonic.send("/g_freeAll", group);
+      scheduledAttacks.clear();
       nodes.clear();
       // A purge has an in-flight worklet acknowledgement. Do not destroy its
       // port before that reply; disconnect now for silence, dispose after it.
