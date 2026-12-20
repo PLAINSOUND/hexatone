@@ -9,7 +9,7 @@ import {
   normalizeRepeatMarkers,
   normalizeTempoMode,
 } from "./transport/transport.js";
-import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./legato.js";
+import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode, sequencePitchesMatch } from "./legato.js";
 import { snapshotExpressionFields } from "./snapshot-expression.js";
 
 // Distinguish releases that belong to already-sounding notes from note-offs
@@ -413,7 +413,7 @@ export function deriveSequenceNotesByCueGroups(groups = []) {
           perNoteLegatoCandidate: event.perNoteLegatoCandidate,
           commonToneLegatoCandidate: event.commonToneLegatoCandidate,
           legatoContinuation: event.legatoContinuation,
-          reattack: true,
+          reattack: !event.legatoContinuation,
         });
       } else {
         activeByInstance.delete(instanceKey);
@@ -428,4 +428,25 @@ export function deriveSequenceNotesByCueGroups(groups = []) {
   }
 
   return notesByCueIndex;
+}
+
+// Stepping back undoes the later cue. Its releases become attacks, and its
+// incoming notes carry the legato decision for the boundary being crossed.
+export function reverseCueNotes(notes, laterCue, mode) {
+  const releases = new Map();
+  const continuations = [];
+  for (const event of laterCue.events) {
+    if (event.kind === "release") releases.set(`${event.snapshotId ?? ""}:${event.noteKey}`, event);
+    else if (event.legatoContinuation) continuations.push(event);
+  }
+  return notes.map(note => {
+    const release = releases.get(note.instanceKey);
+    const match = release ? continuations.findIndex(attack =>
+      attack.snapshotIndex === release.snapshotIndex + 1 &&
+      sequencePitchesMatch(attack, release) &&
+      (mode === "all-common-tones" || attack.sequenceSlot === release.sequenceSlot)
+    ) : -1;
+    if (match >= 0) continuations.splice(match, 1);
+    return { ...note, reattack: !!release && match < 0 };
+  });
 }

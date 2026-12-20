@@ -1,3 +1,4 @@
+import softSine from "./soft-sine-iso226.json";
 import { fullBankEdition } from "../audio/fluidsynth/soundfont-catalog.js";
 import { isMobileDevice } from "../ui/device.js";
 
@@ -278,5 +279,6 @@ export function builtinSoundDefinitions(device = globalThis.navigator) {
         dsf_expressionYPercent: 0,
       },
     },
+    softSine,
   ];
 }

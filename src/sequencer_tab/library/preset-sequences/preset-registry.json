@@ -3,9 +3,14 @@
     {
       "slug": "ji-sounds",
       "name": "JI Sound Examples",
-      "sequences": []
-      },
-      {
+      "sequences": [
+        {
+          "slug": "harmonic-series-c",
+          "name": "Harmonic Series (C)"
+        }
+      ]
+    },
+    {
       "slug": "marc-sabat",
       "name": "Music Examples by Marc Sabat",
       "sequences": [

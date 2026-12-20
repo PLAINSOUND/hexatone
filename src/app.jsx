@@ -180,6 +180,7 @@ import {
   readSequencerDiagnosticMemory,
 } from "./debug/sequencer-crash-diagnostics.js";
 import { buildSnapshotDisplayDescription } from "./sequencer_tab/labels.js";
+import { reverseCueNotes } from "./sequencer_tab/trigger-groups.js";
 import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./sequencer_tab/legato.js";
 import ChordSnapControls from "./sequencer_tab/chord-snap-controls.jsx";
 import { DEFAULT_CHORD_DRIFT } from "./sequencer_tab/chord-snap.js";
@@ -2436,7 +2437,9 @@ const App = () => {
         );
       }
       const safeMarkerIndex = Math.max(0, Math.min(sequenceCueGroups.length - 1, markerIndex));
-      return transformNotes(sequenceRuntimeModel.playbackNotesByCueIndex[safeMarkerIndex] ?? []);
+      const notes = sequenceRuntimeModel.playbackNotesByCueIndex[safeMarkerIndex] ?? [];
+      const laterCue = options.reverseStep && sequenceRuntimeModel.playbackSequenceCueGroups[safeMarkerIndex + 1];
+      return transformNotes(laterCue ? reverseCueNotes(notes, laterCue, sequenceLegato) : notes);
     },
     [
       currentSequenceSnapRuntime,
@@ -2444,6 +2447,7 @@ const App = () => {
       sequenceCueGroups,
       sequenceLegato,
       sequenceRuntimeModel.playbackNotesByCueIndex,
+      sequenceRuntimeModel.playbackSequenceCueGroups,
       snapSequenceToCurrentTuning,
       snapshots,
     ],
@@ -2533,7 +2537,7 @@ const App = () => {
         markerIndex == null || sequenceCueGroups.length === 0
           ? null
           : Math.max(0, Math.min(sequenceCueGroups.length - 1, markerIndex));
-      const notes = sequencePlaybackNotesAtPosition(safeStepIndex, safeMarkerIndex);
+      const notes = sequencePlaybackNotesAtPosition(safeStepIndex, safeMarkerIndex, { reverseStep: options.reverseStep });
       if (deferUi) {
         const cueGroup = safeMarkerIndex == null ? null : sequenceCueGroups[safeMarkerIndex];
         applySequencePlayback(safeStepIndex, safeMarkerIndex, notes, {
@@ -3437,7 +3441,10 @@ const App = () => {
             snapshotId: snapshots[cueGroup.snapshotIndex]?.id ?? null,
           },
         );
-        playSequencePosition(cueGroup.snapshotIndex, nextCue, { deferUi: true });
+        playSequencePosition(cueGroup.snapshotIndex, nextCue, {
+          deferUi: true,
+          reverseStep: direction < 0 && currentCueIndex === nextCue + 1,
+        });
         return nextCue;
       } catch (error) {
         recordCueNavigation(

@@ -188,7 +188,7 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
   const menu = screen.getByLabelText("User sounds");
   expect([...menu.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Built-in"]);
   expect([...menu.options].filter(option => !option.hidden).map(option => option.textContent)).toEqual([
-    "Default", "Reed Organ", "Hammond", "Baroque Organ", "Harpsichord", "Test Tone",
+    "Default", "Reed Organ", "Hammond", "Baroque Organ", "Harpsichord", "Test Tone", "Soft Sine ISO226",
   ]);
   fireEvent.change(menu, { target: { value: builtinValue("Test Tone") } });
   expect(onApply.mock.calls[0][0].settings).toMatchObject({

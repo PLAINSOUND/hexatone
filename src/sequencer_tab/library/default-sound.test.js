@@ -103,3 +103,18 @@ it.each(["Default", "Baroque Organ", "Harpsichord"])(
     expect(loadUserSounds()).toHaveLength(1);
   },
 );
+
+it("opens the first JI Sound Example with the built-in Soft Sine after Test Tone", async () => {
+  const { presetSequenceGroups, loadPresetSequenceByName } = await import("./preset-sequences/index.js");
+  const group = presetSequenceGroups.find(item => item.name === "JI Sound Examples");
+  const sequence = await loadPresetSequenceByName(group.sequences[0].name);
+  expect(sequence.name).toMatch(/^Harmonic Series/);
+  expect(sequence.name).toBe(group.sequences[0].name);
+  expect(sequence.snapshots).toHaveLength(32);
+  expect(sequence.legatoMode).toBe("all-common-tones");
+  const index = BUILTIN_USER_SOUNDS.findIndex(sound => sound.name === "Test Tone");
+  const sound = BUILTIN_USER_SOUNDS[index + 1];
+  expect(sound.name).toBe("Soft Sine ISO226");
+  expect(resolveDefaultSound(sequence.defaultSound)).toBe(sound);
+  expect(loadUserSounds()).toHaveLength(0);
+});

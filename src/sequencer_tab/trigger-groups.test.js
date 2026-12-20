@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deriveSequenceCueGroups,
+  reverseCueNotes,
   deriveSequenceNotesByCueGroups,
   deriveSequenceEvents,
   deriveSnapshotTriggerGroups,
@@ -446,5 +447,32 @@ describe("deriveSnapshotTriggerGroups", () => {
         mode: "gradual",
       }),
     );
+  });
+});
+
+describe("cue legato in both directions", () => {
+  it.each([
+    ["off", 0, false, true],
+    ["per-note", 0, false, false],
+    ["per-note", 1, false, true],
+    ["per-note", 0, true, true],
+    ["all-common-tones", 1, true, false],
+  ])("%s with destination slot %i and forced attack %s", (legatoMode, sequenceSlot, forceReattack, reattack) => {
+    const groups = deriveSequenceCueGroups([
+      { id: 1, length: 1, notes: [
+        { id: "a", midicents: 6000, start: 0, end: 1, sequenceSlot: 0 },
+        { id: "held", midicents: 4800, start: 0, end: 2 },
+      ] },
+      { id: 2, length: 1, notes: [
+        { id: "b", midicents: 6000, start: 0, end: 1, sequenceSlot, forceReattack },
+      ] },
+    ], [], [], [], { legatoMode });
+    const [first, second] = deriveSequenceNotesByCueGroups(groups);
+    expect(second[0].reattack).toBe(reattack);
+    expect(second[1].reattack).toBeFalsy();
+    const back = reverseCueNotes(first, groups[1], legatoMode);
+    expect(back[0].reattack).toBe(reattack);
+    expect(back[1].reattack).toBe(false);
+    expect(first[0].reattack).toBe(true);
   });
 });
