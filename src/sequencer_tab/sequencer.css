@@ -1108,10 +1108,6 @@
   grid-column: 2;
 }
 
-.sequencer-copy-block__range-label {
-  line-height: 1.5em;
-}
-
 .sequencer-copy-block__range-final-actions {
   display: flex;
   align-items: baseline;
