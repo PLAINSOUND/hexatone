@@ -379,10 +379,13 @@ describe("FluidSynth settings", () => {
   it("hands full-size phone downloads to the browser without starting FluidSynth", async () => {
     vi.stubGlobal("navigator", { userAgent: "iPhone" });
     fetch.mockResolvedValue(new Response(null, { headers: { "content-length": "123456789" } }));
-    const name = "PlainsoundHarpsichord16.sf2";
+    const name = "PlainsoundOrgan16.sf2";
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
     const options = within(screen.getByLabelText("Load SoundFonts"));
-    expect(options.queryByRole("option", { name: "PlainsoundHarpsichord.sf2" })).toBeNull();
+    expect(options.queryByRole("option", { name: "PlainsoundOrgan.sf2" })).toBeNull();
+    expect(options.queryByRole("option", { name: "PlainsoundHarpsichord16.sf2" })).toBeNull();
+    expect(options.getByRole("option", { name: "PlainsoundHarpsichord.sf2" })).toBeTruthy();
+    expect(options.getByRole("option", { name: "NorrfjardenChurchOrgan-Hauptwerk.sf2" })).toBeTruthy();
     for (const suffix of ["_I", "_II"]) {
       expect(options.getByRole("option", { name: "PlainsoundHarpsichordBlanchet" + suffix + ".sf2" })).toBeTruthy();
     }
@@ -405,7 +408,7 @@ describe("FluidSynth settings", () => {
     const name = "PlainsoundHarpsichordBlanchet_II.sf2";
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Load SoundFonts"), { target: { value: name } });
-    expect(screen.getByText("Download ca. 101 MB")).toBeTruthy();
+    expect(screen.getByText("Download ca. 93 MB")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download to Device" }).disabled).toBe(false);
     expect(screen.getByRole("button", { name: "Download to Hexatone" }).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Download to Device" }));

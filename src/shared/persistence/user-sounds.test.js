@@ -50,9 +50,9 @@ it.each([
   }
 });
 
-it.each(["Windows NT", "iPhone", "Android"])("uses the corresponding Lute program in either Harpsichord bank on %s", userAgent => {
+it.each(["Windows NT", "iPhone", "Android"])("uses the corresponding Lute program in the 16-bit Harpsichord bank on %s", userAgent => {
   const { soundfont } = builtinSoundDefinitions({ userAgent }).find(sound => sound.name === "Harpsichord");
-  const full = { name: userAgent === "Windows NT" ? "PlainsoundHarpsichord.sf2" : "PlainsoundHarpsichord16.sf2", preset: "0:3" };
+  const full = { name: "PlainsoundHarpsichord.sf2", preset: "0:3" };
   const slim = { name: "PlainsoundHarpsichordLute.sf2", preset: "0:0" };
   expect(soundfont).toEqual(userAgent === "Windows NT" ? { ...full, fallback: slim } : { ...slim, fallback: full });
 });

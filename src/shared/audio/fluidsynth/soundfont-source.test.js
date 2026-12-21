@@ -165,7 +165,7 @@ it.each(["PlainsoundOrgan", "PlainsoundOrgan16"])("prefers loaded %s over active
   expect(storage.read).not.toHaveBeenCalled();
 });
 
-it("uses the full Harpsichord program from a phone sound on a desktop with only the 24-bit bank loaded", async () => {
+it("uses the full Harpsichord program from a sound saved with the retired 16-bit Harpsichord bank", async () => {
   const reference = { name: "PlainsoundHarpsichordLute.sf2", preset: "0:0",
     fallback: { name: "PlainsoundHarpsichord16.sf2", preset: "0:3" } };
   const engine = { soundfontCache: { keys: [url.replace("Organ", "Harpsichord")] } };
@@ -174,7 +174,7 @@ it("uses the full Harpsichord program from a phone sound on a desktop with only 
   expect(storage.read).not.toHaveBeenCalled();
 });
 
-it.each([["PlainsoundOrgan16", 299_875_088], ["PlainsoundHarpsichord16", 284_153_510]])(
+it.each([["PlainsoundOrgan16", 235_216_136]])(
   "uses the catalog byte count for %s before GET and rechecks the actual download size", async (bank, bytes) => {
     fetch.mockResolvedValueOnce(new Response(null, { status: 405 }))
       .mockResolvedValueOnce(new Response(new Uint8Array(4), { headers: { "content-length": "4" } }));

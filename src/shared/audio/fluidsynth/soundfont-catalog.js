@@ -1,15 +1,22 @@
 import { isMobileDevice } from "../../ui/device.js";
 import { MANUAL_SOUNDFONT_KEY } from "../../persistence/io-reload-policy.js";
 
+// PlainsoundHarpsichord is recorded at 16 bits, so only the organ has a 16-bit edition.
 const sixteenBitEditions = new Map([
   ["PlainsoundOrgan.sf2", "PlainsoundOrgan16.sf2"],
-  ["PlainsoundHarpsichord.sf2", "PlainsoundHarpsichord16.sf2"],
 ]);
 
 const otherEdition = new Map(sixteenBitEditions);
 for (const [full, compact] of sixteenBitEditions) otherEdition.set(compact, full);
 
+// Banks no longer hosted, and the bank that replaces each in saved sounds.
+const retiredBanks = new Map([
+  ["PlainsoundHarpsichord16.sf2", "PlainsoundHarpsichord.sf2"],
+]);
+const currentBank = bank => retiredBanks.has(bank.name) ? { ...bank, name: retiredBanks.get(bank.name) } : bank;
+
 export function fullBankEdition(name, device = globalThis.navigator) {
+  name = retiredBanks.get(name) ?? name;
   if (!otherEdition.has(name)) return name;
   return sixteenBitEditions.has(name) === isMobileDevice(device) ? otherEdition.get(name) : name;
 }
@@ -28,30 +35,36 @@ export const HOSTED_SOUNDFONTS = Object.freeze([
   "PlainsoundOrganPrincipal.sf2",
   "PlainsoundOrganTrommeten.sf2",
   "PlainsoundHarpsichord.sf2",
-  "PlainsoundHarpsichord16.sf2",
   "PlainsoundHarpsichordBlanchet_I.sf2",
   "PlainsoundHarpsichordBlanchet_II.sf2",
   "PlainsoundHarpsichordLute.sf2",
   "PlainsoundSrutibox.sf2",
+  "NorrfjardenChurchOrgan-Pedal.sf2",
+  "NorrfjardenChurchOrgan-Rueckpositiv.sf2",
+  "NorrfjardenChurchOrgan-Hauptwerk.sf2",
+  "NorrfjardenChurchOrgan-Oberwerk.sf2",
 ]);
 
 // Finder reports decimal MB rounded to one decimal place.
 const downloadMB = {
-  "PlainsoundHarpsichord.sf2": 426.2,
-  "PlainsoundHarpsichordBlanchet_I.sf2": 102.5,
-  "PlainsoundHarpsichordBlanchet_II.sf2": 100.8,
-  "PlainsoundHarpsichordLute.sf2": 121.3,
-  "PlainsoundOrgan.sf2": 449.8,
-  "PlainsoundOrganGedackt.sf2": 86.5,
-  "PlainsoundOrganPrincipal.sf2": 98.7,
-  "PlainsoundOrganSpielFl.sf2": 90.3,
-  "PlainsoundOrganTrommeten.sf2": 81.7,
+  "PlainsoundHarpsichord.sf2": 261.1,
+  "PlainsoundHarpsichordBlanchet_I.sf2": 94.2,
+  "PlainsoundHarpsichordBlanchet_II.sf2": 92.6,
+  "PlainsoundHarpsichordLute.sf2": 74.3,
+  "PlainsoundOrgan.sf2": 352.8,
+  "PlainsoundOrganGedackt.sf2": 75.8,
+  "PlainsoundOrganPrincipal.sf2": 82.9,
+  "PlainsoundOrganSpielFl.sf2": 77.5,
+  "PlainsoundOrganTrommeten.sf2": 64.3,
   "PlainsoundSrutibox.sf2": 83.1,
+  "NorrfjardenChurchOrgan-Pedal.sf2": 255.7,
+  "NorrfjardenChurchOrgan-Rueckpositiv.sf2": 870.8,
+  "NorrfjardenChurchOrgan-Hauptwerk.sf2": 894.5,
+  "NorrfjardenChurchOrgan-Oberwerk.sf2": 452.9,
 };
 
 const exactBytes = {
-  "PlainsoundOrgan16.sf2": 299_875_088,
-  "PlainsoundHarpsichord16.sf2": 284_153_510,
+  "PlainsoundOrgan16.sf2": 235_216_136,
 };
 
 export function catalogDownloadBytes(name) {
@@ -63,14 +76,19 @@ export function catalogDownloadBytes(name) {
 export const catalogDownloadMB = name => downloadMB[name] ?? (exactBytes[name] && exactBytes[name] / 1e6);
 export const needsSizeLookup = name => downloadMB[name] == null;
 
-// These full editions are roughly 400 MB each, before FluidSynth allocations.
-export const isLargeHostedSoundfont = name =>
-  otherEdition.has(name);
+// The full banks: 235-895 MB each, before FluidSynth allocations. Phones save
+// them to the device rather than loading them.
+const LARGE_SOUNDFONTS = new Set([
+  ...otherEdition.keys(), "PlainsoundHarpsichord.sf2",
+  "NorrfjardenChurchOrgan-Pedal.sf2", "NorrfjardenChurchOrgan-Rueckpositiv.sf2",
+  "NorrfjardenChurchOrgan-Hauptwerk.sf2", "NorrfjardenChurchOrgan-Oberwerk.sf2",
+]);
+export const isLargeHostedSoundfont = name => LARGE_SOUNDFONTS.has(name);
 
 // User Sounds declare a primary bank and an optional equivalent bank. Each
 // entry carries its own bank:program, even when both provide the same timbre.
 export function soundfontVariantsFor(reference) {
-  const variants = [reference, reference?.fallback].filter(bank => bank?.name);
+  const variants = [reference, reference?.fallback].filter(bank => bank?.name).map(currentBank);
   // Both full editions share programs. Single registers require an explicit mapping.
   for (const bank of variants) {
     const name = otherEdition.get(bank.name);
