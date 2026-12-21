@@ -1183,6 +1183,33 @@ describe("Sequencer", () => {
     await waitFor(() => expect(onCueSequenceSnapshot).toHaveBeenCalledWith(3));
   });
 
+  it("disables absent marker types without losing preferences or expanding a barless copy", () => {
+    const snapshots = [1, 2, 3].map(id => ({ id, notes: [] }));
+    const insert = vi.fn();
+    const props = { snapshots, onInsertSnapshotCopyBlock: insert };
+    const markers = {
+      bars: [{ id: 1, position: 1 }],
+      repeats: [{ id: 1, position: 1, kind: "start" }],
+      tempi: [{ id: 1, position: 1, bpm: 60 }],
+    };
+    const view = render(<Sequencer {...props} {...markers} />);
+    const labels = ["Bars", "Repeats", "Tempi"];
+    for (const label of labels) fireEvent.click(screen.getByLabelText(label));
+    view.rerender(<Sequencer {...props} bars={[]} repeats={[]} tempi={[]} />);
+    for (const label of labels) {
+      expect(screen.getByLabelText(label).disabled).toBe(true);
+      expect(screen.getByLabelText(label).checked).toBe(false);
+    }
+    expect(screen.getByLabelText("Add Bars Before Snapshots").disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert Copy" }));
+    expect(insert.mock.calls[0][0]).toMatchObject({
+      length: 1, includeBars: false, includeRepeats: false, includeTempi: false,
+    });
+    view.rerender(<Sequencer {...props} {...markers} />);
+    for (const label of labels) expect(screen.getByLabelText(label).checked).toBe(true);
+  });
+
   it("freezes copied markers and full-bar expansion until Copy is pressed again", () => {
     const props = {
       snapshots: [1, 2].map(id => ({ id, length: 1, notes: [] })),
@@ -1229,7 +1256,8 @@ describe("Sequencer", () => {
   });
 
   it("keeps pending transforms through invalid and single ranges, clearing only transforms on load", () => {
-    const props = { snapshots: [1, 2, 3].map(id => ({ id, notes: [] })), bars: [], tempi: [], repeats: [] };
+    const props = { snapshots: [1, 2, 3].map(id => ({ id, notes: [] })), bars: [], tempi: [],
+      repeats: [{ id: 1, position: 1, kind: "start" }, { id: 2, position: 3, kind: "end", repeatCount: 2 }] };
     const { rerender } = render(<Sequencer {...props} />);
     const end = screen.getByLabelText("copy snapshot range end");
     const edit = value => fireEvent.input(end, { target: { value } });

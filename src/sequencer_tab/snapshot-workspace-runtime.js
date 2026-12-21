@@ -165,7 +165,7 @@ export function resolveSnapshotCopyRange({
   const lowerRequested = Math.min(requestedStart, requestedEnd);
   const upperRequested = Math.max(requestedStart, requestedEnd);
 
-  if (includeBars !== true) {
+  if (includeBars !== true || !bars?.length) {
     return {
       snapshotCount,
       valid: true,
@@ -271,7 +271,7 @@ function copySelection({
   const block = {
     range,
     length: range.length,
-    includeBars: includeBars === true,
+    includeBars: range.includeBars,
     includeTempi: includeTempi === true,
     includeRepeats: includeRepeats === true,
     resetNoteOffsets: resetNoteOffsets === true,
@@ -301,7 +301,7 @@ function copySelection({
     sortMarkers(markersInSnapshotRange(markers, range, type).map(mapMarkerIntoBlock));
   return {
     ...block,
-    bars: includeBars ? copyMarkers("bars", bars) : [],
+    bars: range.includeBars ? copyMarkers("bars", bars) : [],
     tempi: includeTempi ? forwardRangeTempi(range, analysis, source).map(mapMarkerIntoBlock) : [],
     repeats: analysis.pairs.flat().map(mapMarkerIntoBlock),
   };

@@ -366,6 +366,7 @@ Choosing another saved sequence while the workspace has unsaved changes asks onc
 - use `Reverse Range` to reverse the passage while keeping the endpoints in ascending order. Entering a descending range automatically checks it when you leave the range fields. For example, 5 to 2 gives 5, 4, 3, 2. Note offsets within each snapshot stay unchanged
 - pending choices survive range edits and copying. An incomplete range disables the controls. A single snapshot disables reversal. Applying, moving, inserting, deleting or loading a sequence clears the transformations and keeps the Include choices
 - reverse copies mirror included bars, complete repeat sections with their counts, and tempo changes. An accelerando becomes a ritardando
+- Include options are disabled when the sequence contains no markers of that type. Your choices return when the markers do. Without bars, the range stays exact and `Add Bars Before Snapshots` remains available
 - optionally include bars, repeats, and tempo markers; with `Include Bars`, deleting removes the bars inside the range but doesn’t extend to whole bars
 - choose transformations before copying, moving or applying. `Reset Note Offsets` sets starts to 0 and ends to 1. `Arpeggiation` can set all selected snapshots to chord or arp
 - `Delete Bars/Repeats/Tempi` removes the marker types checked under `Include`. `Add Bars Before Snapshots` then fills missing bars using the meter shown beside it. To replace existing meters, select both options and include Bars

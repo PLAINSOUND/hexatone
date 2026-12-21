@@ -275,9 +275,14 @@ const Sequencer = ({
   const [copyRangeEnd, setCopyRangeEnd] = useState("1");
   const [copyInsertPosition, setCopyInsertPosition] = useState("1");
   const [copyInsertBarNumber, setCopyInsertBarNumber] = useState("1");
-  const [copyIncludeBars, setCopyIncludeBars] = useState(false);
-  const [copyIncludeTempi, setCopyIncludeTempi] = useState(false);
-  const [copyIncludeRepeats, setCopyIncludeRepeats] = useState(false);
+  const [preferBars, setCopyIncludeBars] = useState(false);
+  const [preferTempi, setCopyIncludeTempi] = useState(false);
+  const [preferRepeats, setCopyIncludeRepeats] = useState(false);
+  // Keep the choices across edits, but only include markers stored in the score.
+  // Playback can supply implicit defaults even when the editor has no markers.
+  const copyIncludeBars = preferBars && !!bars?.length;
+  const copyIncludeRepeats = preferRepeats && !!repeats?.length;
+  const copyIncludeTempi = preferTempi && !!tempi?.length;
   const [copiedSnapshotBlock, setCopiedSnapshotBlock] = useState(null);
   const [reverseRange, setReverseRange] = useState(false);
   const [resetNoteOffsets, setResetNoteOffsets] = useState(false);
@@ -3351,7 +3356,7 @@ const Sequencer = ({
             <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option">
               <input
                 type="checkbox"
-                disabled={!rangeActive}
+                disabled={!rangeActive || !bars?.length}
                 checked={copyIncludeBars}
                 onInput={(e) => setCopyIncludeBars(e.currentTarget.checked)}
               />
@@ -3360,7 +3365,7 @@ const Sequencer = ({
             <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option sequencer-copy-block__include-option--repeats">
               <input
                 type="checkbox"
-                disabled={!rangeActive}
+                disabled={!rangeActive || !repeats?.length}
                 checked={copyIncludeRepeats}
                 onInput={(e) => setCopyIncludeRepeats(e.currentTarget.checked)}
               />
@@ -3369,7 +3374,7 @@ const Sequencer = ({
             <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option">
               <input
                 type="checkbox"
-                disabled={!rangeActive}
+                disabled={!rangeActive || !tempi?.length}
                 checked={copyIncludeTempi}
                 onInput={(e) => setCopyIncludeTempi(e.currentTarget.checked)}
               />

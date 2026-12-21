@@ -874,6 +874,13 @@ describe("bar creation on copied range insertion", () => {
     });
   }
 
+  it("keeps the exact reversed selection when a barless score receives Include Bars", () => {
+    const snapshots = Array.from({ length: 10 }, (_, index) => ({ id: index + 1, notes: [] }));
+    const block = buildSnapshotCopyBlock({ snapshots, startPosition: 5, endPosition: 4, includeBars: true });
+    expect(block.includeBars).toBe(false);
+    expect(block.snapshots.map(snapshot => snapshot.id)).toEqual([5, 4]);
+  });
+
   it("respects an explicitly barless block when Include Bars is on", () => {
     const block = buildSnapshotCopyBlock({ snapshots, includeBars: true });
     const result = insertSnapshotCopyBlock({ block, sequenceAutoCreateBars: true });
