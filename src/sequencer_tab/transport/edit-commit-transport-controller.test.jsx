@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import useEditCommitTransportController from "./edit-commit-transport-controller.js";
+import useEditCommitTransportController, {
+  useCommittedTransportHandlers,
+} from "./edit-commit-transport-controller.js";
 
 // commitOnBlur: "commit" calls notifyEditCommitted on a changed blur; "draft"
 // keeps the change as an uncommitted draft (like the event offset field).
@@ -135,5 +137,34 @@ describe("edit commit transport controller", () => {
     fireEvent.click(screen.getByText("Burst"));
 
     await waitFor(() => expect(calls).toEqual(["stop", "step after stop"]));
+  });
+});
+
+describe("committed transport handlers", () => {
+  function Probe({ handlers, onResult }) {
+    onResult(useCommittedTransportHandlers(handlers));
+    return null;
+  }
+
+  it("keeps an absent handler absent until a render supplies it", () => {
+    let result = null;
+    const onResult = (value) => { result = value; };
+    const onPlaySequence = vi.fn();
+    const view = render(<Probe handlers={{ onPlaySequence, onPlayCue: undefined }} onResult={onResult} />);
+    expect(result.onPlayCue).toBeUndefined();
+    const stablePlay = result.onPlaySequence;
+
+    const first = vi.fn();
+    view.rerender(<Probe handlers={{ onPlaySequence, onPlayCue: first }} onResult={onResult} />);
+    expect(typeof result.onPlayCue).toBe("function");
+    expect(result.onPlaySequence).toBe(stablePlay);
+    const stableCue = result.onPlayCue;
+
+    const second = vi.fn();
+    view.rerender(<Probe handlers={{ onPlaySequence, onPlayCue: second }} onResult={onResult} />);
+    expect(result.onPlayCue).toBe(stableCue);
+    result.onPlayCue(3);
+    expect(second).toHaveBeenCalledWith(3);
+    expect(first).not.toHaveBeenCalled();
   });
 });

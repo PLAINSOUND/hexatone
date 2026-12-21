@@ -17,18 +17,35 @@ import { expressionToMidi, MIDI_EXPRESSION_14_MAX, hasSnapshotPressure, readSnap
 // One failing output (a disconnected MIDI port throws on send) must not keep
 // the others from their attack, release or panic. Each failure is reported
 // once, not on every expression message.
+// The key includes the failing output, so the same error on a second port is
+// still reported.
 const reportedFailures = new Set();
-function reportOutputFailure(error) {
-  const key = `${error?.name}:${error?.message}`;
+const outputIds = new WeakMap();
+let nextOutputId = 0;
+function objectId(object) {
+  if (!outputIds.has(object)) outputIds.set(object, ++nextOutputId);
+  return outputIds.get(object);
+}
+function outputIdentity(item) {
+  // MIDI engines and their notes name their output (port and channels).
+  if (typeof item?.diagnosticId === "string") return item.diagnosticId;
+  const port = item?.midi_output;
+  if (port && typeof port === "object") return `port:${port.id ?? objectId(port)}`;
+  // Without a port, an engine and its notes share one key: the engine type.
+  return item?.family ?? item?.constructor?.name ?? "output";
+}
+function reportOutputFailure(error, item) {
+  const identity = outputIdentity(item);
+  const key = `${identity}:${error?.name}:${error?.message}`;
   if (reportedFailures.has(key)) return;
   if (reportedFailures.size >= 64) reportedFailures.clear();
   reportedFailures.add(key);
-  errorLog("Hexatone output failed; other outputs continue", error);
+  errorLog(`Hexatone output failed (${identity}); other outputs continue`, error);
 }
 function isolatedEach(items, action) {
   items.forEach((item, index) => {
     try { action(item, index); }
-    catch (error) { reportOutputFailure(error); }
+    catch (error) { reportOutputFailure(error, item); }
   });
 }
 

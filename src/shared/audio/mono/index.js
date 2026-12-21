@@ -6,6 +6,7 @@
  */
 
 import { sendRpn } from "../../midi/rpn.js";
+import { midiOutputDiagnosticId } from "../output-diagnostics.js";
 import { getOutputTransaction, outputAttackGroup } from "../../midi/output-transaction.js";
 import { createMonoRamp } from "./ramp.js";
 import { runOutputCleanup } from "../output-lifecycle.js";
@@ -185,8 +186,10 @@ export function createMonoSynth({
     output?.send([0xe0 + channel, 0, 64]);
     rememberChannelBend(output, channel, 8192);
   }
+  const diagnosticId = midiOutputDiagnosticId("Mono Out", output, channel + 1);
   const synth = {
     family: "mono",
+    diagnosticId,
     setExpressionYCc(value) {
       expressionYCc = normaliseExpressionYCc(value);
       lastExpression.delete(`cc:${expressionYCc}`);
@@ -206,6 +209,7 @@ export function createMonoSynth({
     },
     makeHex(coords, cents, _steps, _equaves, _equivSteps, _prev, _next, notePlayed, attack) {
       const hex = {
+        diagnosticId,
         coords,
         cents,
         note_played: notePlayed,

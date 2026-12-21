@@ -9,6 +9,7 @@ import { traceMidiOutput } from "../../../debug/midi-jitter.js";
 import { sendRpn } from "../../midi/rpn.js";
 import { allowsPerformanceCC } from "../../midi/performance-cc-policy.js";
 import { getOutputTransaction } from "../../midi/output-transaction.js";
+import { midiOutputDiagnosticId } from "../output-diagnostics.js";
 import { runOutputCleanup } from "../output-lifecycle.js";
 function safeSend(midi_output, bytes) {
   if (!midi_output || typeof midi_output.send !== "function") return;
@@ -111,9 +112,11 @@ export const create_mts_synth = async ({
   let closed = false;
   // Every voice is attempted even if one send fails; failures are reported together.
   const releaseOwnedNotes = () => runOutputCleanup([...activeHexes].map((hex) => () => hex.noteOff(0)));
+  const diagnosticId = midiOutputDiagnosticId("MTS Out", midi_output, (channel ?? -1) + 1);
 
   return {
     family: "mts",
+    diagnosticId,
     makeHex: (
       coords,
       cents,
@@ -195,6 +198,7 @@ export const create_mts_synth = async ({
       }
       // Only the MIDI Out port itself receives the forwarded pitch wheel.
       hex.receivesRawWheel = transportMode === "single_note_realtime" && !isFluidsynthMirror;
+      hex.diagnosticId = diagnosticId;
       activeHexes.add(hex);
       let released = false;
       const originalNoteOn = hex.noteOn.bind(hex);
@@ -737,6 +741,12 @@ function createBulkDynamicTransport({
   // Attacks of one output transaction (a chord): one map, then every attack.
   let batch = null;
   const batchKey = {};
+  // Latest time a map is already queued for. A map sent earlier than it would
+  // be overwritten by that older map, so it is repeated just after it.
+  let queuedDumpAt = null;
+  // Carriers handed from a scheduled note to its replacement, by carrier:
+  // { at, triplet }. A map sent before `at` keeps the earlier note's tuning.
+  const handovers = new Map();
 
   const cancelRetune = () => {
     if (_retunePending === null) return;
@@ -744,13 +754,16 @@ function createBulkDynamicTransport({
     _retunePending = null;
   };
 
-  const sendBulkDump = (at = null) => {
-    if (disposed) return;
+  // The map as the receiver should hold it at `time`.
+  const buildDumpFor = (time) => {
     const protectedEntries = getProtectedEntries ? getProtectedEntries() : [];
     const entriesForDump = currentEntries.map((entry) => [...entry]);
     for (const entry of protectedEntries) {
       if (entry?.carrier == null || !entry.triplet) continue;
       entriesForDump[entry.carrier] = [...entry.triplet];
+    }
+    for (const [carrier, handover] of handovers) {
+      if (time < handover.at) entriesForDump[carrier] = [...handover.triplet];
     }
     const liveConfig = getDynamicBulkConfig ? getDynamicBulkConfig() : null;
     const dump = buildBulkDumpMessage(
@@ -759,9 +772,25 @@ function createBulkDynamicTransport({
       liveConfig?.name ?? name,
       entriesForDump,
     );
-    const message = [0xf0, ...dump, 0xf7];
+    return [0xf0, ...dump, 0xf7];
+  };
+
+  const sendBulkDump = (at = null) => {
+    if (disposed) return;
+    const now = performance.now();
+    for (const [carrier, handover] of handovers) {
+      if (handover.at <= now) handovers.delete(carrier);
+    }
+    const sentAt = at ?? now;
+    const message = buildDumpFor(sentAt);
     if (at == null) midi_output.send(message);
     else midi_output.send(message, at);
+    // A map already queued for later holds older tuning: follow it with the
+    // current map as it stands at that time.
+    if (queuedDumpAt != null && queuedDumpAt > sentAt) {
+      midi_output.send(buildDumpFor(queuedDumpAt), queuedDumpAt);
+    }
+    if (at != null && at > now) queuedDumpAt = Math.max(queuedDumpAt ?? 0, at);
     traceMidiOutput("mtsBulkDumpOut", {
       family: "mts_bulk",
       channel,
@@ -792,8 +821,23 @@ function createBulkDynamicTransport({
     if (!attacks || disposed) return;
     cancelRetune();
     // A replacement waits for its stolen carrier's scheduled attack and release.
+    // The chord shares that one map, so every attack follows it.
     const dumpAts = attacks.map((attack) => attack.dumpAt).filter((at) => at != null);
-    sendBulkDump(dumpAts.length ? Math.max(...dumpAts) : null);
+    const dumpAt = dumpAts.length ? Math.max(...dumpAts) : null;
+    if (dumpAt != null) {
+      for (const attack of attacks) {
+        const handover = handovers.get(attack.carrier);
+        if (handover) handover.at = Math.max(handover.at, dumpAt);
+      }
+    }
+    sendBulkDump(dumpAt);
+    if (dumpAt != null) {
+      for (const attack of attacks) {
+        const requested = Number.isFinite(Number(attack.timestamp)) ? Number(attack.timestamp) : 0;
+        attack.timestamp = Math.max(requested, dumpAt + 0.25);
+        attack.onScheduled?.(attack.timestamp);
+      }
+    }
     attacks.forEach(sendAttack);
   };
 
@@ -811,6 +855,13 @@ function createBulkDynamicTransport({
       if (disposed) return;
       // Any pending coalesced retune is superseded by the attack's dump.
       cancelRetune();
+      // A stolen carrier keeps its scheduled note's tuning until the handover.
+      if (attack.dumpAt != null && attack.dumpAt > performance.now()) {
+        handovers.set(attack.carrier, {
+          at: attack.dumpAt,
+          triplet: [...currentEntries[attack.carrier]],
+        });
+      }
       currentEntries[attack.carrier] = [...attack.triplet];
       const transaction = getOutputTransaction();
       if (transaction) {
@@ -823,7 +874,14 @@ function createBulkDynamicTransport({
     },
     noteOff({ carrier, velocity: noteVelocity, timestamp }) {
       // A release of a carrier still waiting in the chord must follow its attack.
-      if (batch?.some((attack) => attack.carrier === carrier)) flushBatch();
+      const waiting = batch?.find((attack) => attack.carrier === carrier);
+      if (waiting) {
+        flushBatch();
+        if (Number.isFinite(Number(waiting.timestamp)) && waiting.timestamp > performance.now()) {
+          const requested = Number.isFinite(Number(timestamp)) ? Number(timestamp) : 0;
+          timestamp = Math.max(requested, waiting.timestamp + 1);
+        }
+      }
       const message = [0x80 + channel, carrier, noteVelocity != null ? noteVelocity : velocity];
       if (Number.isFinite(Number(timestamp))) midi_output.send(message, Number(timestamp));
       else midi_output.send(message);
@@ -853,6 +911,7 @@ function createBulkDynamicTransport({
     dispose() {
       disposed = true;
       batch = null;
+      handovers.clear();
       cancelRetune();
     },
   };
@@ -963,6 +1022,8 @@ DynamicBulkHex.prototype.noteOn = function (timestamp) {
       velocity: this.velocity,
       timestamp: at,
       dumpAt,
+      // A chord's shared map can move this attack later; its release follows it.
+      onScheduled: (scheduledAt) => { this._queuedAttackAt = scheduledAt; },
     });
   }
 };

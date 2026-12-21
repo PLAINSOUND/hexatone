@@ -2974,7 +2974,7 @@ const Sequencer = ({
     onStepSequenceMarker: controllerOnly ? onStepSequenceMarker : stepSequenceMarkerWithAutoscroll,
     onResetSequencePlayhead: controllerOnly ? onResetSequencePlayhead : resetSequencePlayheadAndScrollTop,
     onJumpSequenceEnd: controllerOnly ? onJumpSequenceEnd : jumpSequencePlayheadToEndAndScrollBottom,
-    onPlayCue: controllerOnly ? onPlayCue : playManualCueResponsively,
+    onPlayCue: controllerOnly || !onPlayCue ? onPlayCue : playManualCueResponsively,
     onTimedTransportPlayPause: handleTimedTransportPlayPause,
     armPendingSnapshot: controllerOnly ? index => onCueSequenceSnapshot?.(Number(index)) : armVirtualizedPendingSnapshot,
     armPendingCue: controllerOnly ? index => onCueSequenceCue?.(Number(index)) : armVirtualizedPendingCue,

@@ -1166,6 +1166,26 @@ describe("MPE scheduled attack ordering", () => {
     synth.shutdown();
   });
 
+  it("times the MPE+ bend of a carrier change with its Note Off and Note On", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12, "standard", 48,
+      2, 12, 2, undefined, true, true);
+    const attack = performance.now() + 1000;
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80, undefined, undefined, deferred);
+    hex.noteOn(attack);
+    output.send.mockClear();
+    hex.retune(300);
+    const c = hex.channel - 1;
+    const sent = output.send.mock.calls.map(([data, at]) => [data[0], data[0] === 0xb0 + c ? data[1] : null, at]);
+    expect(sent).toEqual([
+      [0x80 + c, null, attack + 0.5],
+      [0xb0 + c, 87, attack + 0.5],
+      [0xe0 + c, null, attack + 0.5],
+      [0x90 + c, null, attack + 0.5],
+    ]);
+    synth.shutdown();
+  });
+
   it("drops the attack of a voice stolen before it was sent", async () => {
     const output = { send: vi.fn() };
     const synth = await create_mpe_synth(output, 1, 2, 2, 440, 0, 0, 60, scale12, "standard", 48);
@@ -1195,6 +1215,52 @@ describe("MPE scheduled attack ordering", () => {
     expect(notes(output, 0x80).concat(notes(output, 0x90))).toEqual([]);
     unsent.noteOn();
     expect(notes(output, 0x90)).toEqual([{ note: unsent.note, at: undefined }]);
+    synth.shutdown();
+  });
+});
+
+describe("MPE output diagnostics", () => {
+  it("names its port and channels on the engine and on each note", async () => {
+    const output = { name: "Osmose", send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 4, 440, 0, 0, 60, scale12, "standard", 48);
+    const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, 0, 100, 60, 80);
+    expect(synth.diagnosticId).toBe("MPE Out on Osmose, channel 2–4");
+    expect(hex.diagnosticId).toBe(synth.diagnosticId);
+    synth.shutdown();
+  });
+});
+
+describe("MPE scheduling after PANIC", () => {
+  const timed = (output, status) => output.send.mock.calls
+    .filter(([data]) => (data[0] & 0xf0) === status).map(([, at]) => at);
+
+  it("sends new notes at once when PANIC discarded the scheduled releases", async () => {
+    const output = { send: vi.fn(), clear: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 2, 440, 0, 0, 60, scale12, "standard", 48);
+    const later = performance.now() + 500;
+    const first = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80);
+    first.noteOn(later);
+    first.noteOff(0, later + 10);
+    synth.allSoundOff();
+    output.send.mockClear();
+    const next = synth.makeHex({ x: 1, y: 0 }, 100, 1, 0, 12, 0, 200, 61, 80);
+    next.noteOn();
+    expect(timed(output, 0x90)).toEqual([undefined]);
+    expect(timed(output, 0xe0)).toEqual([undefined]);
+    synth.shutdown();
+  });
+
+  it("keeps waiting for scheduled releases when the port cannot discard them", async () => {
+    const output = { send: vi.fn() };
+    const synth = await create_mpe_synth(output, 1, 2, 2, 440, 0, 0, 60, scale12, "standard", 48);
+    const later = performance.now() + 500;
+    const first = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 12, -100, 100, 60, 80);
+    first.noteOn(later);
+    first.noteOff(0, later + 10);
+    synth.allSoundOff();
+    output.send.mockClear();
+    synth.makeHex({ x: 1, y: 0 }, 100, 1, 0, 12, 0, 200, 61, 80).noteOn();
+    expect(timed(output, 0x90)).toEqual([later + 10]);
     synth.shutdown();
   });
 });

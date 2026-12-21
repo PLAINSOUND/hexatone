@@ -24,6 +24,7 @@
 import { getOutputTransaction } from "../../midi/output-transaction.js";
 import { allowsPerformanceCC } from "../../midi/performance-cc-policy.js";
 import { runOutputCleanup, silentOutputHex } from "../output-lifecycle.js";
+import { midiOutputDiagnosticId } from "../output-diagnostics.js";
 
 import { VoicePool } from "../../polyphony/voice-pool-oldest.js";
 import { scalaToCents } from "../../tuning/parse-scale.js";
@@ -191,10 +192,12 @@ function traceMpePitchbend(channel, note, value) {
 }
 
 function createMpePlusPitchBendScheduler(midi_output) {
-  const send = (hex, value) => {
+  // `at` places the bend inside a timed carrier change; otherwise it waits
+  // only for the channel to be free.
+  const send = (hex, value, at) => {
     if (!hex.release) {
       const c = hex.channel - 1;
-      sendBend21(midi_output, c, value, hex._channelFreeAt?.());
+      sendBend21(midi_output, c, value, at ?? hex._channelFreeAt?.());
       hex._lastSentBend21 = value;
       hex._lastSentBend = (value >> 7) & 0x3fff;
       traceMpePitchbend(hex.channel, hex.note, value);
@@ -205,8 +208,8 @@ function createMpePlusPitchBendScheduler(midi_output) {
     enqueue(hex, value) {
       send(hex, value);
     },
-    sendImmediate(hex, value) {
-      send(hex, value);
+    sendImmediate(hex, value, at) {
+      send(hex, value, at);
     },
     cancel() {},
     clear() {},
@@ -287,6 +290,7 @@ export const create_mpe_synth = async (
   for (let ch = lo_ch; ch <= hi_ch; ch++) voiceIds.push(ch);
 
   const pool = new VoicePool(voiceIds, releaseGuardMs, closestPitchSteal);
+  const diagnosticId = midiOutputDiagnosticId("MPE Out", midi_output, `${lo_ch}–${hi_ch}`);
   const deferredTimers = new Set();
   let shuttingDown = false;
   const scheduleDeferred = (callback, delayMs) => {
@@ -350,6 +354,7 @@ export const create_mpe_synth = async (
 
   return {
     family: "mpe",
+    diagnosticId,
     makeHex: (
       coords,
       cents,
@@ -392,6 +397,7 @@ export const create_mpe_synth = async (
         );
         victim?._invalidateDisplacedVoice();
       }
+      hex.diagnosticId = diagnosticId;
       activeHexes.add(hex);
       const originalNoteOff = hex.noteOff.bind(hex);
       hex.noteOff = (release_velocity, timestamp) => {
@@ -408,7 +414,16 @@ export const create_mpe_synth = async (
       // whole configured output at this point.
       runOutputCleanup([
         () => autoMpeYzScheduler.clear(),
-        () => midi_output.clear?.(),
+        () => {
+          if (typeof midi_output.clear !== "function") return;
+          midi_output.clear();
+          // The queued attacks and releases are gone, so no channel waits for them.
+          clearChannelBusy(pool);
+          for (const hex of activeHexes) {
+            hex._channelFreeTimestamp = null;
+            hex._noteOnTimestamp = null;
+          }
+        },
         () => sendMpePanic(midi_output, masterCh, voiceIds, {
           lastNotesByChannel: voiceIds.map((channel) => ({
             channel0: channel - 1,
@@ -492,6 +507,9 @@ function markChannelBusy(pool, channel, at) {
   if (!channelBusyUntil.has(pool)) channelBusyUntil.set(pool, new Map());
   const busy = channelBusyUntil.get(pool);
   busy.set(channel, Math.max(busy.get(channel) ?? 0, at));
+}
+function clearChannelBusy(pool) {
+  channelBusyUntil.delete(pool);
 }
 function channelFreeTimestamp(pool, channel) {
   return channelBusyUntil.get(pool)?.get(channel) ?? null;
@@ -901,7 +919,7 @@ MpeHex.prototype.retune = function (newCents, bendOnly = false) {
     this.pool.setLastBend(this.channel, this.bend);
     this.pool.setLastNote(this.channel, this.note);
     if (this.mpePlusPitchBendEnabled) {
-      this._sendMpePlusPitchBend(this.bend21, { immediate: true });
+      this._sendMpePlusPitchBend(this.bend21, { immediate: true, at: at ?? undefined });
     } else {
       sendBend(this.midi_output, c, this.bend, at ?? undefined);
       this._lastSentBend = this.bend;
@@ -976,9 +994,9 @@ MpeHex.prototype.setAutoGenerateMpeYzEnabled = function (enabled) {
   }
 };
 
-MpeHex.prototype._sendMpePlusPitchBend = function (bend21, { immediate = false } = {}) {
+MpeHex.prototype._sendMpePlusPitchBend = function (bend21, { immediate = false, at } = {}) {
   if (this.release) return;
-  if (immediate) this.mpePlusPitchBendScheduler?.sendImmediate(this, bend21);
+  if (immediate) this.mpePlusPitchBendScheduler?.sendImmediate(this, bend21, at);
   else this.mpePlusPitchBendScheduler?.enqueue(this, bend21);
 };
 

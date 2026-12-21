@@ -821,6 +821,75 @@ describe("mts_synth scheduled attacks", () => {
   });
 });
 
+describe("mts_synth dynamic map timing", () => {
+  const dynamicSynth = (output) => create_mts_synth({
+    outputMode: { output, channel: 0, midiMapping: "MTS_BULK", transportMode: "bulk_dynamic_map",
+      velocity: 72, sysexType: 126, deviceId: 127, mapNumber: 0, mapName: "t", anchorNote: 60 },
+    tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "t" },
+    legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+  });
+  const note = (synth, i) =>
+    synth.makeHex({ x: i, y: 0 }, (i - 69) * 100, i - 60, 0, 12, 0, 0, i, 72, 0, 1);
+  const dumps = (output) => output.send.mock.calls
+    .filter(([bytes]) => bytes[0] === 0xf0 && bytes[4] === 0x01);
+  // Fill `count` carriers with attacks scheduled at `at`.
+  const occupy = (synth, count, at) => Array.from({ length: count }, (_, i) => {
+    const hex = note(synth, i);
+    hex.noteOn(at);
+    return hex;
+  });
+
+  it("starts every chord note after the map its stolen carrier waits for", async () => {
+    const output = { send: vi.fn() };
+    const synth = await dynamicSynth(output);
+    const at = performance.now() + 30;
+    occupy(synth, 127, at);
+    output.send.mockClear();
+    // The high note takes the free carrier; the low one steals a scheduled one.
+    const chord = withOutputTransaction(() => [note(synth, 127),
+      synth.makeHex({ x: 200, y: 0 }, -6850, -60, 0, 12, 0, 0, 0, 72, 0, 1)].map((hex) => {
+      hex.noteOn();
+      return hex;
+    }));
+    expect(dumps(output).map(([, sentAt]) => sentAt)).toEqual([at + 0.75]);
+    const attacks = output.send.mock.calls.filter(([bytes]) => (bytes[0] & 0xf0) === 0x90);
+    expect(attacks).toHaveLength(2);
+    for (const [, sentAt] of attacks) expect(sentAt).toBeGreaterThanOrEqual(at + 1);
+    // Each release still follows its own, now later, attack.
+    output.send.mockClear();
+    for (const hex of chord) hex.noteOff(0);
+    const releases = output.send.mock.calls.filter(([bytes]) => (bytes[0] & 0xf0) === 0x80);
+    expect(releases).toHaveLength(2);
+    for (const [, sentAt] of releases) expect(sentAt).toBeGreaterThanOrEqual(at + 2);
+  });
+
+  it("keeps each carrier's tuning correct on both sides of a scheduled handover", async () => {
+    const output = { send: vi.fn() };
+    const synth = await dynamicSynth(output);
+    const at = performance.now() + 30;
+    const hexes = occupy(synth, 129, at); // the last one steals: its map waits until at + 0.75
+    const replacement = hexes[128];
+    const handed = replacement.carrier;
+    const victim = hexes.find((hex) => hex !== replacement && hex.carrier === handed);
+    const retuned = hexes.find((hex) => hex !== victim && hex !== replacement);
+    const entry = (bytes, carrier) => bytes.slice(22 + carrier * 3, 25 + carrier * 3);
+    const before = retuned.mts.slice(1);
+    output.send.mockClear();
+    retuned.sequenceRetune(retuned.cents + 37);
+    vi.runAllTimers();
+    const sent = dumps(output);
+    expect(sent.map(([, sentAt]) => sentAt)).toEqual([undefined, at + 0.75]);
+    const [[now], [later]] = sent;
+    // Before the handover the carrier still plays its scheduled note.
+    expect(entry(now, handed)).toEqual(victim.mts.slice(1));
+    expect(entry(later, handed)).toEqual(replacement.mts.slice(1));
+    // The retune reaches the receiver now and survives the older queued map.
+    expect(entry(now, retuned.carrier)).toEqual(retuned.mts.slice(1));
+    expect(entry(later, retuned.carrier)).toEqual(retuned.mts.slice(1));
+    expect(entry(now, retuned.carrier)).not.toEqual(before);
+  });
+});
+
 describe("mts_synth controller-state replay and the wheel owner", () => {
   const replay = async (isFluidsynthMirror, state) => {
     const output = { send: vi.fn() };

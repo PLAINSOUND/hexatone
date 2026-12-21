@@ -10,7 +10,7 @@
 // STOP replaces queued movement. A safety timer flushes the queue if the
 // render never arrives, so the transport can never hang on an edit.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { createSequencerDiagnosticTransactionId } from "../../debug/sequencer-crash-diagnostics.js";
 
 // Every editable sequencer field the transport resolves before running.
@@ -30,16 +30,19 @@ export function sequencerInputHasPendingEdit(input) {
 
 // Keep the command's arguments (direction, handoff index, release handle)
 // but resolve its playback callbacks from the most recent committed render.
+// A handler that is absent stays absent, so callers can still fall back.
 export function useCommittedTransportHandlers(handlers) {
   const latest = useRef(handlers);
   useLayoutEffect(() => { latest.current = handlers; }, [handlers]);
-  const stable = useRef(null);
-  if (!stable.current) {
-    stable.current = Object.fromEntries(Object.keys(handlers).map(key => [
-      key, (...args) => latest.current[key]?.(...args),
-    ]));
-  }
-  return stable.current;
+  const wrappers = useRef(new Map());
+  const present = Object.keys(handlers)
+    .filter(key => typeof handlers[key] === "function").join(",");
+  return useMemo(() => Object.fromEntries(present.split(",").filter(Boolean).map((key) => {
+    if (!wrappers.current.has(key)) {
+      wrappers.current.set(key, (...args) => latest.current[key]?.(...args));
+    }
+    return [key, wrappers.current.get(key)];
+  })), [present]);
 }
 
 export default function useEditCommitTransportController({ snapshots } = {}) {

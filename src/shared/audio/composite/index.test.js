@@ -630,6 +630,43 @@ describe("composite_synth failure isolation", () => {
     error.mockRestore();
   });
 
+  it("reports the same error once for each failing MIDI port", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failingVoice = (id) => ({
+      midi_output: { id },
+      noteOn: () => { throw new DOMException("port closed", "InvalidStateError"); },
+    });
+    const synth = create_composite_synth([
+      { makeHex: () => failingVoice("mpe-port") },
+      { makeHex: () => failingVoice("mts-port") },
+    ]);
+    synth.makeHex(null, 0).noteOn();
+    synth.makeHex(null, 0).noteOn();
+    expect(error).toHaveBeenCalledTimes(2);
+    error.mockRestore();
+  });
+
+  it("names each failing engine and reports the same panic error once per engine", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failingEngine = (diagnosticId) => ({
+      family: "mpe",
+      diagnosticId,
+      makeHex: () => ({ diagnosticId, noteOn: vi.fn() }),
+      allSoundOff: () => { throw new DOMException("panic failed", "InvalidStateError"); },
+    });
+    const synth = create_composite_synth([
+      failingEngine("MPE Out on Port A, channel 2–8"),
+      failingEngine("MPE Out on Port B, channel 2–8"),
+    ]);
+    synth.allSoundOff();
+    synth.allSoundOff();
+    expect(error.mock.calls.map(([message]) => message)).toEqual([
+      "Hexatone output failed (MPE Out on Port A, channel 2–8); other outputs continue",
+      "Hexatone output failed (MPE Out on Port B, channel 2–8); other outputs continue",
+    ]);
+    error.mockRestore();
+  });
+
   it("still plays the other outputs when one cannot create its voice", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const voice = { noteOn: vi.fn(), noteOff: vi.fn() };
