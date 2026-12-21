@@ -18,7 +18,7 @@ import { adjacentRecord, canvasControls, snapBinding } from "./shared/input/work
 import { orderedLibrary } from "./shared/persistence/library-order.js";
 import { builtinTunings } from "./hexatone_tab/preset-tunings/index.js";
 import { cachedUserTunings } from "./hexatone_tab/user-tunings.js";
-import { handleSidebarMenuClick } from "./shared/ui/sidebar-menu-focus.js";
+import { handleSidebarMenuClick, releaseRefreshButtonFocus } from "./shared/ui/sidebar-menu-focus.js";
 import { useBoundEngineSwitches } from "./shared/audio/use-bound-engine-switches.js";
 import { useKeybindings } from "./shared/input/use-keybindings.js";
 import { computerKeyboard } from "./shared/input/keybindings.js";
@@ -6637,7 +6637,7 @@ const App = () => {
       )}
 
       <nav id="sidebar" ref={sidebarRef}
-        {...sidebarEntryProps} onClick={handleSidebarMenuClick} onScroll={event => {
+        {...sidebarEntryProps} onClickCapture={releaseRefreshButtonFocus} onClick={handleSidebarMenuClick} onScroll={event => {
         if (event.target === sidebarRef.current && !activeManualView) {
           workspaceScrollPositionsRef.current[workspaceTab] = event.currentTarget.scrollTop;
         }
