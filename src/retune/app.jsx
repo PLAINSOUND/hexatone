@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import "./retune.css";
+import { handleFaderClick } from "../shared/ui/canvas-keyboard-focus.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 import { buildAutoSelectInputProps } from "../shared/ui/input-selection.js";
 import {
@@ -770,7 +771,7 @@ export default function RetuneApp() {
   };
 
   return (
-    <div className="retune-shell">
+    <div className="retune-shell" onClick={handleFaderClick}>
       <div className="retune-toolbar">
         <button type="button" onClick={() => midiInputRef.current?.click()}>
           Open MIDI...

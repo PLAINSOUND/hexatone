@@ -46,3 +46,44 @@ it("suppresses touch label activation while keeping fields and faders interactiv
     row.remove();
   }
 });
+
+it.each(["mouse", "touch"])("limits %s fader activation to the control itself", pointerType => {
+  const row = document.createElement("div");
+  row.innerHTML = `
+    <label><span>Initial Spread</span><input type="range"><output>25 ms</output></label>
+    <label><span>Volume</span><div role="slider" tabindex="0"><span>Thumb</span></div></label>
+    <label><input type="checkbox">Enabled</label>`;
+  document.body.append(row);
+  row.addEventListener("click", handleSidebarMenuClick);
+  const click = target => target.dispatchEvent(Object.assign(
+    new MouseEvent("click", { bubbles: true, cancelable: true }), { pointerType },
+  ));
+  try {
+    const native = row.querySelector("input");
+    const slider = row.querySelector('[role="slider"]');
+    const forwarded = vi.fn();
+    native.addEventListener("click", forwarded);
+    for (const target of [native.parentElement, row.querySelector("span"), row.querySelector("output")]) {
+      native.focus();
+      expect(click(target)).toBe(false);
+      expect(document.activeElement).not.toBe(native);
+    }
+    expect(forwarded).not.toHaveBeenCalled();
+    native.focus();
+    expect(click(native)).toBe(true);
+    expect(document.activeElement).toBe(native);
+    expect(forwarded).toHaveBeenCalledOnce();
+    slider.focus();
+    expect(click(slider.firstElementChild)).toBe(true);
+    expect(document.activeElement).toBe(slider);
+    click(slider.parentElement);
+    expect(document.activeElement).not.toBe(slider);
+    slider.focus();
+    click(row);
+    expect(document.activeElement).not.toBe(slider);
+    click(row.lastElementChild);
+    expect(row.querySelector('[type="checkbox"]').checked).toBe(true);
+  } finally {
+    row.remove();
+  }
+});

@@ -3,6 +3,7 @@
 
 import { useLayoutEffect, useState } from "preact/hooks";
 import { masterFloor, masterVolume, masterMute, readMasterOutput, setMasterOutput, subscribeMasterOutput } from "../audio/master-output.js";
+import { handleFaderClick } from "./canvas-keyboard-focus.js";
 import CustomRangeSlider from "./range-slider.jsx";
 
 export default function MasterOutputBar() {
@@ -12,7 +13,7 @@ export default function MasterOutputBar() {
   const muted = !!readMasterOutput(masterMute);
   const display = (db === masterFloor ? "−∞" : (db > 0 ? "+" : "") + db.toFixed(1)) + " dB";
   return (
-    <div id="master-output-bar" class={muted ? "master-output-bar--muted" : ""}>
+    <div id="master-output-bar" onClick={handleFaderClick} class={muted ? "master-output-bar--muted" : ""}>
       <label class="master-output-bar__mute" title="Mute all output">
         <input type="checkbox" data-binding-target={masterMute} data-binding-label="Master Mute"
           checked={muted} onChange={e => setMasterOutput(masterMute, e.currentTarget.checked)} />

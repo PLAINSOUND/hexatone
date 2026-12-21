@@ -16,6 +16,21 @@ export function isFormControl(element) {
 }
 
 const FADER = 'input[type=range], [role="slider"]';
+
+// Native labels forward clicks to their range input. Keep the accessible
+// association, but leave activation to the track and thumb. Touch browsers
+// may also keep the previous fader focused after tapping empty space.
+export function handleFaderClick(event) {
+  const target = event.target;
+  if (!(target instanceof Element) || target.closest(FADER)) return;
+  const focused = target.ownerDocument.activeElement;
+  if (focused?.matches(FADER)) focused.blur();
+  if (target.closest("label")?.control?.matches(FADER) &&
+      !target.closest('a, button, input, select, textarea, [role="button"]')) {
+    event.preventDefault();
+  }
+}
+
 const NAVIGATION = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
 
 // Whether each control got focus from the mouse or touch, or from the keyboard (Tab).
