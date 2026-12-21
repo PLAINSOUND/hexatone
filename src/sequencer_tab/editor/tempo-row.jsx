@@ -24,13 +24,17 @@ const TempoRow = ({ tempo, timing, editing }) => {
       timing.terminalBarlinePosition,
     );
   const sequenceTime = tempoPosition.toFixed(6);
-  const isAlwaysOnTempo = Math.abs(tempoPosition - 1) < 1e-9;
+  const isOpeningTempo = Math.abs(tempoPosition - 1) < 1e-9;
   const openingTempoCount = (timing.sortedTempi ?? []).filter(
     (marker) => Math.abs(Number(marker?.position) - 1) < 1e-9,
   ).length;
-  const isRequiredOpeningTempo = isAlwaysOnTempo && openingTempoCount <= 1;
+  const isRequiredOpeningTempo = isOpeningTempo && openingTempoCount <= 1;
   const isGradualTempo = tempo.mode === "gradual";
-  const tempoLabel = isGradualTempo ? "target:" : "tempo:";
+  const role = timing.tempoRoles?.get(tempoId);
+  const tempoLabel = role?.label ?? (isGradualTempo ? "Ramp End" : "Immediate");
+  const modeHint = role?.nextLabel ? `Change to ${role.nextLabel}`
+    : role ? "Add another tempo marker to create a ramp"
+      : "Only the last tempo at this position controls playback";
   const transitionCue = timing.tempoTransitionCueMap?.get(tempoId) ?? null;
   const beatNumerator = String(tempo.beatNumerator ?? 1);
   const beatDenominator = String(tempo.beatDenominator ?? 4);
@@ -112,25 +116,19 @@ const TempoRow = ({ tempo, timing, editing }) => {
       </div>
       <div class="sequencer-tempo-row__gutter-spacer" aria-hidden="true" />
       <div class="sequencer-tempo-row__summary sequencer-grid-offset">
-        {isAlwaysOnTempo ? (
-          <span class="sequencer-tempo-row__label" title="The opening tempo is always immediate">
-            {tempoLabel}
-          </span>
-        ) : (
-          <button
-            type="button"
-            class="sequencer-tempo-row__label sequencer-tempo-row__mode-toggle"
-            aria-label={`tempo mode ${isGradualTempo ? "gradual" : "immediate"}; change to ${isGradualTempo ? "immediate" : "gradual"}`}
-            aria-pressed={isGradualTempo}
-            title={`Change to ${isGradualTempo ? "immediate" : "gradual"} tempo`}
-            onClick={(event) => {
-              event.stopPropagation();
-              editing.updateTempoMode(tempoId, isGradualTempo ? "immediate" : "gradual");
-            }}
-          >
-            {tempoLabel}
-          </button>
-        )}
+        <button
+          type="button"
+          class="sequencer-tempo-row__label sequencer-tempo-row__mode-toggle"
+          disabled={!role?.nextLabel}
+          aria-label={`tempo mode ${tempoLabel}. ${modeHint}`}
+          title={modeHint}
+          onClick={(event) => {
+            event.stopPropagation();
+            editing.updateTempoMode(role.editId, role.mode);
+          }}
+        >
+          {tempoLabel}
+        </button>
         <input
           type="number"
           inputMode="numeric"

@@ -66,8 +66,6 @@ const ScalaInput = ({
   const parsedDraft = parseScalaInterval(draft, context);
   const { cents, valid, error } = parsedDraft;
 
-  const previewText = Number.isFinite(cents) ? `${Math.round(cents)}¢` : (error ?? "");
-
   const inputStyle = {
     ...style,
     border: valid || draft === "" ? (style?.border ?? "1px solid #c8b8b8") : "1.5px solid #c0392b",
@@ -112,10 +110,9 @@ const ScalaInput = ({
     onChange(finalStr);
   };
 
-  const resolvedWrapperClass = ["scala-input__wrapper", wrapperClass].filter(Boolean).join(" ");
-
   return (
-    <span class={resolvedWrapperClass} style={wrapperStyle}>
+    <ScalaField wrapperClass={wrapperClass} wrapperStyle={wrapperStyle}
+      cents={cents} valid={valid} error={error} showCents={shouldShowCents}>
       <input
         type="text"
         class={inputClass}
@@ -133,7 +130,17 @@ const ScalaInput = ({
         style={inputStyle}
         {...rest}
       />
-      {shouldShowCents && (
+    </ScalaField>
+  );
+};
+
+export function ScalaField({ wrapperClass, wrapperStyle, cents, valid, error, showCents = true, children }) {
+  const resolvedWrapperClass = ["scala-input__wrapper", wrapperClass].filter(Boolean).join(" ");
+  const previewText = Number.isFinite(cents) ? `${Math.round(cents)}¢` : (error ?? "");
+  return (
+    <span class={resolvedWrapperClass} style={wrapperStyle}>
+      {children}
+      {showCents && (
         <span class={`scala-input__cents${valid ? "" : " scala-input__cents--error"}`}>
           {previewText}
         </span>

@@ -1,9 +1,10 @@
 // Snapshot numbers identify slots. Structural markers delimit spans, so the
 // right boundary of a source span becomes the left boundary in the copy.
-import { deriveEffectiveTempoMarkers, deriveTerminalBarlinePosition, normalizeBarMarkers, normalizeRepeatMarkers } from "./transport/transport.js";
-import { deriveTempoAtSequencePosition } from "./transport/playback-timeline.js";
+import { normalizeBarMarkers, normalizeRepeatMarkers } from "./transport/transport.js";
+import { sampleRangeTempo } from "./editor/range-markers.js";
 
-export function reverseSnapshotMarkers(range, { bars, tempi, repeats, snapshots }) {
+export function reverseSnapshotMarkers(range, source, { pairs, tempos: markers }) {
+  const { bars } = source;
   const start = range.startPosition;
   const end = range.endPosition + 1;
   const round = position => Math.round(position * 1e6) / 1e6;
@@ -15,33 +16,16 @@ export function reverseSnapshotMarkers(range, { bars, tempi, repeats, snapshots 
     ...bar, position: mirror(meters[i + 1]?.position ?? end),
   })).reverse();
 
-  // Match the player's nearest preceding start. Never borrow a repeat
-  // outside the block, or leave an unmatched end pointing into the destination.
-  const reversedRepeats = [];
-  let opening = null;
-  for (const marker of normalizeRepeatMarkers(repeats)) {
-    if (marker.position < start || marker.position > end) continue;
-    if (marker.kind === "start") {
-      opening = marker;
-    } else if (opening) {
-      reversedRepeats.push(
-        { ...opening, position: mirror(marker.position) },
-        { ...marker, position: mirror(opening.position) },
-      );
-      opening = null;
-    }
-  }
+  const reversedRepeats = pairs.flatMap(([opening, closing]) => [
+    { ...opening, position: mirror(closing.position) },
+    { ...closing, position: mirror(opening.position) },
+  ]);
 
   // An immediate marker governs the span to its right. A gradual marker
   // instead ends the ramp from its predecessor. Preserve both endpoints,
   // interpolating only when the selection cuts through a ramp.
-  const markers = tempi?.length ? deriveEffectiveTempoMarkers(tempi) : [];
   const reversedTempi = [];
-  const sample = position => {
-    const { bpm, beatNumerator, beatDenominator } =
-      deriveTempoAtSequencePosition(position, tempi, bars, deriveTerminalBarlinePosition(snapshots, bars));
-    return { bpm, beatNumerator, beatDenominator, beatLength: 4 * beatNumerator / beatDenominator };
-  };
+  const sample = position => sampleRangeTempo(position, source);
   for (let i = markers.length - 1; i >= 0; i--) {
     const marker = markers[i];
     const next = markers[i + 1];

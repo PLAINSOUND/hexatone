@@ -1,3 +1,4 @@
+import { moveSnapshotRangeInWorkspace, buildSnapshotCopyBlock } from "./snapshot-workspace-runtime.js";
 import { describe, expect, it } from "vitest";
 import { applySequencePitchFrameEdit } from "./pitch-frame-edit.js";
 
@@ -187,4 +188,28 @@ it("transposes even when replacing a legacy cents reference, then preserves that
   const named = applySequencePitchFrameEdit(moved.snapshots, 0, "hejiAnchorLabel", "*nA");
   const anchored = applySequencePitchFrameEdit(named.snapshots, 0, "hejiAnchorInterval", "27/16");
   expect(anchored.snapshots[0].notes[0].midicents).toBeCloseTo(mc(441 * 215 / 216), 9);
+});
+
+describe("transposing a passage", () => {
+  const score = [1,2,3].map(id => ({ id, pitchFrame: frame, pitchFrameId: frame.id,
+    notes: [{ midicents: 69, originalMidicents: 69, scalaInterval: "1/1", hejiName: "*nA4" }] }));
+  it("keeps exact ratios and restores the original reference outside the selection", () => {
+    const result = moveSnapshotRangeInWorkspace({ snapshots: score, startPosition: 2, endPosition: 2,
+      insertionPosition: 2, transposition: "3/2" });
+    const [before, middle, after] = result.snapshots;
+    expect(before).toBe(score[0]);
+    expect(after).toBe(score[2]);
+    expect(middle.pitchFrameId).not.toBe(frame.id);
+    expect(middle.pitchFrame).toMatchObject({ referenceInterval: "2/3", hejiAnchorInterval: "2/3" });
+    expect(middle.notes[0].hejiName).toContain("E");
+    expect(middle.notes[0].midicents).toBeCloseTo(mc(660), 9);
+    expect(middle.notes[0].originalMidicents).toBeCloseTo(mc(660), 9);
+  });
+  it("shifts frequency for cents and preserves ratios within the reference", () => {
+    const block = buildSnapshotCopyBlock({ snapshots: score, transposition: "-50.0" });
+    expect(block.snapshots[0].pitchFrame.referenceFrequency).toBeCloseTo(440 * 2 ** (-50 / 1200));
+    expect(block.snapshots[0].pitchFrame.referenceInterval).toBe("1/1");
+    expect(block.snapshots[0].notes[0].midicents).toBeCloseTo(68.5);
+    expect(score[0].notes[0].midicents).toBe(69);
+  });
 });

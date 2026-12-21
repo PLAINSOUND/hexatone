@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   addBarsBeforeSnapshots,
+  addTempoRamp,
+  tempoRoleMap,
+  addRepeatSpan,
   addSequenceBarMarker,
   addSequenceRepeatMarker,
   addSequenceTempoMarker,
@@ -224,6 +227,12 @@ describe("structure editing", () => {
     ]);
   });
 
+  it("saves a custom play count on a fractional end marker", () => {
+    const repeats = addSequenceRepeatMarker({ position: 1.25, kind: "start" });
+    expect(addSequenceRepeatMarker({ repeats, position: 3.5, kind: "end", repeatCount: 4 }))
+      .toMatchObject([{ kind: "start", position: 1.25 }, { kind: "end", position: 3.5, repeatCount: 4 }]);
+  });
+
   it("prevents an end repeat from moving to or before the sequence start", () => {
     const marker = { id: 2, position: 2, kind: "end", repeatCount: 3 };
     const result = updateSequenceRepeatMarker({
@@ -331,4 +340,70 @@ describe("structure editing", () => {
     expect(result.bars).toEqual([{ id: 1, position: 1 }]);
     expect(result.nextBarId).toBe(1);
   });
+});
+
+it("fills only missing bars in the selection and preserves existing meters", () => {
+  const bar = { id: 1, position: 3, numerator: 3, denominator: 4 };
+  const result = addBarsBeforeSnapshots({ bars: [bar], snapshotCount: 6, nextBarId: 1,
+    startPosition: 2, endPosition: 4, numerator: 5, denominator: 8 });
+  expect(result.bars).toEqual([bar, { id: 2, position: 2, numerator: 5, denominator: 8 },
+    { id: 3, position: 4, numerator: 5, denominator: 8 }]);
+});
+
+it("creates both ramp endpoints atomically, retaining IDs and rejecting intervening tempi", () => {
+  const span = { start: 1, end: 4.5, bpm: 75, target: 120, beatNumerator: 3, beatDenominator: 8 };
+  const tempi = addTempoRamp({ tempi: [{ id: 9, position: 1, bpm: 90 }], ...span });
+  expect(tempi).toMatchObject([{ id: 9, position: 1, bpm: 75, mode: "immediate" },
+    { position: 4.5, bpm: 120, mode: "gradual", beatNumerator: 3, beatDenominator: 8 }]);
+  expect(addTempoRamp({ tempi, ...span, end: 5 })).toBe(tempi);
+  expect(addTempoRamp({ tempi, ...span, targetBeatNumerator: 1, targetBeatDenominator: 4 }))
+    .toMatchObject([{ beatNumerator: 3, beatDenominator: 8 }, { beatNumerator: 1, beatDenominator: 4 }]);
+});
+
+it("allows consecutive repeat pairs sharing a boundary and rejects overlaps", () => {
+  const repeats = addRepeatSpan({ repeats: [], start: 1, end: 3.5, count: 4 });
+  expect(repeats).toMatchObject([{ kind: "start", position: 1 }, { kind: "end", position: 3.5, repeatCount: 4 }]);
+  expect(addRepeatSpan({ repeats, start: 3.5, end: 5, count: 2 })).toHaveLength(4);
+  expect(addRepeatSpan({ repeats, start: 2, end: 3, count: 2 })).toBe(repeats);
+  expect(addRepeatSpan({ repeats, start: 5, end: 5, count: 2 })).toBe(repeats);
+});
+
+it("uses the target beat and bpm once for equal tempo positions", () => {
+  const options = { start: 2.5, end: 2.5, bpm: 60, target: 95, beatNumerator: 1,
+    beatDenominator: 4, targetBeatNumerator: 3, targetBeatDenominator: 8 };
+  const tempi = addTempoRamp({ tempi: [], ...options });
+  expect(tempi).toMatchObject([{ position: 2.5, bpm: 95, mode: "immediate", beatNumerator: 3, beatDenominator: 8 }]);
+  expect(addTempoRamp({ tempi, ...options, target: 110 })).toMatchObject([{ id: tempi[0].id, bpm: 110 }]);
+});
+
+it("cycles the middle marker and updates both neighbours with one edge edit at a time", () => {
+  let tempi = [1, 2, 3].map(id => ({ id, position: id, bpm: id * 60 }));
+  const labels = () => [...tempoRoleMap(tempi).values()].map(role => role.label);
+  function click(id) {
+    const { editId, mode } = tempoRoleMap(tempi).get(id);
+    tempi = updateSequenceTempoMarker({ tempi, tempoId: editId, updates: { mode } });
+  }
+  click(2);
+  expect(labels()).toEqual(["Immediate", "Ramp Start", "Ramp End"]);
+  click(2);
+  expect(labels()).toEqual(["Ramp Start", "Ramp Join", "Ramp End"]);
+  click(2);
+  expect(labels()).toEqual(["Ramp Start", "Ramp End", "Immediate"]);
+  click(2);
+  expect(labels()).toEqual(["Immediate", "Immediate", "Immediate"]);
+  click(1);
+  click(3);
+  expect(labels()).toEqual(["Ramp Start", "Ramp Join", "Ramp End"]);
+  click(1);
+  expect(labels()).toEqual(["Immediate", "Ramp Start", "Ramp End"]);
+  click(3);
+  expect(labels()).toEqual(["Immediate", "Immediate", "Immediate"]);
+});
+
+it("uses the last stacked marker and skips unavailable ramp directions", () => {
+  expect(tempoRoleMap([]).get("tempo:default")).toEqual({ label: "Immediate" });
+  const roles = tempoRoleMap([{ id: 1, position: 2 }, { id: 2, position: 2 }]);
+  expect(roles.has(1)).toBe(false);
+  expect(roles.get("tempo:default")).toMatchObject({ editId: 2, nextLabel: "Ramp Start" });
+  expect(roles.get(2)).toMatchObject({ editId: 2, nextLabel: "Ramp End" });
 });

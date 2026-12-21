@@ -1,3 +1,5 @@
+import { transposeSnapshotRange } from "./pitch-frame-edit.js";
+import { inspectRangeMarkers, forwardRangeTempi, sampleRangeTempo } from "./editor/range-markers.js";
 // This module owns structural snapshot mutations within a sequence workspace.
 // It appends, duplicates, deletes, moves, and normalizes snapshots while
 // keeping bars, tempi, repeats, and related workspace state aligned.
@@ -11,12 +13,13 @@ import {
   normalizeManualSnapshotTrigger,
 } from "./manual-snapshot-arpeggiation.js";
 import {
+  addBarsBeforeSnapshots, removeRangeMarkers,
   markersInSnapshotRange,
   shiftStructuralMarkersAfterSnapshotRangeDeletion,
   shiftStructuralMarkersAfterSnapshotDeletion,
   shiftStructuralMarkersAfterSnapshotInsertion,
 } from "./editor/structure-editing.js";
-import { normalizeBarMarker, normalizeTempoMode } from "./transport/transport.js";
+import { normalizeTempoMode } from "./transport/transport.js";
 
 function clone(value) {
   return cloneJsonValue(value);
@@ -196,7 +199,39 @@ export function resolveSnapshotCopyRange({
   };
 }
 
-export function buildSnapshotCopyBlock({
+export function buildSnapshotCopyBlock(options = {}) {
+  const { snapshots, deleteMarkers, addMeter, transposition } = options;
+  const block = copySelection(options);
+  if (!block) return null;
+  if (transposition) {
+    try {
+      block.snapshots = transposeSnapshotRange(block.snapshots, snapshots, transposition);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      return null;
+    }
+    if (!block.snapshots) return null;
+  }
+  if (deleteMarkers) {
+    block.bars = [];
+    block.tempi = [];
+    block.repeats = [];
+    block.includeBars = block.includeTempi = block.includeRepeats = false;
+  }
+  if (addMeter) {
+    block.addMeter = addMeter;
+    const existing = new Set(block.bars);
+    const filled = addBarsBeforeSnapshots({
+      bars: block.bars, snapshotCount: block.length, ...addMeter,
+    });
+    // IDs for new bars belong to the destination workspace.
+    block.bars = sortMarkers(filled.bars.map(bar => existing.has(bar) ? bar : { ...bar, id: null }));
+    block.includeBars = true;
+  }
+  return block;
+}
+
+function copySelection({
   snapshots = [],
   bars = [],
   tempi = [],
@@ -207,6 +242,7 @@ export function buildSnapshotCopyBlock({
   includeTempi = false,
   includeRepeats = false,
   resetNoteOffsets = false,
+  articulation = null,
 } = {}) {
   const range = resolveSnapshotCopyRange({
     snapshots,
@@ -224,6 +260,11 @@ export function buildSnapshotCopyBlock({
     if (resetNoteOffsets === true) {
       copiedSnapshot.notes = resetCopiedNotes(copiedSnapshot.notes);
     }
+    if (articulation === "chord" || articulation === "arpeggiate") {
+      copiedSnapshot.manualTrigger = {
+        ...normalizeManualSnapshotTrigger(snapshot.manualTrigger), articulation,
+      };
+    }
     return copiedSnapshot;
   });
 
@@ -234,16 +275,16 @@ export function buildSnapshotCopyBlock({
     includeTempi: includeTempi === true,
     includeRepeats: includeRepeats === true,
     resetNoteOffsets: resetNoteOffsets === true,
+    articulation,
     snapshots: copiedSnapshots,
   };
+  const source = { bars, tempi, snapshots };
+  const analysis = inspectRangeMarkers(range, includeRepeats ? repeats : [], includeTempi ? tempi : []);
   if (range.reversed) {
     copiedSnapshots.reverse();
     return {
       ...block,
-      ...reverseSnapshotMarkers(range, {
-        bars, tempi: includeTempi ? tempi : [], repeats: includeRepeats ? repeats : [],
-        snapshots,
-      }),
+      ...reverseSnapshotMarkers(range, source, analysis),
     };
   }
 
@@ -261,13 +302,37 @@ export function buildSnapshotCopyBlock({
   return {
     ...block,
     bars: includeBars ? copyMarkers("bars", bars) : [],
-    tempi: includeTempi ? copyMarkers("tempi", tempi) : [],
-    repeats: includeRepeats ? copyMarkers("repeats", repeats) : [],
+    tempi: includeTempi ? forwardRangeTempi(range, analysis, source).map(mapMarkerIntoBlock) : [],
+    repeats: analysis.pairs.flat().map(mapMarkerIntoBlock),
   };
 }
 
-export function shouldCreateInsertionBars(block, sequenceAutoCreateBars) {
-  return block != null && !block.includeBars && sequenceAutoCreateBars === true;
+// A gradual endpoint and a jump cannot share a position. Use one tick
+// before the boundary for the endpoint, just as in reverseSnapshotMarkers.
+function joinTempoPassage(passage, outside, start, length, resumeAt, source, nextId) {
+  const end = start + length;
+  const before = normalizeMarkerPosition(start - 0.000001);
+  const incoming = outside.find(t => t.position === start && t.mode === "gradual");
+  if (incoming) {
+    outside[outside.indexOf(incoming)] = { ...incoming, position: before };
+  } else if (start > 1 && source.tempi.some(t => t.mode === "gradual")) {
+    const next = sortMarkers(source.tempi).find(t => t.position >= start);
+    if (next?.mode === "gradual" && !outside.some(t => t.position === before)) {
+      passage.unshift({ ...sampleRangeTempo(start, source), position: before, mode: "gradual", id: nextId() });
+    }
+  }
+  const last = passage.at(-1);
+  const resume = outside.some(t => t.position === end);
+  const original = sampleRangeTempo(resumeAt, source);
+  const same = last.bpm === original.bpm && last.beatNumerator === original.beatNumerator &&
+    last.beatDenominator === original.beatDenominator;
+  const next = sortMarkers(outside).find(t => t.position > end);
+  if (!resume && (!same || next?.mode === "gradual")) {
+    passage.push({ ...original, position: end, mode: "immediate", id: nextId() });
+  }
+  if (last.position === end && (resume || passage.at(-1) !== last)) {
+    last.position = normalizeMarkerPosition(end - 0.000001);
+  }
 }
 
 export function insertSnapshotCopyBlock({
@@ -276,7 +341,6 @@ export function insertSnapshotCopyBlock({
   tempi = [],
   repeats = [],
   block = null,
-  sequenceAutoCreateBars = false,
   insertionPosition = 1,
   nextSnapshotId = 1,
   nextBarId = 0,
@@ -350,21 +414,12 @@ export function insertSnapshotCopyBlock({
         (Number(bar?.position) || 1) + normalizedInsertionPosition - 1,
       ),
     };
-    if (!preserveMarkerIds) insertedBar.id = ++resolvedNextBarId;
+    if (!preserveMarkerIds || bar.id == null) insertedBar.id = ++resolvedNextBarId;
     return insertedBar;
   });
 
-  // The copied meter map takes precedence, including intentional gaps.
-  // Generate only inside the new slots, never across the surrounding passage.
-  if (shouldCreateInsertionBars(block, sequenceAutoCreateBars)) {
-    for (let i = 0; i < insertedSnapshots.length; i++) {
-      insertedBars.push(normalizeBarMarker({
-        id: ++resolvedNextBarId, position: normalizedInsertionPosition + i,
-      }));
-    }
-  }
-
-  let nextTempoId = nextNumericMarkerId(shifted.tempi);
+  let nextTempoId = nextNumericMarkerId([...shifted.tempi, ...(block.tempi ?? [])]);
+  const retainedTempoIds = new Set(shifted.tempi.map(row => row.id));
   const insertedTempi = (block.includeTempi === true ? block.tempi : []).map((tempo) => {
     const insertedTempo = {
       ...clone(tempo),
@@ -373,9 +428,16 @@ export function insertSnapshotCopyBlock({
       ),
     };
     // A mirrored ramp can introduce new endpoints or share a source marker.
-    if (!preserveMarkerIds || block.range?.reversed) insertedTempo.id = nextTempoId++;
+    if (!preserveMarkerIds || block.range?.reversed || tempo.id == null || retainedTempoIds.has(tempo.id)) {
+      insertedTempo.id = nextTempoId++;
+    }
     return insertedTempo;
   });
+
+  if (insertedTempi.length && normalizedInsertionPosition <= snapshotCount) {
+    joinTempoPassage(insertedTempi, shifted.tempi, normalizedInsertionPosition, insertedSnapshots.length,
+      normalizedInsertionPosition, { tempi, bars, snapshots }, () => nextTempoId++);
+  }
 
   let nextRepeatId = nextNumericMarkerId(shifted.repeats);
   const insertedRepeats = (block.includeRepeats === true ? block.repeats : []).map((repeat) => {
@@ -410,6 +472,52 @@ export function insertSnapshotCopyBlock({
   };
 }
 
+// Replace only the selected slots. A delete followed by insertion would
+// shift unchecked markers and could remove the surrounding bar boundaries.
+function applyBlockInPlace(block, snapshots, bars, tempi, repeats, nextBarId) {
+  const { startPosition, endPosition, reversed } = block.range;
+  const next = snapshots.slice();
+  next.splice(startPosition - 1, block.length, ...block.snapshots);
+  function mirror(type, original, included) {
+    if (!reversed || !included || !block[type].length) return original;
+    const moved = block[type]
+      .filter(marker => type !== "bars" || marker.id != null)
+      .map(marker => ({ ...marker, position: marker.position + startPosition - 1 }));
+    if (type === "tempi") {
+      // Reconstructed tempo spans can have synthetic endpoints and no source ID.
+      const keep = original.filter(marker => marker.position < startPosition ||
+        marker.position > endPosition + 1 ||
+        (marker.position === endPosition + 1 && marker.mode !== "gradual"));
+      let id = nextNumericMarkerId(original);
+      const passage = moved.map(marker => ({ ...marker, id: id++ }));
+      if (endPosition < snapshots.length) {
+        joinTempoPassage(passage, keep, startPosition, block.length, endPosition + 1,
+          { tempi, bars, snapshots }, () => id++);
+      }
+      return sortMarkers([...keep, ...passage]);
+    }
+    const replaced = new Set(block[type].map(marker => marker.id));
+    return sortMarkers([...original.filter(marker => !replaced.has(marker.id)), ...moved]);
+  }
+  let nextBars = mirror("bars", bars, block.range.includeBars);
+  if (block.addMeter) {
+    ({ bars: nextBars, nextBarId } = addBarsBeforeSnapshots({
+      bars: nextBars, snapshotCount: snapshots.length, nextBarId,
+      startPosition, endPosition, ...block.addMeter,
+    }));
+    nextBars = sortMarkers(nextBars);
+  }
+  return {
+    snapshots: next, bars: nextBars, ids: { barId: nextBarId },
+    repeats: mirror("repeats", repeats, block.includeRepeats),
+    tempi: mirror("tempi", tempi, block.includeTempi),
+    range: block.range, insertionPosition: startPosition, changed: true, error: null,
+    selectedSnapshotId: block.snapshots[0].id, selectedSnapshotMarker: null,
+    focus: { kind: "snapshot", snapshotIndex: startPosition - 1,
+      snapshotId: block.snapshots[0].id, snapshotCount: snapshots.length },
+  };
+}
+
 export function moveSnapshotRangeInWorkspace({
   snapshots = [],
   bars = [],
@@ -418,6 +526,7 @@ export function moveSnapshotRangeInWorkspace({
   startPosition = 1,
   endPosition = 1,
   insertionPosition = 1,
+  resetNoteOffsets = false, articulation = null, addMeter, deleteMarkers, transposition,
   includeBars = false,
   includeTempi = false,
   includeRepeats = false,
@@ -433,6 +542,7 @@ export function moveSnapshotRangeInWorkspace({
     repeats,
     startPosition,
     endPosition,
+    resetNoteOffsets, articulation, addMeter, deleteMarkers, transposition,
     includeBars,
     includeTempi,
     includeRepeats,
@@ -457,6 +567,16 @@ export function moveSnapshotRangeInWorkspace({
     destination === 1 ||
     destination === snapshots.length + 1 ||
     (bars ?? []).some((bar) => Math.abs((Number(bar?.position) || 0) - destination) < 1e-9);
+  nextBarId = Math.max(nextBarId, nextNumericMarkerId(bars) - 1);
+  if (destination === sourceStart && (block.range.reversed || resetNoteOffsets || articulation ||
+      addMeter || deleteMarkers || transposition)) {
+    const original = { bars, tempi, repeats };
+    const filtered = deleteMarkers ? removeRangeMarkers(original, block.range, {
+      bars: includeBars, tempi: includeTempi, repeats: includeRepeats,
+    }) : {};
+    return applyBlockInPlace(block, snapshots, filtered.bars ?? bars, filtered.tempi ?? tempi,
+      filtered.repeats ?? repeats, nextBarId);
+  }
   if (block.includeBars && !destinationAtBarBoundary) {
     return {
       snapshots,
@@ -486,9 +606,8 @@ export function moveSnapshotRangeInWorkspace({
     };
   }
 
-  // A mirrored repeat owns both endpoints, including a closing sign at
-  // the right boundary. Leave incomplete pairs with the source passage.
-  const movedRepeats = block.range.reversed && includeRepeats
+  // Move only paired signs. Incomplete signs stay with the source.
+  const movedRepeats = includeRepeats && !deleteMarkers
     ? new Set(block.repeats.map(marker => marker.id)) : null;
   const deleted = deleteSnapshotRangeFromWorkspace({
     snapshots,
@@ -499,7 +618,7 @@ export function moveSnapshotRangeInWorkspace({
     endPosition: block.range.endPosition,
     includeBars,
     includeTempi,
-    includeRepeats: !movedRepeats && includeRepeats,
+    includeRepeats: includeRepeats && !!deleteMarkers,
     selectedSnapshotId,
     selectedSnapshotMarker,
   });
@@ -524,122 +643,6 @@ export function moveSnapshotRangeInWorkspace({
     range: block.range,
     insertionPosition: adjustedInsertionPosition,
     changed: inserted.error == null,
-  };
-}
-
-export function resetSnapshotRangeNoteOffsetsInWorkspace({
-  snapshots = [],
-  bars = [],
-  startPosition = 1,
-  endPosition = 1,
-  includeBars = false,
-} = {}) {
-  const range = resolveSnapshotCopyRange({
-    snapshots,
-    bars,
-    startPosition,
-    endPosition,
-    includeBars,
-  });
-  if (!range.valid) {
-    return {
-      snapshots,
-      range,
-      changed: false,
-      error: "empty-range",
-    };
-  }
-
-  const startIndex = range.startPosition - 1;
-  const endIndex = range.endPosition - 1;
-  const nextSnapshots = (snapshots ?? []).map((snapshot, index) => {
-    if (index < startIndex || index > endIndex) return snapshot;
-    return {
-      ...snapshot,
-      notes: resetCopiedNotes(snapshot.notes),
-    };
-  });
-
-  return {
-    snapshots: nextSnapshots,
-    range,
-    changed: true,
-    error: null,
-  };
-}
-
-export function setSnapshotRangeArticulationInWorkspace({
-  snapshots = [],
-  bars = [],
-  startPosition = 1,
-  endPosition = 1,
-  includeBars = false,
-  articulation = "chord",
-} = {}) {
-  const range = resolveSnapshotCopyRange({
-    snapshots,
-    bars,
-    startPosition,
-    endPosition,
-    includeBars,
-  });
-  if (!range.valid) {
-    return {
-      snapshots,
-      range,
-      changed: false,
-      error: "empty-range",
-    };
-  }
-
-  const normalizedArticulation = articulation === "arpeggiate" ? "arpeggiate" : "chord";
-  const startIndex = range.startPosition - 1;
-  const endIndex = range.endPosition - 1;
-  const nextSnapshots = (snapshots ?? []).map((snapshot, index) => {
-    if (index < startIndex || index > endIndex) return snapshot;
-    return {
-      ...snapshot,
-      manualTrigger: {
-        ...normalizeManualSnapshotTrigger(snapshot.manualTrigger),
-        articulation: normalizedArticulation,
-      },
-    };
-  });
-
-  return {
-    snapshots: nextSnapshots,
-    range,
-    changed: true,
-    error: null,
-  };
-}
-
-export function restoreSnapshotsInWorkspace({ snapshots = [], replacements = [] } = {}) {
-  const replacementById = new Map(
-    (replacements ?? [])
-      .filter((snapshot) => snapshot?.id != null)
-      .map((snapshot) => [snapshot.id, snapshot]),
-  );
-  if (replacementById.size === 0) {
-    return {
-      snapshots,
-      changed: false,
-      error: "empty-replacements",
-    };
-  }
-
-  let changed = false;
-  const nextSnapshots = (snapshots ?? []).map((snapshot) => {
-    const replacement = replacementById.get(snapshot?.id);
-    if (!replacement) return snapshot;
-    changed = true;
-    return clone(replacement);
-  });
-
-  return {
-    snapshots: changed ? nextSnapshots : snapshots,
-    changed,
-    error: changed ? null : "snapshots-not-found",
   };
 }
 

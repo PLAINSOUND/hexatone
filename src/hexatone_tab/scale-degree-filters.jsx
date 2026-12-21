@@ -61,7 +61,7 @@ export default function ScaleDegreeFilters({
   return (
     <div class="scale-degree-filters">
       <hr class="dsf-envelope-divider" />
-      <p class="settings-form__subheading scale-degree-filters__heading"><b>Scale Degree Filters</b></p>
+      <p class="settings-form__subheading settings-form__section-heading"><b>Scale Degree Filters</b></p>
       <label>
         Active Filter
         <span class="sidebar-input lumatone-filter-selector">

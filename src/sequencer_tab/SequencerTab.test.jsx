@@ -18,7 +18,7 @@ import { deriveSequenceCueGroups, deriveSequenceEvents } from "./trigger-groups.
 import { deriveCueViewportPlan } from "./view-runtime.js";
 import {
   deleteSnapshotRangeFromWorkspace,
-  resetSnapshotRangeNoteOffsetsInWorkspace,
+  moveSnapshotRangeInWorkspace,
 } from "./snapshot-workspace-runtime.js";
 
 const flightSequence = decodeSequenceFile(flightSequenceFile);
@@ -199,16 +199,16 @@ describe("Sequencer", () => {
     expect(playback.querySelector("legend button")).toBeNull();
     expect(playback.contains(screen.getByText("Names"))).toBe(true);
     expect(screen.queryByLabelText("new tempo position")).toBeNull();
-    const selectedRange = screen.getByText("Edit Selected Range").closest("fieldset");
-    expect(selectedRange.hidden).toBe(true);
+    const selectedRange = () => screen.queryByLabelText("Reset Note Offsets");
+    expect(selectedRange()).toBeNull();
     expect(screen.getByLabelText("copy snapshot range start")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show Copy & Insert settings" }));
-    expect(selectedRange.hidden).toBe(false);
+    expect(selectedRange()).not.toBeNull();
     for (const kind of ["tempo", "bar", "repeat"]) {
       expect(copy.contains(screen.getByLabelText(`new ${kind} position`))).toBe(true);
     }
     fireEvent.click(screen.getByRole("button", { name: "Hide Copy & Insert settings" }));
-    expect(selectedRange.hidden).toBe(true);
+    expect(selectedRange()).toBeNull();
   });
   it("asks before disabling Snap when a locked pitch field is clicked", () => {
     const original = HTMLDialogElement.prototype.showModal;
@@ -295,7 +295,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -376,7 +375,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -455,7 +453,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -510,7 +507,6 @@ describe("Sequencer", () => {
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
       onAddTempo: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onDeleteTempo: vi.fn(),
       onUpdateBar: vi.fn(),
@@ -589,7 +585,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -597,8 +592,9 @@ describe("Sequencer", () => {
           onMoveBar={vi.fn()}
           onDeleteSnapshot={vi.fn()}
           onMoveSnapshot={vi.fn()}
-          onResetSnapshotRangeNoteOffsetsInPlace={(selection) => {
-            const result = resetSnapshotRangeNoteOffsetsInWorkspace({
+          onMoveSnapshotRange={(selection, insertionPosition) => {
+            const result = moveSnapshotRangeInWorkspace({
+              ...selection, insertionPosition,
               snapshots,
               bars: [{ id: 1, position: 1, numerator: 4, denominator: 4 }],
               startPosition: selection?.startPosition,
@@ -619,31 +615,112 @@ describe("Sequencer", () => {
     expect(screen.getAllByLabelText("snapshot 1 attack offset")[0].value).toBe("0.250");
     expect(screen.getAllByLabelText("snapshot 1 release offset")[0].value).toBe("0.750");
 
-    fireEvent.click(screen.getByRole("button", { name: "Reset Note Offsets" }));
+    fireEvent.click(screen.getByLabelText("Reset Note Offsets"));
+    expect(screen.getAllByLabelText("snapshot 1 attack offset")[0].value).toBe("0.250");
+    fireEvent.click(screen.getByRole("button", { name: "Apply Changes in Place" }));
 
     expect(screen.getAllByLabelText("snapshot 1 attack offset")[0].value).toBe("0.000");
     expect(screen.getAllByLabelText("snapshot 1 release offset")[0].value).toBe("1.000");
   });
 
+  it("validates range transposition and freezes it when copying", () => {
+    const insert = vi.fn();
+    const move = vi.fn();
+    const snapshots = [{ id: 1, notes: [{ midicents: 69 }], pitchFrame: {
+      id: "frame-1", referenceFrequency: 440, referenceInterval: "1/1",
+      hejiAnchorLabel: "*nA", hejiAnchorInterval: "1/1",
+    } }];
+    render(<Sequencer snapshots={snapshots} bars={[]} repeats={[]} tempi={[]}
+      onInsertSnapshotCopyBlock={insert} onMoveSnapshotRange={move} />);
+    const field = screen.getByLabelText("Transposition");
+    const hint = field.parentElement.querySelector(".scala-input__cents");
+    expect(hint.textContent).toBe("0¢");
+    fireEvent.input(field, { target: { value: "28/27" } });
+    expect(hint.textContent).toBe("63¢");
+    const copy = screen.getByRole("button", { name: "Copy" });
+    fireEvent.input(field, { target: { value: "-3/2" } });
+    expect(copy.disabled).toBe(true);
+    fireEvent.input(field, { target: { value: "3/2" } });
+    fireEvent.click(copy);
+    fireEvent.input(field, { target: { value: "-50,0" } });
+    expect(field.value).toBe("-50.0");
+    expect(hint.textContent).toBe("-50¢");
+    fireEvent.click(screen.getByRole("button", { name: "Insert Copy" }));
+    expect(insert.mock.calls[0][0].snapshots[0].pitchFrame.referenceInterval).toBe("2/3");
+    expect(snapshots[0].notes[0].midicents).toBe(69);
+    expect(move).not.toHaveBeenCalled();
+  });
+
   it("deletes only checked marker types and reverts without deleting snapshots", () => {
-    const removeSnapshots = vi.fn();
-    const original = [{ id: 1, position: 1, numerator: 3, denominator: 4 }];
-    const replace = vi.fn();
+    const initial = { bars: [{ id: 1, position: 1, numerator: 3, denominator: 4 }],
+      snapshots: [{ id: 1, length: 1, notes: [] }], repeats: [], tempi: [] };
     function Harness() {
-      const [bars, setBars] = useState(original);
-      return <Sequencer snapshots={[{ id: 1, length: 1, notes: [] }]} bars={bars} repeats={[]} tempi={[]}
-        onDeleteSnapshotRange={removeSnapshots}
-        onReplaceRangeMarkers={changes => { replace(changes); setBars(changes.bars); }} />;
+      const [score, setScore] = useState(initial);
+      return <>
+        <output data-testid="counts">{score.snapshots.length}/{score.bars.length}</output>
+        <Sequencer {...score} onRestoreSnapshotRangeChanges={setScore}
+          onMoveSnapshotRange={(selection, insertionPosition) => {
+            const result = moveSnapshotRangeInWorkspace({ ...score, ...selection, insertionPosition });
+            setScore(result);
+            return result;
+          }} />
+      </>;
     }
     render(<Harness />);
-    const button = screen.getByRole("button", { name: "Delete Bars/Repeats/Tempi" });
-    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Delete Bars/Repeats/Tempi"));
+    const apply = screen.getByRole("button", { name: "Apply Changes in Place" });
+    expect(apply.disabled).toBe(true);
     fireEvent.click(screen.getByLabelText("Bars"));
-    fireEvent.click(button);
-    expect(replace).toHaveBeenCalledWith({ bars: [] });
-    fireEvent.click(screen.getByRole("button", { name: "Revert changes" }));
-    expect(replace).toHaveBeenLastCalledWith({ bars: original });
-    expect(removeSnapshots).not.toHaveBeenCalled();
+    expect(screen.getByTestId("counts").textContent).toBe("1/1");
+    fireEvent.click(apply);
+    expect(screen.getByTestId("counts").textContent).toBe("1/0");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByTestId("counts").textContent).toBe("1/1");
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(screen.getByTestId("counts").textContent).toBe("1/0");
+  });
+
+  it("undoes and redoes a complete range edit, then invalidates history on an unrelated edit", () => {
+    const initial = { snapshots: [1, 2, 3].map(id => ({ id, notes: [] })), bars: [], tempi: [], repeats: [] };
+    function Harness() {
+      const [score, setScore] = useState(initial);
+      const [mode, setMode] = useState("off");
+      return <>
+        <output data-testid="order">{score.snapshots.map(row => row.id).join(",")} {mode}</output>
+        <button onClick={() => setScore({ ...score, tempi: [{ position: 1, bpm: 55 }] })}>Other edit</button>
+        <Sequencer snapshots={score.snapshots} bars={score.bars} repeats={score.repeats} tempi={score.tempi}
+          manualArpeggiation={{ mode }} onManualArpeggiationChange={value => setMode(value.mode)}
+          onMoveSnapshotRange={(selection, insertionPosition) => {
+            const result = moveSnapshotRangeInWorkspace({ ...score, ...selection, insertionPosition });
+            setScore(result);
+            return result;
+          }}
+          onDeleteSnapshotRange={selection => {
+            const result = deleteSnapshotRangeFromWorkspace({ ...score, ...selection });
+            setScore(result);
+            return result;
+          }}
+          onRestoreSnapshotRangeChanges={setScore} />
+      </>;
+    }
+    render(<Harness />);
+    const button = name => screen.getByRole("button", { name, hidden: true });
+    const order = () => screen.getByTestId("order").textContent;
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "3" } });
+    fireEvent.click(screen.getByLabelText("Reverse Range"));
+    fireEvent.change(screen.getByLabelText("Range arpeggiation"), { target: { value: "arpeggiate" } });
+    fireEvent.click(button("Apply Changes in Place"));
+    expect(order()).toBe("3,2,1 per-snapshot");
+    fireEvent.click(button("Undo"));
+    expect(order()).toBe("1,2,3 off");
+    fireEvent.click(button("Redo"));
+    expect(order()).toBe("3,2,1 per-snapshot");
+    fireEvent.click(button("Delete All Selected Events"));
+    expect(order()).toBe(" per-snapshot");
+    fireEvent.click(button("Undo"));
+    expect(order()).toBe("3,2,1 per-snapshot");
+    fireEvent.click(button("Other edit"));
+    expect(button("Redo").disabled).toBe(true);
   });
 
   it("deletes the selected range from the Copy & Insert controls", () => {
@@ -691,7 +768,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -787,7 +863,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -802,7 +877,7 @@ describe("Sequencer", () => {
     );
 
     expect(screen.getByRole("button", { name: "Add Tempo" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Add Target" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Initiate Tempo Change" })).toBeTruthy();
     expect(screen.getByLabelText("sequence playback speed")).toBeTruthy();
     expect(screen.getByLabelText("sequence playback pitch")).toBeTruthy();
     expect(screen.getByRole("slider", { name: "sequence playback speed slider" })).toBeTruthy();
@@ -930,7 +1005,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={onAddTempo}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -992,7 +1066,7 @@ describe("Sequencer", () => {
     expect(positionInput.value).toBe("2");
     expect(bpmInput.value).toBe("88");
 
-    fireEvent.click(screen.getByRole("button", { name: "Add Target" }));
+    fireEvent.click(screen.getByRole("button", { name: "Initiate Tempo Change" }));
     expect(onAddTempo).toHaveBeenLastCalledWith(2, 88, "gradual", 3, 8);
     expect(positionInput.value).toBe("2");
     expect(bpmInput.value).toBe("88");
@@ -1052,7 +1126,6 @@ describe("Sequencer", () => {
           }
           onAddTempo={onAddTempo}
           onAddRepeat={onAddRepeat}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onDeleteRepeat={vi.fn()}
@@ -1093,6 +1166,16 @@ describe("Sequencer", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Start Marker" }));
     expect(onAddRepeat).toHaveBeenCalledWith(3, "start");
+    const until = screen.getByLabelText("Repeat end");
+    expect(until.value).toBe("3.000000");
+    expect(screen.getByLabelText("new repeat count").value).toBe("2");
+    fireEvent.input(until, { target: { value: "2.5" } });
+    fireEvent.blur(until);
+    expect(until.value).toBe("3.000000");
+    fireEvent.input(until, { target: { value: "3,5" } });
+    fireEvent.input(screen.getByLabelText("new repeat count"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "End Marker" }));
+    expect(onAddRepeat).toHaveBeenLastCalledWith(3.5, "end", 4);
     expect(onCueSequenceSnapshot).toHaveBeenLastCalledWith(2);
 
     onCueSequenceSnapshot.mockClear();
@@ -1100,28 +1183,77 @@ describe("Sequencer", () => {
     await waitFor(() => expect(onCueSequenceSnapshot).toHaveBeenCalledWith(3));
   });
 
-  it("updates copied markers and full-bar expansion when Include options change", () => {
+  it("freezes copied markers and full-bar expansion until Copy is pressed again", () => {
     const props = {
       snapshots: [1, 2].map(id => ({ id, length: 1, notes: [] })),
       bars: [{ id: 1, position: 1, numerator: 3, denominator: 8 }],
       tempi: [{ id: 1, position: 1, bpm: 80 }], repeats: [],
     };
     const view = render(<Sequencer {...props} sequenceAutoCreateBars />);
-    const copy = () => fireEvent.click(screen.getByRole("button", { name: "Copy Selection", hidden: true }));
+    const copy = () => fireEvent.click(screen.getByRole("button", { name: "Copy", hidden: true }));
     copy();
-    expect(screen.getByText("1 snapshot, 0 bars copied. Insert adds a 4/4 bar per snapshot.")).toBeTruthy();
+    expect(screen.getByText("1 snapshot, 0 bars copied.")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Bars"));
     fireEvent.click(screen.getByLabelText("Tempi"));
+    expect(screen.getByText("1 snapshot, 0 bars copied.")).toBeTruthy();
+    copy();
     expect(screen.getByText("2 snapshots, 1 bar, 1 tempo marker copied.")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Bars"));
     fireEvent.click(screen.getByLabelText("Tempi"));
     view.rerender(<Sequencer {...props} sequenceAutoCreateBars={false} />);
+    expect(screen.getByText("2 snapshots, 1 bar, 1 tempo marker copied.")).toBeTruthy();
+    copy();
     expect(screen.getByText("1 snapshot, 0 bars copied.")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Bars"));
-    fireEvent.click(screen.getByLabelText("Tempi"));
-    const summary = screen.getByText("2 snapshots, 1 bar, 1 tempo marker copied.");
-    expect(summary.closest(".sequencer-copy-block__summary").nextElementSibling.textContent)
-      .toBe("Copy Selection");
+  });
+
+  it("moves the live selection without copying and preserves a separate clipboard", () => {
+    const snapshots = [1, 2, 3, 4].map(id => ({ id, notes: [] }));
+    const move = vi.fn((selection, insertionPosition) =>
+      moveSnapshotRangeInWorkspace({ snapshots, ...selection, insertionPosition }));
+    const insert = vi.fn();
+    render(<Sequencer snapshots={snapshots} bars={[]} tempi={[]} repeats={[]}
+      onMoveSnapshotRange={move} onInsertSnapshotCopyBlock={insert} />);
+    const button = name => screen.getByRole("button", { name, hidden: true });
+    const destination = screen.getByLabelText("copy snapshot insert global position");
+    expect(button("Insert Copy").disabled).toBe(true);
+    fireEvent.input(destination, { target: { value: "5" } });
+    fireEvent.click(button("Move Selection"));
+    expect(move.mock.results[0].value.snapshots.map(row => row.id)).toEqual([2, 3, 4, 1]);
+    fireEvent.click(button("Copy"));
+    fireEvent.input(screen.getByLabelText("copy snapshot range start"), { target: { value: "3" } });
+    fireEvent.input(destination, { target: { value: "1" } });
+    fireEvent.click(button("Move Selection"));
+    expect(move.mock.calls[1][0]).toMatchObject({ startPosition: 3, endPosition: 4 });
+    fireEvent.click(button("Insert Copy"));
+    expect(insert.mock.calls[0][0].snapshots.map(row => row.id)).toEqual([4]);
+  });
+
+  it("keeps pending transforms through invalid and single ranges, clearing only transforms on load", () => {
+    const props = { snapshots: [1, 2, 3].map(id => ({ id, notes: [] })), bars: [], tempi: [], repeats: [] };
+    const { rerender } = render(<Sequencer {...props} />);
+    const end = screen.getByLabelText("copy snapshot range end");
+    const edit = value => fireEvent.input(end, { target: { value } });
+    edit("3");
+    const boxes = ["Reverse Range", "Reset Note Offsets", "Add Bars Before Snapshots",
+      "Delete Bars/Repeats/Tempi", "Repeats"].map(name => screen.getByLabelText(name));
+    for (const box of boxes) fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    edit("");
+    for (const box of boxes) {
+      expect(box.disabled).toBe(true);
+      expect(box.checked).toBe(true);
+    }
+    for (const name of ["Copy", "Apply Changes in Place", "Move Selection", "Delete All Selected Events"]) {
+      expect(screen.getByRole("button", { name }).disabled).toBe(true);
+    }
+    expect(screen.getByLabelText("Transposition").disabled).toBe(true);
+    expect(screen.getByLabelText("range bar numerator").disabled).toBe(true);
+    edit("1");
+    expect(boxes.map(box => box.disabled)).toEqual([true, false, false, false, false]);
+    edit("2");
+    expect(boxes.every(box => box.checked && !box.disabled)).toBe(true);
+    rerender(<Sequencer {...props} sequenceLoadRevision={1} />);
+    expect(boxes.map(box => box.checked)).toEqual([false, false, false, false, true]);
   });
 
   it("shows descending copy order and distinguishes the opposite selection", () => {
@@ -1136,20 +1268,22 @@ describe("Sequencer", () => {
     expect(reverse.disabled).toBe(true);
     fireEvent.input(end, { target: { value: "3" } });
     fireEvent.click(reverse);
-    expect([start.value, end.value, reverse.checked]).toEqual(["3", "1", true]);
+    expect([start.value, end.value, reverse.checked]).toEqual(["1", "3", true]);
     fireEvent.click(reverse);
     expect([start.value, end.value, reverse.checked]).toEqual(["1", "3", false]);
     fireEvent.input(start, { target: { value: "3" } });
     fireEvent.input(end, { target: { value: "1" } });
-    expect(reverse.checked).toBe(true);
+    fireEvent.blur(end);
+    expect([start.value, end.value, reverse.checked]).toEqual(["1", "3", true]);
     const button = name => screen.getByRole("button", { name, hidden: true });
-    fireEvent.click(button("Copy Selection"));
-    expect(screen.getByText("3 snapshots, 0 bars copied in reverse.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Repeats"));
+    fireEvent.click(button("Copy"));
+    expect(screen.getByText("3 snapshots, 0 bars, 2 repeat markers copied in reverse.")).toBeTruthy();
     fireEvent.input(start, { target: { value: "1" } });
     fireEvent.input(end, { target: { value: "3" } });
     fireEvent.click(screen.getByLabelText("Repeats"));
-    expect(button("Move Copied Range").disabled).toBe(true);
-    fireEvent.click(button("Insert Copied Range"));
+    expect(button("Move Selection").disabled).toBe(false);
+    fireEvent.click(button("Insert Copy"));
     expect(insert.mock.calls[0][0].repeats).toMatchObject([
       { position: 2, kind: "start" }, { position: 4, kind: "end" },
     ]);
@@ -1163,8 +1297,7 @@ describe("Sequencer", () => {
       insertionPosition: 2,
       focus: { kind: "snapshot", snapshotId: 1, snapshotIndex: 1, snapshotCount: 3 },
     }));
-    const onSetSnapshotRangeArticulation = vi.fn(() => null);
-    const onRestoreSnapshotRangeChanges = vi.fn(() => null);
+
     const onManualArpeggiationChange = vi.fn();
 
     render(
@@ -1223,7 +1356,6 @@ describe("Sequencer", () => {
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
         onAddRepeat={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onDeleteRepeat={vi.fn()}
@@ -1238,8 +1370,6 @@ describe("Sequencer", () => {
         onDuplicateSnapshot={vi.fn()}
         onInsertSnapshotCopyBlock={onInsertSnapshotCopyBlock}
         onMoveSnapshotRange={onMoveSnapshotRange}
-        onSetSnapshotRangeArticulation={onSetSnapshotRangeArticulation}
-        onRestoreSnapshotRangeChanges={onRestoreSnapshotRangeChanges}
         onUpdateSnapshot={vi.fn()}
         onResetSnapshotDescription={vi.fn()}
       />,
@@ -1258,41 +1388,25 @@ describe("Sequencer", () => {
       target: { value: "4" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Set to arp" }));
-    expect(onSetSnapshotRangeArticulation).toHaveBeenCalledWith(
-      {
-        startPosition: "1",
-        endPosition: "2",
-        includeBars: false,
-      },
-      "arpeggiate",
-    );
+    const articulation = screen.getByLabelText("Range arpeggiation");
+    fireEvent.change(articulation, { target: { value: "arpeggiate" } });
+    expect(onMoveSnapshotRange).not.toHaveBeenCalled();
+    onMoveSnapshotRange.mockReturnValueOnce({ changed: true, insertionPosition: 1, snapshots: [{ id: 1 }, { id: 2 }] });
+    fireEvent.click(screen.getByRole("button", { name: "Apply Changes in Place" }));
+    expect(onMoveSnapshotRange).toHaveBeenCalledWith(
+      expect.objectContaining({ startPosition: 1, endPosition: 2, articulation: "arpeggiate" }), 1);
     expect(onManualArpeggiationChange).toHaveBeenCalledWith({ mode: "per-snapshot" });
-    fireEvent.click(screen.getByRole("button", { name: "Revert changes" }));
-    expect(onRestoreSnapshotRangeChanges).toHaveBeenCalledWith([
-      expect.objectContaining({ id: 1 }),
-      expect.objectContaining({ id: 2 }),
-    ]);
-    expect(onManualArpeggiationChange).toHaveBeenLastCalledWith({ mode: "off" });
-    fireEvent.click(screen.getByRole("button", { name: "Set to chord" }));
-    expect(onSetSnapshotRangeArticulation).toHaveBeenLastCalledWith(
-      {
-        startPosition: "1",
-        endPosition: "2",
-        includeBars: false,
-      },
-      "chord",
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Copy Selection" }));
+    fireEvent.change(articulation, { target: { value: "chord" } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(screen.getByText("2 snapshots, 0 bars copied.")).toBeTruthy();
     expect(screen.queryByText("Copied 2 snapshots.")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Insert Copied Range" }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert Copy" }));
 
     expect(onInsertSnapshotCopyBlock).toHaveBeenCalledWith(
       expect.objectContaining({
         length: 2,
         includeBars: false,
+        articulation: "chord",
         snapshots: [expect.objectContaining({ id: 1 }), expect.objectContaining({ id: 2 })],
       }),
       4,
@@ -1300,7 +1414,7 @@ describe("Sequencer", () => {
     expect(screen.getByLabelText("copy snapshot range start").value).toBe("4");
     expect(screen.getByLabelText("copy snapshot range end").value).toBe("5");
     expect(screen.getByText("Inserted 2 snapshots at slot 4.").closest(".sequencer-copy-block__status").nextElementSibling)
-      .toBe(screen.getByRole("button", { name: "Insert Copied Range" }).parentElement);
+      .toBe(screen.getByRole("button", { name: "Insert Copy" }).parentElement);
 
     fireEvent.input(screen.getByLabelText("copy snapshot range start"), {
       currentTarget: { value: "1" },
@@ -1310,15 +1424,15 @@ describe("Sequencer", () => {
       currentTarget: { value: "2" },
       target: { value: "2" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Copy Selection" }));
-    const moveButton = screen.getByRole("button", { name: "Move Copied Range" });
-    const insertButton = screen.getByRole("button", { name: "Insert Copied Range" });
-    expect(moveButton.parentElement.children[0]).toBe(moveButton);
-    expect(moveButton.parentElement.children[1]).toBe(insertButton);
+    const moveButton = screen.getByRole("button", { name: "Move Selection" });
+    const insertButton = screen.getByRole("button", { name: "Insert Copy" });
+    expect(moveButton.parentElement.children[0]).toBe(insertButton);
+    expect(moveButton.parentElement.children[1]).toBe(moveButton);
     fireEvent.click(moveButton);
 
-    expect(onMoveSnapshotRange).toHaveBeenCalledWith(
+    expect(onMoveSnapshotRange).toHaveBeenLastCalledWith(
       {
+        resetNoteOffsets: false, articulation: null,
         startPosition: 1,
         endPosition: 2,
         includeBars: false,
@@ -1330,7 +1444,7 @@ describe("Sequencer", () => {
     expect(screen.getByLabelText("copy snapshot range start").value).toBe("2");
     expect(screen.getByLabelText("copy snapshot range end").value).toBe("3");
     expect(screen.getByText("Moved 2 snapshots to slot 2.").closest(".sequencer-copy-block__status").nextElementSibling)
-      .toBe(screen.getByRole("button", { name: "Insert Copied Range" }).parentElement);
+      .toBe(screen.getByRole("button", { name: "Insert Copy" }).parentElement);
   });
 
   it("renders a derived gradual cue and toggles tempo mode by clicking its label", () => {
@@ -1393,7 +1507,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -1410,18 +1523,12 @@ describe("Sequencer", () => {
     expect(container.querySelector(".sequencer-tempo-row__transition-cue")?.textContent).toContain(
       "ritardando until 3/16 = 72 bpm at Bar 2 Beat 1",
     );
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "tempo mode gradual; change to immediate",
-      }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "tempo mode Ramp End. Change to Immediate" }));
     expect(onUpdateTempo).toHaveBeenCalledWith("t2", { mode: "immediate" });
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "tempo mode immediate; change to gradual",
-      }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "tempo mode Immediate. Change to Ramp Start" }));
     expect(onUpdateTempo).toHaveBeenCalledWith("t1", { mode: "gradual" });
+    fireEvent.click(screen.getByRole("button", { name: "tempo mode Ramp Start. Change to Ramp Join" }));
+    expect(onUpdateTempo).toHaveBeenLastCalledWith("t1", { mode: "gradual" });
   });
 
   it("duplicates the save current sequence action at the bottom of Edit & Play", async () => {
@@ -1470,7 +1577,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -1580,7 +1686,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -1721,7 +1826,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -1796,7 +1900,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -1865,7 +1968,6 @@ describe("Sequencer", () => {
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
       onAddTempo: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onDeleteTempo: vi.fn(),
       onUpdateBar: vi.fn(),
@@ -1942,7 +2044,6 @@ describe("Sequencer", () => {
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
       onAddTempo: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onDeleteTempo: vi.fn(),
       onUpdateBar: vi.fn(),
@@ -2040,7 +2141,6 @@ describe("Sequencer", () => {
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
       onAddTempo: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onDeleteTempo: vi.fn(),
       onUpdateBar: vi.fn(),
@@ -2129,7 +2229,6 @@ describe("Sequencer", () => {
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
       onAddTempo: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onDeleteTempo: vi.fn(),
       onUpdateBar: vi.fn(),
@@ -2211,7 +2310,6 @@ describe("Sequencer", () => {
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
       onAddTempo: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onDeleteTempo: vi.fn(),
       onUpdateBar: vi.fn(),
@@ -2296,7 +2394,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -2406,7 +2503,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -2493,7 +2589,6 @@ describe("Sequencer", () => {
         onJumpSequenceEnd={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -2560,7 +2655,6 @@ describe("Sequencer", () => {
         onJumpSequenceEnd={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -2655,7 +2749,6 @@ describe("Sequencer", () => {
           onJumpSequenceEnd={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -2745,7 +2838,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -2854,7 +2946,6 @@ describe("Sequencer", () => {
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
       onAddTempo: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onDeleteTempo: vi.fn(),
       onUpdateBar: vi.fn(),
@@ -3133,7 +3224,6 @@ describe("Sequencer", () => {
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
       onAddTempo: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onDeleteTempo: vi.fn(),
       onUpdateBar: vi.fn(),
@@ -3290,7 +3380,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -3463,7 +3552,6 @@ describe("Sequencer", () => {
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
         onAddRepeat={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onDeleteRepeat={vi.fn()}
@@ -3553,7 +3641,6 @@ describe("Sequencer", () => {
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
         onAddRepeat={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onDeleteRepeat={vi.fn()}
@@ -3647,7 +3734,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -3783,7 +3869,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -3853,7 +3938,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -3912,7 +3996,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -3933,7 +4016,7 @@ describe("Sequencer", () => {
     expect(screen.queryByText("Names")).not.toBeNull();
     expect(screen.queryByText("Choose Tempo Position")).toBeNull();
     expect(screen.queryByText("Choose Bar Position")).toBeNull();
-    expect(screen.queryByText("Auto-Create Bars")).toBeNull();
+    expect(screen.getByLabelText("Automatically Create a Bar After Each Snapshot")).toBeTruthy();
     expect(screen.queryByText("Legato")).not.toBeNull();
     expect(screen.queryByText("Auto-Scroll")).not.toBeNull();
     expect(screen.queryByText("Snap Sequence to Current Hexatone Tuning")).not.toBeNull();
@@ -3977,7 +4060,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -4055,7 +4137,6 @@ describe("Sequencer", () => {
             onResetSequencePlayhead={vi.fn()}
             onAddBar={vi.fn()}
             onAddTempo={vi.fn()}
-            onAddBarsBeforeSnapshots={vi.fn()}
             onDeleteBar={vi.fn()}
             onDeleteTempo={vi.fn()}
             onUpdateBar={vi.fn()}
@@ -4159,7 +4240,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -4231,7 +4311,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -4293,7 +4372,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -4514,7 +4592,6 @@ describe("Sequencer", () => {
         onPlayCue={onPlayCue}
         onResetSequencePlayhead={onResetSequencePlayhead}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -4705,7 +4782,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -4770,7 +4846,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -4854,7 +4929,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -4926,7 +5000,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -4998,7 +5071,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -5058,7 +5130,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -5123,7 +5194,6 @@ describe("Sequencer", () => {
         onJumpSequenceSnapshot={vi.fn()}
         onJumpSequenceCue={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -5189,7 +5259,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -5255,7 +5324,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -5330,7 +5398,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -5413,7 +5480,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -5517,7 +5583,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -5566,7 +5631,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={onUpdateBar}
         onMoveBar={vi.fn()}
@@ -5621,7 +5685,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={onUpdateBar}
         onMoveBar={vi.fn()}
@@ -5672,7 +5735,6 @@ describe("Sequencer", () => {
       onPlayCue: vi.fn(),
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onUpdateBar: vi.fn(),
       onMoveBar: vi.fn(),
@@ -5741,7 +5803,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={(id, updates) => {
@@ -5877,7 +5938,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -5975,7 +6035,6 @@ describe("Sequencer", () => {
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
           onAddRepeat={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onDeleteRepeat={vi.fn()}
@@ -6051,7 +6110,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -6118,7 +6176,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -6187,7 +6244,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -6285,7 +6341,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -6358,7 +6413,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -6444,7 +6498,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -6523,7 +6576,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -6596,7 +6648,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -6656,7 +6707,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -6738,7 +6788,6 @@ describe("Sequencer", () => {
           onPlayCue={vi.fn()}
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onUpdateBar={vi.fn()}
           onMoveBar={vi.fn()}
@@ -6819,7 +6868,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={onResetSequencePlayhead}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -6887,7 +6935,6 @@ describe("Sequencer", () => {
       onPlayCue: vi.fn(),
       onResetSequencePlayhead: vi.fn(),
       onAddBar: vi.fn(),
-      onAddBarsBeforeSnapshots: vi.fn(),
       onDeleteBar: vi.fn(),
       onUpdateBar: vi.fn(),
       onMoveBar: vi.fn(),
@@ -6966,7 +7013,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7041,7 +7087,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7106,7 +7151,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7166,7 +7210,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7191,13 +7234,41 @@ describe("Sequencer", () => {
     expect(cueTargetSelect.value).toBe("1");
   });
 
+  it("uses the selected range for paired markers and warns about incomplete repeat signs", () => {
+    const onAddMarkerSpan = vi.fn();
+    render(<Sequencer snapshots={[1, 2, 3].map(id => ({ id, notes: [] }))} bars={[]} tempi={[]}
+      repeats={[{ id: 1, kind: "start", position: 3 }]} onAddMarkerSpan={onAddMarkerSpan} />);
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "2" } });
+    fireEvent.input(screen.getByLabelText("Repeat end"), { target: { value: "3" } });
+    fireEvent.click(screen.getByText("Add Repeat"));
+    expect(onAddMarkerSpan).toHaveBeenCalledWith("repeat", { start: 1, end: 3, count: 2 });
+    fireEvent.click(screen.getByLabelText("Gradual Transition to"));
+    const until = screen.getByLabelText("target tempo position");
+    expect(until.value).toBe("1.000000");
+    expect(until.classList.contains("sequencer-bars-add__position--hint")).toBe(true);
+    expect(screen.getByText("Add Tempo").disabled).toBe(false);
+    fireEvent.input(screen.getByLabelText("new tempo position"), { target: { value: "1,25" } });
+    expect(until.value).toBe("1.25");
+    fireEvent.input(until, { target: { value: "2.5" } });
+    fireEvent.input(until, { target: { value: "" } });
+    expect(until.value).toBe("1.25");
+    fireEvent.input(until, { target: { value: "2.75" } });
+    fireEvent.input(screen.getByLabelText("target tempo beat denominator"), { target: { value: "8" } });
+    fireEvent.input(screen.getByLabelText("target tempo bpm"), { target: { value: "135" } });
+    fireEvent.click(screen.getByText("Add Ramp"));
+    expect(onAddMarkerSpan).toHaveBeenCalledWith("tempo", expect.objectContaining({ start: 1.25, end: 2.75, target: 135, beatDenominator: 4, targetBeatDenominator: 8 }));
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "3" } });
+    fireEvent.click(screen.getByLabelText("Repeats"));
+    expect(screen.getByText("Skipping incomplete repeat signs at 3.")).toBeTruthy();
+  });
+
   it("adds a bar at the requested position", () => {
     const onAddBar = vi.fn();
-    const onAddBarsBeforeSnapshots = vi.fn();
+    const move = vi.fn();
 
     render(
       <Sequencer
-        snapshots={[]}
+        snapshots={[{ id: 1, notes: [] }, { id: 2, notes: [] }]}
         bars={[{ id: 1, position: 1 }]}
         snapshotLabelMode="labels"
         selectedSnapshotId={null}
@@ -7221,7 +7292,7 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={onAddBar}
-        onAddBarsBeforeSnapshots={onAddBarsBeforeSnapshots}
+        onMoveSnapshotRange={move}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7250,8 +7321,19 @@ describe("Sequencer", () => {
     fireEvent.click(screen.getByText("Add Bar"));
     expect(onAddBar).toHaveBeenCalledWith(2, 3, 2);
 
-    fireEvent.click(screen.getByRole("button", { name: "Add Bars Before Snapshots" }));
-    expect(onAddBarsBeforeSnapshots).toHaveBeenCalledTimes(1);
+    const rangeEditor = screen.getByLabelText("Reset Note Offsets").closest("div");
+    const addBars = screen.getByLabelText("Add Bars Before Snapshots");
+    expect(rangeEditor.contains(addBars)).toBe(true);
+    expect(rangeEditor.contains(screen.getByLabelText("range bar numerator"))).toBe(true);
+    fireEvent.input(screen.getByLabelText("range bar numerator"), { target: { value: "5" } });
+    fireEvent.input(screen.getByLabelText("range bar denominator"), { target: { value: "8" } });
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "2" } });
+    fireEvent.click(addBars);
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Apply Changes in Place" }));
+    expect(move).toHaveBeenCalledWith(expect.objectContaining({
+      startPosition: 1, endPosition: 2, addMeter: { numerator: 5, denominator: 8 },
+    }), 1);
   });
 
   it("renders non-integer bars inside the expanded snapshot event flow", () => {
@@ -7294,7 +7376,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7351,7 +7432,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7418,7 +7498,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7467,7 +7546,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={onAddBar}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7534,7 +7612,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -7600,7 +7677,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -7682,7 +7758,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -7757,7 +7832,6 @@ describe("Sequencer", () => {
         onPlayCue={vi.fn()}
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onUpdateBar={vi.fn()}
         onMoveBar={vi.fn()}
@@ -7818,7 +7892,6 @@ describe("Sequencer", () => {
         onResetSequencePlayhead={vi.fn()}
         onAddBar={vi.fn()}
         onAddTempo={vi.fn()}
-        onAddBarsBeforeSnapshots={vi.fn()}
         onDeleteBar={vi.fn()}
         onDeleteTempo={vi.fn()}
         onUpdateBar={vi.fn()}
@@ -7877,7 +7950,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -7969,7 +8041,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -8053,7 +8124,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}
@@ -8134,7 +8204,6 @@ describe("Sequencer", () => {
           onResetSequencePlayhead={vi.fn()}
           onAddBar={vi.fn()}
           onAddTempo={vi.fn()}
-          onAddBarsBeforeSnapshots={vi.fn()}
           onDeleteBar={vi.fn()}
           onDeleteTempo={vi.fn()}
           onUpdateBar={vi.fn()}

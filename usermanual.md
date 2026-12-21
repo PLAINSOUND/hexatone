@@ -61,7 +61,7 @@ To explore scales, compare tunings, and build and recall chords:
   - bars express event positions in rational time units: beats and fractions of beats
   - barlines fall only between snapshots, never inside one
   - bars can be generated automatically at snapshot boundaries; delete any you don’t need
-- A tempo marker can sit anywhere and gives a beat fraction and a tempo, for example 1/4 = 60 bpm. Clicking the word `tempo:` turns it into a `target`: a gradual transition from the previous tempo marker that reaches the target tempo at this position.
+- A tempo marker can sit anywhere and gives a beat fraction and a tempo, for example 1/4 = 60 bpm. Click its label to change how it connects to neighbouring tempi. See [Tempo Markers](#manual-tempo-markers).
 - Repeat-start and repeat-end markers can sit anywhere. The start marks the return point; the end carries the repeat count (default 2x).
 - Events at the same position follow this order: note-offs of earlier notes → repeat end → repeat start → tempo → bar → new note-ons → new note-offs. Notes are ordered by pitch, highest first, as in staff notation.
 - All positions live in one global space numbered by the snapshots. Bars, tempo markers, and repeats organise navigation and timed playback; they don’t contain note events. Moving a snapshot keeps the proportions between its events, but their speed in timed playback depends on how many snapshots fill a bar and on its time signature.
@@ -329,7 +329,7 @@ The sequencer offers three connected ways to play: snapshots play captured note 
   - change `Snap` to move a note to another snapshot; *Option*-drag duplicates a note
   - rename the snapshot; the reset button restores the style chosen under `Snapshot Labels`
   - play or stop it, or try arpeggiation
-- add bars, repeats, and tempo changes; click a tempo marker’s label to switch between an immediate `tempo` and a gradual `target`
+- add bars, repeats, and tempo changes; click a tempo marker’s label to start, join or end a ramp
 - in `PLAY FROM`, choose a start with the `BAR`, `SNAPSHOT`, or `CUE` menus and step with their arrows (see [Transport](#manual-transport))
 - `TIMED PLAYBACK` plays the sequence automatically; `SPEED` and `PITCH` adjust it
 - `Snap Sequence to Current Hexatone Tuning` plays the stored snapshots on the nearest notes of the current tuning; recapture them to compare versions
@@ -363,25 +363,27 @@ Choosing another saved sequence while the workspace has unsaved changes asks onc
 ### Copy & Insert
 
 - select a range with `Start` and `End`; both are included, and an endpoint beyond the sequence means its last snapshot
-- use `Reverse Range` to swap `Start` and `End`. A higher start than end copies or moves snapshots in reverse order. For example, 5 to 2 gives 5, 4, 3, 2. Note offsets within each snapshot stay unchanged
+- use `Reverse Range` to reverse the passage while keeping the endpoints in ascending order. Entering a descending range automatically checks it when you leave the range fields. For example, 5 to 2 gives 5, 4, 3, 2. Note offsets within each snapshot stay unchanged
+- pending choices survive range edits and copying. An incomplete range disables the controls. A single snapshot disables reversal. Applying, moving, inserting, deleting or loading a sequence clears the transformations and keeps the Include choices
 - reverse copies mirror included bars, complete repeat sections with their counts, and tempo changes. An accelerando becomes a ritardando
 - optionally include bars, repeats, and tempo markers; with `Include Bars`, deleting removes the bars inside the range but doesn’t extend to whole bars
-- open the toggle for `Edit Selected Range`:
-  - reset `Note Offsets` to their default positions
-  - set the range’s snapshots to `chord` or `arp`
-  - revert the last range edit
-  - `Delete Bars/Repeats/Tempi` removes only the checked marker types, leaving snapshots in place. `Revert changes` restores the last marker deletion
-  - `Delete All Selected Events` removes the snapshots and the checked marker types. Both commands use the exact range in either direction. A closing repeat or gradual tempo target belongs to the preceding snapshot. Repeats crossing a boundary are preserved
-- `Copy Selection` stores the checked items. Changing Bars, Repeats or Tempi updates the original copy and its counts immediately
-- copy, then insert at a bar or snapshot position; later events move accordingly, and the inserted range is selected for further edits
+- choose transformations before copying, moving or applying. `Reset Note Offsets` sets starts to 0 and ends to 1. `Arpeggiation` can set all selected snapshots to chord or arp
+- `Delete Bars/Repeats/Tempi` removes the marker types checked under `Include`. `Add Bars Before Snapshots` then fills missing bars using the meter shown beside it. To replace existing meters, select both options and include Bars
+- `Transposition` accepts Scala intervals such as `3/2`, `27/28` or `-50.0` cents. Leave it blank for no change. Each reference in the passage moves by the same interval. Ratios preserve exact reference and HEJI anchor relationships where possible. Cents shift the reference frequency. Following snapshots keep their original references
+- `Apply Changes in Place` edits the selection. `Undo` and `Redo` cover the last range application, insertion, move or deletion. A new edit to snapshots, markers or arpeggiation mode clears that history
+- `Copy` stores the transformed selection and checked markers. Changing the selection or options leaves this copy intact until you copy again
+- choose `Insert at` by snapshot position or bar. `Move Selection` moves the current selection directly. Choosing its start applies changes in place. `Insert Copy` inserts the stored copy and keeps it available for reuse. Ranges with bars require a bar boundary
+- `Delete All Selected Events` immediately removes the exact snapshot range and checked marker types in either direction. A closing repeat or gradual tempo target belongs to the preceding snapshot. Repeats crossing a boundary are preserved
 
-Expand `Copy & Insert` to add tempo, bar and repeat markers.
+Only complete repeat pairs travel with the selection. Hexatone lists skipped signs and trims crossing tempo ramps to the selected boundaries. The destination tempo resumes after an inserted tempo passage.
 
-`Choose Tempo Position` inserts a tempo marker; click its label to make it a gradual `target` transition from the previous tempo marker.
+#### Create Events
 
-`Auto-Create Bars` adds a 4/4 bar for each newly captured snapshot and each inserted snapshot copied without `Bars`. Copying with `Bars` preserves the original bar spacing and meters, including passages without markers. `Add Bars Before Snapshots` fills missing bars across the existing sequence. Bars can be deleted, or added at any snapshot boundary (integer position).
+Expand `Copy & Insert` to create individual markers or pairs. Tempo and repeat positions can be fractional.
 
-`Choose Repeat Position` inserts a repeat start or end at any position. A new end repeat adds a start at the beginning of the sequence or at the previous end repeat. If a start is deleted later, an earlier one is used.
+- **Tempo** — `Add Tempo` sets an immediate value. `Initiate Tempo Change` ends a gradual change from the previous tempo. To set both endpoints, check `Gradual Transition to`. The end position follows the start until edited. At equal positions, `Add Tempo` sets one immediate marker using the end row’s beat and bpm. Enter a later position to enable `Add Ramp`. Positions can be fractional, for example 2.5. Existing endpoint values are updated.
+- **Bars** — `Add Bar` uses the entered snapshot position and meter. The automatic bar checkbox in `Snapshots` applies only to newly captured or appended snapshots. Include `Bars` to copy a passage’s meter and spacing.
+- **Repeats** — Set the opening position with `Start Marker`. The second position follows the first until edited and cannot precede it. Choose the number of plays (default 2x) and click `End Marker`. To create both markers at once, enter a later end position and click `Add Repeat`. A single end marker can supply an implicit start at the beginning or the previous repeat end.
 
 ### Edit & Play
 
@@ -431,7 +433,14 @@ A bar row shows its global position, bar number, and time signature as beats ove
 
 ### Tempo Markers
 
-A tempo row shows its global position; `tempo` for an immediate change or `target` for a gradual transition from the previous marker; the beat unit and tempo, for example 3/8 = 80 bpm for dotted quarter notes; and the bar-relative fields. Markers and notes at the same position follow the order given under [Sequencing](#manual-sequencing).
+Click the tempo label to cycle through **Immediate → Ramp Start → Ramp Join → Ramp End → Immediate**. Each click changes one connection and updates the neighbouring labels.
+
+- **Immediate** sets the tempo at this position.
+- **Ramp Start** begins a gradual change to the next marker.
+- **Ramp Join** reaches this tempo and starts another ramp.
+- **Ramp End** reaches this tempo and holds it until the next change.
+
+The first marker can only start a ramp and the last can only end one. A lone marker stays Immediate. At a shared position, the last marker controls playback.
 
 ### Repeat Markers
 

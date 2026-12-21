@@ -12,11 +12,8 @@ import {
   insertSnapshotCopyBlock,
   moveSnapshotInWorkspace,
   moveSnapshotRangeInWorkspace,
-  resetSnapshotRangeNoteOffsetsInWorkspace,
   resolveSnapshotCopyRange,
   resetSnapshotDescriptionInWorkspace,
-  restoreSnapshotsInWorkspace,
-  setSnapshotRangeArticulationInWorkspace,
   updateSnapshotInWorkspace,
 } from "./snapshot-workspace-runtime.js";
 
@@ -330,8 +327,8 @@ describe("snapshot workspace runtime", () => {
       endFractionDenominator: 1,
     });
     expect(block?.bars.map((bar) => bar.position)).toEqual([1, 3]);
-    expect(block?.tempi.map((tempo) => tempo.position)).toEqual([2.5]);
-    expect(block?.repeats.map((repeat) => repeat.position)).toEqual([3]);
+    expect(block?.tempi.map((tempo) => tempo.position)).toEqual([1, 2.5]);
+    expect(block?.repeats).toEqual([]);
   });
 
   it("sets articulation across a selected snapshot range while preserving trigger styles", () => {
@@ -347,7 +344,7 @@ describe("snapshot workspace runtime", () => {
       { id: 3, manualTrigger: { articulation: "chord", styleId: "three", styleParameters: null } },
     ];
 
-    const result = setSnapshotRangeArticulationInWorkspace({
+    const result = moveSnapshotRangeInWorkspace({
       snapshots,
       startPosition: 1,
       endPosition: 2,
@@ -366,31 +363,6 @@ describe("snapshot workspace runtime", () => {
       styleParameters: { b: 2 },
     });
     expect(result.snapshots[2]).toBe(snapshots[2]);
-  });
-
-  it("restores snapshots by identity without disturbing the rest of the workspace", () => {
-    const original = {
-      id: 2,
-      notes: [{ id: "n2", start: 0.25, end: 0.75 }],
-      manualTrigger: { articulation: "chord", styleId: "positional" },
-    };
-    const result = restoreSnapshotsInWorkspace({
-      snapshots: [
-        { id: 1, notes: [] },
-        {
-          id: 2,
-          notes: [{ id: "n2", start: 0, end: 1 }],
-          manualTrigger: { articulation: "arpeggiate", styleId: "positional" },
-        },
-        { id: 3, notes: [] },
-      ],
-      replacements: [original],
-    });
-
-    expect(result.error).toBeNull();
-    expect(result.snapshots[1]).toEqual(original);
-    expect(result.snapshots[1]).not.toBe(original);
-    expect(result.snapshots.map(({ id }) => id)).toEqual([1, 2, 3]);
   });
 
   it("inserts a snapshot-only copied block and shifts later markers by its length", () => {
@@ -462,11 +434,13 @@ describe("snapshot workspace runtime", () => {
     ]);
     expect(result.tempi.map(({ id, position }) => ({ id, position }))).toEqual([
       { id: 21, position: 2.5 },
+      { id: 22, position: 4 },
       { id: 20, position: 4.5 },
+      { id: 23, position: 6 },
     ]);
     expect(result.repeats.map(({ id, position }) => ({ id, position }))).toEqual([
+      { id: 30, position: 2 },
       { id: 31, position: 3 },
-      { id: 30, position: 5 },
     ]);
     expect(result.selectedSnapshotId).toBe(2);
   });
@@ -550,8 +524,8 @@ describe("snapshot workspace runtime", () => {
       { id: 4, position: 5 },
       { id: 2, position: 7 },
     ]);
-    expect(result.tempi.map((tempo) => tempo.position)).toEqual([4, 7.5]);
-    expect(result.repeats.map((repeat) => repeat.position)).toEqual([5, 7]);
+    expect(result.tempi.map((tempo) => tempo.position)).toEqual([3, 4, 7, 7.5]);
+    expect(result.repeats.map((repeat) => repeat.position)).toEqual([7]);
     expect(result.ids).toEqual({ snapshotId: 23, barId: 4 });
   });
 
@@ -634,7 +608,8 @@ describe("snapshot workspace runtime", () => {
   });
 
   it("resets note offsets in place across the resolved selection range", () => {
-    const result = resetSnapshotRangeNoteOffsetsInWorkspace({
+    const result = moveSnapshotRangeInWorkspace({
+      insertionPosition: 2, resetNoteOffsets: true,
       snapshots: [
         {
           id: 1,
@@ -880,7 +855,7 @@ describe("bar creation on copied range insertion", () => {
     it.each([
       [true, true, [[1, 3, 8]]],
       [true, false, [[1, 3, 8]]],
-      [false, true, [[1, 4, 4], [2, 4, 4], [3, 4, 4]]],
+      [false, true, []],
       [false, false, []],
     ])(`reverse=${reversed}, include bars=%s, auto-create=%s`, (includeBars, sequenceAutoCreateBars, expected) => {
       const block = buildSnapshotCopyBlock({
@@ -903,5 +878,63 @@ describe("bar creation on copied range insertion", () => {
     const block = buildSnapshotCopyBlock({ snapshots, includeBars: true });
     const result = insertSnapshotCopyBlock({ block, sequenceAutoCreateBars: true });
     expect(result.bars).toEqual([]);
+  });
+});
+
+it("applies reversal at the source without moving unchecked markers and preserves IDs", () => {
+  const snapshots = [1, 2, 3, 4].map(id => ({ id, notes: [] }));
+  const bars = [1, 3, 4].map(position => ({ id: position, position, numerator: 3, denominator: 4 }));
+  const tempi = [{ id: 2, position: 2, bpm: 72 }];
+  const result = moveSnapshotRangeInWorkspace({ snapshots, bars, tempi,
+    startPosition: 3, endPosition: 1, insertionPosition: 1, includeBars: true });
+  expect(result.snapshots.map(row => row.id)).toEqual([3, 2, 1, 4]);
+  expect(result.bars.map(bar => [bar.id, bar.position])).toEqual([[3, 1], [1, 2], [4, 4]]);
+  expect(result.tempi).toBe(tempi);
+
+});
+
+it("clips forward ramps and restores the destination tempo after the inserted interval", () => {
+  const snapshots = Array.from({ length: 7 }, (_, id) => ({ id, notes: [] }));
+  const block = buildSnapshotCopyBlock({ snapshots, startPosition: 3, endPosition: 4,
+    includeTempi: true, tempi: [{ position: 1, bpm: 60 }, { position: 7, bpm: 120, mode: "gradual" }] });
+  expect(block.tempi.map(t => [t.position, t.bpm, t.mode])).toEqual([[1, 80, "immediate"], [3, 100, "gradual"]]);
+  const result = insertSnapshotCopyBlock({ block, snapshots, insertionPosition: 2,
+    tempi: [{ id: 4, position: 1, bpm: 72 }] });
+  expect(result.tempi.map(t => [t.position, t.bpm])).toEqual([[1, 72], [2, 80], [3.999999, 100], [4, 72]]);
+});
+
+it("preserves the tempo on both sides when reversing part of a gradual change", () => {
+  const snapshots = Array.from({ length: 7 }, (_, id) => ({ id, notes: [] }));
+  const result = moveSnapshotRangeInWorkspace({ snapshots, startPosition: 4, endPosition: 3,
+    insertionPosition: 3, includeTempi: true,
+    tempi: [{ id: 1, position: 1, bpm: 60 }, { id: 2, position: 7, bpm: 120, mode: "gradual" }] });
+  expect(result.tempi.map(t => [t.position, t.bpm])).toEqual([
+    [1, 60], [2.999999, 80], [3, 100], [4.999999, 80], [5, 100], [7, 120],
+  ]);
+});
+
+describe("pending range transforms", () => {
+  const snapshots = [1, 2, 3, 4].map(id => ({ id, notes: [] }));
+  const bars = [{ id: 8, position: 2, numerator: 3, denominator: 4 }];
+  const addMeter = { numerator: 5, denominator: 8 };
+  it("fills missing positions without overwriting existing meters or reusing ids", () => {
+    const result = moveSnapshotRangeInWorkspace({ snapshots, bars, startPosition: 1, endPosition: 3,
+      insertionPosition: 1, addMeter });
+    expect(result.bars.map(b => [b.position, b.numerator, b.id])).toEqual([[1, 5, 9], [2, 3, 8], [3, 5, 10]]);
+    expect(result.ids.barId).toBe(10);
+    expect(bars).toHaveLength(1);
+  });
+
+  it("strips included markers before adding new bars to the copy and move", () => {
+    const options = { snapshots, bars, startPosition: 2, endPosition: 4, includeBars: true,
+      includeRepeats: true, repeats: [{ id: 1, position: 2, kind: "start" }, { id: 2, position: 4, kind: "end" }],
+      deleteMarkers: true, addMeter };
+    const block = buildSnapshotCopyBlock(options);
+    expect(block.repeats).toEqual([]);
+    expect(block.bars.map(b => b.numerator)).toEqual([5,5,5]);
+    const moved = moveSnapshotRangeInWorkspace({ ...options, insertionPosition: 1 });
+    expect(moved.bars.map(b => b.id)).toEqual([9,10,11]);
+    expect(moved.repeats).toEqual([]);
+    expect(options.repeats).toHaveLength(2);
   });
 });

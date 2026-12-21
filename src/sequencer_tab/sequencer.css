@@ -853,7 +853,6 @@
 
   #sidebar .sequencer-option-row.sequencer-option-row--tempo-position-inline,
   #sidebar .sequencer-option-row.sequencer-option-row--bar-position,
-  #sidebar .sequencer-option-row.sequencer-option-row--repeat-position,
   #sidebar .sequencer-option-row.sequencer-option-row--snapshot-labels,
   #sidebar .sequencer-option-row.sequencer-option-row--snapshot-arpeggiation,
   #sidebar .sequencer-manual-arpeggiation-controls .sequencer-option-row {
@@ -861,8 +860,7 @@
   }
 
   #sidebar .sequencer-option-row.sequencer-option-row--tempo-position-inline > span:first-child,
-  #sidebar .sequencer-option-row.sequencer-option-row--bar-position > span:first-child,
-  #sidebar .sequencer-option-row.sequencer-option-row--repeat-position > span:first-child {
+  #sidebar .sequencer-option-row.sequencer-option-row--bar-position > span:first-child {
     line-height: 1.5em;
   }
 
@@ -993,11 +991,6 @@
   margin-top: 0.35em;
 }
 
-.sequencer-copy-block__reverse-row {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .sequencer-copy-block__include-row {
   display: flex;
   align-items: baseline;
@@ -1049,10 +1042,9 @@
   margin-right: 1em;
 }
 
-/* Keep stacked actions and marker controls equally spaced, including
-   the Auto-Create Bars label, which otherwise inherits sidebar margins. */
-#sidebar .sequencer-copy-block > .sequencer-option-row,
-.sequencer-copy-block__articulation-row,
+/* Keep stacked actions and marker controls equally spaced. */
+#sidebar .sequencer-copy-block section > .sequencer-option-row,
+.sequencer-copy-block__copy-actions,
 .sequencer-copy-block__range-final-actions,
 .sequencer-copy-block__insert-actions {
   margin-block: 6px 0;
@@ -1076,91 +1068,48 @@
   color: inherit;
 }
 
-.sequencer-copy-block__copy-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  width: 100%;
-  min-width: 0;
-  gap: 0.55em;
-  margin-top: 0.25em;
-}
-
-.sequencer-copy-block__copy-row--actions-only {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .sequencer-copy-block__summary-text {
   display: block;
   min-width: 0;
   line-height: 1.5em;
 }
 
-.sequencer-copy-block__copy-row .sequencer-copy-block__summary {
-  margin-top: 0;
-  min-width: 0;
+.sequencer-copy-block__summary {
   color: var(--color-text-status);
   font-size: 0.9em;
-  line-height: 1.5em;
-  text-align: right;
-  white-space: nowrap;
 }
 
 .sequencer-copy-block__copy-actions {
   display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 0.55em;
-  min-width: 0;
-  width: 100%;
-}
-
-.sequencer-copy-block__copy-actions .sequencer-copy-block__summary {
-  white-space: normal;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.sequencer-copy-block__copy-button {
-  flex: 0 0 auto;
-}
-
-.sequencer-copy-block__range-actions {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.55em;
-  width: 100%;
-  margin: 0;
-}
-
-#sidebar .sequencer-copy-block__range-operations {
-  width: 100%;
-  margin: 0.25em 0 0;
-  padding: 0.25em 0.55em 0.55em;
-}
-
-.sequencer-copy-block__articulation-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.55em;
-  width: 100%;
-}
-
-.sequencer-copy-block__range-label,
-.sequencer-copy-block__articulation-label {
-  line-height: 1.5em;
-}
-
-.sequencer-copy-block__articulation-actions {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: flex-end;
   flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
   gap: 0.55em;
-  margin-left: auto;
+}
+
+/* Let the shared tight checkbox labels size every row, including the meter row. */
+.sequencer-copy-block__transforms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sequencer-copy-block__transforms > label {
+  grid-column: 1;
+}
+
+.sequencer-copy-block__transforms > .sequencer-bars-add {
+  grid-area: 3 / 2;
+  height: 0;
+  align-self: center;
+  grid-template-rows: 0;
+}
+
+.sequencer-copy-block__transforms .sequencer-bars-add__meter {
+  grid-column: 2;
+}
+
+.sequencer-copy-block__range-label {
+  line-height: 1.5em;
 }
 
 .sequencer-copy-block__range-final-actions {
@@ -1212,10 +1161,6 @@
   gap: 0.45em;
   box-sizing: border-box;
   white-space: nowrap;
-}
-
-.sequencer-bars-add--tempo {
-  grid-template-columns: 9.8em minmax(0, 1fr) max-content;
 }
 
 .sequencer-bars-add--tempo-position {
@@ -1308,10 +1253,6 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.45em;
-}
-
-.sequencer-bars-add__button--stacked {
-  justify-self: auto;
 }
 
 #sidebar .sequencer-bars-add__bpm {
@@ -1472,10 +1413,6 @@
   .sequencer-bars-add {
     width: 100%;
     white-space: normal;
-  }
-
-  .sequencer-bars-add--tempo {
-    grid-template-columns: minmax(7.6em, 1fr) minmax(0, 1fr) max-content;
   }
 
   .sequencer-bars-add--tempo-position {
@@ -1946,13 +1883,22 @@
 }
 
 .sequencer-tempo-row__label {
+  /* Reserve the same text width for either mode in the existing summary grid. */
+  display: grid;
   flex: 0 0 auto;
+  text-align: left;
   font-family: var(--font-sans-bold, var(--font-sans, inherit));
   font-size: 0.9em;
   letter-spacing: 0.015em;
   color: rgba(74, 42, 42, 0.96);
   margin-right: 0.18em;
   line-height: 1;
+}
+
+.sequencer-tempo-row__label::after {
+  content: "Ramp Start";
+  visibility: hidden;
+  height: 0;
 }
 
 .sequencer-tempo-row__mode-toggle {

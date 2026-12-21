@@ -215,3 +215,46 @@ export function applySequencePitchFrameEdit(snapshots, startIndex, field, rawVal
   }
   return { frame: newFrame, snapshots: updates };
 }
+
+// A frame describes intervals *from* 1/1. Moving 1/1 up divides both
+// intervals by the transposition, keeping the sounding HEJI anchor fixed.
+export function transposeSnapshotRange(selected, source, text) {
+  const interval = parseCalculatorInterval(text);
+  if (!interval.valid) return null;
+  const frames = new Map();
+  const ids = new Set();
+  for (const snapshot of source) {
+    ids.add(snapshot.pitchFrameId);
+    ids.add(snapshot.pitchFrame?.id);
+  }
+  let serial = 0;
+  const delta = interval.cents / 100;
+  return selected.map(snapshot => {
+    const old = normalizeSequencePitchFrame(snapshot.pitchFrame);
+    const shift = note => Number.isFinite(Number(note.midicents)) ? transposeNote(note, delta, 0) : note;
+    if (!old) return { ...snapshot, notes: (snapshot.notes ?? []).map(shift) };
+    const key = sequencePitchFrameKey(old);
+    if (!frames.has(key)) {
+      const ref = parseCalculatorInterval(old.referenceInterval);
+      const anchor = parseCalculatorInterval(old.hejiAnchorInterval);
+      let candidate;
+      if (interval.exact && ref.exact && anchor.exact) {
+        const divide = value => {
+          const ratio = value.ratio.div(interval.ratio).toFraction();
+          return ratio.includes("/") ? ratio : ratio + "/1";
+        };
+        candidate = { ...old, referenceInterval: divide(ref), hejiAnchorInterval: divide(anchor) };
+      } else {
+        // Preserve the interval data when a cents shift cannot be expressed as a ratio.
+        candidate = editedFrame(old, "referenceFrequency", old.referenceFrequency * 2 ** (delta / 12));
+      }
+      do { serial += 1; } while (ids.has(`frame-${serial}`));
+      const frame = normalizeSequencePitchFrame({ ...candidate, id: `frame-${serial}` });
+      if (!frame) throw new RangeError("Invalid transposed reference");
+      frames.set(key, { frame, respell: createRespeller(old, frame) });
+    }
+    const { frame, respell } = frames.get(key);
+    return { ...snapshot, pitchFrame: frame, pitchFrameId: frame.id,
+      notes: (snapshot.notes ?? []).map(note => shift(respell(note))) };
+  });
+}

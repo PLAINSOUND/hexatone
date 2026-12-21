@@ -114,7 +114,8 @@ import {
 import Credits from "./credits.js";
 import LoadingIcon from "./loading-icon.jsx";
 import {
-  addBarsBeforeSnapshots,
+  addTempoRamp,
+  addRepeatSpan,
   addSequenceBarMarker,
   addSequenceRepeatMarker,
   addSequenceTempoMarker,
@@ -156,10 +157,7 @@ import {
   insertSnapshotCopyBlock,
   moveSnapshotRangeInWorkspace,
   moveSnapshotInWorkspace,
-  resetSnapshotRangeNoteOffsetsInWorkspace,
   resetSnapshotDescriptionInWorkspace,
-  restoreSnapshotsInWorkspace,
-  setSnapshotRangeArticulationInWorkspace,
   updateSnapshotsInWorkspace,
 } from "./sequencer_tab/snapshot-workspace-runtime.js";
 import { captureSequencePitchFrame } from "./sequencer_tab/pitch-frame.js";
@@ -1740,6 +1738,7 @@ const App = () => {
     appendSequenceSnapshot([], count);
   }, [appendSequenceSnapshot, selectedSnapshotId, workspaceTab]);
 
+  const [sequenceLoadRevision, setSequenceLoadRevision] = useState(0);
   const onLoadSequence = useCallback(
     (sequence, options = {}) => {
       // Choosing a sequence is itself a user gesture. Begin preparing the
@@ -1748,6 +1747,7 @@ const App = () => {
       // sequences that were not selected during this browser session.
       void primeAudioFromUserInteraction();
       const workspace = buildLoadedSequenceWorkspace(sequence, options);
+      setSequenceLoadRevision(value => value + 1);
       manualGestureRuntimeRef.current.cancelAll();
       keysRef.current?.stopSnapshot();
       pendingTransportSelectionRef.current = clearPendingTransportSelection();
@@ -3022,20 +3022,13 @@ const App = () => {
     });
   }, []);
 
-  const onAddBarsBeforeSnapshots = useCallback(() => {
-    setSequenceBars((prev) => {
-      const result = addBarsBeforeSnapshots({
-        bars: prev,
-        snapshotCount: snapshots.length,
-        nextBarId: sequenceBarIdRef.current,
-      });
-      sequenceBarIdRef.current = result.nextBarId;
-      return result.bars;
-    });
-  }, [snapshots.length]);
-
   const onDeleteSequenceBar = useCallback((id) => {
     setSequenceBars((prev) => prev.filter((bar) => bar.id !== id));
+  }, []);
+
+  const onAddMarkerSpan = useCallback((kind, span) => {
+    if (kind === "tempo") setSequenceTempi(tempi => addTempoRamp({ tempi, ...span }));
+    else setSequenceRepeats(repeats => addRepeatSpan({ repeats, ...span }));
   }, []);
 
   const onAddSequenceTempo = useCallback(
@@ -3058,8 +3051,8 @@ const App = () => {
     setSequenceTempi((prev) => prev.filter((tempo) => tempo.id !== id));
   }, []);
 
-  const onAddSequenceRepeat = useCallback((position = null, kind = "start") => {
-    setSequenceRepeats((prev) => addSequenceRepeatMarker({ repeats: prev, position, kind }));
+  const onAddSequenceRepeat = useCallback((position = null, kind = "start", repeatCount = 2) => {
+    setSequenceRepeats((prev) => addSequenceRepeatMarker({ repeats: prev, position, kind, repeatCount }));
   }, []);
 
   const onDeleteSequenceRepeat = useCallback((id) => {
@@ -3892,12 +3885,29 @@ const App = () => {
     [sequenceBars, sequenceRepeats, sequenceTempi, snapshots],
   );
 
+  const commitRangeEdit = useCallback((result) => {
+    snapshotsRef.current = result.snapshots;
+    sequenceBarsRef.current = result.bars;
+    persistSequenceWorkspace({
+      snapshots: result.snapshots,
+      bars: result.bars,
+      tempi: result.tempi,
+      repeats: result.repeats,
+    });
+    setSnapshots(result.snapshots);
+    setSequenceBars(result.bars);
+    setSequenceTempi(result.tempi);
+    setSequenceRepeats(result.repeats);
+    setSelectedSnapshotId(result.selectedSnapshotId);
+    setSelectedSnapshotMarker(result.selectedSnapshotMarker);
+    applySequenceWorkspaceMutationFocus(result);
+  }, [applySequenceWorkspaceMutationFocus, persistSequenceWorkspace]);
+
   const onInsertSnapshotCopyBlock = useCallback(
     (block, insertionPosition) => {
       const result = insertSnapshotCopyBlock({
         snapshots: snapshotsRef.current,
         bars: sequenceBarsRef.current,
-        sequenceAutoCreateBars,
         tempi: sequenceTempi,
         repeats: sequenceRepeats,
         block,
@@ -3908,27 +3918,11 @@ const App = () => {
       if (result.error) return result.error;
       snapshotIdRef.current = result.ids.snapshotId;
       sequenceBarIdRef.current = result.ids.barId;
-      snapshotsRef.current = result.snapshots;
-      sequenceBarsRef.current = result.bars;
-      persistSequenceWorkspace({
-        snapshots: result.snapshots,
-        bars: result.bars,
-        tempi: result.tempi,
-        repeats: result.repeats,
-      });
-      setSnapshots(result.snapshots);
-      setSequenceBars(result.bars);
-      setSequenceTempi(result.tempi);
-      setSequenceRepeats(result.repeats);
-      setSelectedSnapshotId(result.selectedSnapshotId);
-      setSelectedSnapshotMarker(result.selectedSnapshotMarker);
-      applySequenceWorkspaceMutationFocus(result);
+      commitRangeEdit(result);
       return result;
     },
     [
-      applySequenceWorkspaceMutationFocus,
-      persistSequenceWorkspace,
-      sequenceAutoCreateBars,
+      commitRangeEdit,
       sequenceRepeats,
       sequenceTempi,
     ],
@@ -3954,6 +3948,10 @@ const App = () => {
         },
       });
       const result = moveSnapshotRangeInWorkspace({
+        addMeter: selection.addMeter, deleteMarkers: selection.deleteMarkers,
+        transposition: selection.transposition,
+        resetNoteOffsets: selection.resetNoteOffsets,
+        articulation: selection.articulation,
         snapshots: snapshotsRef.current,
         bars: sequenceBarsRef.current,
         tempi: sequenceTempi,
@@ -3971,21 +3969,8 @@ const App = () => {
       });
       if (result.error) return result.error;
       if (!result.changed) return result;
-      snapshotsRef.current = result.snapshots;
-      sequenceBarsRef.current = result.bars;
-      persistSequenceWorkspace({
-        snapshots: result.snapshots,
-        bars: result.bars,
-        tempi: result.tempi,
-        repeats: result.repeats,
-      });
-      setSnapshots(result.snapshots);
-      setSequenceBars(result.bars);
-      setSequenceTempi(result.tempi);
-      setSequenceRepeats(result.repeats);
-      setSelectedSnapshotId(result.selectedSnapshotId);
-      setSelectedSnapshotMarker(result.selectedSnapshotMarker);
-      applySequenceWorkspaceMutationFocus(result);
+      sequenceBarIdRef.current = result.ids.barId;
+      commitRangeEdit(result);
       appendPersistedSequencerCrashDiagnostic({
         type: "snapshot-range-move-applied",
         detail: "Applied move of snapshot range",
@@ -4006,8 +3991,7 @@ const App = () => {
       return result;
     },
     [
-      applySequenceWorkspaceMutationFocus,
-      persistSequenceWorkspace,
+      commitRangeEdit,
       selectedSnapshotId,
       selectedSnapshotMarker,
       sequenceRepeats,
@@ -4015,119 +3999,6 @@ const App = () => {
       workspaceTab,
     ],
   );
-
-  const onResetSnapshotRangeNoteOffsetsInPlace = useCallback(
-    (selection) => {
-      const snapshotCountBefore = snapshotsRef.current.length;
-      appendPersistedSequencerCrashDiagnostic({
-        type: "snapshot-range-reset-requested",
-        detail: "Requested in-place reset of note offsets for snapshot range",
-        context: {
-          source: "sequencer",
-          startPosition: selection?.startPosition ?? null,
-          endPosition: selection?.endPosition ?? null,
-          includeBars: selection?.includeBars === true,
-          snapshotCountBefore: snapshotsRef.current.length,
-          selectedSnapshotId,
-          workspaceTab,
-        },
-      });
-      const result = resetSnapshotRangeNoteOffsetsInWorkspace({
-        snapshots: snapshotsRef.current,
-        bars: sequenceBarsRef.current,
-        startPosition: selection?.startPosition,
-        endPosition: selection?.endPosition,
-        includeBars: selection?.includeBars === true,
-      });
-      if (result.error) {
-        appendPersistedSequencerCrashDiagnostic({
-          type: "snapshot-range-reset-failed",
-          detail: "Failed to reset note offsets for snapshot range",
-          context: {
-            source: "sequencer",
-            startPosition: selection?.startPosition ?? null,
-            endPosition: selection?.endPosition ?? null,
-            includeBars: selection?.includeBars === true,
-            snapshotCountBefore: snapshotsRef.current.length,
-            selectedSnapshotId,
-            workspaceTab,
-          },
-        });
-        return result.error;
-      }
-      snapshotsRef.current = result.snapshots;
-      persistSequenceWorkspace({
-        snapshots: result.snapshots,
-        bars: sequenceBarsRef.current,
-      });
-      setSnapshots(result.snapshots);
-      appendPersistedSequencerCrashDiagnostic({
-        type: "snapshot-range-reset-applied",
-        detail: "Applied in-place reset of note offsets for snapshot range",
-        context: {
-          source: "sequencer",
-          startPosition: result.range?.startPosition ?? null,
-          endPosition: result.range?.endPosition ?? null,
-          includeBars: result.range?.includeBars === true,
-          snapshotCountBefore,
-          snapshotCountAfter: result.snapshots.length,
-          selectedSnapshotId,
-          workspaceTab,
-        },
-      });
-      return result;
-    },
-    [persistSequenceWorkspace, selectedSnapshotId, workspaceTab],
-  );
-
-  const onSetSnapshotRangeArticulation = useCallback(
-    (selection, articulation) => {
-      const result = setSnapshotRangeArticulationInWorkspace({
-        snapshots: snapshotsRef.current,
-        bars: sequenceBarsRef.current,
-        startPosition: selection?.startPosition,
-        endPosition: selection?.endPosition,
-        includeBars: selection?.includeBars === true,
-        articulation,
-      });
-      if (result.error) return result.error;
-      snapshotsRef.current = result.snapshots;
-      persistSequenceWorkspace({
-        snapshots: result.snapshots,
-        bars: sequenceBarsRef.current,
-      });
-      setSnapshots(result.snapshots);
-      return result;
-    },
-    [persistSequenceWorkspace],
-  );
-
-  const onRestoreSnapshotRangeChanges = useCallback(
-    (replacements) => {
-      const result = restoreSnapshotsInWorkspace({
-        snapshots: snapshotsRef.current,
-        replacements,
-      });
-      if (result.error) return result.error;
-      snapshotsRef.current = result.snapshots;
-      persistSequenceWorkspace({
-        snapshots: result.snapshots,
-        bars: sequenceBarsRef.current,
-      });
-      setSnapshots(result.snapshots);
-      return result;
-    },
-    [persistSequenceWorkspace],
-  );
-
-  const onReplaceRangeMarkers = useCallback(({ bars, repeats, tempi }) => {
-    if (bars) {
-      sequenceBarsRef.current = bars;
-      setSequenceBars(bars);
-    }
-    if (repeats) setSequenceRepeats(repeats);
-    if (tempi) setSequenceTempi(tempi);
-  }, []);
 
   const onDeleteSnapshotRange = useCallback(
     (selection) => {
@@ -4178,21 +4049,7 @@ const App = () => {
         return result.error;
       }
       const snapshotCountBefore = snapshotsRef.current.length;
-      snapshotsRef.current = result.snapshots;
-      sequenceBarsRef.current = result.bars;
-      persistSequenceWorkspace({
-        snapshots: result.snapshots,
-        bars: result.bars,
-        tempi: result.tempi,
-        repeats: result.repeats,
-      });
-      setSnapshots(result.snapshots);
-      setSequenceBars(result.bars);
-      setSequenceTempi(result.tempi);
-      setSequenceRepeats(result.repeats);
-      setSelectedSnapshotId(result.selectedSnapshotId);
-      setSelectedSnapshotMarker(result.selectedSnapshotMarker);
-      applySequenceWorkspaceMutationFocus(result);
+      commitRangeEdit(result);
       appendPersistedSequencerCrashDiagnostic({
         type: "snapshot-range-delete-applied",
         detail: "Applied deletion of snapshot range",
@@ -4212,8 +4069,7 @@ const App = () => {
       return result;
     },
     [
-      applySequenceWorkspaceMutationFocus,
-      persistSequenceWorkspace,
+      commitRangeEdit,
       selectedSnapshotId,
       selectedSnapshotMarker,
       sequenceRepeats,
@@ -7001,6 +6857,7 @@ const App = () => {
                     playhead={sequencePlayhead}
                     onTakeSnapshot={onTakeSnapshot}
                     onAddEmptySnapshot={onAddEmptySnapshot}
+                    sequenceLoadRevision={sequenceLoadRevision}
                     onLoadSequence={onLoadSequence}
                     onSequenceNameChange={onSequenceNameChange}
                     onSequenceDescriptionChange={setActiveSequenceDescription}
@@ -7049,9 +6906,9 @@ const App = () => {
                     onJumpSequenceEnd={onJumpSequenceEnd}
                     getTimedTransportClockSeconds={getTimedTransportClockSeconds}
                     onAddBar={onAddSequenceBar}
+                    onAddMarkerSpan={onAddMarkerSpan}
                     onAddTempo={onAddSequenceTempo}
                     onAddRepeat={onAddSequenceRepeat}
-                    onAddBarsBeforeSnapshots={onAddBarsBeforeSnapshots}
                     onDeleteBar={onDeleteSequenceBar}
                     onDeleteTempo={onDeleteSequenceTempo}
                     onDeleteRepeat={onDeleteSequenceRepeat}
@@ -7066,10 +6923,7 @@ const App = () => {
                     onDuplicateSnapshot={onDuplicateSnapshot}
                     onInsertSnapshotCopyBlock={onInsertSnapshotCopyBlock}
                     onMoveSnapshotRange={onMoveSnapshotRange}
-                    onResetSnapshotRangeNoteOffsetsInPlace={onResetSnapshotRangeNoteOffsetsInPlace}
-                    onSetSnapshotRangeArticulation={onSetSnapshotRangeArticulation}
-                    onRestoreSnapshotRangeChanges={onRestoreSnapshotRangeChanges}
-                    onReplaceRangeMarkers={onReplaceRangeMarkers}
+                    onRestoreSnapshotRangeChanges={commitRangeEdit}
                     onDeleteSnapshotRange={onDeleteSnapshotRange}
                     onUpdateSnapshot={onUpdateSnapshot}
                     onUpdateSnapshots={onUpdateSnapshots}

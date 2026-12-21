@@ -1,3 +1,4 @@
+import { markerSpanError } from "./structure-editing.js";
 import { normalizeIntervalInput } from "../../shared/ui/text-entry.js";
 import { resetFaderOnDoubleClick } from "../../shared/ui/sticky-center.js";
 import { transportButtons, snapBinding } from "../../shared/input/workspace-bindings.js";
@@ -59,6 +60,148 @@ function TransportLocation({ target, children }) {
   return target ? createPortal(children, target) : children;
 }
 
+function RepeatMarkerControls({ markers, onAdd, onCreate }) {
+  const [position, setPosition] = useState("");
+  const [until, setUntil] = useState("");
+  const [countText, setCountText] = useState("2");
+  const start = Number(position || 1);
+  const end = Math.max(start, Number(until || start));
+  const count = Math.max(2, Math.round(Number(countText) || 2));
+  const validStart = Number.isFinite(start) && start >= 1;
+  const validEnd = validStart && Number.isFinite(end) && end > 1;
+  const hint = " sequencer-bars-add__position--hint";
+  const pairError = validEnd && end > start ? markerSpanError("repeat", markers, start, end) : "";
+  function commitPositions() {
+    if (!validStart) setPosition("");
+    if (!Number.isFinite(end) || Number(until) < start) setUntil("");
+  }
+  return <>
+    {["start", "end"].map(kind => {
+      const closing = kind === "end";
+      const draft = closing ? until : position;
+      return (
+        <div key={kind} class="sequencer-option-row sequencer-option-row--tempo-position-inline">
+          <span>{closing ? "Repeat Until" : "Choose Repeat Position"}</span>
+          <span class="sequencer-bars-add sequencer-bars-add--bar">
+            <input type="text" inputMode="decimal"
+              class={`sidebar-input sequencer-bars-add__position${draft ? "" : hint}`}
+              aria-label={closing ? "Repeat end" : "new repeat position"}
+              value={draft || (closing && validStart ? start : 1).toFixed(6)}
+              onFocus={selectControlValue}
+              onInput={event => {
+                normalizeIntervalInput(event);
+                const value = event.currentTarget.value;
+                if (closing) setUntil(value);
+                else setPosition(value);
+              }}
+              onBlur={commitPositions} />
+            {closing ? (
+              <span class="sequencer-bars-add__meter">
+                <input type="number" inputMode="numeric" min="2" step="1"
+                  class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input${countText === "2" ? hint : ""}`}
+                  aria-label="new repeat count" value={countText} onFocus={selectControlValue}
+                  onInput={event => setCountText(event.currentTarget.value)}
+                  onBlur={() => setCountText(String(count))} />
+                <span class="sequencer-bars-add__suffix">x</span>
+              </span>
+            ) : <span />}
+            <button type="button" class="preset-action-btn sequencer-bars-add__button"
+              disabled={closing ? !validEnd : !validStart}
+              onClick={() => closing ? onAdd("end", end, count) : onAdd("start", start)}>
+              {closing ? "End Marker" : "Start Marker"}
+            </button>
+          </span>
+        </div>
+      );
+    })}
+    {validEnd && end > start && !pairError && (
+      <div class="preset-actions preset-actions--library">
+        <button type="button" class="preset-action-btn"
+          onClick={() => onCreate("repeat", { start, end, count })}>Add Repeat</button>
+      </div>
+    )}
+  </>;
+}
+
+export function BarMeterInputs({
+  disabled = false, label, newBarNumerator, newBarDenominator, newBarMeterIsSuggested, updateNewBarMeterField,
+}) {
+  return (
+    <span class="sequencer-bars-add__meter">
+      <input
+        disabled={disabled}
+        type="number"
+        inputMode="numeric"
+        step="1"
+        min="1"
+        class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input sequencer-bars-add__meter-input--numerator${newBarMeterIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
+        aria-label={label + " numerator"}
+        value={newBarNumerator}
+        onFocus={selectControlValue}
+        onInput={(e) => {
+          const restoredValue = updateNewBarMeterField(
+            "numerator",
+            e.currentTarget.value,
+          );
+          if (restoredValue != null) e.currentTarget.value = restoredValue;
+        }}
+      />
+      <span class="sequencer-bars-add__meter-separator">/</span>
+      <input
+        disabled={disabled}
+        type="number"
+        inputMode="numeric"
+        step="1"
+        min="1"
+        class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input${newBarMeterIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
+        aria-label={label + " denominator"}
+        value={newBarDenominator}
+        onFocus={selectControlValue}
+        onInput={(e) => {
+          const restoredValue = updateNewBarMeterField(
+            "denominator",
+            e.currentTarget.value,
+          );
+          if (restoredValue != null) e.currentTarget.value = restoredValue;
+        }}
+      />
+    </span>
+  );
+}
+
+function TempoFields({ label, position, numerator, denominator, bpm, setPosition, setBeat, setBpm,
+  positionHint, beatHint, bpmHint }) {
+  const hint = " sequencer-bars-add__position--hint";
+  return (
+    <span class="sequencer-bars-add sequencer-bars-add--tempo-position">
+      <input type="text" inputMode="decimal" placeholder="1.000000"
+        class={`sidebar-input sequencer-bars-add__position${positionHint ? hint : ""}`}
+        aria-label={label + " position"} value={position} onFocus={selectControlValue}
+        onInput={event => {
+          normalizeIntervalInput(event);
+          const restored = setPosition(event.currentTarget.value);
+          if (restored != null) event.currentTarget.value = restored;
+        }} />
+      <BarMeterInputs label={label + " beat"} newBarNumerator={numerator}
+        newBarDenominator={denominator} newBarMeterIsSuggested={beatHint}
+        updateNewBarMeterField={setBeat} />
+      <span class="sequencer-bars-add__tempo-equation">
+        <span class="sequencer-bars-add__equals" aria-hidden="true">=</span>
+        <span class="sequencer-bars-add__tempo">
+          <input type="number" inputMode="numeric" min="1" step="1"
+            class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__bpm${bpmHint ? hint : ""}`}
+            aria-label={label + " bpm"} value={bpm} onFocus={selectControlValue}
+            onInput={event => {
+              const restored = setBpm(event.currentTarget.value);
+              if (restored != null) event.currentTarget.value = restored;
+            }} />
+          <span class="sequencer-bars-add__suffix">bpm</span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
 export function SequenceMarkerControls({
   newTempoPosition,
   setNewTempoPosition,
@@ -70,7 +213,8 @@ export function SequenceMarkerControls({
   newTempoBeatFractionIsSuggested,
   updateNewTempoBeatFractionField,
   addTempoAtRequestedPosition,
-  addTempoTransitionAtRequestedPosition,
+  onAddMarkerSpan,
+  tempi = [], repeats = [],
   newBarPosition,
   newBarPositionIsSuggested,
   setNewBarPosition,
@@ -79,111 +223,24 @@ export function SequenceMarkerControls({
   newBarDenominator,
   newBarMeterIsSuggested,
   updateNewBarMeterField,
-  sequenceAutoCreateBars,
-  onSequenceAutoCreateBarsChange,
-  onAddBarsBeforeSnapshots,
-  newRepeatPosition,
-  setNewRepeatPosition,
   onAddRepeatMarker,
 }) {
+  const [target, setTarget] = useState(null);
+  const start = Number(newTempoPosition);
+  const targetPosition = target?.position ?? newTempoPosition;
+  const end = Number(targetPosition);
+  const immediate = start.toFixed(6) === end.toFixed(6);
+  const error = target ? markerSpanError("tempo", tempi, start, end) : "";
+  const ramp = target && {
+    start, end, bpm: Number(newTempoBpm), target: Number(target.bpm ?? newTempoBpm),
+    beatNumerator: Number(newTempoBeatNumerator), beatDenominator: Number(newTempoBeatDenominator),
+    targetBeatNumerator: Number(target.numerator ?? newTempoBeatNumerator),
+    targetBeatDenominator: Number(target.denominator ?? newTempoBeatDenominator),
+  };
+  const validRamp = ramp && !error && [ramp.bpm, ramp.target, ramp.beatNumerator, ramp.beatDenominator,
+    ramp.targetBeatNumerator, ramp.targetBeatDenominator].every(n => Number.isSafeInteger(n) && n > 0);
   return (
     <>
-      <div class="sequencer-option-row sequencer-option-row--tempo-position-inline">
-        <span>Choose Tempo Position</span>
-        <span class="sequencer-bars-add sequencer-bars-add--tempo-position">
-          <input
-            type="text"
-            inputMode="decimal"
-            class={`sidebar-input sequencer-bars-add__position${newTempoPosition === "1.000000" ? " sequencer-bars-add__position--hint" : ""}`}
-            aria-label="new tempo position"
-            value={newTempoPosition}
-            onFocus={selectControlValue}
-            onInput={(e) => {
-              const restoredValue = setNewTempoPosition(e.currentTarget.value);
-              if (restoredValue != null) e.currentTarget.value = restoredValue;
-            }}
-          />
-          <span class="sequencer-bars-add__meter">
-            <input
-              type="number"
-              inputMode="numeric"
-              step="1"
-              min="1"
-              class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input sequencer-bars-add__meter-input--numerator${newTempoBeatFractionIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
-              aria-label="new tempo beat numerator"
-              value={newTempoBeatNumerator}
-              onFocus={selectControlValue}
-              onInput={(e) => {
-                const restoredValue = updateNewTempoBeatFractionField(
-                  "numerator",
-                  e.currentTarget.value,
-                );
-                if (restoredValue != null) e.currentTarget.value = restoredValue;
-              }}
-            />
-            <span class="sequencer-bars-add__meter-separator">/</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              step="1"
-              min="1"
-              class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input${newTempoBeatFractionIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
-              aria-label="new tempo beat denominator"
-              value={newTempoBeatDenominator}
-              onFocus={selectControlValue}
-              onInput={(e) => {
-                const restoredValue = updateNewTempoBeatFractionField(
-                  "denominator",
-                  e.currentTarget.value,
-                );
-                if (restoredValue != null) e.currentTarget.value = restoredValue;
-              }}
-            />
-          </span>
-          <span class="sequencer-bars-add__tempo-equation">
-            <span class="sequencer-bars-add__equals" aria-hidden="true">
-              =
-            </span>
-            <span class="sequencer-bars-add__tempo">
-              <input
-                type="number"
-                inputMode="numeric"
-                min="1"
-                step="1"
-                class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__bpm${newTempoBpmIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
-                aria-label="new tempo bpm"
-                value={newTempoBpm}
-                onFocus={selectControlValue}
-                onInput={(e) => {
-                  const restoredValue = setNewTempoBpm(e.currentTarget.value);
-                  if (restoredValue != null) e.currentTarget.value = restoredValue;
-                }}
-              />
-              <span class="sequencer-bars-add__suffix">bpm</span>
-            </span>
-          </span>
-        </span>
-      </div>
-      <div class="sequencer-option-row sequencer-option-row--tempo-transition-action sequencer-option-row--mobile-inline">
-        <span>Gradual/Immediate Transition</span>
-        <span class="sequencer-bars-add__tempo-actions">
-          <button
-            type="button"
-            class="preset-action-btn sequencer-bars-add__button sequencer-bars-add__button--stacked"
-            onClick={addTempoTransitionAtRequestedPosition}
-          >
-            Add Target
-          </button>
-          <button
-            type="button"
-            class="preset-action-btn sequencer-bars-add__button sequencer-bars-add__button--stacked"
-            onClick={addTempoAtRequestedPosition}
-          >
-            Add Tempo
-          </button>
-        </span>
-      </div>
-
       <div class="sequencer-option-row sequencer-option-row--bar-position">
         <span>Choose Bar Position</span>
         <span class="sequencer-bars-add sequencer-bars-add--bar">
@@ -201,43 +258,9 @@ export function SequenceMarkerControls({
               if (restoredValue != null) e.currentTarget.value = restoredValue;
             }}
           />
-          <span class="sequencer-bars-add__meter">
-            <input
-              type="number"
-              inputMode="numeric"
-              step="1"
-              min="1"
-              class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input sequencer-bars-add__meter-input--numerator${newBarMeterIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
-              aria-label="new bar numerator"
-              value={newBarNumerator}
-              onFocus={selectControlValue}
-              onInput={(e) => {
-                const restoredValue = updateNewBarMeterField(
-                  "numerator",
-                  e.currentTarget.value,
-                );
-                if (restoredValue != null) e.currentTarget.value = restoredValue;
-              }}
-            />
-            <span class="sequencer-bars-add__meter-separator">/</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              step="1"
-              min="1"
-              class={`sidebar-input sequencer-bars-add__aux sequencer-bars-add__meter-input${newBarMeterIsSuggested ? " sequencer-bars-add__position--hint" : ""}`}
-              aria-label="new bar denominator"
-              value={newBarDenominator}
-              onFocus={selectControlValue}
-              onInput={(e) => {
-                const restoredValue = updateNewBarMeterField(
-                  "denominator",
-                  e.currentTarget.value,
-                );
-                if (restoredValue != null) e.currentTarget.value = restoredValue;
-              }}
-            />
-          </span>
+          <BarMeterInputs label="new bar" newBarNumerator={newBarNumerator}
+            newBarDenominator={newBarDenominator} newBarMeterIsSuggested={newBarMeterIsSuggested}
+            updateNewBarMeterField={updateNewBarMeterField} />
           <button
             type="button"
             class="preset-action-btn sequencer-bars-add__button"
@@ -248,52 +271,54 @@ export function SequenceMarkerControls({
         </span>
       </div>
 
-      <label class="sequencer-option-row sequencer-option-row--mobile-inline">
-        <span>Auto-Create Bars</span>
-        <span class="sequencer-option-row__controls">
-          <input
-            type="checkbox"
-            checked={sequenceAutoCreateBars}
-            onChange={(e) => onSequenceAutoCreateBarsChange?.(e.currentTarget.checked)}
-          />
-          <button
-            type="button"
-            class="preset-action-btn"
-            onClick={() => onAddBarsBeforeSnapshots?.()}
-          >
-            Add Bars Before Snapshots
-          </button>
+      <div class="sequencer-option-row sequencer-option-row--tempo-position-inline">
+        <span>Choose Tempo Position</span>
+        <TempoFields label="new tempo" position={newTempoPosition} setPosition={setNewTempoPosition}
+          numerator={newTempoBeatNumerator} denominator={newTempoBeatDenominator}
+          setBeat={updateNewTempoBeatFractionField} bpm={newTempoBpm} setBpm={setNewTempoBpm}
+          positionHint={newTempoPosition === "1.000000"} beatHint={newTempoBeatFractionIsSuggested}
+          bpmHint={newTempoBpmIsSuggested} />
+      </div>
+      <div class="sequencer-option-row sequencer-option-row--tempo-position-inline">
+        <span>
+          <label class="settings-form__checkbox-row">
+            <input type="checkbox" checked={!!target} onChange={event => setTarget(event.currentTarget.checked ? {} : null)} />
+            <span>Gradual Transition to</span>
+          </label>
         </span>
-      </label>
-
-      <div class="sequencer-option-row sequencer-option-row--repeat-position">
-        <span>Choose Repeat Position</span>
-        <span class="sequencer-bars-add sequencer-bars-add--tempo">
-          <input
-            type="text"
-            inputMode="decimal"
-            class={`sidebar-input sequencer-bars-add__position${newRepeatPosition === "1.000000" ? " sequencer-bars-add__position--hint" : ""}`}
-            aria-label="new repeat position"
-            value={newRepeatPosition}
-            onFocus={selectControlValue}
-            onInput={(e) => setNewRepeatPosition?.(e.currentTarget.value)}
-          />
-          <button
-            type="button"
-            class="preset-action-btn sequencer-bars-add__button"
-            onClick={() => onAddRepeatMarker?.("start")}
-          >
-            Start Marker
-          </button>
-          <button
-            type="button"
-            class="preset-action-btn sequencer-bars-add__button"
-            onClick={() => onAddRepeatMarker?.("end")}
-          >
-            End Marker
-          </button>
+        {target && <TempoFields label="target tempo" position={targetPosition}
+          positionHint={target.position == null}
+          setPosition={position => {
+            setTarget({ ...target, position: position || null });
+            if (!position) return newTempoPosition;
+          }}
+          numerator={target.numerator ?? newTempoBeatNumerator}
+          denominator={target.denominator ?? newTempoBeatDenominator}
+          beatHint={!target.numerator && !target.denominator}
+          setBeat={(field, value) => setTarget({ ...target, [field]: value || null })}
+          bpm={target.bpm ?? newTempoBpm} bpmHint={!target.bpm}
+          setBpm={value => setTarget({ ...target, bpm: value || null })} />}
+      </div>
+      {error && <div role="status" class="settings-form__feedback">{error}</div>}
+      <div class="sequencer-option-row sequencer-option-row--tempo-transition-action sequencer-option-row--mobile-inline">
+        <span class="sequencer-bars-add__tempo-actions">
+          {target ? (
+            <button type="button" class="preset-action-btn" disabled={!validRamp}
+              onClick={() => {
+                onAddMarkerSpan("tempo", ramp);
+                setTarget(null);
+              }}>{immediate ? "Add Tempo" : "Add Ramp"}</button>
+          ) : <>
+            <button type="button" class="preset-action-btn" disabled={!(start > 1)}
+              title="End a gradual change from the preceding tempo"
+              onClick={() => addTempoAtRequestedPosition("gradual")}>Initiate Tempo Change</button>
+            <button type="button" class="preset-action-btn"
+              onClick={() => addTempoAtRequestedPosition("immediate")}>Add Tempo</button>
+          </>}
         </span>
       </div>
+
+      <RepeatMarkerControls markers={repeats} onAdd={onAddRepeatMarker} onCreate={onAddMarkerSpan} />
     </>
   );
 }

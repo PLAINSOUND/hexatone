@@ -85,6 +85,7 @@ export function normalizeTempoMarkers(markers = [], options = {}) {
     });
   }
 
+  // A ramp starting at position 1 is represented by the next marker.
   return normalized.map((marker) =>
     Math.abs(marker.position - 1) < 1e-9 ? { ...marker, mode: "immediate" } : marker,
   );

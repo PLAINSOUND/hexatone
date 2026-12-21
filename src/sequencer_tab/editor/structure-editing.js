@@ -4,11 +4,13 @@
 // app.jsx or row components.
 
 import {
+  deriveEffectiveTempoMarkers,
   deriveTerminalBarlinePosition,
   deriveImplicitRepeatStartPosition,
   deriveImplicitRepeatStartPositionsForDanglingEnds,
   normalizeBarMarker,
   normalizeRepeatMarker,
+  normalizeRepeatMarkers,
   normalizeTempoMarkers,
   normalizeTempoMode,
 } from "../transport/transport.js";
@@ -332,7 +334,10 @@ export function addSequenceBarMarker({
   };
 }
 
-export function addBarsBeforeSnapshots({ bars = [], snapshotCount = 0, nextBarId = 0 } = {}) {
+export function addBarsBeforeSnapshots({
+  bars = [], snapshotCount = 0, nextBarId = 0, startPosition = 1, endPosition = snapshotCount,
+  numerator = 4, denominator = 4,
+} = {}) {
   const existingPositions = new Set(
     (bars ?? [])
       .map((bar) => Number(bar.position))
@@ -342,12 +347,11 @@ export function addBarsBeforeSnapshots({ bars = [], snapshotCount = 0, nextBarId
 
   const additions = [];
   let resolvedNextId = Number(nextBarId) || 0;
-  for (let i = 0; i < snapshotCount; i += 1) {
-    const position = i + 1;
+  for (let position = Math.max(1, startPosition); position <= Math.min(endPosition, snapshotCount); position++) {
     const key = position.toFixed(3);
     if (existingPositions.has(key)) continue;
     resolvedNextId += 1;
-    additions.push(normalizeBarMarker({ id: resolvedNextId, position }));
+    additions.push(normalizeBarMarker({ id: resolvedNextId, position, numerator, denominator }));
     existingPositions.add(key);
   }
 
@@ -358,6 +362,90 @@ export function addBarsBeforeSnapshots({ bars = [], snapshotCount = 0, nextBarId
     bars: [...(bars ?? []), ...additions],
     nextBarId: resolvedNextId,
   };
+}
+
+// A paired edit must be representable by the playback model. An
+// intervening marker would change the start of the ramp or repeat.
+export function markerSpanError(kind, markers, start, end) {
+  const left = normalizeStructuralPosition(start);
+  const right = normalizeStructuralPosition(end);
+  if (kind === "tempo" && left >= 1 && right === left) return "";
+  if (!(left >= 1 && right > left)) return "Choose an end position after the start.";
+  if (kind === "tempo") {
+    return markers.some(m => m.position > left && m.position < right)
+      ? "An existing tempo divides this range." : "";
+  }
+  let open = false;
+  for (const marker of normalizeRepeatMarkers(markers)) {
+    if (marker.position < left || (marker.position === left && marker.kind === "end")) {
+      open = marker.kind === "start";
+    } else if (marker.position < right || (marker.position === right && marker.kind === "end")) {
+      return "A repeat marker already lies in this range.";
+    }
+  }
+  return open ? "This range starts inside a repeat." : "";
+}
+
+// A gradual edge is stored on its destination. Walk the four roles in an
+// order that changes just one edge per click, skipping unavailable edges.
+function tempoRole(incoming, outgoing) {
+  if (incoming) return outgoing ? "Ramp Join" : "Ramp End";
+  return outgoing ? "Ramp Start" : "Immediate";
+}
+
+export function tempoRoleMap(tempi) {
+  const effective = deriveEffectiveTempoMarkers(tempi);
+  const roles = new Map();
+  effective.forEach((marker, index) => {
+    const next = effective[index + 1];
+    const incoming = index > 0 && marker.mode === "gradual";
+    const outgoing = next?.mode === "gradual";
+    const label = tempoRole(incoming, outgoing);
+    if (!index && !next) {
+      roles.set(marker.id, { label });
+      return;
+    }
+    const changeOutgoing = next && (index === 0 || incoming === outgoing);
+    const enabled = changeOutgoing ? outgoing : incoming;
+    roles.set(marker.id, {
+      label,
+      nextLabel: changeOutgoing ? tempoRole(incoming, !outgoing) : tempoRole(!incoming, outgoing),
+      editId: changeOutgoing ? next.id : marker.id,
+      mode: enabled ? "immediate" : "gradual",
+    });
+  });
+  return roles;
+}
+
+export function addTempoRamp({ tempi, start, end, bpm, target, beatNumerator, beatDenominator,
+  targetBeatNumerator = beatNumerator, targetBeatDenominator = beatDenominator }) {
+  if (markerSpanError("tempo", tempi, start, end) || !(bpm > 0 && target > 0)) return tempi;
+  const first = normalizeStructuralPosition(start);
+  const last = normalizeStructuralPosition(end);
+  const markers = [];
+  if (first !== last) {
+    markers.push({ position: first, bpm, mode: "immediate", beatNumerator, beatDenominator });
+  }
+  markers.push({
+    position: last, bpm: target, mode: first === last ? "immediate" : "gradual",
+    beatNumerator: targetBeatNumerator, beatDenominator: targetBeatDenominator,
+  });
+  let next = tempi;
+  for (const fields of markers) {
+    const existing = next.findLast(marker => marker.position === fields.position);
+    next = existing ? updateSequenceTempoMarker({ tempi: next, tempoId: existing.id, updates: fields })
+      : addSequenceTempoMarker({ tempi: next, ...fields });
+  }
+  return next;
+}
+
+export function addRepeatSpan({ repeats, start, end, count }) {
+  if (markerSpanError("repeat", repeats, start, end) || !Number.isInteger(count) || count < 2) return repeats;
+  const id = repeats.reduce((max, marker) => Math.max(max, Number(marker.id) || 0), 0) + 1;
+  return [...repeats,
+    normalizeRepeatMarker({ id, position: start, kind: "start" }),
+    normalizeRepeatMarker({ id: id + 1, position: end, kind: "end", repeatCount: count }),
+  ];
 }
 
 export function addSequenceTempoMarker({
@@ -419,7 +507,7 @@ export function updateSequenceTempoMarker({ tempi = [], tempoId, updates = {} } 
   );
 }
 
-export function addSequenceRepeatMarker({ repeats = [], position = null, kind = "start" } = {}) {
+export function addSequenceRepeatMarker({ repeats = [], position = null, kind = "start", repeatCount = 2 } = {}) {
   let nextId =
     (Array.isArray(repeats) ? repeats : []).reduce(
       (max, marker) => Math.max(max, Number(marker?.id) || 0),
@@ -455,7 +543,7 @@ export function addSequenceRepeatMarker({ repeats = [], position = null, kind = 
       id: nextId,
       position: normalizedPosition,
       kind: normalizedKind,
-      repeatCount: normalizedKind === "end" ? 2 : null,
+      repeatCount: normalizedKind === "end" ? repeatCount : null,
     }),
   );
   nextId += 1;
