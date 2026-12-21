@@ -1,3 +1,4 @@
+import { sidebarEntryProps } from "../shared/ui/text-entry.js";
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { onTestFinished } from "vitest";
 import MIDIio from "./index.js";
@@ -85,7 +86,7 @@ it.each(["exquis", "lumatone"])("Enter resends an unchanged %s anchor", (control
     syncLumatoneLEDs: vi.fn(),
   };
   props.keysRef.current = keys;
-  const view = render(<MIDIio {...props} />);
+  const view = render(<div {...sidebarEntryProps}><MIDIio {...props} /></div>);
   const anchor = view.container.querySelector('input[name="midiin_anchor_note"]');
   anchor.focus();
   fireEvent.keyDown(anchor, { key: "Enter" });

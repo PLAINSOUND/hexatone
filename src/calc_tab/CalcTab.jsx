@@ -195,9 +195,6 @@ const CommitTextInput = ({ interval = false, ariaLabel, value, onCommit, inputMo
       onInputCapture={interval ? normalizeIntervalInput : undefined}
       {...buildAutoSelectInputProps()}
       onInput={(event) => setDraft(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-      }}
       onBlur={commit}
     />
   );

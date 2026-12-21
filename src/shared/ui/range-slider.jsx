@@ -2,7 +2,6 @@
 // It replaces browser-native range thumbs so Hexatone and Sequencer sliders
 // share the same hover, drag, and keyboard behavior across browsers.
 
-import { releaseFaderFocus } from "./canvas-keyboard-focus.js";
 import { useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { deriveStickyCenterValue, resetFaderOnDoubleClick } from "./sticky-center.js";
@@ -231,7 +230,6 @@ export default function CustomRangeSlider({
   };
 
   const handleKeyDown = (event) => {
-    if (releaseFaderFocus(event)) return;
     if (disabled) return;
     let nextValue = clampedValue;
     const direction = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 1;

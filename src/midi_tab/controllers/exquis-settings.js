@@ -104,7 +104,6 @@ const ExquisSettings = ({
             key={settings[key] ?? EXQUIS_LAYOUT_DEFAULTS[key]}
             defaultValue={exquisLayoutStep(settings[key], EXQUIS_LAYOUT_DEFAULTS[key])}
             {...buildAutoSelectInputProps()}
-            onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
             onBlur={event => {
               const value = exquisLayoutStep(event.currentTarget.value, null);
               if (value == null) {

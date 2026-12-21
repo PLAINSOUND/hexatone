@@ -18,7 +18,8 @@ import { adjacentRecord, canvasControls, snapBinding } from "./shared/input/work
 import { orderedLibrary } from "./shared/persistence/library-order.js";
 import { builtinTunings } from "./hexatone_tab/preset-tunings/index.js";
 import { cachedUserTunings } from "./hexatone_tab/user-tunings.js";
-import { handleSidebarMenuClick, releaseRefreshButtonFocus } from "./shared/ui/sidebar-menu-focus.js";
+import { activateButtonByKey, navigateTabs } from "./shared/ui/canvas-keyboard-focus.js";
+import { handleSidebarMenuClick } from "./shared/ui/sidebar-menu-focus.js";
 import { useBoundEngineSwitches } from "./shared/audio/use-bound-engine-switches.js";
 import { useKeybindings } from "./shared/input/use-keybindings.js";
 import { computerKeyboard } from "./shared/input/keybindings.js";
@@ -6155,9 +6156,7 @@ const App = () => {
         ]
           .filter(Boolean)
           .join(" ")}
-        onClick={e => {
-          // Touch and clicks from an editor can still focus the toggle.
-          if (e.detail > 0) e.currentTarget.blur();
+        onClick={() => {
           primeAudioFromUserInteraction();
           setActive((s) => !s);
         }}
@@ -6186,6 +6185,9 @@ const App = () => {
               title={
                 octaveDeferred ? "Transpose on next event" : "Transpose sounding notes immediately"
               }
+              role="button"
+              tabIndex={0}
+              onKeyDown={activateButtonByKey}
               {...canvasControlProps("octave-state")}
             >
               {octaveTranspose === 0
@@ -6278,10 +6280,6 @@ const App = () => {
               : "Computer keyboard is off for the canvas (F8 to switch on)"}
             data-binding-target={computerKeyboard}
             data-binding-label="Computer Keyboard Plays Canvas"
-            // Never takes focus: not by Tab, and not by mouse or touch.
-            tabIndex={-1}
-            onMouseDown={(e) => e.preventDefault()}
-            onPointerDown={(e) => e.preventDefault()}
             onClick={(e) => {
               e.stopPropagation();
               keybindings.setKeyboardPlays(!keybindings.keyboardPlays);
@@ -6357,8 +6355,6 @@ const App = () => {
                 <input
                   type="checkbox"
                   {...snapBinding}
-                  tabIndex={-1}
-                  onClick={e => e.currentTarget.blur()}
                   checked={snapSequenceToCurrentTuning}
                   aria-label="Snap palette snapshots to current tuning"
                   onChange={(e) => setSnapSequenceToCurrentTuning(e.currentTarget.checked)}
@@ -6650,57 +6646,22 @@ const App = () => {
       )}
 
       <nav id="sidebar" ref={sidebarRef}
-        {...sidebarEntryProps} onClickCapture={releaseRefreshButtonFocus} onClick={handleSidebarMenuClick} onScroll={event => {
+        {...sidebarEntryProps} onClick={handleSidebarMenuClick} onScroll={event => {
         if (event.target === sidebarRef.current && !activeManualView) {
           workspaceScrollPositionsRef.current[workspaceTab] = event.currentTarget.scrollTop;
         }
       }}>
-        <div class="workspace-tabs" role="tablist" aria-label="Workspace">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === "hexatone"}
-            class={`workspace-tab${workspaceTab === "hexatone" ? " workspace-tab--active" : ""}`}
-            onClick={() => switchWorkspaceTab("hexatone")}
-          >
-            HEXATONE
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === "sequencer"}
-            class={`workspace-tab${workspaceTab === "sequencer" ? " workspace-tab--active" : ""}`}
-            onClick={() => switchWorkspaceTab("sequencer")}
-          >
-            SEQUENCER
-          </button>
-          {["sounds", "midi", "bind"].map(tab => <button key={tab}
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === tab}
-            class={`workspace-tab${workspaceTab === tab ? " workspace-tab--active" : ""}`}
-            onClick={() => switchWorkspaceTab(tab)}
-          >
-            {tab.toUpperCase()}
-          </button>)}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === "calculator"}
-            class={`workspace-tab${workspaceTab === "calculator" ? " workspace-tab--active" : ""}`}
-            onClick={() => switchWorkspaceTab("calculator")}
-          >
-            CALC
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === "manual"}
-            class={`workspace-tab${workspaceTab === "manual" ? " workspace-tab--active" : ""}`}
-            onClick={openManualWorkspace}
-          >
-            MANUAL
-          </button>
+        <div class="workspace-tabs" role="tablist" aria-label="Workspace" onKeyDown={navigateTabs}>
+          {["hexatone", "sequencer", "sounds", "midi", "bind", "calculator", "manual"].map(tab => (
+            <button key={tab} type="button" role="tab"
+              aria-selected={workspaceTab === tab}
+              tabIndex={workspaceTab === tab ? 0 : -1}
+              class={`workspace-tab${workspaceTab === tab ? " workspace-tab--active" : ""}`}
+              onClick={tab === "manual" ? openManualWorkspace : () => switchWorkspaceTab(tab)}
+            >
+              {tab === "calculator" ? "CALC" : tab.toUpperCase()}
+            </button>
+          ))}
         </div>
         <div class="workspace-tabs-deadzone" aria-hidden="true" />
         <h1>

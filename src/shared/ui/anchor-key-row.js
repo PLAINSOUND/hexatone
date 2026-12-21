@@ -22,9 +22,6 @@ export default function AnchorKeyRow({ centerDegree, centralNote, name, midiLear
           key={`generic-central-degree-${centralNote}`}
           defaultValue={centralNote}
           {...buildAutoSelectInputProps()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.target.blur();
-          }}
           onBlur={(e) => {
             const val = /^\d+$/.test(e.target.value.trim()) ? Number(e.target.value) : NaN;
             if (!Number.isNaN(val) && val >= 0 && val <= 127) {

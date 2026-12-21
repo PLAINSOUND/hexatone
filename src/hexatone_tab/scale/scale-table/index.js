@@ -1169,13 +1169,6 @@ const ScaleTable = (props) => {
                   name="name0"
                   value={draftNoteNames.name0 ?? note_names[0] ?? ""}
                   onInput={nameChange}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      commitNameChange("name0", e.currentTarget.value);
-                      e.currentTarget.blur();
-                    }
-                  }}
                   onBlur={(e) => {
                     commitNameChange("name0", e.currentTarget.value);
                   }}
@@ -1364,9 +1357,6 @@ const ScaleTable = (props) => {
                     defaultValue={displayedHejiNameAtDegree(i + 1)}
                     title={liveHejiTitleAtDegree(i + 1)}
                     aria-label={`heji pitch name ${i + 1}`}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                    }}
                     onBlur={(e) => {
                       commitHejiNameAtDegree(i + 1, e.currentTarget.value);
                     }}
@@ -1378,13 +1368,6 @@ const ScaleTable = (props) => {
                     name={`name${i + 1}`}
                     value={draftNoteNames[`name${i + 1}`] ?? name}
                     onInput={nameChange}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        commitNameChange(`name${i + 1}`, e.currentTarget.value);
-                        e.currentTarget.blur();
-                      }
-                    }}
                     onBlur={(e) => {
                       commitNameChange(`name${i + 1}`, e.currentTarget.value);
                     }}

@@ -124,9 +124,6 @@ const ScalaInput = ({
         onInputCapture={normalizeIntervalInput}
         onInput={handleChange}
         onBlur={handleBlur}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.target.blur();
-        }}
         style={inputStyle}
         {...rest}
       />

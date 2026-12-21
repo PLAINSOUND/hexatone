@@ -1,3 +1,4 @@
+import { activateButtonByKey } from "../../shared/ui/canvas-keyboard-focus.js";
 // Colors renders the key-colour settings panel for the current scale.
 // It manages manual color editing plus Auto/Spectrum preview and commit flows,
 // while delegating the actual color inference math to the pure runtime modules.
@@ -612,6 +613,8 @@ const Colors = (props) => {
                   ref={swatchRef}
                   class="color-swatch"
                   style={{ backgroundColor: safe }}
+                  tabIndex={0}
+                  onKeyDown={activateButtonByKey}
                   onClick={handleSwatchClick}
                   title="Click to open colour picker"
                   role="button"
@@ -636,9 +639,6 @@ const Colors = (props) => {
                 maxLength={7}
                 placeholder="#rrggbb"
                 onInput={handleTextInput}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.target.blur();
-                }}
                 onBlur={handleTextBlur}
                 aria-label="hex colour for central hue"
               />

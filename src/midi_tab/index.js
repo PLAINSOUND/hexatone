@@ -587,9 +587,6 @@ const MIDIio = (props) => {
                             defaultValue={anchorChannel}
                             disabled={tonalPlexus205Mode}
                             {...buildAutoSelectInputProps()}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") e.target.blur();
-                            }}
                             onBlur={(e) => {
                               const val = parseInt(e.target.value);
                               if (
@@ -647,9 +644,6 @@ const MIDIio = (props) => {
                           defaultValue={controllerAnchorNote}
                           disabled={tonalPlexus205Mode}
                           {...buildAutoSelectInputProps()}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") e.target.blur();
-                          }}
                           onBlur={(e) => {
                             const val = parseInt(e.target.value);
                             if (
@@ -672,9 +666,6 @@ const MIDIio = (props) => {
                           key={`central-degree-${props.settings.midiin_anchor_note}`}
                           defaultValue={centralNote}
                           {...buildAutoSelectInputProps()}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") e.target.blur();
-                          }}
                           onBlur={(e) => {
                             const val = parseInt(e.target.value);
                             if (!isNaN(val) && val >= 0 && val <= 127) {
@@ -758,9 +749,6 @@ const MIDIio = (props) => {
                         key={`seq-anchor-channel-${seqAnchorChannel}`}
                         defaultValue={seqAnchorChannel}
                         {...buildAutoSelectInputProps()}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") e.target.blur();
-                        }}
                         onBlur={(e) => {
                           const val = parseInt(e.target.value);
                           if (!isNaN(val) && val >= 1 && val <= 16) {
@@ -780,9 +768,6 @@ const MIDIio = (props) => {
                       key={`seq-central-degree-${props.settings.midiin_anchor_note}`}
                       defaultValue={centralNote}
                       {...buildAutoSelectInputProps()}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") e.target.blur();
-                      }}
                       onBlur={(e) => {
                         const val = parseInt(e.target.value);
                         if (!isNaN(val) && val >= 0 && val <= 127) {
@@ -845,9 +830,6 @@ const MIDIio = (props) => {
                     key={`steps-per-channel-${props.settings.midiin_steps_per_channel ?? ""}`}
                     defaultValue={props.settings.midiin_steps_per_channel ?? ""}
                     {...buildAutoSelectInputProps()}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.target.blur();
-                    }}
                     onBlur={(e) => {
                       const val = parseInt(e.target.value.trim());
                       if (!isNaN(val) && val >= 1) {

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { handleSidebarMenuClick, releaseRefreshButtonFocus } from "./sidebar-menu-focus.js";
+import { releasePointerAction } from "./canvas-keyboard-focus.js";
+import { handleSidebarMenuClick } from "./sidebar-menu-focus.js";
 
 it("limits label activation to the menu and releases focus on a blank row click", () => {
   const row = document.createElement("div");
@@ -92,7 +93,7 @@ it("releases refresh focus for clicks and taps while preserving keyboard focus",
   const row = document.createElement("div");
   row.innerHTML = '<button class="preset-refresh-btn"><span class="preset-refresh-glyph">⟳</span></button>';
   document.body.append(row);
-  row.addEventListener("click", releaseRefreshButtonFocus, true);
+  row.addEventListener("click", releasePointerAction, true);
   const button = row.querySelector("button");
   const refresh = vi.fn(event => event.stopPropagation());
   button.addEventListener("click", refresh);

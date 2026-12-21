@@ -8,6 +8,7 @@ import {
   loadPersistedSequencerCrashDiagnostics,
   SEQUENCER_CRASH_DIAGNOSTICS_STORAGE_KEY,
 } from "../debug/sequencer-crash-diagnostics.js";
+import { trackFocusOrigin } from "../shared/ui/canvas-keyboard-focus.js";
 import Sequencer from "./SequencerTab.jsx";
 import { buildSnapshotDescription } from "./labels.js";
 import flightSequenceFile from "./library/preset-sequences/marc-sabat/flight.json";
@@ -21,6 +22,7 @@ import {
   moveSnapshotRangeInWorkspace,
 } from "./snapshot-workspace-runtime.js";
 
+trackFocusOrigin();
 const flightSequence = decodeSequenceFile(flightSequenceFile);
 
 describe("Sequencer", () => {

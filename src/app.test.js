@@ -2142,9 +2142,9 @@ describe("App workspace tabs", () => {
       act(() => lastKeyboardProps.onKeysReady(keys));
       if (workerReady) await waitFor(() => expect(prepared).toBeGreaterThan(0));
       const paletteSnap = screen.getByLabelText("Snap palette snapshots to current tuning");
-      expect(paletteSnap.tabIndex).toBe(-1);
+      expect(paletteSnap.tabIndex).toBe(0);
       paletteSnap.focus();
-      fireEvent.click(paletteSnap);
+      fireEvent.click(paletteSnap, { detail: 1 });
       expect(document.activeElement).not.toBe(paletteSnap);
       fireEvent.click(screen.getByLabelText("Play snapshot 1"));
       const pitches = () => keys.playSnapshot.mock.calls.at(-1)[0].map(note => note.midicents);
@@ -2157,7 +2157,7 @@ describe("App workspace tabs", () => {
       expect(pitches()[0]).toBeCloseTo(69);
       expect(pitches()[1]).toBeCloseTo(75.96);
       paletteSnap.focus();
-      fireEvent.click(paletteSnap.closest("label").querySelector("span"));
+      fireEvent.click(paletteSnap.closest("label").querySelector("span"), { detail: 1 });
       expect(document.activeElement).not.toBe(paletteSnap);
       fireEvent.click(screen.getByLabelText("Play snapshot 1"));
       expect(pitches()).toEqual([69, 76]);

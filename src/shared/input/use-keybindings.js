@@ -122,8 +122,6 @@ export function useKeybindings(session, settings, midi, midiTick, recall, setEng
           if (manager.draft?.phase !== "listen") {
             // Menus follow the canvas rule: a clicked menu leaves keys to bindings.
             if (isTextEntryElement(e.target) || e.target.closest?.("dialog")) return;
-            const control = e.target.closest?.('input,button,[role="slider"]');
-            if (control?.matches('[role="slider"]') && e.key === "Escape") return;
             // The same rule as the canvas: a clicked control leaves these keys to bindings.
             if (controlKeepsKey(e)) return;
           }

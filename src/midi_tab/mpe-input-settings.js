@@ -107,9 +107,6 @@ export function MpeBendSettings({ settings, onChange, continuum }) {
           key={visibleBendRange}
           defaultValue={visibleBendRange}
           {...buildAutoSelectInputProps()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.target.blur();
-          }}
           onBlur={(e) => {
             const parsed = parseInt(e.target.value, 10);
             if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 96) {

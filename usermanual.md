@@ -164,7 +164,7 @@ Click or tap the hexes to play. The computer keyboard plays the canvas as a simp
 
 When the switch is off, the keyboard is free for your own bindings and plays nothing. These stay active in both states: *F8* (the switch), *Shift+Space* (sustain latch), and *Delete* or *Shift+Backspace* (PANIC). Binding a built-in key in BIND shows a warning; your binding overrides it. On a Mac, function keys may need *Fn* unless they are set as standard function keys in System Settings.
 
-Typing in a text or number field, or in an open dialog, never plays notes. A key pressed in a field stays with the field until it is released. Menus, checkboxes and buttons clicked with the mouse or touched leave the keyboard playing; reached with *Tab*, they keep *Space*, *Enter* and the arrows for themselves. A focused fader keeps the arrows, *Home* and *End*. *Esc* cancels a field edit or dismisses a menu or fader focus before it can rewind playback.
+Typing in a text or number field, or in an open dialog, never plays notes. A key pressed in a field stays with the field until it is released. Menus, checkboxes and buttons clicked with the mouse or touched leave the keyboard playing; reached with *Tab*, they keep *Space*, *Enter* and the arrows for themselves. A focused fader keeps the arrows, *Home* and *End*. On the workspace tabs, use *Left* and *Right* to move focus and *Enter* or *Space* to open the tab. *Esc* cancels a field edit or releases control focus before it can rewind playback.
 
 Pressing on a menu, or switching to another window, releases notes held on the computer keyboard. Shift-latched notes, the SUSTAIN latch, and MIDI, mouse and touch notes keep sounding.
 

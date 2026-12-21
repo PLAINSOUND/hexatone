@@ -45,12 +45,6 @@ export default function PresetInfo({ name, description, dirty, label, placeholde
           value={dirty && !editing ? (nameDraft ? nameDraft + " *" : "*") : nameDraft}
           onFocus={e => beginNameEdit(e.currentTarget, nameDraft, setEditing)}
           onInput={(e) => setNameDraft(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
-          }}
           onBlur={() => {
             setEditing(false);
             commitName(nameDraft);

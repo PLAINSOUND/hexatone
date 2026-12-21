@@ -65,9 +65,6 @@ const Layout = (props) => {
           max={maxDegree}
           disabled={!hasMusicalSurface}
           {...buildAutoSelectInputProps()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.target.blur();
-          }}
           onBlur={(e) => {
             const val = parseInt(e.target.value);
             if (!isNaN(val) && val >= 0 && val <= maxDegree) {
@@ -91,9 +88,6 @@ const Layout = (props) => {
           max={MAX_HEX_SIZE}
           disabled={!hasMusicalSurface}
           {...buildAutoSelectInputProps()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.target.blur();
-          }}
           onBlur={(e) => {
             const val = parseInt(e.target.value);
             if (!isNaN(val) && val >= MIN_HEX_SIZE && val <= MAX_HEX_SIZE) {
@@ -119,9 +113,6 @@ const Layout = (props) => {
               max="1220"
               disabled={!hasMusicalSurface}
               {...buildAutoSelectInputProps()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.target.blur();
-              }}
               onBlur={(e) => {
                 const val = parseInt(e.target.value);
                 if (!isNaN(val) && val >= -1220 && val <= 1220) {
@@ -145,9 +136,6 @@ const Layout = (props) => {
               max="1220"
               disabled={!hasMusicalSurface}
               {...buildAutoSelectInputProps()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.target.blur();
-              }}
               onBlur={(e) => {
                 const val = parseInt(e.target.value);
                 if (!isNaN(val) && val >= -1220 && val <= 1220) {
@@ -170,9 +158,6 @@ const Layout = (props) => {
               min="-360"
               max="360"
               disabled={!hasMusicalSurface}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.target.blur();
-              }}
               onBlur={(e) => {
                 const val = parseFloat(e.target.value);
                 if (!isNaN(val) && val >= -360 && val <= 360) {

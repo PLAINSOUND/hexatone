@@ -71,9 +71,6 @@ const FrequencyInput = ({
       onInput={(e) => {
         setDraft(e.currentTarget.value);
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.target.blur();
-      }}
       onBlur={(e) => {
         const next = parseFloat(e.target.value);
         setEditing(false);

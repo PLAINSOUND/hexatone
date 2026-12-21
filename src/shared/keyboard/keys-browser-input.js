@@ -7,7 +7,7 @@ import Point from "./point.js";
 import { withTouchTiming, markInputHandler } from "../audio/runtime-diagnostics.js";
 import { getTouchInputMode, setTouchInputMode } from "./touch-input-mode.js";
 import { recordAudioRuntime } from "../audio/runtime-diagnostics.js";
-import { controlKeepsKey, isFormControl, isTypingKey, releaseControlFocus, trackFocusOrigin } from "../ui/canvas-keyboard-focus.js";
+import { controlKeepsKey, isFormControl, isTypingKey, trackFocusOrigin } from "../ui/canvas-keyboard-focus.js";
 import { isAppleTouchDevice } from "../ui/device.js";
 import { holdSustain, releaseSpacePedal, settleSustain } from "./sustain-runtime.js";
 import { releaseHeldKeyboardNotes, releasePhysicalKey, releaseShiftLatch, releaseShiftLatchAt } from "./keyboard-note-lifecycle.js";
@@ -224,9 +224,6 @@ function keyDown(e) {
     runCommand(this, "panic", () => this.panic());
     return;
   }
-  // An editing control owns Escape. A transport button can still have
-  // focus from the click that started playback, so let Escape rewind.
-  if (releaseControlFocus(e) && !e.target?.closest?.("button, input[type=checkbox]")) return;
   if (this.keyboardPlays === false) return;
   // Opening a menu list from the keyboard takes the keyboard like a click does.
   // A user binding on that key has already consumed it.

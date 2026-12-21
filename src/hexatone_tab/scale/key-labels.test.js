@@ -1,3 +1,4 @@
+import { sidebarEntryProps } from "../../shared/ui/text-entry.js";
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { useState } from "preact/hooks";
 import KeyLabels from "./key-labels.js";
@@ -189,7 +190,7 @@ describe("KeyLabels HEJI anchor handling", () => {
     const onChange = vi.fn();
 
     render(
-      <KeyLabels
+      <div {...sidebarEntryProps}><KeyLabels
         onChange={onChange}
         onAtomicChange={() => {}}
         heji_names={[]}
@@ -202,7 +203,7 @@ describe("KeyLabels HEJI anchor handling", () => {
           heji_tempered_only: false,
           heji_show_cents: true,
         }}
-      />,
+      /></div>,
     );
 
     const input = screen.getByLabelText("Ratio/Cents from 1/1 (scale degree 0)");
@@ -521,7 +522,7 @@ describe("KeyLabels HEJI anchor handling", () => {
     const onChange = vi.fn();
 
     render(
-      <KeyLabels
+      <div {...sidebarEntryProps}><KeyLabels
         onChange={onChange}
         onAtomicChange={() => {}}
         heji_names={[]}
@@ -534,7 +535,7 @@ describe("KeyLabels HEJI anchor handling", () => {
           heji_tempered_only: false,
           heji_show_cents: true,
         }}
-      />,
+      /></div>,
     );
 
     const input = screen.getByLabelText("Notation (Spelling)");

@@ -522,9 +522,6 @@ const KeyLabels = (props) => {
               onInputCapture={normalizeIntervalInput}
               disabled={hejiDisabled}
               onInput={(e) => setAnchorRatioDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.target.blur();
-              }}
               onBlur={(e) => {
                 const normalized = normaliseHejiAnchorRatio(e.target.value);
                 if (normalized) {
@@ -599,9 +596,6 @@ const KeyLabels = (props) => {
               value={anchorLabelDraft}
               disabled={hejiDisabled}
               onInput={(e) => setAnchorLabelDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") e.target.blur();
-              }}
               onBlur={(e) => {
                 const normalized = normalizeAnchorLabelForInterval(
                   e.target.value,
@@ -644,9 +638,6 @@ const KeyLabels = (props) => {
                   replaceAndSelectInputValue(e, editableAnchorFrequency);
                 }}
                 onInput={(e) => setAnchorFrequencyDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.target.blur();
-                }}
                 onBlur={(e) => {
                   setEditingAnchorFrequency(false);
                   const raw = String(e.target.value ?? "").trim();
@@ -857,9 +848,6 @@ const KeyLabels = (props) => {
                     placeholder="+0"
                     aria-label="HEJI palette cents deviation"
                     readOnly={!paletteStructure.useTemperedAccidentals}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                    }}
                     onInput={(e) => {
                       if (!paletteStructure.useTemperedAccidentals) return;
                       setPaletteDeviation(

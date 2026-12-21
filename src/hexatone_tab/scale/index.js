@@ -261,12 +261,6 @@ const Scale = (props) => {
           min="0"
           max="2048"
           {...buildAutoSelectInputProps()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
-          }}
           onBlur={(e) => {
             const val = parseInt(e.target.value);
             if (!isNaN(val) && val >= 0 && val <= 2048) {

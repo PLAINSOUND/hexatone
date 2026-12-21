@@ -1,3 +1,4 @@
+import { activateButtonByKey } from "../../../shared/ui/canvas-keyboard-focus.js";
 // ColorCell renders one editable manual colour cell in the scale table.
 // It keeps hex-string input local until commit and normalizes the entered value
 // into the canonical #rrggbb form expected by settings persistence.
@@ -132,6 +133,8 @@ const ColorCell = ({
           ref={swatchRef}
           class={`color-swatch${disabled ? " color-swatch--disabled" : ""}`}
           style={{ backgroundColor: visibleColor }}
+          tabIndex={disabled ? -1 : 0}
+          onKeyDown={activateButtonByKey}
           onClick={handleSwatchClick}
           title={disabled ? undefined : "Click to open colour picker"}
           role={disabled ? undefined : "button"}
@@ -163,9 +166,6 @@ const ColorCell = ({
         maxLength={7}
         placeholder="#rrggbb"
         onInput={handleTextInput}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.target.blur();
-        }}
         onBlur={handleTextBlur}
         aria-label={`hex colour for ${name}`}
       />

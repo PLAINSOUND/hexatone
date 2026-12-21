@@ -1,3 +1,4 @@
+import { activateButtonByKey } from "../shared/ui/canvas-keyboard-focus.js";
 import { beginNameEdit } from "../shared/ui/text-entry.js";
 import { layerSwitches } from "../shared/audio/layer-switches.js";
 import { masterVolume, masterMute } from "../shared/audio/master-output.js";
@@ -130,7 +131,7 @@ export default function BindTab({ manager, midi }) {
       // The whole row opens Edit; × removes. Keeps width for the names.
       return <div class="keybinding-list-row" key={JSON.stringify([target.id, source])} role="button" tabIndex={0}
         aria-label={`Edit ${label}`} title="Edit this keybinding" onClick={edit}
-        onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); edit(); } }}>
+        onKeyDown={activateButtonByKey}>
       <span>{label}</span>
       <div>{describeSource(source)}{source.port && !midi?.inputs?.has(source.port) ? " (disconnected)" : ""}</div>
       <div>{mode === "recall" ? "Trigger" : isSwitchBinding(target.id) ? "Off ↔ On" : `${mode} · ${low} → ${high}`}</div>

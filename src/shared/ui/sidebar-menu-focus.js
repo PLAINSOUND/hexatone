@@ -23,11 +23,3 @@ export function handleSidebarMenuClick(event) {
     document.activeElement.blur();
   }
 }
-
-// Capture before individual refresh handlers can stop propagation.
-// Keyboard activation keeps focus for continued navigation.
-export function releaseRefreshButtonFocus(event) {
-  if (!event.detail && !event.pointerType) return;
-  const button = event.target?.closest?.("button.preset-refresh-btn");
-  if (button?.querySelector(".preset-refresh-glyph")) button.blur();
-}

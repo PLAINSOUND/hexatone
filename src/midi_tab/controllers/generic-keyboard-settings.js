@@ -38,9 +38,6 @@ const GenericKeyboardSettings = ({
             key={`generic-anchor-channel-${anchorChannel}`}
             defaultValue={anchorChannel}
             {...buildAutoSelectInputProps()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.target.blur();
-            }}
             onBlur={(e) => {
               const val = parseInt(e.target.value, 10);
               if (!Number.isNaN(val) && val >= 1 && val <= 16) {

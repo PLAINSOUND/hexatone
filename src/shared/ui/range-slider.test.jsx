@@ -1,8 +1,10 @@
+import { trackFocusOrigin } from "./canvas-keyboard-focus.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import CustomRangeSlider from "./range-slider.jsx";
 import { dsfEnvelopeStep } from "../audio/dsf/controls.js";
 
+trackFocusOrigin();
 afterEach(cleanup);
 it("snaps envelope times to progressively coarser steps and crosses keyboard boundaries", () => {
   const input = vi.fn();

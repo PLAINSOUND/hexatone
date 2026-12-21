@@ -297,9 +297,6 @@ const MidiOutputs = (props) => {
                   key={settings.tuning_map_number ?? 0}
                   defaultValue={settings.tuning_map_number ?? 0}
                   {...buildAutoSelectInputProps()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.target.blur();
-                  }}
                   onBlur={(e) => {
                     const val = parseInt(e.target.value);
                     if (!isNaN(val) && val >= 0 && val <= 127)
@@ -581,9 +578,6 @@ const MidiOutputs = (props) => {
                   key={settings.mts_bulk_device_id ?? 127}
                   defaultValue={settings.mts_bulk_device_id ?? 127}
                   {...buildAutoSelectInputProps()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.target.blur();
-                  }}
                   onBlur={(e) => {
                     const val = parseInt(e.target.value);
                     if (!isNaN(val) && val >= 0 && val <= 127)
@@ -603,9 +597,6 @@ const MidiOutputs = (props) => {
                   key={settings.mts_bulk_tuning_map_number ?? 0}
                   defaultValue={settings.mts_bulk_tuning_map_number ?? 0}
                   {...buildAutoSelectInputProps()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.target.blur();
-                  }}
                   onBlur={(e) => {
                     const val = parseInt(e.target.value);
                     if (!isNaN(val) && val >= 0 && val <= 127)
@@ -759,9 +750,6 @@ const MidiOutputs = (props) => {
                       key={settings.mpe_pitchbend_range}
                       defaultValue={visibleMpePitchbendRange}
                       {...buildAutoSelectInputProps()}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") e.target.blur();
-                      }}
                       onBlur={(e) => {
                         const val = parseInt(e.target.value);
                         if (!isNaN(val) && val >= 1 && val <= 96)

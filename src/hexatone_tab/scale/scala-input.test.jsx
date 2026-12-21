@@ -1,3 +1,4 @@
+import { sidebarEntryProps } from "../../shared/ui/text-entry.js";
 import { fireEvent, render, screen } from "@testing-library/preact";
 import { useState } from "preact/hooks";
 import ScalaInput from "./scala-input.js";
@@ -116,7 +117,7 @@ describe("ScalaInput", () => {
         onChange(next);
       }} />;
     };
-    render(<Harness />);
+    render(<div {...sidebarEntryProps}><Harness /></div>);
     const input = screen.getByLabelText("Degree");
     input.focus();
     fireEvent.input(input, { target: { value: "7\\12" } });

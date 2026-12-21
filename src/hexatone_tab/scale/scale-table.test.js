@@ -8,6 +8,7 @@
 
 import { render, screen, fireEvent, waitFor } from "@testing-library/preact";
 import { useState } from "preact/hooks";
+import { sidebarEntryProps } from "../../shared/ui/text-entry.js";
 import ScaleTable from "./scale-table/index.js";
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -97,11 +98,13 @@ describe("ScaleTable — key labels: note_names", () => {
 
   it("commits a note name on Enter", () => {
     const onChange = vi.fn();
-    render(<ScaleTable settings={settingsBase} onChange={onChange} />);
+    render(<div {...sidebarEntryProps}><ScaleTable settings={settingsBase} onChange={onChange} /></div>);
     const input = screen.getByLabelText("pitch name 3");
+    input.focus();
     fireEvent.input(input, { target: { value: "Eb", name: "name3" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith(
       "note_names",
       expect.arrayContaining(["C", "C#", "D", "E"]),
