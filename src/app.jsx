@@ -3950,6 +3950,7 @@ const App = () => {
       const result = moveSnapshotRangeInWorkspace({
         addMeter: selection.addMeter, deleteMarkers: selection.deleteMarkers,
         transposition: selection.transposition,
+        snapRange: selection.snapRange,
         resetNoteOffsets: selection.resetNoteOffsets,
         articulation: selection.articulation,
         snapshots: snapshotsRef.current,
@@ -4679,6 +4680,12 @@ const App = () => {
   const transportPlaying = timedRunning || sequencePlayhead.stopped === false || manualPlayingSnapshotIds.length > 0;
   const stopButtonState = transportPaused ? "paused" : transportPlaying ? "playing" : "stopped";
   useLaunchControlXL(midi, midiTick, keybindings, timedRunning, settings, oscLayerSwitches, snapSequenceToCurrentTuning, octaveTranspose, stopButtonState);
+  // Keep the editor draft when leaving SEQUENCER, even with no keyboard or
+  // MIDI transport bindings. Don't load the editor just to retain a draft.
+  const editedSequenceRevision = useRef(null);
+  useLayoutEffect(() => {
+    if (performanceWorkspaceTab === "sequencer") editedSequenceRevision.current = sequenceLoadRevision;
+  }, [performanceWorkspaceTab, sequenceLoadRevision]);
   const [boundTransport, setBoundTransport] = useState(false);
   useLayoutEffect(() => {
     const sync = () => setBoundTransport(keybindings.bindings.some(({ target }) =>
@@ -4687,6 +4694,10 @@ const App = () => {
     keybindings.changes.addEventListener("change", sync);
     return () => keybindings.changes.removeEventListener("change", sync);
   }, [keybindings]);
+
+  const transportActive = performanceWorkspaceTab === "sequencer" ||
+    ((keyboardPlays || boundTransport) && snapshots.length > 0);
+  const retainEditor = snapshots.length > 0 && editedSequenceRevision.current === sequenceLoadRevision;
 
   // Validate that all required settings are present and consistent.
   // This prevents Keys from being constructed with invalid state that would crash.
@@ -6346,6 +6357,8 @@ const App = () => {
                 <input
                   type="checkbox"
                   {...snapBinding}
+                  tabIndex={-1}
+                  onClick={e => e.currentTarget.blur()}
                   checked={snapSequenceToCurrentTuning}
                   aria-label="Snap palette snapshots to current tuning"
                   onChange={(e) => setSnapSequenceToCurrentTuning(e.currentTarget.checked)}
@@ -6807,14 +6820,14 @@ const App = () => {
         {/* Contextual help hides the workspace without disposing its transport. */}
         <Suspense fallback={activeManualView ? null : <SidebarLoadingFallback />}>
           <div hidden={Boolean(activeManualView)}>
-            {(performanceWorkspaceTab === "sequencer" || ((keyboardPlays || boundTransport) && snapshots.length > 0)) && (
+            {(transportActive || retainEditor) && (
               <>
                 <div
                   hidden={workspaceTab !== "sequencer"}
                   aria-hidden={workspaceTab !== "sequencer"}
                 >
                   <Sequencer
-                    transportCommandsRef={transportCommandsRef}
+                    transportCommandsRef={transportActive ? transportCommandsRef : null}
                     getLiveNavigation={getLiveNavigation}
                     controllerOnly={performanceWorkspaceTab !== "sequencer"}
                     workspaceVisible={workspaceTab === "sequencer" && !activeManualView}
@@ -6823,6 +6836,16 @@ const App = () => {
                     runtimeModel={sequenceRuntimeModel}
                     displaySnapshots={sequenceDisplaySnapshots}
                     playbackSnapshots={sequencePlaybackSnapshots}
+                    snapRange={currentSequenceSnapRuntime ? () => ({
+                      runtime: currentSequenceSnapRuntime,
+                      pitchFrame: captureSequencePitchFrame(keysRef.current),
+                      snapshotLabelMode,
+                      options: {
+                        chordAware: chordDrift > 0, chordDrift, chordLiveEdit: true,
+                        noteNames: keysRef.current?.settings?.note_names ?? [],
+                        hejiNames: keysRef.current?.settings?.heji_names ?? [],
+                      },
+                    }) : null}
                     bars={sequenceBars}
                     repeats={sequenceRepeats}
                     tempi={sequenceTempi}

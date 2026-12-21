@@ -1,3 +1,4 @@
+import { remapSequenceSnapshotsToRuntime } from "./runtime-pitch-map.js";
 import { transposeSnapshotRange } from "./pitch-frame-edit.js";
 import { inspectRangeMarkers, forwardRangeTempi, sampleRangeTempo } from "./editor/range-markers.js";
 // This module owns structural snapshot mutations within a sequence workspace.
@@ -203,6 +204,24 @@ export function buildSnapshotCopyBlock(options = {}) {
   const { snapshots, deleteMarkers, addMeter, transposition } = options;
   const block = copySelection(options);
   if (!block) return null;
+  if (options.snapRange) {
+    const { runtime, pitchFrame, snapshotLabelMode, options: snapOptions } = options.snapRange();
+    if (!runtime?.scale?.length || !pitchFrame) return null;
+    block.snapshots = remapSequenceSnapshotsToRuntime(block.snapshots, runtime, snapOptions)
+      .map(snapshot => {
+        const notes = snapshot.notes.map(note => {
+          // A committed pitch is the new source for subsequent playback and edits.
+          delete note.sequenceOriginalPitch;
+          delete note.sequenceSnapGroup;
+          return captureSequenceNoteHejiName(note, pitchFrame);
+        });
+        return {
+          ...snapshot, notes, pitchFrame, pitchFrameId: pitchFrame.id,
+          description: snapshot.descriptionManual ? snapshot.description :
+            buildSnapshotDescription(notes, snapshotLabelMode),
+        };
+      });
+  }
   if (transposition) {
     try {
       block.snapshots = transposeSnapshotRange(block.snapshots, snapshots, transposition);
@@ -526,7 +545,7 @@ export function moveSnapshotRangeInWorkspace({
   startPosition = 1,
   endPosition = 1,
   insertionPosition = 1,
-  resetNoteOffsets = false, articulation = null, addMeter, deleteMarkers, transposition,
+  resetNoteOffsets = false, articulation = null, addMeter, deleteMarkers, transposition, snapRange,
   includeBars = false,
   includeTempi = false,
   includeRepeats = false,
@@ -542,7 +561,7 @@ export function moveSnapshotRangeInWorkspace({
     repeats,
     startPosition,
     endPosition,
-    resetNoteOffsets, articulation, addMeter, deleteMarkers, transposition,
+    resetNoteOffsets, articulation, addMeter, deleteMarkers, transposition, snapRange,
     includeBars,
     includeTempi,
     includeRepeats,
@@ -569,7 +588,7 @@ export function moveSnapshotRangeInWorkspace({
     (bars ?? []).some((bar) => Math.abs((Number(bar?.position) || 0) - destination) < 1e-9);
   nextBarId = Math.max(nextBarId, nextNumericMarkerId(bars) - 1);
   if (destination === sourceStart && (block.range.reversed || resetNoteOffsets || articulation ||
-      addMeter || deleteMarkers || transposition)) {
+      addMeter || deleteMarkers || transposition || snapRange)) {
     const original = { bars, tempi, repeats };
     const filtered = deleteMarkers ? removeRangeMarkers(original, block.range, {
       bars: includeBars, tempi: includeTempi, repeats: includeRepeats,

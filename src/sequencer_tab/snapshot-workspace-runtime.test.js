@@ -945,3 +945,26 @@ describe("pending range transforms", () => {
     expect(options.repeats).toHaveLength(2);
   });
 });
+
+it("commits snapped pitches only inside the range and keeps the copy independent of live SNAP", () => {
+  const snapshots = [1, 2, 3].map(id => ({
+    id, length: 1, notes: [{ id, midicents: 70.4, start: 0.25, end: 1 }],
+  }));
+  const selection = {
+    snapshots, startPosition: 2, endPosition: 2,
+    snapRange: () => ({
+      runtime: { scale: [0, 200], equivInterval: 1200, referenceDegree: 0, fundamental: 440 },
+      pitchFrame: { id: "current", referenceFrequency: 440, referenceDegree: 0 },
+      snapshotLabelMode: "proportion",
+    }),
+  };
+  const block = buildSnapshotCopyBlock(selection);
+  const note = block.snapshots[0].notes[0];
+  expect(note).toMatchObject({ midicents: 71, start: 0.25, end: 1 });
+  expect(note).not.toHaveProperty("sequenceOriginalPitch");
+  expect(note).not.toHaveProperty("sequenceSnapGroup");
+  const result = moveSnapshotRangeInWorkspace({ ...selection, insertionPosition: 2 });
+  expect(result.snapshots.map(s => s.notes[0].midicents)).toEqual([70.4, 71, 70.4]);
+  expect(result.snapshots[1].pitchFrameId).toBe("current");
+  expect(snapshots[1].notes[0].midicents).toBe(70.4);
+});

@@ -1641,6 +1641,36 @@ describe("App workspace tabs", () => {
     }
   });
 
+  it("keeps the range draft when visiting HEXATONE with canvas keyboard play off", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    localStorage.setItem("hexatone_persist_on_reload", "true");
+    sessionStorage.setItem(SEQUENCE_WORKSPACE_STORAGE_KEY, JSON.stringify({
+      snapshots: [1, 2].map(id => ({ id, length: 1, notes: [] })),
+      bars: [], tempi: [], repeats: [],
+    }));
+    const { unmount } = render(<App />);
+    try {
+      await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
+      if (lastKeyboardProps.keyboardPlays) fireEvent.keyDown(window, { key: "F8", code: "F8" });
+      expect(lastKeyboardProps.keyboardPlays).toBe(false);
+      const tab = name => fireEvent.click(screen.getByRole("tab", { name }));
+      tab("SEQUENCER");
+      const toggle = await screen.findByLabelText(/^(Show|Hide) Copy & Insert settings$/);
+      if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+      fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "2" } });
+      fireEvent.click(screen.getByLabelText("Reset Note Offsets"));
+      tab("HEXATONE");
+      tab("SEQUENCER");
+      expect(screen.getByLabelText("copy snapshot range end").value).toBe("2");
+      expect(screen.getByLabelText("Reset Note Offsets").checked).toBe(true);
+    } finally {
+      unmount();
+      sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
+      sessionStorage.removeItem("hexatone_sequencer_copy_insert_collapsed");
+      localStorage.removeItem("hexatone_persist_on_reload");
+    }
+  });
+
   it("advances rapid cue and snapshot arrows from the live audio playhead", async () => {
     window.matchMedia = vi.fn().mockReturnValue({
       matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -2111,7 +2141,11 @@ describe("App workspace tabs", () => {
       await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
       act(() => lastKeyboardProps.onKeysReady(keys));
       if (workerReady) await waitFor(() => expect(prepared).toBeGreaterThan(0));
-      fireEvent.click(screen.getByLabelText("Snap palette snapshots to current tuning"));
+      const paletteSnap = screen.getByLabelText("Snap palette snapshots to current tuning");
+      expect(paletteSnap.tabIndex).toBe(-1);
+      paletteSnap.focus();
+      fireEvent.click(paletteSnap);
+      expect(document.activeElement).not.toBe(paletteSnap);
       fireEvent.click(screen.getByLabelText("Play snapshot 1"));
       const pitches = () => keys.playSnapshot.mock.calls.at(-1)[0].map(note => note.midicents);
       // Cold/unavailable workers use ordinary Snap; ready decisions preserve
@@ -2122,7 +2156,9 @@ describe("App workspace tabs", () => {
       fireEvent.click(screen.getByLabelText("Play snapshot 1"));
       expect(pitches()[0]).toBeCloseTo(69);
       expect(pitches()[1]).toBeCloseTo(75.96);
-      fireEvent.click(screen.getByLabelText("Snap palette snapshots to current tuning"));
+      paletteSnap.focus();
+      fireEvent.click(paletteSnap.closest("label").querySelector("span"));
+      expect(document.activeElement).not.toBe(paletteSnap);
       fireEvent.click(screen.getByLabelText("Play snapshot 1"));
       expect(pitches()).toEqual([69, 76]);
     } finally {

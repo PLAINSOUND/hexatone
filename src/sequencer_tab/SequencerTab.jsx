@@ -140,6 +140,7 @@ const Sequencer = ({
   sequencePlaybackPitchOffset = 0,
   sequenceTimbreModWheelEnabled = true,
   sequencePlayRepeats = true,
+  snapRange,
   snapSequenceToCurrentTuning,
   chordDrift = 33,
   onChordDriftChange,
@@ -285,6 +286,7 @@ const Sequencer = ({
   const copyIncludeTempi = preferTempi && !!tempi?.length;
   const [copiedSnapshotBlock, setCopiedSnapshotBlock] = useState(null);
   const [reverseRange, setReverseRange] = useState(false);
+  const [snapSelected, setSnapSelected] = useState(false);
   const [resetNoteOffsets, setResetNoteOffsets] = useState(false);
   const [articulation, setArticulation] = useState("");
   const [addBars, setAddBars] = useState(false);
@@ -295,6 +297,7 @@ const Sequencer = ({
   const invalidInterval = transposition !== "" && (!Number.isFinite(cents) || Math.abs(cents) >= 1200000);
   const resetTransforms = useCallback(() => {
     setReverseRange(false);
+    setSnapSelected(false);
     setResetNoteOffsets(false);
     setArticulation("");
     setAddBars(false);
@@ -725,16 +728,17 @@ const Sequencer = ({
   const selection = {
     startPosition: rangeStart, endPosition: rangeEnd,
     includeBars: copyIncludeBars, includeTempi: copyIncludeTempi, includeRepeats: copyIncludeRepeats,
+    ...(snapSelected && snapRange && { snapRange }),
     resetNoteOffsets, articulation: articulation || null,
     ...(addBars && { addMeter: { numerator: Number(newBarNumerator), denominator: Number(newBarDenominator) } }),
     ...(deleteMarkers && { deleteMarkers: true }),
     ...(!invalidInterval && cents !== 0 && transposition && { transposition }),
   };
-  const hasChanges = resolvedCopyRange.reversed || resetNoteOffsets || !!articulation ||
+  const hasChanges = !!selection.snapRange || resolvedCopyRange.reversed || resetNoteOffsets || !!articulation ||
     addBars || deleteMarkers || !!selection.transposition;
   const needsMarkers = deleteMarkers && !(copyIncludeBars || copyIncludeTempi || copyIncludeRepeats);
   const movingBars = addBars || (copyIncludeBars && !deleteMarkers);
-  const validSelection = !invalidInterval && !needsMarkers && rangeActive;
+  const validSelection = (!snapSelected || !!snapRange) && !invalidInterval && !needsMarkers && rangeActive;
 
   const history = useRangeHistory({
     snapshots, bars, repeats, tempi, mode: normalizedManualArpeggiation.mode,
@@ -3334,6 +3338,11 @@ const Sequencer = ({
               <span>Reset Note Offsets</span>
             </label>
             <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+              <input type="checkbox" checked={snapSelected} disabled={!rangeActive || (!snapRange && !snapSelected)}
+                onInput={e => setSnapSelected(e.currentTarget.checked)} />
+              <span>Snap to Current Tuning</span>
+            </label>
+            <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
               <input type="checkbox" checked={addBars} disabled={!rangeActive}
                 onInput={e => setAddBars(e.currentTarget.checked)} />
               <span>Add Bars Before Snapshots</span>
@@ -3436,7 +3445,7 @@ const Sequencer = ({
           )}
         </div>
         {copyInsertCollapsed && hasChanges && <div class="settings-form__feedback">
-          { [resetNoteOffsets && "Reset offsets", addBars && `Add bars ${newBarNumerator}/${newBarDenominator}`,
+          { [resetNoteOffsets && "Reset offsets", snapSelected && "Snap to Current Tuning", addBars && `Add bars ${newBarNumerator}/${newBarDenominator}`,
             deleteMarkers && "Delete included markers", articulation, transposition].filter(Boolean).join(" · ") }
         </div>}
         {needsMarkers && <div class="settings-form__feedback">Choose the marker types to delete under Include.</div>}
