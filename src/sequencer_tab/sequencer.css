@@ -1050,33 +1050,19 @@
   margin-block: 6px 0;
 }
 
-.sequencer-copy-block__summary,
-.sequencer-copy-block__status {
-  margin: 0.25em 0 0;
-}
-
-.sequencer-copy-block__status {
+/* Reports start on the row of their buttons and wrap beside them. */
+.sequencer-copy-block__report {
+  flex: 1 1 auto;
   min-width: 0;
   color: var(--color-text-status);
   font-size: 0.9em;
-  line-height: 1.5em;
-  text-align: right;
-}
-
-.sequencer-copy-block__status em {
   font-style: italic;
-  color: inherit;
-}
-
-.sequencer-copy-block__summary-text {
-  display: block;
-  min-width: 0;
   line-height: 1.5em;
+  overflow-wrap: anywhere;
 }
 
-.sequencer-copy-block__summary {
-  color: var(--color-text-status);
-  font-size: 0.9em;
+.sequencer-copy-block__report-line {
+  display: block;
 }
 
 .sequencer-copy-block__copy-actions {
@@ -1108,14 +1094,6 @@
   grid-column: 2;
 }
 
-.sequencer-copy-block__range-final-actions {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.55em;
-  width: 100%;
-}
-
 .sequencer-copy-block__delete-range-btn {
   margin-left: auto;
   width: auto;
@@ -1124,25 +1102,21 @@
   color: var(--color-accent);
 }
 
+.sequencer-copy-block__range-final-actions,
 .sequencer-copy-block__insert-actions {
   display: flex;
-  /* Keep the actions at the top right when the message needs its own line. */
-  flex-wrap: wrap-reverse;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.25em 0.55em;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.55em;
   width: 100%;
 }
 
-.sequencer-copy-block__insert-actions .preset-actions {
+.sequencer-copy-block__range-final-actions > .preset-actions,
+.sequencer-copy-block__insert-actions > .preset-actions {
+  flex: none;
   margin-top: 0;
+  margin-left: auto;
   justify-content: flex-end;
-}
-
-.sequencer-copy-block__insert-actions .sequencer-copy-block__status {
-  flex: 0 0 auto;
-  max-width: 100%;
-  margin: 0;
 }
 
 .sequencer-copy-block__insert-actions .preset-action-btn {

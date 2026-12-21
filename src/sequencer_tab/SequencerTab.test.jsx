@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { render, screen, waitFor, within } from "@testing-library/preact";
+import { act, render, screen, waitFor, within } from "@testing-library/preact";
 // Preact Testing Library remaps change to input whenever compat is imported,
 // but native select controls still dispatch change (including portal controls).
 import { fireEvent } from "../shared/test-utils/dom-events.js";
@@ -625,7 +625,7 @@ describe("Sequencer", () => {
     expect(screen.getAllByLabelText("snapshot 1 release offset")[0].value).toBe("1.000");
   });
 
-  it("validates range transposition and freezes it when copying", () => {
+  it("validates range transposition and keeps a linked copy's transposition current", () => {
     const insert = vi.fn();
     const move = vi.fn();
     const snapshots = [{ id: 1, notes: [{ midicents: 69 }], pitchFrame: {
@@ -648,7 +648,8 @@ describe("Sequencer", () => {
     expect(field.value).toBe("-50.0");
     expect(hint.textContent).toBe("-50¢");
     fireEvent.click(screen.getByRole("button", { name: "Insert Copy" }));
-    expect(insert.mock.calls[0][0].snapshots[0].pitchFrame.referenceInterval).toBe("2/3");
+    // Prepared again from the kept score: -50¢ from the original, not from 3/2.
+    expect(insert.mock.calls[0][0].snapshots[0].notes[0].midicents).toBeCloseTo(68.5, 9);
     expect(snapshots[0].notes[0].midicents).toBe(69);
     expect(move).not.toHaveBeenCalled();
   });
@@ -1212,27 +1213,277 @@ describe("Sequencer", () => {
     for (const label of labels) expect(screen.getByLabelText(label).checked).toBe(true);
   });
 
-  it("freezes copied markers and full-bar expansion until Copy is pressed again", () => {
+  it("updates a linked copy from the controls, and keeps it once the selection changes", () => {
     const props = {
-      snapshots: [1, 2].map(id => ({ id, length: 1, notes: [] })),
-      bars: [{ id: 1, position: 1, numerator: 3, denominator: 8 }],
+      snapshots: [1, 2, 3].map(id => ({ id, length: 1, notes: [] })),
+      bars: [{ id: 1, position: 1, numerator: 3, denominator: 8 }, { id: 2, position: 3 }],
       tempi: [{ id: 1, position: 1, bpm: 80 }], repeats: [],
     };
-    const view = render(<Sequencer {...props} sequenceAutoCreateBars />);
+    render(<Sequencer {...props} />);
     const copy = () => fireEvent.click(screen.getByRole("button", { name: "Copy", hidden: true }));
+    const copied = text => expect(screen.getByText(`Copy: ${text}`)).toBeTruthy();
+    const copyDisabled = () => screen.getByRole("button", { name: "Copy", hidden: true }).disabled;
+    expect(copyDisabled()).toBe(false);
     copy();
-    expect(screen.getByText("1 snapshot, 0 bars copied.")).toBeTruthy();
+    copied("same as selection");
+    expect(copyDisabled()).toBe(true);
+    // Linked: each change prepares the copy again from the score kept at Copy.
     fireEvent.click(screen.getByLabelText("Bars"));
     fireEvent.click(screen.getByLabelText("Tempi"));
-    expect(screen.getByText("1 snapshot, 0 bars copied.")).toBeTruthy();
-    copy();
-    expect(screen.getByText("2 snapshots, 1 bar, 1 tempo marker copied.")).toBeTruthy();
+    copied("same as selection");
+    expect(copyDisabled()).toBe(true); // the copy followed: nothing to copy
+
+    // Typing in a range field and returning to the same snapshots keeps the link.
+    const end = screen.getByLabelText("copy snapshot range end");
+    act(() => end.focus());
+    fireEvent.input(end, { target: { value: "3" } });
+    expect(copyDisabled()).toBe(false); // a different range is being typed
+    copied("1–2 · 2 snapshots · 1 bar · 1 tempo"); // what Insert Copy would insert
+    fireEvent.input(end, { target: { value: "1" } });
+    expect(copyDisabled()).toBe(true);
+    act(() => end.blur());
+    fireEvent.click(screen.getByLabelText("Tempi"));
+    copied("same as selection");
+
+    // A completed change to other snapshots unlinks: the copy keeps its settings.
+    act(() => end.focus());
+    fireEvent.input(end, { target: { value: "3" } });
+    act(() => end.blur());
+    copied("1–2 · 2 snapshots · 1 bar");
     fireEvent.click(screen.getByLabelText("Bars"));
     fireEvent.click(screen.getByLabelText("Tempi"));
-    view.rerender(<Sequencer {...props} sequenceAutoCreateBars={false} />);
-    expect(screen.getByText("2 snapshots, 1 bar, 1 tempo marker copied.")).toBeTruthy();
+    copied("1–2 · 2 snapshots · 1 bar");
+    expect(copyDisabled()).toBe(false);
     copy();
-    expect(screen.getByText("1 snapshot, 0 bars copied.")).toBeTruthy();
+    copied("same as selection");
+  });
+
+  it("reports the selection and names the narrower Delete range when bars expand it", () => {
+    render(<Sequencer snapshots={[1, 2, 3, 4].map(id => ({ id, length: 1, notes: [] }))}
+      bars={[{ id: 1, position: 1 }, { id: 2, position: 3 }]} tempi={[]} repeats={[]} />);
+    const field = label => screen.getByLabelText(label);
+    fireEvent.input(field("copy snapshot range start"), { target: { value: "2" } });
+    fireEvent.input(field("copy snapshot range end"), { target: { value: "3" } });
+    expect(screen.getByText("Snapshots 2–3 · 2 snapshots")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete All Selected Events", hidden: true })).toBeTruthy();
+    fireEvent.click(field("Bars"));
+    expect(screen.getByText("Snapshots 2–3 expanded to 1–4 · 4 snapshots · 2 bars")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete All Selected Events (2–3)", hidden: true }))
+      .toBeTruthy();
+  });
+
+  it("unlinks the copy when it is inserted, so later control changes leave it alone", () => {
+    const insert = vi.fn(() => null);
+    render(<Sequencer snapshots={[1, 2, 3].map(id => ({ id, length: 1, notes: [] }))}
+      bars={[]} tempi={[]} repeats={[]} onInsertSnapshotCopyBlock={insert} />);
+    const button = name => screen.getByRole("button", { name, hidden: true });
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "3" } });
+    fireEvent.click(button("Copy"));
+    fireEvent.click(screen.getByLabelText("Reverse Range"));
+    expect(screen.getByText("Copy: same as selection")).toBeTruthy();
+    fireEvent.click(button("Insert Copy"));
+    expect(button("Copy").disabled).toBe(false); // unlinked: the selection can be copied again
+    // Insert resets the controls (Reverse Range is unticked); the copy keeps its settings.
+    expect(screen.getByLabelText("Reverse Range").checked).toBe(false);
+    expect(screen.getByText("Copy: 3–1 · 3 snapshots · reversed")).toBeTruthy();
+    fireEvent.click(button("Insert Copy"));
+    expect(insert.mock.calls[1][0].snapshots.map(row => row.id)).toEqual([3, 2, 1]);
+  });
+
+  it("keeps the tuning from Copy for Snap to Current Tuning while the copy follows other controls", () => {
+    const context = scale => () => ({
+      runtime: { scale, equivInterval: 1200, referenceDegree: 0, fundamental: 440 },
+      pitchFrame: { id: "current", referenceFrequency: 440, referenceDegree: 0 },
+      snapshotLabelMode: "proportion",
+    });
+    const wholeTones = vi.fn(context([0, 200]));
+    const minorThirds = vi.fn(context([0, 300]));
+    const insert = vi.fn(() => null);
+    const props = { snapshots: [{ id: 1, length: 1, notes: [{ id: 1, midicents: 70.4 }] }],
+      bars: [], tempi: [], repeats: [], onInsertSnapshotCopyBlock: insert };
+    const view = render(<Sequencer {...props} snapRange={wholeTones} />);
+    fireEvent.click(screen.getByLabelText("Snap to Current Tuning"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy", hidden: true }));
+    expect(wholeTones).toHaveBeenCalledTimes(1);
+    view.rerender(<Sequencer {...props} snapRange={minorThirds} />); // the tuning changes
+    fireEvent.click(screen.getByLabelText("Reset Note Offsets")); // the copy follows this
+    expect(minorThirds).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Insert Copy", hidden: true }));
+    expect(insert.mock.calls[0][0].snapshots[0].notes[0].midicents).toBe(71);
+  });
+
+  it("keeps the copy in order when a completed range change reverses the selection", () => {
+    const insert = vi.fn(() => null);
+    render(<Sequencer snapshots={[1, 2, 3, 4].map(id => ({ id, length: 1, notes: [] }))}
+      bars={[]} tempi={[]} repeats={[]} onInsertSnapshotCopyBlock={insert} />);
+    const start = screen.getByLabelText("copy snapshot range start");
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy", hidden: true }));
+    act(() => start.focus());
+    fireEvent.input(start, { target: { value: "4" } }); // 4–2 reads as reversed
+    act(() => start.blur());
+    expect(screen.getByLabelText("Reverse Range").checked).toBe(true);
+    expect(screen.getByText("Copy: 1–2 · 2 snapshots")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Insert Copy", hidden: true }));
+    expect(insert.mock.calls[0][0].snapshots.map(row => row.id)).toEqual([1, 2]);
+  });
+
+  it("does not call a copy up to date when the latest settings could not be applied", () => {
+    // A Snap to Current Tuning without a usable tuning cannot prepare the copy.
+    render(<Sequencer snapshots={[{ id: 1, length: 1, notes: [{ id: 1, midicents: 60 }] }]}
+      bars={[]} tempi={[]} repeats={[]} snapRange={() => ({ runtime: { scale: [] }, pitchFrame: null })} />);
+    const copyButton = () => screen.getByRole("button", { name: "Copy", hidden: true });
+    fireEvent.click(copyButton());
+    fireEvent.click(screen.getByLabelText("Snap to Current Tuning"));
+    expect(screen.getByText(/The copy keeps its previous settings/)).toBeTruthy();
+    expect(screen.queryByText("Copy: same as selection")).toBeNull();
+    expect(screen.getByText("Copy: 1 · 1 snapshot")).toBeTruthy();
+    expect(copyButton().disabled).toBe(false);
+  });
+
+  it("applies a typed transposition to the linked copy on Enter or when the field is left", () => {
+    render(<Sequencer snapshots={[{ id: 1, length: 1, notes: [{ id: 1, midicents: 60 }] }]}
+      bars={[]} tempi={[]} repeats={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy", hidden: true }));
+    const field = screen.getByLabelText("Transposition");
+    act(() => field.focus());
+    fireEvent.input(field, { target: { value: "3/2" } });
+    expect(screen.getByText("Copy: 1 · 1 snapshot")).toBeTruthy(); // not prepared while typing
+    act(() => { fireEvent.keyDown(field, { key: "Enter" }); });
+    expect(document.activeElement).not.toBe(field);
+    expect(screen.getByText("Copy: same as selection")).toBeTruthy();
+    act(() => field.focus());
+    fireEvent.input(field, { target: { value: "5/4" } });
+    expect(screen.queryByText("Copy: same as selection")).toBeNull();
+    act(() => field.blur());
+    expect(screen.getByText("Copy: same as selection")).toBeTruthy();
+  });
+
+  it("captures the current tuning when Snap to Current Tuning is turned on again", () => {
+    const context = scale => () => ({
+      runtime: { scale, equivInterval: 1200, referenceDegree: 0, fundamental: 440 },
+      pitchFrame: { id: "current", referenceFrequency: 440, referenceDegree: 0 },
+      snapshotLabelMode: "proportion",
+    });
+    const insert = vi.fn(() => null);
+    const props = { snapshots: [{ id: 1, length: 1, notes: [{ id: 1, midicents: 70.4 }] }],
+      bars: [], tempi: [], repeats: [], onInsertSnapshotCopyBlock: insert };
+    const view = render(<Sequencer {...props} snapRange={context([0, 200])} />);
+    const snap = () => fireEvent.click(screen.getByLabelText("Snap to Current Tuning"));
+    snap();
+    fireEvent.click(screen.getByRole("button", { name: "Copy", hidden: true }));
+    snap(); // off
+    view.rerender(<Sequencer {...props} snapRange={context([0, 300])} />); // the tuning changes
+    snap(); // on again: the tuning now
+    fireEvent.click(screen.getByRole("button", { name: "Insert Copy", hidden: true }));
+    expect(insert.mock.calls[0][0].snapshots[0].notes[0].midicents).toBe(69);
+  });
+
+  it("unreverses a descending range typed but not yet committed", () => {
+    render(<Sequencer snapshots={[1, 2, 3].map(id => ({ id, length: 1, notes: [] }))}
+      bars={[]} tempi={[]} repeats={[]} />);
+    const start = screen.getByLabelText("copy snapshot range start");
+    const end = screen.getByLabelText("copy snapshot range end");
+    const reverse = screen.getByLabelText("Reverse Range");
+    fireEvent.input(start, { target: { value: "3" } });
+    fireEvent.input(end, { target: { value: "1" } });
+    expect(reverse.checked).toBe(true);
+    expect(screen.getByText("Changes: reversed")).toBeTruthy();
+    fireEvent.click(reverse);
+    expect([start.value, end.value, reverse.checked]).toEqual(["1", "3", false]);
+    expect(screen.getByText("Snapshots 1–3 · 3 snapshots")).toBeTruthy();
+    expect(screen.queryByText(/^Changes:/)).toBeNull();
+  });
+
+  it("keeps the copy linked when Start is typed above End, and reverses it", () => {
+    const insert = vi.fn(() => null);
+    render(<Sequencer snapshots={[1, 2, 3].map(id => ({ id, length: 1, notes: [] }))}
+      bars={[]} tempi={[]} repeats={[]} onInsertSnapshotCopyBlock={insert} />);
+    const start = screen.getByLabelText("copy snapshot range start");
+    const end = screen.getByLabelText("copy snapshot range end");
+    fireEvent.input(end, { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy", hidden: true }));
+    act(() => start.focus());
+    fireEvent.input(start, { target: { value: "3" } });
+    act(() => end.focus());
+    fireEvent.input(end, { target: { value: "1" } });
+    act(() => end.blur());
+    expect(screen.getByLabelText("Reverse Range").checked).toBe(true);
+    expect(screen.getByText("Copy: same as selection")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy", hidden: true }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Insert Copy", hidden: true }));
+    expect(insert.mock.calls[0][0].snapshots.map(row => row.id)).toEqual([3, 2, 1]);
+  });
+
+  describe("copy unlinking", () => {
+    const initial = () => ({ snapshots: [1, 2, 3, 4].map(id => ({ id, length: 1,
+      notes: [{ id: `n${id}`, midicents: 60 }] })),
+      bars: [], tempi: [], repeats: [] });
+    function Harness({ insert }) {
+      const [score, setScore] = useState(initial);
+      const [revision, setRevision] = useState(0);
+      const apply = result => { if (result && !result.error) setScore(result); return result; };
+      return <>
+        <button type="button" onClick={() => setScore(current => ({ ...current,
+          snapshots: current.snapshots.map((row, i) => (i === 0 ? { ...row, length: 2 } : row)),
+        }))}>Edit first</button>
+        <button type="button" onClick={() => { setScore(initial()); setRevision(n => n + 1); }}>Load</button>
+        <Sequencer {...score} sequenceLoadRevision={revision}
+          onInsertSnapshotCopyBlock={insert}
+          onRestoreSnapshotRangeChanges={setScore}
+          onMoveSnapshotRange={(selection, insertionPosition) =>
+            apply(moveSnapshotRangeInWorkspace({ ...score, ...selection, insertionPosition }))}
+          onDeleteSnapshotRange={selection =>
+            apply(deleteSnapshotRangeFromWorkspace({ ...score, ...selection }))} />
+      </>;
+    }
+    const button = name => screen.getByRole("button", { name, hidden: true });
+    const operations = {
+      "Move Selection": () => {
+        fireEvent.input(screen.getByLabelText("copy snapshot insert global position"), { target: { value: "4" } });
+        fireEvent.click(button("Move Selection"));
+      },
+      "Apply Changes in Place": () => {
+        fireEvent.click(screen.getByLabelText("Reset Note Offsets"));
+        fireEvent.click(button("Apply Changes in Place"));
+      },
+      "Delete": () => fireEvent.click(button("Delete All Selected Events")),
+      "Undo": () => {
+        operations["Move Selection"]();
+        fireEvent.click(button("Undo"));
+      },
+      "an edit to a copied snapshot": () => fireEvent.click(button("Edit first")),
+      "loading another sequence": () => fireEvent.click(button("Load")),
+    };
+
+    it("without any of them, a linked copy takes the same transposition", () => {
+      const insert = vi.fn(() => null);
+      render(<Harness insert={insert} />);
+      fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "2" } });
+      fireEvent.click(button("Copy"));
+      fireEvent.input(screen.getByLabelText("Transposition"), { target: { value: "100.0" } });
+      expect(button("Copy").disabled).toBe(true);
+      fireEvent.click(button("Insert Copy"));
+      expect(insert.mock.calls[0][0].snapshots.map(row => row.notes[0].midicents)).toEqual([61, 61]);
+    });
+
+    it.each(Object.keys(operations))("after %s, control changes leave the copy alone", (operation) => {
+      const insert = vi.fn(() => null);
+      render(<Harness insert={insert} />);
+      fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "2" } });
+      fireEvent.click(button("Copy"));
+      expect(button("Copy").disabled).toBe(true);
+      operations[operation]();
+      expect(button("Copy").disabled).toBe(false);
+      // A linked copy would take this transposition.
+      const transposition = screen.getByLabelText("Transposition");
+      expect(transposition.disabled).toBe(false);
+      fireEvent.input(transposition, { target: { value: "100.0" } });
+      fireEvent.click(button("Insert Copy"));
+      const copied = insert.mock.calls.at(-1)[0].snapshots;
+      expect(copied.map(row => row.id)).toEqual([1, 2]);
+      expect(copied.map(row => row.notes[0].midicents)).toEqual([60, 60]);
+    });
   });
 
   it("moves the live selection without copying and preserves a separate clipboard", () => {
@@ -1308,9 +1559,11 @@ describe("Sequencer", () => {
     const button = name => screen.getByRole("button", { name, hidden: true });
     fireEvent.click(screen.getByLabelText("Repeats"));
     fireEvent.click(button("Copy"));
-    expect(screen.getByText("3 snapshots, 0 bars, 2 repeat markers copied in reverse.")).toBeTruthy();
-    fireEvent.input(start, { target: { value: "1" } });
-    fireEvent.input(end, { target: { value: "3" } });
+    expect(screen.getByText("Copy: same as selection")).toBeTruthy();
+    // Selecting other snapshots unlinks the copy, so it keeps its repeats.
+    fireEvent.input(start, { target: { value: "2" } });
+    fireEvent.blur(start);
+    expect(screen.getByText("Copy: 3–1 · 3 snapshots · reversed · 1 repeat")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Repeats"));
     expect(button("Move Selection").disabled).toBe(false);
     fireEvent.click(button("Insert Copy"));
@@ -1428,8 +1681,7 @@ describe("Sequencer", () => {
     expect(onManualArpeggiationChange).toHaveBeenCalledWith({ mode: "per-snapshot" });
     fireEvent.change(articulation, { target: { value: "chord" } });
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
-    expect(screen.getByText("2 snapshots, 0 bars copied.")).toBeTruthy();
-    expect(screen.queryByText("Copied 2 snapshots.")).toBeNull();
+    expect(screen.getByText("Copy: same as selection")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Insert Copy" }));
 
     expect(onInsertSnapshotCopyBlock).toHaveBeenCalledWith(
@@ -1443,7 +1695,7 @@ describe("Sequencer", () => {
     );
     expect(screen.getByLabelText("copy snapshot range start").value).toBe("4");
     expect(screen.getByLabelText("copy snapshot range end").value).toBe("5");
-    expect(screen.getByText("Inserted 2 snapshots at slot 4.").closest(".sequencer-copy-block__status").nextElementSibling)
+    expect(screen.getByText("Inserted 2 snapshots at slot 4.").closest(".sequencer-copy-block__report").nextElementSibling)
       .toBe(screen.getByRole("button", { name: "Insert Copy" }).parentElement);
 
     fireEvent.input(screen.getByLabelText("copy snapshot range start"), {
@@ -1473,7 +1725,7 @@ describe("Sequencer", () => {
     );
     expect(screen.getByLabelText("copy snapshot range start").value).toBe("2");
     expect(screen.getByLabelText("copy snapshot range end").value).toBe("3");
-    expect(screen.getByText("Moved 2 snapshots to slot 2.").closest(".sequencer-copy-block__status").nextElementSibling)
+    expect(screen.getByText("Moved 2 snapshots to slot 2.").closest(".sequencer-copy-block__report").nextElementSibling)
       .toBe(screen.getByRole("button", { name: "Insert Copy" }).parentElement);
   });
 

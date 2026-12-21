@@ -1,5 +1,9 @@
 import { useRangeHistory } from "./editor/use-range-history.js";
-import { inspectRangeMarkers } from "./editor/range-markers.js";
+import { inspectRangeMarkers, inspectSnapshotSelection } from "./editor/range-markers.js";
+import { describeSnapshotSelection, describeTransformations, formatSnapshotSpan } from "./editor/copy-summary.js";
+import {
+  captureClipboardLink, clipboardLinkHolds, prepareClipboard, sameCopySettings,
+} from "./editor/snapshot-clipboard.js";
 import FloatingSave from "../shared/ui/floating-save.jsx";
 import { normalizeDecimalInput } from "../shared/ui/text-entry.js";
 /**
@@ -22,7 +26,7 @@ import SnapshotSequenceItem from "./snapshot-sequence-item.jsx";
 import BarRow from "./editor/bar-row.jsx";
 import TempoRow from "./editor/tempo-row.jsx";
 import RepeatRow from "./editor/repeat-row.jsx";
-import { buildSnapshotCopyBlock, MAX_EMPTY_SNAPSHOTS_PER_APPEND, resolveSnapshotCopyRange } from "./snapshot-workspace-runtime.js";
+import { MAX_EMPTY_SNAPSHOTS_PER_APPEND, resolveSnapshotCopyRange } from "./snapshot-workspace-runtime.js";
 import { absolutePositionToBarBeat } from "./transport/transport.js";
 import {
   barDisplayBucket,
@@ -100,14 +104,6 @@ import {
   readSequencerDiagnosticMemory,
 } from "../debug/sequencer-crash-diagnostics.js";
 import { buildAutoSelectInputProps } from "../shared/ui/input-selection.js";
-
-function copiedBlockSummary(block) {
-  const count = (items, label) => `${items.length} ${label}${items.length === 1 ? "" : "s"}`;
-  const parts = [count(block.snapshots, "snapshot"), count(block.bars, "bar")];
-  if (block.includeRepeats) parts.push(count(block.repeats, "repeat marker"));
-  if (block.includeTempi) parts.push(count(block.tempi, "tempo marker"));
-  return `${parts.join(", ")} copied${block.range.reversed ? " in reverse" : ""}.`;
-}
 
 // Expanding a cue mounts its complete editable note grid. During a trigger
 // burst, keep audio/navigation current but only mount the final grid once the
@@ -284,7 +280,19 @@ const Sequencer = ({
   const copyIncludeBars = preferBars && !!bars?.length;
   const copyIncludeRepeats = preferRepeats && !!repeats?.length;
   const copyIncludeTempi = preferTempi && !!tempi?.length;
-  const [copiedSnapshotBlock, setCopiedSnapshotBlock] = useState(null);
+  // { block, link, summary }: the prepared copy, while linked its kept score
+  // and range, and its description for the Insert at section.
+  const [clipboard, setClipboard] = useState(null);
+  const copiedSnapshotBlock = clipboard?.block ?? null;
+  const clipboardRef = useRef(clipboard);
+  clipboardRef.current = clipboard;
+  const unlinkClipboard = useCallback(
+    () => setClipboard(current => (current?.link ? { ...current, link: null } : current)), []);
+  // Leaving a range field completes a range change, even when its value is unchanged.
+  const [rangeCommitTick, setRangeCommitTick] = useState(0);
+  // Leaving a Transposition or meter field applies its value to a linked copy.
+  const [draftCommitTick, setDraftCommitTick] = useState(0);
+  const commitCopyDraft = useCallback(() => setDraftCommitTick(tick => tick + 1), []);
   const [reverseRange, setReverseRange] = useState(false);
   const [snapSelected, setSnapSelected] = useState(false);
   const [resetNoteOffsets, setResetNoteOffsets] = useState(false);
@@ -623,6 +631,7 @@ const Sequencer = ({
       setCopyRangeEnd("1");
       setCopyInsertPosition("1");
       setCopyInsertBarNumber("1");
+      unlinkClipboard();
       resetTransforms();
       setCopyInsertStatus("");
       return;
@@ -642,7 +651,7 @@ const Sequencer = ({
       if (parsed >= 1 && parsed <= snapshots.length + 1) return prev;
       return String(snapshots.length + 1);
     });
-  }, [resetTransforms, setCopyInsertStatus, selectedSnapshotPosition, snapshots.length]);
+  }, [resetTransforms, setCopyInsertStatus, selectedSnapshotPosition, snapshots.length, unlinkClipboard]);
 
   useEffect(() => {
     const selectedIndex = snapshots.findIndex((snapshot) => snapshot.id === selectedSnapshotId);
@@ -656,10 +665,12 @@ const Sequencer = ({
     setCopyRangeEnd(position);
   }, [selectedSnapshotId, snapshots]);
 
+  // Another sequence keeps the copy for pasting there, but no longer follows the controls.
   useLayoutEffect(() => {
+    unlinkClipboard();
     resetTransforms();
     setCopyInsertStatus("");
-  }, [sequenceLoadRevision, resetTransforms, setCopyInsertStatus]);
+  }, [sequenceLoadRevision, resetTransforms, setCopyInsertStatus, unlinkClipboard]);
 
   const start = Number(copyRangeStart);
   const end = Number(copyRangeEnd);
@@ -669,6 +680,12 @@ const Sequencer = ({
   // Only the structural editor uses descending endpoints to express direction.
   const rangeStart = reversed ? Math.max(start, end) : start;
   const rangeEnd = reversed ? Math.min(start, end) : end;
+
+  function blurOnEnter(event) {
+    if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    event.target.blur();
+  }
 
   function commitCopyRange(event) {
     // Let users type both endpoints before interpreting a descending selection.
@@ -684,6 +701,7 @@ const Sequencer = ({
       if (copyRangeStart) setCopyRangeStart(String(from));
       if (copyRangeEnd) setCopyRangeEnd(String(to));
     }
+    setRangeCommitTick(tick => tick + 1);
   }
 
   const derivedInsertBarBeat = useMemo(() => {
@@ -740,6 +758,62 @@ const Sequencer = ({
   const movingBars = addBars || (copyIncludeBars && !deleteMarkers);
   const validSelection = (!snapSelected || !!snapRange) && !invalidInterval && !needsMarkers && rangeActive;
 
+  // The controls that shape a copy. While the copy is linked, a change here
+  // prepares it again from the score kept at Copy.
+  const copyReversed = resolvedCopyRange.reversed === true;
+  const copyMeterNumerator = addBars ? Number(newBarNumerator) : null;
+  const copyMeterDenominator = addBars ? Number(newBarDenominator) : null;
+  const copyTransposition = selection.transposition ?? null;
+  const copySettings = useMemo(() => ({
+    reversed: copyReversed,
+    includeBars: copyIncludeBars, includeTempi: copyIncludeTempi, includeRepeats: copyIncludeRepeats,
+    resetNoteOffsets, articulation: articulation || null,
+    addMeter: copyMeterNumerator == null ? null
+      : { numerator: copyMeterNumerator, denominator: copyMeterDenominator },
+    deleteMarkers, transposition: copyTransposition, snap: snapSelected,
+  }), [copyReversed, copyIncludeBars, copyIncludeTempi, copyIncludeRepeats, resetNoteOffsets, articulation,
+    copyMeterNumerator, copyMeterDenominator, deleteMarkers, copyTransposition, snapSelected]);
+  const snapRangeRef = useRef(snapRange);
+  snapRangeRef.current = snapRange;
+
+  // Whether the copy still covers the selected snapshots of an unedited score.
+  // Typing in Start or End is not yet a range change.
+  const selectedLower = resolvedCopyRange.valid ? resolvedCopyRange.requestedStartPosition : null;
+  const selectedUpper = resolvedCopyRange.valid ? resolvedCopyRange.requestedEndPosition : null;
+  const clipboardLink = clipboard?.link ?? null;
+  const clipboardSpan = clipboard?.block?.range ?? null;
+  const clipboardLinked = useMemo(
+    () => clipboardLinkHolds(clipboardLink, { snapshots, bars, tempi, repeats },
+      selectedLower, selectedUpper, clipboardSpan),
+    [clipboardLink, snapshots, bars, tempi, repeats, selectedLower, selectedUpper, clipboardSpan]);
+  // Copy has nothing to do while the linked copy was prepared with the current settings.
+  const copyUpToDate = clipboardLinked && sameCopySettings(clipboard.settings, copySettings);
+
+  // Range and settings changes are resolved together: a completed change of
+  // range unlinks the copy, and only a copy that still covers the selection
+  // follows the controls. Transposition and meter fields apply on Enter or
+  // when left, not on each keystroke.
+  useEffect(() => {
+    const current = clipboardRef.current;
+    if (!current?.link) return;
+    const focused = document.activeElement;
+    if (!clipboardLinked) {
+      if (!focused?.closest?.(".sequencer-copy-block__range-controls")) unlinkClipboard();
+      return;
+    }
+    if (focused?.closest?.("[data-copy-draft]")) return;
+    if (!validSelection || sameCopySettings(current.settings, copySettings)) return;
+    // Snap turned on uses the tuning current now; turned off, it forgets the tuning.
+    const snap = copySettings.snap ? current.link.snap ?? snapRangeRef.current?.() ?? null : null;
+    const prepared = prepareClipboard({ ...current.link, snap }, copySettings);
+    if (!prepared) {
+      setCopyInsertStatus("The copy keeps its previous settings: these changes cannot be applied to it.");
+      return;
+    }
+    setClipboard(prepared);
+  }, [clipboardLinked, copySettings, validSelection, rangeCommitTick, draftCommitTick,
+    unlinkClipboard, setCopyInsertStatus]);
+
   const history = useRangeHistory({
     snapshots, bars, repeats, tempi, mode: normalizedManualArpeggiation.mode,
     start: resolvedCopyRange.startPosition, end: resolvedCopyRange.endPosition,
@@ -763,16 +837,18 @@ const Sequencer = ({
 
   const copySummaryText = useMemo(() => {
     if (!rangeActive) return "";
-    const { startPosition, endPosition, reversed, requestedStartPosition, requestedEndPosition } =
-      resolvedCopyRange;
-    const selection = startPosition === endPosition
-      ? `Snapshot ${startPosition} selected`
-      : reversed
-        ? `Snapshots ${endPosition}–${startPosition} selected in reverse`
-        : `Snapshots ${startPosition}-${endPosition} selected`;
-    const expanded = requestedStartPosition !== startPosition || requestedEndPosition !== endPosition;
-    return selection + (expanded ? " (expanded to full bars)." : ".");
-  }, [rangeActive, resolvedCopyRange]);
+    return describeSnapshotSelection(resolvedCopyRange, inspectSnapshotSelection(resolvedCopyRange, {
+      bars, tempi, repeats,
+      includeBars: copyIncludeBars, includeTempi: copyIncludeTempi, includeRepeats: copyIncludeRepeats,
+    }));
+  }, [rangeActive, resolvedCopyRange, bars, tempi, repeats,
+    copyIncludeBars, copyIncludeTempi, copyIncludeRepeats]);
+  // Deleting never expands to full bars: name its range when it differs.
+  const deleteScope = rangeActive && resolvedDeleteRange.valid &&
+    (resolvedDeleteRange.startPosition !== resolvedCopyRange.startPosition ||
+      resolvedDeleteRange.endPosition !== resolvedCopyRange.endPosition)
+    ? ` (${formatSnapshotSpan(resolvedDeleteRange.startPosition, resolvedDeleteRange.endPosition)})`
+    : "";
 
   const resolveBarPositionFromBarNumber = useCallback(
     (rawValue) => {
@@ -786,12 +862,16 @@ const Sequencer = ({
 
   function handleCopySnapshotBlock() {
     if (!validSelection) return;
-    const block = buildSnapshotCopyBlock({ snapshots, bars, tempi, repeats, ...selection });
-    if (!block) {
+    const link = captureClipboardLink({
+      snapshots, bars, tempi, repeats, lower: selectedLower, upper: selectedUpper,
+      snap: snapSelected ? snapRange?.() ?? null : null,
+    });
+    const prepared = prepareClipboard(link, copySettings);
+    if (!prepared) {
       setCopyInsertStatus("Unable to copy the selected range. Check the transposition.");
       return;
     }
-    setCopiedSnapshotBlock(block);
+    setClipboard(prepared);
     setCopyInsertStatus("");
   }
 
@@ -824,6 +904,7 @@ const Sequencer = ({
       ]);
     }
     if (copiedSnapshotBlock.articulation) onManualArpeggiationChange?.({ mode: "per-snapshot" });
+    unlinkClipboard();
     resetTransforms();
     setCopyRangeStart(String(position));
     setCopyRangeEnd(String(position + copiedSnapshotBlock.length - 1));
@@ -2384,6 +2465,7 @@ const Sequencer = ({
     history.record(result, target, target + length - 1, articulation);
     if (!inPlace) setCopyInsertPosition(String(target));
     if (articulation) onManualArpeggiationChange?.({ mode: "per-snapshot" });
+    unlinkClipboard();
     resetTransforms();
     setCopyRangeStart(String(target));
     setCopyRangeEnd(String(target + length - 1));
@@ -2409,6 +2491,7 @@ const Sequencer = ({
     workspaceMutationViewportRef.current = result?.focus ?? null;
     const next = Math.min(resolvedDeleteRange.startPosition, result?.snapshots?.length ?? 0) || 1;
     history.record(result, next, next);
+    unlinkClipboard();
     resetTransforms();
     setCopyInsertStatus(
       `Deleted ${resolvedDeleteRange.length} snapshot${resolvedDeleteRange.length === 1 ? "" : "s"}` +
@@ -2441,6 +2524,7 @@ const Sequencer = ({
     if (mode !== normalizedManualArpeggiation.mode) onManualArpeggiationChange?.({ mode });
     setCopyRangeStart(String(start));
     setCopyRangeEnd(String(end));
+    unlinkClipboard();
     resetTransforms();
     setCopyInsertStatus(history.canUndo ? "Range edit undone." : "Range edit redone.");
   }
@@ -3142,9 +3226,9 @@ const Sequencer = ({
   }, [commands, transportCommandsRef]);
   if (controllerOnly) return null;
   const copyStatusMessage = copyStatus && (
-    <p class="sequencer-copy-block__status" role="status">
-      <span class="sequencer-copy-block__summary-text"><em>{copyStatus.message}</em></span>
-    </p>
+    <span class="sequencer-copy-block__report-line sequencer-copy-block__status" role="status">
+      {copyStatus.message}
+    </span>
   );
 
   // Render the Sequencer as a thin view/composition layer over the derived
@@ -3328,7 +3412,15 @@ const Sequencer = ({
         <div class="sequencer-copy-block__transforms">
           <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
             <input type="checkbox" checked={reverseRange || reversed} disabled={!canReverse}
-              onInput={e => setReverseRange(e.currentTarget.checked)} />
+              onInput={e => {
+                const checked = e.currentTarget.checked;
+                // A descending range is reversed by itself: unreversing it puts it in order.
+                if (!checked && start > end) {
+                  setCopyRangeStart(String(end));
+                  setCopyRangeEnd(String(start));
+                }
+                setReverseRange(checked);
+              }} />
             <span>Reverse Range</span>
           </label>
           {!copyInsertCollapsed && <>
@@ -3347,7 +3439,8 @@ const Sequencer = ({
                 onInput={e => setAddBars(e.currentTarget.checked)} />
               <span>Add Bars Before Snapshots</span>
             </label>
-            <span class="sequencer-bars-add sequencer-bars-add--bar">
+            <span class="sequencer-bars-add sequencer-bars-add--bar" data-copy-draft
+              onBlurCapture={commitCopyDraft} onKeyDown={blurOnEnter}>
               <BarMeterInputs label="range bar" disabled={!rangeActive} newBarNumerator={newBarNumerator}
                 newBarDenominator={newBarDenominator} newBarMeterIsSuggested={newBarMeterIsSuggested}
                 updateNewBarMeterField={updateNewBarMeterField} />
@@ -3408,7 +3501,8 @@ const Sequencer = ({
               <input class="settings-form__scala-input settings-form__scala-input--right"
                 type="text" placeholder="1/1" aria-label="Transposition"
                 disabled={!rangeActive} value={transposeText} aria-invalid={!!invalidInterval}
-                onInputCapture={normalizeIntervalInput}
+                onInputCapture={normalizeIntervalInput} data-copy-draft
+                onBlur={commitCopyDraft} onKeyDown={blurOnEnter}
                 onInput={event => setTransposeText(event.currentTarget.value)} />
             </ScalaField>
           </label>
@@ -3418,7 +3512,7 @@ const Sequencer = ({
         </div>
         <div class="sequencer-copy-block__copy-actions">
           <button type="button" class="preset-action-btn"
-            disabled={!validSelection} onClick={handleCopySnapshotBlock}>Copy</button>
+            disabled={!validSelection || copyUpToDate} onClick={handleCopySnapshotBlock}>Copy</button>
           {!copyInsertCollapsed && <>
             <button type="button" class="preset-action-btn"
               disabled={!validSelection || !hasChanges}
@@ -3429,12 +3523,18 @@ const Sequencer = ({
               onClick={handleDeleteSnapshotRange}
               disabled={!rangeActive}
             >
-              Delete All Selected Events
+              Delete All Selected Events{deleteScope}
             </button>
           </>}
         </div>
         <div class="sequencer-copy-block__range-final-actions">
-          <span class="sequencer-copy-block__summary" role="status">{copySummaryText}</span>
+          <span class="sequencer-copy-block__report" role="status">
+            <span class="sequencer-copy-block__report-line">{copySummaryText}</span>
+            {rangeActive && hasChanges && <span class="sequencer-copy-block__report-line">
+              Changes: {describeTransformations(copySettings).join(" · ")}
+            </span>}
+            {copyStatus?.location === "selection" && copyStatusMessage}
+          </span>
           {!copyInsertCollapsed && (
             <span class="preset-actions preset-actions--library">
               <button type="button" class="preset-utility-btn" disabled={!history.canUndo}
@@ -3444,16 +3544,8 @@ const Sequencer = ({
             </span>
           )}
         </div>
-        {copyInsertCollapsed && hasChanges && <div class="settings-form__feedback">
-          { [resetNoteOffsets && "Reset offsets", snapSelected && "Snap to Current Tuning", addBars && `Add bars ${newBarNumerator}/${newBarDenominator}`,
-            deleteMarkers && "Delete included markers", articulation, transposition].filter(Boolean).join(" · ") }
-        </div>}
         {needsMarkers && <div class="settings-form__feedback">Choose the marker types to delete under Include.</div>}
         {markerNotice && <div role="status" class="settings-form__feedback">{markerNotice}</div>}
-        {copyStatus?.location === "selection" && copyStatusMessage}
-        {copiedSnapshotBlock && <div class="settings-form__feedback" role="status">
-          {copiedBlockSummary(copiedSnapshotBlock)}
-        </div>}
         <hr class="dsf-envelope-divider" />
         <div class="settings-form__action-row settings-form__action-row--top sequencer-copy-block__insert-row">
           <span class="sequencer-copy-block__insert-label"><b>Insert at</b></span>
@@ -3501,7 +3593,12 @@ const Sequencer = ({
         {!copyInsertAtBarBoundary && (movingBars || copiedSnapshotBlock?.includeBars) &&
           <div class="settings-form__feedback">Ranges with bars require a bar boundary.</div>}
         <div class="sequencer-copy-block__insert-actions">
-          {copyStatus?.location === "insertion" && copyStatusMessage}
+          <span class="sequencer-copy-block__report">
+            {clipboard && <span class="sequencer-copy-block__report-line" role="status">
+              {copyUpToDate ? "Copy: same as selection" : `Copy: ${clipboard.summary}`}
+            </span>}
+            {copyStatus?.location === "insertion" && copyStatusMessage}
+          </span>
           <div class="preset-actions preset-actions--library">
             <button
               type="button"

@@ -1,5 +1,6 @@
 import { deriveEffectiveTempoMarkers, deriveTerminalBarlinePosition, normalizeRepeatMarkers } from "../transport/transport.js";
 import { deriveTempoAtSequencePosition } from "../transport/playback-timeline.js";
+import { markersInSnapshotRange } from "./structure-editing.js";
 
 // Slots own their left edge. Closing signs belong to the preceding slot.
 // Work only with markers here so the live preview never clones a note.
@@ -32,6 +33,22 @@ export function inspectRangeMarkers(range, repeats = [], tempi = []) {
     if (left < end && end < right) cuts.push(end);
   }
   return { pairs, skipped, tempos, cuts };
+}
+
+// What a selection would copy, counted from markers alone: the stored bars
+// and tempo markers in the range, and the complete repeats (pairs) in it.
+export function inspectSnapshotSelection(range, {
+  bars = [], tempi = [], repeats = [],
+  includeBars = false, includeTempi = false, includeRepeats = false,
+} = {}) {
+  if (!range?.valid) return null;
+  const { pairs } = inspectRangeMarkers(range, includeRepeats ? repeats : [], []);
+  return {
+    snapshots: range.length,
+    bars: includeBars ? markersInSnapshotRange(bars, range, "bars").length : null,
+    repeats: includeRepeats ? pairs.length : null,
+    tempi: includeTempi ? markersInSnapshotRange(tempi, range, "tempi").length : null,
+  };
 }
 
 export function sampleRangeTempo(position, { tempi, bars, snapshots }) {
