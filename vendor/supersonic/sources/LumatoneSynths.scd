@@ -181,7 +181,7 @@ SynthDef(\formant_array, { |freq, transpose=1, bend=1,
 	normal_release = 0.02 + off_vel;
 	effective_release = normal_release.blend(quick_release_time.max(0.001), quick_release.clip(0, 1));
 	held_mode = retrigger_mode.clip(0, 1);
-	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate, doneAction: Done.freeSelf);
+	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate + Impulse.kr(0), doneAction: Done.freeSelf);
 	// Recurring articulations are sequenced at demand rate, without
 	// LocalIn/LocalOut feedback, so the definition works in every SynthDef
 	// version (SuperSonic 0.105 ignores LocalIn in versions 1 and 2).
@@ -276,7 +276,7 @@ SynthDef(\formant, { |freq, transpose=1, bend=1,
 	normal_release = 0.02 + off_vel;
 	effective_release = normal_release.blend(quick_release_time.max(0.001), quick_release.clip(0, 1));
 	held_mode = retrigger_mode.clip(0, 1);
-	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate, doneAction: Done.freeSelf);
+	f = EnvGen.ar(Env.asr(attackTime: 0.001, sustainLevel: 1.0, releaseTime: effective_release, curve:'sin'), gate + Impulse.kr(0), doneAction: Done.freeSelf);
 	// Recurring articulations are sequenced at demand rate, without
 	// LocalIn/LocalOut feedback, so the definition works in every SynthDef
 	// version (SuperSonic 0.105 ignores LocalIn in versions 1 and 2).

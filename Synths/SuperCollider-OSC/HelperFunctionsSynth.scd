@@ -228,7 +228,9 @@
 			};
 			if (~notes_status[chan][num][i] != false) {
 				~notes[chan][num][i] = Synth(layer[\synth], args, ~servers[i + 1]); // layer i plays on server i + 1
-				NodeWatcher.register(~notes[chan][num][i]);
+				// Playing from now: /n_go returns a few ms later, and a quicker
+				// note-off must still find the node to release.
+				NodeWatcher.register(~notes[chan][num][i], true);
 				~notes_status[chan][num][i] = "p"; // playing
 			} {
 				~notes_status[chan][num][i] = "k"; // killed
