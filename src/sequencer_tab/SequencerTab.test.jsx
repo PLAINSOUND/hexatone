@@ -48,7 +48,8 @@ describe("Sequencer", () => {
     }
     expect(start.value).toBe("148");
     expect(screen.queryByText(/Delete: snapshots/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Delete All Selected Events", hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete All Selected Events in Range", hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete", hidden: true }));
     expect(onDeleteSnapshotRange).toHaveBeenCalledWith(expect.objectContaining({
       startPosition: "148", endPosition: "277",
     }));
@@ -670,10 +671,17 @@ describe("Sequencer", () => {
       </>;
     }
     render(<Harness />);
-    fireEvent.click(screen.getByLabelText("Delete Bars/Repeats/Tempi"));
-    const apply = screen.getByRole("button", { name: "Apply Changes in Place" });
-    expect(apply.disabled).toBe(true);
+    const remove = screen.getByLabelText("Delete Bars/Repeats/Tempi");
+    expect(remove.disabled).toBe(true);
     fireEvent.click(screen.getByLabelText("Bars"));
+    expect(remove.disabled).toBe(false);
+    fireEvent.click(remove);
+    // Unchecking the last include clears it; checking one again leaves it off.
+    fireEvent.click(screen.getByLabelText("Bars"));
+    fireEvent.click(screen.getByLabelText("Bars"));
+    expect(remove.checked).toBe(false);
+    fireEvent.click(remove);
+    const apply = screen.getByRole("button", { name: "Apply Changes in Place" });
     expect(screen.getByTestId("counts").textContent).toBe("1/1");
     fireEvent.click(apply);
     expect(screen.getByTestId("counts").textContent).toBe("1/0");
@@ -718,12 +726,52 @@ describe("Sequencer", () => {
     expect(order()).toBe("1,2,3 off");
     fireEvent.click(button("Redo"));
     expect(order()).toBe("3,2,1 per-snapshot");
-    fireEvent.click(button("Delete All Selected Events"));
+    fireEvent.click(button("Delete All Selected Events in Range"));
+    fireEvent.click(button("Yes, delete"));
     expect(order()).toBe(" per-snapshot");
     fireEvent.click(button("Undo"));
     expect(order()).toBe("3,2,1 per-snapshot");
     fireEvent.click(button("Other edit"));
     expect(button("Redo").disabled).toBe(true);
+  });
+
+  it("asks before deleting the range, and Cancel keeps it", () => {
+    const remove = vi.fn(() => null);
+    render(<Sequencer snapshots={[1, 2, 3].map(id => ({ id, notes: [] }))} bars={[]} tempi={[]} repeats={[]}
+      onDeleteSnapshotRange={remove} />);
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "2" } });
+    const trigger = () => screen.getByRole("button", { name: "Delete All Selected Events in Range" });
+    fireEvent.click(trigger());
+    expect(screen.getByText("Delete snapshots 1–2?")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(remove).not.toHaveBeenCalled();
+    expect(screen.queryByText("Delete snapshots 1–2?")).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+    fireEvent.click(trigger());
+    fireEvent.keyDown(screen.getByRole("button", { name: "Cancel" }), { key: "Escape" });
+    expect(screen.queryByText("Delete snapshots 1–2?")).toBeNull();
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("withdraws the delete question when its range or markers change", () => {
+    const remove = vi.fn(() => null);
+    render(<Sequencer snapshots={[1, 2, 3].map(id => ({ id, notes: [] }))} bars={[]} tempi={[{ id: 1, position: 1, bpm: 60, beatLength: 1 }]} repeats={[]}
+      onDeleteSnapshotRange={remove} />);
+    const trigger = () => screen.getByRole("button", { name: /^Delete All Selected Events in Range/ });
+    fireEvent.click(trigger());
+    expect(screen.getByText("Delete snapshot 1?")).toBeTruthy();
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "3" } });
+    expect(screen.queryByRole("button", { name: "Yes, delete" })).toBeNull();
+    fireEvent.click(trigger());
+    expect(screen.getByText("Delete snapshots 1–3?")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Tempi"));
+    expect(screen.queryByRole("button", { name: "Yes, delete" })).toBeNull();
+    fireEvent.click(trigger());
+    expect(screen.getByText("Delete snapshots 1–3 with their tempi?")).toBeTruthy();
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it("deletes the selected range from the Copy & Insert controls", () => {
@@ -807,7 +855,8 @@ describe("Sequencer", () => {
     expect(screen.getByDisplayValue("A")).not.toBeNull();
     expect(screen.getByDisplayValue("B")).not.toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete All Selected Events" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete All Selected Events in Range" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
 
     expect(screen.queryByDisplayValue("A")).toBeNull();
     expect(screen.getByDisplayValue("B")).not.toBeNull();
@@ -1265,10 +1314,10 @@ describe("Sequencer", () => {
     fireEvent.input(field("copy snapshot range start"), { target: { value: "2" } });
     fireEvent.input(field("copy snapshot range end"), { target: { value: "3" } });
     expect(screen.getByText("Snapshots 2–3 · 2 snapshots")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete All Selected Events", hidden: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete All Selected Events in Range", hidden: true })).toBeTruthy();
     fireEvent.click(field("Bars"));
     expect(screen.getByText("Snapshots 2–3 expanded to 1–4 · 4 snapshots · 2 bars")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete All Selected Events (2–3)", hidden: true }))
+    expect(screen.getByRole("button", { name: "Delete All Selected Events in Range (2–3)", hidden: true }))
       .toBeTruthy();
   });
 
@@ -1447,7 +1496,10 @@ describe("Sequencer", () => {
         fireEvent.click(screen.getByLabelText("Reset Note Offsets"));
         fireEvent.click(button("Apply Changes in Place"));
       },
-      "Delete": () => fireEvent.click(button("Delete All Selected Events")),
+      "Delete": () => {
+        fireEvent.click(button("Delete All Selected Events in Range"));
+        fireEvent.click(button("Yes, delete"));
+      },
       "Undo": () => {
         operations["Move Selection"]();
         fireEvent.click(button("Undo"));
@@ -1508,6 +1560,27 @@ describe("Sequencer", () => {
     expect(insert.mock.calls[0][0].snapshots.map(row => row.id)).toEqual([4]);
   });
 
+  it("suggests the range's first meter for added bars, separately from Choose Bar", () => {
+    const props = { snapshots: [1, 2, 3, 4, 5, 6].map(id => ({ id, notes: [] })), tempi: [], repeats: [],
+      bars: [{ id: 1, position: 1, numerator: 3, denominator: 4 }, { id: 2, position: 3, numerator: 5, denominator: 8 },
+        { id: 3, position: 5, numerator: 7, denominator: 8 }] };
+    const { rerender } = render(<Sequencer {...props} />);
+    const meter = () => ["numerator", "denominator"].map(part => screen.getByLabelText(`range bar ${part}`).value);
+    fireEvent.input(screen.getByLabelText("copy snapshot range start"), { target: { value: "4" } });
+    fireEvent.input(screen.getByLabelText("copy snapshot range end"), { target: { value: "6" } });
+    expect(meter()).toEqual(["5", "8"]);
+    fireEvent.input(screen.getByLabelText("copy snapshot range start"), { target: { value: "2" } });
+    expect(meter()).toEqual(["3", "4"]);
+    fireEvent.input(screen.getByLabelText("range bar numerator"), { target: { value: "6" } });
+    expect(meter()).toEqual(["6", "4"]);
+    const chooseBar = screen.queryByLabelText("new bar numerator");
+    if (chooseBar) expect(chooseBar.value).toBe("7");
+    // An entered meter belongs to its sequence: another one starts from its own suggestion.
+    rerender(<Sequencer {...props} bars={[{ id: 4, position: 1, numerator: 5, denominator: 8 }]}
+      sequenceLoadRevision={1} />);
+    expect(meter()).toEqual(["5", "8"]);
+  });
+
   it("keeps pending transforms through invalid and single ranges, clearing only transforms on load", () => {
     const props = { snapshots: [1, 2, 3].map(id => ({ id, notes: [] })), bars: [], tempi: [],
       repeats: [{ id: 1, position: 1, kind: "start" }, { id: 2, position: 3, kind: "end", repeatCount: 2 }] };
@@ -1516,7 +1589,7 @@ describe("Sequencer", () => {
     const edit = value => fireEvent.input(end, { target: { value } });
     edit("3");
     const boxes = ["Reverse Range", "Reset Note Offsets", "Add Bars Before Snapshots",
-      "Delete Bars/Repeats/Tempi", "Repeats"].map(name => screen.getByLabelText(name));
+      "Repeats", "Delete Bars/Repeats/Tempi"].map(name => screen.getByLabelText(name));
     for (const box of boxes) fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     edit("");
@@ -1524,7 +1597,7 @@ describe("Sequencer", () => {
       expect(box.disabled).toBe(true);
       expect(box.checked).toBe(true);
     }
-    for (const name of ["Copy", "Apply Changes in Place", "Move Selection", "Delete All Selected Events"]) {
+    for (const name of ["Copy", "Apply Changes in Place", "Move Selection", "Delete All Selected Events in Range"]) {
       expect(screen.getByRole("button", { name }).disabled).toBe(true);
     }
     expect(screen.getByLabelText("Transposition").disabled).toBe(true);
@@ -1534,7 +1607,7 @@ describe("Sequencer", () => {
     edit("2");
     expect(boxes.every(box => box.checked && !box.disabled)).toBe(true);
     rerender(<Sequencer {...props} sequenceLoadRevision={1} />);
-    expect(boxes.map(box => box.checked)).toEqual([false, false, false, false, true]);
+    expect(boxes.map(box => box.checked)).toEqual([false, false, false, true, false]);
   });
 
   it("shows descending copy order and distinguishes the opposite selection", () => {

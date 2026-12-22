@@ -98,12 +98,12 @@ describe("ScaleDegreeFilters", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("asks inline before Clear All, in place of the save buttons", () => {
+  it("asks inline before Clear All, over its row", () => {
     const { onSave } = renderFilters();
     fireEvent.click(button("Clear All"));
     expect(screen.getByText("Clear all user filters?")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save as new" })).toBeNull();
     fireEvent.click(button("Cancel"));
+    expect(screen.queryByText("Clear all user filters?")).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(button("Clear All"));
     fireEvent.click(button("Yes, clear"));

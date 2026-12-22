@@ -21,11 +21,23 @@ export function parseIntervalToken(source) {
   }
   const fraction = ratio.exec(text);
   if (!fraction && !integer.test(text)) return null;
+  const kind = fraction ? "ratio" : "integer";
   const numerator = Number(fraction ? fraction[1] : text);
   const denominator = fraction ? Number(fraction[2]) : 1;
-  if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) ||
-      !numerator || !denominator) return null;
-  return { kind: fraction ? "ratio" : "integer", numerator, denominator };
+  if (Number.isSafeInteger(numerator) && Number.isSafeInteger(denominator)) {
+    return numerator && denominator ? { kind, numerator, denominator } : null;
+  }
+  // Scala allows terms past 2^53 (high powers of 3, say). They stay a ratio
+  // with BigInt terms and exact-enough cents, but take no exact arithmetic.
+  const big = [fraction ? fraction[1] : text, fraction ? fraction[2] : "1"].map(BigInt);
+  if (!big[0] || !big[1]) return null;
+  return { kind, numerator: big[0], denominator: big[1], cents: 1200 * (log2BigInt(big[0]) - log2BigInt(big[1])) };
+}
+
+// log2 of a positive BigInt: the top 53 bits through Math.log2, plus the shift.
+function log2BigInt(value) {
+  const shift = Math.max(0, value.toString(2).length - 53);
+  return shift + Math.log2(Number(value >> BigInt(shift)));
 }
 
 export function classifyIntervalText(source) {

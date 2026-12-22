@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from "preact/hooks";
 import { nextUserFilterName } from "../workspace/use-tuning-filters.js";
+import { ConfirmButton } from "./library-actions.jsx";
 
 /**
  * @param {object} options
@@ -85,41 +86,18 @@ export function useFilterEditor({
 export function FilterEditor({
   editor, library, draftFilter, onDraftInput, onDraftEnter, filterError, labelClass, ariaPrefix,
 }) {
-  // As in User Tunings, Clear All asks inline; the question takes the save buttons' place.
-  const [confirmClear, setConfirmClear] = useState(false);
+  // As in User Tunings, Trim and Clear All ask first, over their row.
   const hasFilters = library.filters.length > 0;
-  useEffect(() => { if (!hasFilters) setConfirmClear(false); }, [hasFilters]);
-  const [confirmTrim, setConfirmTrim] = useState(false);
-  useEffect(() => { if (!editor.beyondCount) setConfirmTrim(false); }, [editor.beyondCount]);
   return (
     <>
       {editor.beyondCount > 0 && (
         <div class="preset-actions preset-actions--library" role="status">
-          {confirmTrim ? (
-            <span class="preset-actions__clear-slot">
-              <span class="preset-actions__confirm">
-                <em class="preset-actions__confirm-text">Remove degrees above {editor.highestDegree}?</em>
-                <button type="button" class="delete-btn preset-utility-btn settings-form__inline-button--nowrap"
-                  onClick={() => { setConfirmTrim(false); editor.trim(); }}>
-                  Yes, trim
-                </button>
-                <button type="button" class="preset-utility-btn settings-form__inline-button--nowrap"
-                  onClick={() => setConfirmTrim(false)}>
-                  Cancel
-                </button>
-              </span>
-            </span>
-          ) : (
-            <>
-              <em class="preset-actions__confirm-text">
-                {editor.beyondCount === 1 ? "1 filter uses" : `${editor.beyondCount} filters use`} degrees above {editor.highestDegree}
-              </em>
-              <button type="button" class="delete-btn preset-utility-btn lumatone-filter-save-btn"
-                onClick={() => setConfirmTrim(true)}>
-                Trim
-              </button>
-            </>
-          )}
+          <em class="preset-actions__confirm-text">
+            {editor.beyondCount === 1 ? "1 filter uses" : `${editor.beyondCount} filters use`} degrees above {editor.highestDegree}
+          </em>
+          <ConfirmButton label="Trim" question={`Remove degrees above ${editor.highestDegree}?`}
+            confirmLabel="Yes, trim" onConfirm={editor.trim}
+            triggerClass="delete-btn preset-utility-btn lumatone-filter-save-btn" />
         </div>
       )}
       <label class="settings-form__inline-label-row">
@@ -146,43 +124,23 @@ export function FilterEditor({
         />
       </label>
       <div class="preset-actions preset-actions--library settings-form__section-top--compact">
-        {!confirmClear && (editor.slot || editor.legacyEntry) && (
+        {(editor.slot || editor.legacyEntry) && (
           <button type="button" class="delete-btn preset-utility-btn preset-actions__clear-trigger"
             onClick={editor.remove}>
             Delete
           </button>
         )}
-        {hasFilters && !confirmClear && (
-          <button type="button" class="delete-btn preset-utility-btn" onClick={() => setConfirmClear(true)}>
-            Clear All
-          </button>
+        {hasFilters && (
+          <ConfirmButton label="Clear All" question="Clear all user filters?" confirmLabel="Yes, clear"
+            onConfirm={editor.clearAll} />
         )}
-        {confirmClear ? (
-          // The question fills the row alone, as in User Tunings, so it never wraps.
-          <span class="preset-actions__clear-slot">
-            <span class="preset-actions__confirm">
-              <em class="preset-actions__confirm-text">Clear all user filters?</em>
-              <button type="button" class="delete-btn preset-utility-btn settings-form__inline-button--nowrap"
-                onClick={() => { setConfirmClear(false); editor.clearAll(); }}>
-                Yes, clear
-              </button>
-              <button type="button" class="preset-utility-btn settings-form__inline-button--nowrap"
-                onClick={() => setConfirmClear(false)}>
-                Cancel
-              </button>
-            </span>
-          </span>
-        ) : (
-          <>
-            <button type="button" class="preset-action-btn lumatone-filter-save-btn"
-              disabled={!editor.canSaveNew} onClick={editor.saveNew}>
-              Save as new
-            </button>
-            <button type="button" class="preset-action-btn" disabled={!editor.canSave} onClick={editor.save}>
-              Save
-            </button>
-          </>
-        )}
+        <button type="button" class="preset-action-btn lumatone-filter-save-btn"
+          disabled={!editor.canSaveNew} onClick={editor.saveNew}>
+          Save as new
+        </button>
+        <button type="button" class="preset-action-btn" disabled={!editor.canSave} onClick={editor.save}>
+          Save
+        </button>
       </div>
       {(editor.nameError || filterError) && <p class="preset-error">{editor.nameError || filterError}</p>}
     </>

@@ -116,7 +116,8 @@ export function parseExactInterval(sourceText, options = {}) {
   const basis = options.basis ?? CANONICAL_MONZO_BASIS;
   const token = parseIntervalToken(sourceText);
   const kind = token?.kind ?? "unknown";
-  if (kind === "ratio" || kind === "integer") {
+  // BigInt terms (past 2^53) carry cents only: no exact ratio arithmetic.
+  if ((kind === "ratio" || kind === "integer") && typeof token.numerator === "number") {
     const ratio = fractionFromRatioParts(token.numerator, token.denominator);
     const { monzo, residual, fullMonzo } = ratioToMonzoParts(ratio, basis);
     return {

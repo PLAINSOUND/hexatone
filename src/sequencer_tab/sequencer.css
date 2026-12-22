@@ -846,19 +846,6 @@
 }
 
 @media (max-width: 480px) and (orientation: portrait) {
-  #sidebar .sequencer-option-row.sequencer-option-row--tempo-position-inline {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  #sidebar .sequencer-option-row.sequencer-option-row--tempo-position-inline,
-  #sidebar .sequencer-option-row.sequencer-option-row--bar-position,
-  #sidebar .sequencer-option-row.sequencer-option-row--snapshot-labels,
-  #sidebar .sequencer-option-row.sequencer-option-row--snapshot-arpeggiation,
-  #sidebar .sequencer-manual-arpeggiation-controls .sequencer-option-row {
-    gap: 0;
-  }
-
   #sidebar .sequencer-option-row.sequencer-option-row--tempo-position-inline > span:first-child,
   #sidebar .sequencer-option-row.sequencer-option-row--bar-position > span:first-child {
     line-height: 1.5em;
@@ -999,25 +986,66 @@
   margin: 0.25em 0 0;
 }
 
-.sequencer-copy-block__options-label {
-  display: inline-flex;
-  align-items: baseline;
-  min-height: 1.5em;
-  line-height: 1.5em;
-}
-
+/* Reverse Range on the left; the marker checkboxes right-aligned, evenly spaced. */
 .sequencer-copy-block__options-right {
   display: inline-flex;
   align-items: baseline;
-  justify-content: flex-end;
-  flex-wrap: nowrap;
-  gap: 1.65em;
+  justify-content: space-between;
+  gap: 0.9em;
   margin-left: auto;
   white-space: nowrap;
 }
 
+/* The range and marker rows share columns, so the marker checkboxes span
+   from the word Start to the End box. */
+.sequencer-copy-block__range-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 1em;
+  row-gap: 0.25em;
+  margin-top: 4px;
+}
+
+.sequencer-copy-block__range-grid > .sequencer-copy-block__range-row,
+.sequencer-copy-block__range-grid > .sequencer-copy-block__include-row {
+  display: contents;
+}
+
+.sequencer-copy-block__range-grid .sequencer-copy-block__options-right {
+  margin-left: 0;
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .sequencer-copy-block__range-grid {
+    display: block;
+    margin-top: 0;
+  }
+
+  .sequencer-copy-block__range-grid > .sequencer-copy-block__range-row,
+  .sequencer-copy-block__range-grid > .sequencer-copy-block__include-row {
+    display: flex;
+  }
+
+  .sequencer-copy-block__range-grid .sequencer-copy-block__options-right {
+    margin-left: auto;
+  }
+
+  /* Bars, Repeats and Tempi move under Reverse Range when the row is full. */
+  .sequencer-copy-block__range-grid > .sequencer-copy-block__include-row {
+    flex-wrap: wrap;
+  }
+}
+
 /* #sidebar to outrank the general label margin, which made the Include row
    taller than its checkboxes. */
+/* Sidebar labels default to full width, which shares the row out equally and
+   leaves more space after shorter words: size these to their text. */
+#sidebar .sequencer-copy-block__include-row label {
+  flex: none;
+  width: auto;
+}
+
 #sidebar .sequencer-copy-block__include-option {
   display: inline-flex;
   align-items: baseline;
@@ -1036,10 +1064,6 @@
   display: inline-flex;
   align-items: baseline;
   line-height: 1.5em;
-}
-
-.sequencer-copy-block__include-option--repeats {
-  margin-right: 1em;
 }
 
 /* Keep stacked actions and marker controls equally spaced. */
@@ -1073,32 +1097,47 @@
   gap: 0.55em;
 }
 
-/* Let the shared tight checkbox labels size every row, including the meter row. */
+/* Each checkbox label has the full width, so it wraps only when the fieldset
+   is narrower than its text. A label followed by its own control (Add Bars
+   and its meter) shares the row with it, the control right-aligned. The
+   tight labels size every row: the control takes no height of its own. */
 .sequencer-copy-block__transforms {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.55em;
 }
 
 .sequencer-copy-block__transforms > label {
+  grid-column: 1 / -1;
+}
+
+.sequencer-copy-block__transforms > .sequencer-copy-block__transform-label--with-control {
   grid-column: 1;
 }
 
-.sequencer-copy-block__transforms > .sequencer-bars-add {
-  grid-area: 3 / 2;
-  height: 0;
-  align-self: center;
-  grid-template-rows: 0;
-}
-
-.sequencer-copy-block__transforms .sequencer-bars-add__meter {
+#sidebar .sequencer-copy-block__transforms > .sequencer-copy-block__transform-control {
   grid-column: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  align-self: center;
+  width: auto;
+  height: 0;
 }
 
-.sequencer-copy-block__delete-range-btn {
+/* The Delete row keeps the 4px rhythm of the rows around it (the tight
+   checkbox label below starts 0.1em high). */
+.sequencer-copy-block__delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-block: 0.1em 0.2em;
+}
+
+/* The long label wraps on a narrow screen rather than widening the fieldset. */
+#sidebar .sequencer-copy-block__delete-range-btn {
   margin-left: auto;
   width: auto;
-  min-width: fit-content;
-  white-space: nowrap;
+  min-width: 0;
   color: var(--color-accent);
 }
 
@@ -1111,7 +1150,7 @@
   width: 100%;
 }
 
-.sequencer-copy-block__range-final-actions > .preset-actions,
+.sequencer-copy-block__copy-actions > .preset-actions,
 .sequencer-copy-block__insert-actions > .preset-actions {
   flex: none;
   margin-top: 0;
@@ -1187,14 +1226,10 @@
   text-align: right;
 }
 
-#sidebar .sequencer-bars-add__meter-input--numerator {
-  text-align: right;
-  padding-right: 0.18em;
-}
-
+/* The bpm number and its unit, and the = before them, share one baseline. */
 .sequencer-bars-add__tempo {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.2em;
   width: auto;
   justify-self: end;
@@ -1202,7 +1237,7 @@
 
 .sequencer-bars-add__tempo-equation {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: flex-end;
   gap: 0.3em;
   width: 100%;
@@ -1246,14 +1281,18 @@
   background-color: var(--color-bg);
 }
 
-#sidebar .sequencer-bars-add__position--hint {
+/* A suggested value, and the separator or suffix that goes with it. */
+#sidebar .sequencer-bars-add__position--hint,
+#sidebar .sequencer-bars-add__position--hint
+  ~ :is(.sequencer-bars-add__meter-separator, .sequencer-bars-add__suffix) {
   color: var(--color-text-muted);
   -webkit-text-fill-color: #bb9999;
 }
 
+/* Numbers, separator and suffix share one baseline (4/4, 2x). */
 .sequencer-bars-add__meter {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.22em;
   width: 6.25em;
   justify-self: center;
@@ -1269,15 +1308,51 @@
   text-align: center;
 }
 
-#sidebar .sequencer-bars-add__meter-input.sequencer-bars-add__meter-input--numerator {
+/* A number sits against the separator or suffix that follows it (4/4, 2x);
+   a number after a separator sits against it from the other side. The
+   browser reserves room for the stepper arrows even while they are hidden,
+   which would hold the digit away: show them only on hover or focus. */
+#sidebar .sequencer-bars-add__meter-input:has(+ .sequencer-bars-add__meter-separator, + .sequencer-bars-add__suffix),
+#sidebar .sequencer-bars-add__meter-separator + .sequencer-bars-add__meter-input {
+  appearance: textfield;
+  -webkit-appearance: textfield;
+}
+
+#sidebar .sequencer-bars-add__meter-input:has(+ .sequencer-bars-add__meter-separator, + .sequencer-bars-add__suffix) {
   text-align: right;
   padding-right: 0.18em;
 }
 
+#sidebar .sequencer-bars-add__meter-separator + .sequencer-bars-add__meter-input {
+  text-align: left;
+  padding-left: 0.18em;
+}
+
+#sidebar .sequencer-bars-add__meter-input:has(+ .sequencer-bars-add__meter-separator, + .sequencer-bars-add__suffix):is(:hover, :focus),
+#sidebar .sequencer-bars-add__meter-separator + .sequencer-bars-add__meter-input:is(:hover, :focus) {
+  appearance: auto;
+  -webkit-appearance: auto;
+}
+
+/* Chrome and Safari keep the arrows' space under textfield; Firefox does not. */
+#sidebar .sequencer-bars-add__meter-input:has(+ .sequencer-bars-add__meter-separator, + .sequencer-bars-add__suffix):not(:hover, :focus)::-webkit-inner-spin-button,
+#sidebar .sequencer-bars-add__meter-separator + .sequencer-bars-add__meter-input:not(:hover, :focus)::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* A suffix reads as part of the number: 2x, not 2 x. */
+#sidebar .sequencer-bars-add__meter-input:has(+ .sequencer-bars-add__suffix) {
+  padding-right: 0;
+}
+
+.sequencer-bars-add__meter:has(> .sequencer-bars-add__suffix) {
+  gap: 0;
+}
+
+/* The separator and suffix take the colour of their number: field text. */
 .sequencer-bars-add__meter-separator {
-  position: relative;
-  left: -0.3em;
-  color: var(--color-text-soft);
+  color: FieldText;
   line-height: 1;
 }
 
@@ -1295,21 +1370,22 @@
 .sequencer-bars-add__suffix {
   position: static;
   font-size: 0.9em;
-  color: var(--color-text-soft);
+  color: FieldText;
   line-height: 1;
   white-space: nowrap;
   padding-right: 0.35em;
 }
 
 @media (max-width: 700px) {
-  .sequencer-option-row {
+  /* Stacked rows: the label sits left, just above its field. #sidebar so
+     rows built as <label> follow this too, not the general sidebar label
+     rule that centres and spreads its items. */
+  #sidebar .sequencer-option-row {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .sequencer-option-row.sequencer-option-row--label-left > span:first-child {
-    align-self: flex-start;
-    text-align: left;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0;
   }
 
   .sequencer-manual-arpeggiation-control {
@@ -1317,14 +1393,22 @@
     margin-left: 0;
   }
 
-  .sequencer-option-row.sequencer-option-row--mobile-inline {
+  /* Inline rows: the label left, its checkbox or controls at the right. */
+  #sidebar .sequencer-option-row.sequencer-option-row--mobile-inline,
+  #sidebar .sequencer-option-row.sequencer-option-row--tempo-position-inline {
     align-items: center;
     flex-direction: row;
+    justify-content: space-between;
+    gap: 0.8em;
   }
 
-  .sequencer-option-row.sequencer-option-row--tempo-position-inline {
-    align-items: center;
-    flex-direction: row;
+  /* On a portrait phone the tempo and repeat positions stack again. */
+  @media (max-width: 480px) and (orientation: portrait) {
+    #sidebar .sequencer-option-row.sequencer-option-row--tempo-position-inline {
+      align-items: stretch;
+      flex-direction: column;
+      gap: 0;
+    }
   }
 
   .sequencer-option-row > .sidebar-input,
@@ -1374,10 +1458,6 @@
     > .sequencer-bars-add__stacked-button-slot {
     width: auto;
     justify-content: flex-start;
-  }
-
-  .sequencer-copy-block__options-right {
-    gap: 1.65em;
   }
 
   .sequencer-bars-add {
@@ -3234,7 +3314,7 @@
     max-width: 2.9em;
   }
 
-  #sidebar .sequencer-bars-add__meter-input:not(.sequencer-bars-add__meter-input--numerator),
+  #sidebar .sequencer-bars-add__meter-separator + .sequencer-bars-add__meter-input,
   #sidebar
     .sequencer-tempo-row
     .sequencer-tempo-row__summary
@@ -3258,7 +3338,7 @@
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
-  #sidebar .sequencer-bars-add__meter-input:not(.sequencer-bars-add__meter-input--numerator),
+  #sidebar .sequencer-bars-add__meter-separator + .sequencer-bars-add__meter-input,
   #sidebar
     .sequencer-tempo-row
     .sequencer-tempo-row__summary

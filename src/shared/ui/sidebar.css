@@ -828,14 +828,10 @@ td.scale-color-col .color-input {
   flex-wrap: nowrap;
 }
 
-/* Clear All sits at the end of the file row; its confirmation takes a line
-   of its own, right-aligned, so the row never overflows. */
-.preset-actions--library:has(.preset-actions__confirm) {
+/* A prompt of its own in a library row (workspace import Replace) may take
+   a line of its own. ConfirmButton prompts cover their row instead (below). */
+.preset-actions--library:has(> .preset-actions__confirm, .library-export-confirm) {
   flex-wrap: wrap;
-}
-
-.preset-actions--library .preset-actions__clear-slot:has(.preset-actions__confirm) {
-  flex-basis: 100%;
 }
 
 /* Library panels (tunings, sequences, sounds, keybindings) have three
@@ -854,7 +850,9 @@ td.scale-color-col .color-input {
   justify-content: flex-end;
   margin-left: auto;
   min-height: calc(1.5em + 0.2em + 2px);
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .preset-actions__confirm {
@@ -875,6 +873,49 @@ td.scale-color-col .color-input {
   flex: 0 0 auto;
 }
 
+/* A ConfirmButton's question covers its row to the left of the button, so the
+   layout does not change: the row is its containing block, and the hidden
+   button keeps its space. On a narrow screen the question wraps inside the
+   row and extends down, not over the row above. */
+#sidebar :has(> .preset-actions__clear-slot > .preset-actions__confirm) {
+  position: relative;
+}
+
+.preset-actions__clear-slot:has(> .preset-actions__confirm) > button {
+  visibility: hidden;
+}
+
+.preset-actions__clear-slot > .preset-actions__confirm {
+  position: absolute;
+  right: 0;
+  z-index: 2;
+  align-self: flex-start;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  row-gap: 0.25em;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+  padding-left: 0.6em;
+  background: var(--color-bg);
+}
+
+.preset-actions__clear-slot > .preset-actions__confirm > .preset-actions__confirm-text {
+  white-space: normal;
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: right;
+}
+
+/* Yes and Cancel wrap as a pair, never one without the other. */
+.preset-actions__confirm-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
+  margin-left: auto;
+}
+
 .preset-actions__clear-trigger {
   margin-left: 0;
 }
@@ -890,17 +931,6 @@ td.scale-color-col .color-input {
   flex: 0 0 auto;
   align-self: center;
   line-height: 1.5em;
-}
-
-.preset-actions__inline-checkbox input[type="checkbox"] {
-  position: relative;
-  top: -0.1em;
-}
-
-.preset-actions__inline-checkbox .settings-form__checkbox-label {
-  display: inline-block;
-  position: relative;
-  top: -0.08em;
 }
 
 .preset-actions__import-group {

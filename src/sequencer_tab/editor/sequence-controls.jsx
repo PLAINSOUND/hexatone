@@ -383,7 +383,7 @@ const SequenceControls = ({
   const decayDisplayValue = manualArpeggiationDecayDisplay(normalizedManualArpeggiation);
   return (
     <>
-      <label class="sequencer-option-row sequencer-option-row--label-left sequencer-option-row--snapshot-labels">
+      <label class="sequencer-option-row">
         <span>Names</span>
         <select
           class="sidebar-input"
@@ -398,7 +398,7 @@ const SequenceControls = ({
         </select>
       </label>
 
-      <label class="sequencer-option-row sequencer-option-row--label-left sequencer-option-row--snapshot-arpeggiation">
+      <label class="sequencer-option-row">
         <span>Snapshot Arpeggiation</span>
         <select
           class="sidebar-input"
@@ -420,7 +420,7 @@ const SequenceControls = ({
 
       {normalizedManualArpeggiation.mode !== "off" ? (
         <div class="sequencer-manual-arpeggiation-controls">
-          <label class="sequencer-option-row sequencer-option-row--label-left">
+          <label class="sequencer-option-row">
             <span>Initial Spread</span>
             <span class="sequencer-manual-arpeggiation-control">
               <input
@@ -442,7 +442,7 @@ const SequenceControls = ({
             </span>
           </label>
 
-          <label class="sequencer-option-row sequencer-option-row--label-left">
+          <label class="sequencer-option-row">
             <span>Spread Variation</span>
             <span class="sequencer-manual-arpeggiation-control">
               <input
@@ -464,7 +464,7 @@ const SequenceControls = ({
             </span>
           </label>
 
-          <label class="sequencer-option-row sequencer-option-row--label-left">
+          <label class="sequencer-option-row">
             <span>Timing Variation</span>
             <span class="sequencer-manual-arpeggiation-control">
               <input
@@ -486,7 +486,7 @@ const SequenceControls = ({
             </span>
           </label>
 
-          <label class="sequencer-option-row sequencer-option-row--label-left">
+          <label class="sequencer-option-row">
             <span>Decay</span>
             <span class="sequencer-manual-arpeggiation-control sequencer-manual-arpeggiation-control--decay">
               <input
@@ -509,7 +509,7 @@ const SequenceControls = ({
             </span>
           </label>
 
-          <label class="sequencer-option-row sequencer-option-row--label-left">
+          <label class="sequencer-option-row">
             <span>Decay Variation</span>
             <span class="sequencer-manual-arpeggiation-control">
               <input
@@ -533,7 +533,7 @@ const SequenceControls = ({
         </div>
       ) : null}
 
-      <label class="sequencer-option-row sequencer-option-row--mobile-inline">
+      <label class="sequencer-option-row">
         <span>Legato</span>
         <select
           class="sidebar-input"

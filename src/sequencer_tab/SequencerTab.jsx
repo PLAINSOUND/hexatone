@@ -5,6 +5,7 @@ import {
   captureClipboardLink, clipboardLinkHolds, prepareClipboard, sameCopySettings,
 } from "./editor/snapshot-clipboard.js";
 import FloatingSave from "../shared/ui/floating-save.jsx";
+import { ConfirmButton } from "../shared/ui/library-actions.jsx";
 import { normalizeDecimalInput } from "../shared/ui/text-entry.js";
 /**
  * Sequencer workspace coordinator.
@@ -255,7 +256,6 @@ const Sequencer = ({
   const emptyCount = Number(emptyCountDraft);
   const validEmptyCount = Number.isInteger(emptyCount) && emptyCount >= 1 &&
     emptyCount <= MAX_EMPTY_SNAPSHOTS_PER_APPEND;
-  const [confirmClearSnapshots, setConfirmClearSnapshots] = useState(false);
   const [confirmDisableSnap, setConfirmDisableSnap] = useState(false);
   const requestDisableSnap = useCallback(() => setConfirmDisableSnap(true), []);
   const [dragOverId, setDragOverId] = useState(null);
@@ -280,6 +280,8 @@ const Sequencer = ({
   const copyIncludeBars = preferBars && !!bars?.length;
   const copyIncludeRepeats = preferRepeats && !!repeats?.length;
   const copyIncludeTempi = preferTempi && !!tempi?.length;
+  // Delete Bars/Repeats/Tempi acts on the marker types checked under Include.
+  const includesMarkers = copyIncludeBars || copyIncludeRepeats || copyIncludeTempi;
   // { block, link, summary }: the prepared copy, while linked its kept score
   // and range, and its description for the Insert at section.
   const [clipboard, setClipboard] = useState(null);
@@ -298,7 +300,12 @@ const Sequencer = ({
   const [resetNoteOffsets, setResetNoteOffsets] = useState(false);
   const [articulation, setArticulation] = useState("");
   const [addBars, setAddBars] = useState(false);
-  const [deleteMarkers, setDeleteMarkers] = useState(false);
+  const [rangeMeterDraft, setRangeMeterDraft] = useState(null); // null: follow the range
+  // Deleting markers needs included ones: unchecking the last include clears
+  // it, so checking one again does not bring the destructive option back.
+  const [preferDeleteMarkers, setDeleteMarkers] = useState(false);
+  const deleteMarkers = preferDeleteMarkers && includesMarkers;
+  useEffect(() => { if (!includesMarkers) setDeleteMarkers(false); }, [includesMarkers]);
   const [transposeText, setTransposeText] = useState("");
   const transposition = transposeText.trim();
   const cents = tokenCents(parseIntervalToken(transposition));
@@ -309,6 +316,7 @@ const Sequencer = ({
     setResetNoteOffsets(false);
     setArticulation("");
     setAddBars(false);
+    setRangeMeterDraft(null);
     setDeleteMarkers(false);
     setTransposeText("");
   }, []);
@@ -681,6 +689,24 @@ const Sequencer = ({
   const rangeStart = reversed ? Math.max(start, end) : start;
   const rangeEnd = reversed ? Math.min(start, end) : end;
 
+  // Add Bars Before Snapshots suggests the meter at the range's first
+  // snapshot: the bar in effect there, else the first bar inside the range.
+  const rangeSuggestedMeter = useMemo(() => {
+    const first = Math.min(start, end);
+    const bar = sortedBars.findLast(row => Number(row.position) <= first) ??
+      sortedBars.find(row => Number(row.position) <= Math.max(start, end));
+    return { numerator: String(bar?.numerator ?? 4), denominator: String(bar?.denominator ?? 4) };
+  }, [sortedBars, start, end]);
+  const rangeMeter = rangeMeterDraft ?? rangeSuggestedMeter;
+  const updateRangeMeterField = (field, rawValue) => {
+    const digits = String(rawValue ?? "").replace(/[^\d]/g, "");
+    if (digits === "") {
+      setRangeMeterDraft(null);
+      return rangeSuggestedMeter[field];
+    }
+    setRangeMeterDraft({ ...rangeMeter, [field]: String(Math.max(1, Math.round(Number(digits) || 0))) });
+  };
+
   function blurOnEnter(event) {
     if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
     event.preventDefault();
@@ -748,21 +774,20 @@ const Sequencer = ({
     includeBars: copyIncludeBars, includeTempi: copyIncludeTempi, includeRepeats: copyIncludeRepeats,
     ...(snapSelected && snapRange && { snapRange }),
     resetNoteOffsets, articulation: articulation || null,
-    ...(addBars && { addMeter: { numerator: Number(newBarNumerator), denominator: Number(newBarDenominator) } }),
+    ...(addBars && { addMeter: { numerator: Number(rangeMeter.numerator), denominator: Number(rangeMeter.denominator) } }),
     ...(deleteMarkers && { deleteMarkers: true }),
     ...(!invalidInterval && cents !== 0 && transposition && { transposition }),
   };
   const hasChanges = !!selection.snapRange || resolvedCopyRange.reversed || resetNoteOffsets || !!articulation ||
     addBars || deleteMarkers || !!selection.transposition;
-  const needsMarkers = deleteMarkers && !(copyIncludeBars || copyIncludeTempi || copyIncludeRepeats);
   const movingBars = addBars || (copyIncludeBars && !deleteMarkers);
-  const validSelection = (!snapSelected || !!snapRange) && !invalidInterval && !needsMarkers && rangeActive;
+  const validSelection = (!snapSelected || !!snapRange) && !invalidInterval && rangeActive;
 
   // The controls that shape a copy. While the copy is linked, a change here
   // prepares it again from the score kept at Copy.
   const copyReversed = resolvedCopyRange.reversed === true;
-  const copyMeterNumerator = addBars ? Number(newBarNumerator) : null;
-  const copyMeterDenominator = addBars ? Number(newBarDenominator) : null;
+  const copyMeterNumerator = addBars ? Number(rangeMeter.numerator) : null;
+  const copyMeterDenominator = addBars ? Number(rangeMeter.denominator) : null;
   const copyTransposition = selection.transposition ?? null;
   const copySettings = useMemo(() => ({
     reversed: copyReversed,
@@ -844,11 +869,24 @@ const Sequencer = ({
   }, [rangeActive, resolvedCopyRange, bars, tempi, repeats,
     copyIncludeBars, copyIncludeTempi, copyIncludeRepeats]);
   // Deleting never expands to full bars: name its range when it differs.
+  // Delete removes the exact range even when Bars widens the others: name it then.
   const deleteScope = rangeActive && resolvedDeleteRange.valid &&
     (resolvedDeleteRange.startPosition !== resolvedCopyRange.startPosition ||
       resolvedDeleteRange.endPosition !== resolvedCopyRange.endPosition)
     ? ` (${formatSnapshotSpan(resolvedDeleteRange.startPosition, resolvedDeleteRange.endPosition)})`
     : "";
+
+  // The question names what Yes deletes; a change to the range or the marker
+  // choices withdraws an open question rather than changing what it deletes.
+  const deleteRangeName = resolvedDeleteRange.valid
+    ? `${resolvedDeleteRange.length === 1 ? "snapshot" : "snapshots"} ` +
+      formatSnapshotSpan(resolvedDeleteRange.startPosition, resolvedDeleteRange.endPosition)
+    : "range";
+  const deleteMarkerNames = [copyIncludeBars && "bars", copyIncludeRepeats && "repeats", copyIncludeTempi && "tempi"]
+    .filter(Boolean);
+  const deleteQuestion = `Delete ${deleteRangeName}` +
+    (deleteMarkerNames.length ? ` with their ${deleteMarkerNames.join(", ")}` : "") + "?";
+  const deletePromptKey = `${sequenceLoadRevision}:${snapshots.length}:${deleteQuestion}`;
 
   const resolveBarPositionFromBarNumber = useCallback(
     (rawValue) => {
@@ -3320,38 +3358,8 @@ const Sequencer = ({
             />
           </span>
           {snapshots.length > 0 && (
-            <span class="preset-actions__clear-slot">
-              {confirmClearSnapshots ? (
-                <span class="preset-actions__confirm">
-                  <em class="preset-actions__confirm-text">Clear all snapshots?</em>
-                  <button
-                    type="button"
-                    class="delete-btn preset-utility-btn settings-form__inline-button--nowrap"
-                    onClick={() => {
-                      onDeleteAllSnapshots?.();
-                      setConfirmClearSnapshots(false);
-                    }}
-                  >
-                    Yes, clear
-                  </button>
-                  <button
-                    type="button"
-                    class="preset-utility-btn settings-form__inline-button--nowrap"
-                    onClick={() => setConfirmClearSnapshots(false)}
-                  >
-                    Cancel
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  class="delete-btn preset-utility-btn preset-actions__clear-trigger"
-                  onClick={() => setConfirmClearSnapshots(true)}
-                >
-                  Clear All
-                </button>
-              )}
-            </span>
+            <ConfirmButton label="Clear All" question="Clear all snapshots?" confirmLabel="Yes, clear"
+              onConfirm={() => onDeleteAllSnapshots?.()} />
           )}
         </div>
       </fieldset>
@@ -3376,53 +3384,93 @@ const Sequencer = ({
             />
           </button>
         </legend>
-        <div class="settings-form__action-row settings-form__action-row--top sequencer-copy-block__range-row">
-          <span class="sequencer-copy-block__range-label"><b>Select Snapshot Range</b></span>
-          <span class="sequencer-copy-block__range-controls">
-            <label class="sequencer-number-control sequencer-copy-block__range-item--start">
-              <span class="sequencer-copy-block__range-item-label">Start</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min="1"
-                step="1"
-                aria-label="copy snapshot range start"
-                value={copyRangeStart}
-                {...buildAutoSelectInputProps()}
-                onInput={(e) => setCopyRangeStart(e.currentTarget.value)}
-                onBlur={commitCopyRange}
-              />
+        <div class="sequencer-copy-block__range-grid">
+          <div class="settings-form__action-row settings-form__action-row--top sequencer-copy-block__range-row">
+            <span class="sequencer-copy-block__range-label">Select Snapshot Range</span>
+            <span class="sequencer-copy-block__range-controls">
+              <label class="sequencer-number-control sequencer-copy-block__range-item--start">
+                <span class="sequencer-copy-block__range-item-label">Start</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  aria-label="copy snapshot range start"
+                  value={copyRangeStart}
+                  {...buildAutoSelectInputProps()}
+                  onInput={(e) => setCopyRangeStart(e.currentTarget.value)}
+                  onBlur={commitCopyRange}
+                />
+              </label>
+              <label class="sequencer-number-control sequencer-copy-block__range-item--end">
+                <span class="sequencer-copy-block__range-item-label">End</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  aria-label="copy snapshot range end"
+                  value={copyRangeEnd}
+                  {...buildAutoSelectInputProps()}
+                  onInput={(e) => setCopyRangeEnd(e.currentTarget.value)}
+                  onBlur={commitCopyRange}
+                />
+              </label>
+            </span>
+          </div>
+          <div class="sequencer-copy-block__include-row">
+            <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+              <input type="checkbox" checked={reverseRange || reversed} disabled={!canReverse}
+                onInput={e => {
+                  const checked = e.currentTarget.checked;
+                  // A descending range is reversed by itself: unreversing it puts it in order.
+                  if (!checked && start > end) {
+                    setCopyRangeStart(String(end));
+                    setCopyRangeEnd(String(start));
+                  }
+                  setReverseRange(checked);
+                }} />
+              <span>Reverse Range</span>
             </label>
-            <label class="sequencer-number-control sequencer-copy-block__range-item--end">
-              <span class="sequencer-copy-block__range-item-label">End</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min="1"
-                step="1"
-                aria-label="copy snapshot range end"
-                value={copyRangeEnd}
-                {...buildAutoSelectInputProps()}
-                onInput={(e) => setCopyRangeEnd(e.currentTarget.value)}
-                onBlur={commitCopyRange}
-              />
-            </label>
-          </span>
+            <div class="sequencer-copy-block__options-right" role="group" aria-label="Include">
+              <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option">
+                <input
+                  type="checkbox"
+                  disabled={!rangeActive || !bars?.length}
+                  checked={copyIncludeBars}
+                  onInput={(e) => setCopyIncludeBars(e.currentTarget.checked)}
+                />
+                <span>Bars</span>
+              </label>
+              <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option">
+                <input
+                  type="checkbox"
+                  disabled={!rangeActive || !repeats?.length}
+                  checked={copyIncludeRepeats}
+                  onInput={(e) => setCopyIncludeRepeats(e.currentTarget.checked)}
+                />
+                <span>Repeats</span>
+              </label>
+              <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option">
+                <input
+                  type="checkbox"
+                  disabled={!rangeActive || !tempi?.length}
+                  checked={copyIncludeTempi}
+                  onInput={(e) => setCopyIncludeTempi(e.currentTarget.checked)}
+                />
+                <span>Tempi</span>
+              </label>
+            </div>
+          </div>
         </div>
+        {/* Delete reads only the range and the marker checkboxes, not the changes below. */}
+        {!copyInsertCollapsed && <div class="sequencer-copy-block__delete-actions">
+          <ConfirmButton key={deletePromptKey} label={`Delete All Selected Events in Range${deleteScope}`}
+            question={deleteQuestion} confirmLabel="Yes, delete"
+            onConfirm={handleDeleteSnapshotRange} disabled={!rangeActive}
+            triggerClass="preset-utility-btn sequencer-copy-block__delete-range-btn" />
+        </div>}
         <div class="sequencer-copy-block__transforms">
-          <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
-            <input type="checkbox" checked={reverseRange || reversed} disabled={!canReverse}
-              onInput={e => {
-                const checked = e.currentTarget.checked;
-                // A descending range is reversed by itself: unreversing it puts it in order.
-                if (!checked && start > end) {
-                  setCopyRangeStart(String(end));
-                  setCopyRangeEnd(String(start));
-                }
-                setReverseRange(checked);
-              }} />
-            <span>Reverse Range</span>
-          </label>
           {!copyInsertCollapsed && <>
             <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
               <input type="checkbox" checked={resetNoteOffsets} disabled={!rangeActive}
@@ -3434,55 +3482,23 @@ const Sequencer = ({
                 onInput={e => setSnapSelected(e.currentTarget.checked)} />
               <span>Snap to Current Tuning</span>
             </label>
-            <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+            <label class="settings-form__checkbox-row settings-form__checkbox-row--tight sequencer-copy-block__transform-label--with-control">
               <input type="checkbox" checked={addBars} disabled={!rangeActive}
                 onInput={e => setAddBars(e.currentTarget.checked)} />
               <span>Add Bars Before Snapshots</span>
             </label>
-            <span class="sequencer-bars-add sequencer-bars-add--bar" data-copy-draft
+            <span class="sequencer-bars-add sequencer-bars-add--bar sequencer-copy-block__transform-control" data-copy-draft
               onBlurCapture={commitCopyDraft} onKeyDown={blurOnEnter}>
-              <BarMeterInputs label="range bar" disabled={!rangeActive} newBarNumerator={newBarNumerator}
-                newBarDenominator={newBarDenominator} newBarMeterIsSuggested={newBarMeterIsSuggested}
-                updateNewBarMeterField={updateNewBarMeterField} />
+              <BarMeterInputs label="range bar" disabled={!rangeActive} newBarNumerator={rangeMeter.numerator}
+                newBarDenominator={rangeMeter.denominator} newBarMeterIsSuggested={!rangeMeterDraft}
+                updateNewBarMeterField={updateRangeMeterField} />
             </span>
             <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
-              <input type="checkbox" checked={deleteMarkers} disabled={!rangeActive}
+              <input type="checkbox" checked={deleteMarkers} disabled={!rangeActive || !includesMarkers}
                 onInput={e => setDeleteMarkers(e.currentTarget.checked)} />
               <span>Delete Bars/Repeats/Tempi</span>
             </label>
           </>}
-        </div>
-        <div class="sequencer-copy-block__include-row">
-          <span class="sequencer-copy-block__options-label">Include</span>
-          <div class="sequencer-copy-block__options-right">
-            <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option">
-              <input
-                type="checkbox"
-                disabled={!rangeActive || !bars?.length}
-                checked={copyIncludeBars}
-                onInput={(e) => setCopyIncludeBars(e.currentTarget.checked)}
-              />
-              <span>Bars</span>
-            </label>
-            <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option sequencer-copy-block__include-option--repeats">
-              <input
-                type="checkbox"
-                disabled={!rangeActive || !repeats?.length}
-                checked={copyIncludeRepeats}
-                onInput={(e) => setCopyIncludeRepeats(e.currentTarget.checked)}
-              />
-              <span>Repeats</span>
-            </label>
-            <label class="settings-form__checkbox-row settings-form__reload-checkbox sequencer-copy-block__include-option">
-              <input
-                type="checkbox"
-                disabled={!rangeActive || !tempi?.length}
-                checked={copyIncludeTempi}
-                onInput={(e) => setCopyIncludeTempi(e.currentTarget.checked)}
-              />
-              <span>Tempi</span>
-            </label>
-          </div>
         </div>
         <div hidden={copyInsertCollapsed}>
           <label class="sequencer-option-row">
@@ -3513,28 +3529,10 @@ const Sequencer = ({
         <div class="sequencer-copy-block__copy-actions">
           <button type="button" class="preset-action-btn"
             disabled={!validSelection || copyUpToDate} onClick={handleCopySnapshotBlock}>Copy</button>
-          {!copyInsertCollapsed && <>
+          {!copyInsertCollapsed &&
             <button type="button" class="preset-action-btn"
               disabled={!validSelection || !hasChanges}
-              onClick={() => applySelection(resolvedCopyRange.startPosition)}>Apply Changes in Place</button>
-            <button
-              type="button"
-              class="preset-utility-btn sequencer-copy-block__delete-range-btn"
-              onClick={handleDeleteSnapshotRange}
-              disabled={!rangeActive}
-            >
-              Delete All Selected Events{deleteScope}
-            </button>
-          </>}
-        </div>
-        <div class="sequencer-copy-block__range-final-actions">
-          <span class="sequencer-copy-block__report" role="status">
-            <span class="sequencer-copy-block__report-line">{copySummaryText}</span>
-            {rangeActive && hasChanges && <span class="sequencer-copy-block__report-line">
-              Changes: {describeTransformations(copySettings).join(" · ")}
-            </span>}
-            {copyStatus?.location === "selection" && copyStatusMessage}
-          </span>
+              onClick={() => applySelection(resolvedCopyRange.startPosition)}>Apply Changes in Place</button>}
           {!copyInsertCollapsed && (
             <span class="preset-actions preset-actions--library">
               <button type="button" class="preset-utility-btn" disabled={!history.canUndo}
@@ -3544,11 +3542,19 @@ const Sequencer = ({
             </span>
           )}
         </div>
-        {needsMarkers && <div class="settings-form__feedback">Choose the marker types to delete under Include.</div>}
+        <div class="sequencer-copy-block__range-final-actions">
+          <span class="sequencer-copy-block__report" role="status">
+            <span class="sequencer-copy-block__report-line">{copySummaryText}</span>
+            {rangeActive && hasChanges && <span class="sequencer-copy-block__report-line">
+              Changes: {describeTransformations(copySettings).join(" · ")}
+            </span>}
+            {copyStatus?.location === "selection" && copyStatusMessage}
+          </span>
+        </div>
         {markerNotice && <div role="status" class="settings-form__feedback">{markerNotice}</div>}
         <hr class="dsf-envelope-divider" />
         <div class="settings-form__action-row settings-form__action-row--top sequencer-copy-block__insert-row">
-          <span class="sequencer-copy-block__insert-label"><b>Insert at</b></span>
+          <span class="sequencer-copy-block__insert-label">Insert at</span>
           <span class="sequencer-copy-block__insert-controls">
             <label class="sequencer-number-control">
               <span class="sequencer-copy-block__range-item-label">Position</span>

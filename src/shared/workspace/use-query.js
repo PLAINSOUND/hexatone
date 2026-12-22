@@ -53,6 +53,11 @@ class ExtractFilterList extends Extract {
   insert(query, key, value) {
     if (normalizeTuningFilters(value).length) query.set(key, this.to(value));
   }
+
+  // What a settings URL without the key means: no filters.
+  absent() {
+    return [];
+  }
 }
 export const ExtractTuningFilters = new ExtractFilterList(
   (text) => {
@@ -118,17 +123,22 @@ export function useQuery(spec, defaults, skipKeys = [], localStorageSkipKeys = s
 
   // Back/Forward applies only the URL values that differ from the current
   // ones. Settings the URL does not mention are kept: a history entry may come
-  // from a hash link, and most settings are never in the URL.
+  // from a hash link, and most settings are never in the URL. A key the URL
+  // leaves out when empty (filters) is empty in any URL that carries settings.
   function handle(_e) {
     const query = new URLSearchParams(document.location.search.substring(1));
     const current = valuesRef.current;
+    const carriesSettings = Object.keys(spec).some(key => inUrl(key) && query.has(key));
     let next = null;
     for (const [key, extract] of Object.entries(spec)) {
-      if (!inUrl(key) || !query.has(key)) continue;
+      if (!inUrl(key)) continue;
+      const omittedEmpty = !query.has(key) && carriesSettings && typeof extract.absent === "function";
+      if (!query.has(key) && !omittedEmpty) continue;
       const encoded = shouldPersistQueryValue(current[key]) ? extract.to(current[key]) : null;
-      if (encoded === query.get(key)) continue;
+      const value = omittedEmpty ? extract.absent() : extract.extract(query, key);
+      if (encoded === (omittedEmpty ? extract.to(value) : query.get(key))) continue;
       next ??= { ...current };
-      next[key] = extract.extract(query, key);
+      next[key] = value;
       persistedValuesRef.current.delete(key);
     }
     if (!next) return;

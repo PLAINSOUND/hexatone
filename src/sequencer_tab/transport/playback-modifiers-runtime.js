@@ -56,7 +56,7 @@ export function normaliseSequencePlaybackPitchInput(value) {
 
   const kind = classifyIntervalText(trimmed);
   if (kind === "ratio" || kind === "edo") return trimmed;
-  if (kind === "integer") return `${Number.parseInt(trimmed, 10)}/1`;
+  if (kind === "integer") return `${BigInt(trimmed)}/1`;
   if (kind === "cents") return trimmed.endsWith(".") ? `${trimmed}0` : trimmed;
   return trimmed;
 }

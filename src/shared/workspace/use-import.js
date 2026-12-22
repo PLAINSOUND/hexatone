@@ -30,6 +30,16 @@ import {
  *
  * @returns {{ onImport, importCount, bumpImportCount }}
  */
+// The Generic Keyboard anchor a Scala file's mapping asks for, or null when
+// it has none or the anchor falls outside 0–127. Takes the text or its parse.
+function importedKeyboardAnchor(scala, centerDegree) {
+  if (!scala) return null;
+  const parsed = typeof scala === "string" ? parseScale(scala) : scala;
+  const anchor = parsed.hexatone_midiin_anchor_note
+    ?? (Number.isFinite(parsed.ascl_degree0_note) ? parsed.ascl_degree0_note + (centerDegree || 0) : null);
+  return Number.isInteger(anchor) && anchor >= 0 && anchor <= 127 ? anchor : null;
+}
+
 const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiveControllerId }) => {
   const [importCount, setImportCount] = useState(0);
 
@@ -46,6 +56,10 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiv
       onReady();
       onUserInteraction();
     }
+    // Saved here, not in the updater, which must stay free of side effects.
+    const keyboardAnchor = importedKeyboardAnchor(
+      typeof overrideScaleImport === "string" ? overrideScaleImport : settings.scale_import, settings.center_degree);
+    if (keyboardAnchor !== null) saveGenericKeyboardAnchor(keyboardAnchor);
     setSettings((s) => {
       const scaleImport =
         typeof overrideScaleImport === "string" ? overrideScaleImport : s.scale_import;
@@ -96,10 +110,8 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiv
       // degree, so it sits that many keys above the 1/1. Other controllers
       // keep their own anchor: theirs already plays the centre degree at the
       // same pitch. An anchor outside 0–127 is not applied.
-      const keyboardAnchor = parsed.hexatone_midiin_anchor_note
-        ?? (Number.isFinite(parsed.ascl_degree0_note) ? parsed.ascl_degree0_note + (s.center_degree || 0) : null);
-      const anchorApplies = Number.isInteger(keyboardAnchor) && keyboardAnchor >= 0 && keyboardAnchor <= 127;
-      if (anchorApplies) saveGenericKeyboardAnchor(keyboardAnchor);
+      const keyboardAnchor = importedKeyboardAnchor(parsed, s.center_degree);
+      const anchorApplies = keyboardAnchor !== null;
       const controllerId = getActiveControllerId?.();
       const onGenericKeyboard = !controllerId || controllerId === "generic";
       const midiin_anchor_note = anchorApplies && onGenericKeyboard ? keyboardAnchor : s.midiin_anchor_note;

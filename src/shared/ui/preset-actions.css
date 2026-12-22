@@ -6,9 +6,10 @@
   text-align: center;
 }
 
-.sequencer-clear-sequence-btn {
+/* A confirm prompt's Yes button keeps the pair's width but grows to fit its
+   label, so "Yes, delete" stays centred instead of overflowing. */
+.preset-actions__confirm .delete-btn {
   width: auto;
-  min-width: fit-content;
 }
 
 .preset-error {

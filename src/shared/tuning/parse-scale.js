@@ -108,11 +108,12 @@ export const parseScale = (scala) => {
       out.ableton_root_note = parseInt(match[1]);
     } else if (line.match(/^\s*!/)) {
       // By Scala convention the first comment line may hold the file name
-      // ("! pyth_12.scl"). Only that line, and only a single token ending in
-      // .scl or .ascl, names the scale; other comments never do.
+      // ("! pyth_12.scl"). Only that line, ending in .scl or .ascl, names
+      // the scale; other comments never do. Names may hold spaces, as the
+      // exporter's "! My tuning.ascl" does.
       if (!sawComment) {
         const header = line.split("!", 2)[1].trim();
-        const match = header.match(/^(\S+)\.a?scl$/i);
+        const match = header.match(/^(\S.*?)\.a?scl$/i);
         if (match) out.filename = match[1];
       }
       sawComment = true;

@@ -748,6 +748,12 @@ describe("fileToPreset — .scl", () => {
     expect(fileToPreset("a.scl", "! Made by hand\n! b.scl\nD\n1\n2/1\n").name).toBe("a");
   });
 
+  it("keeps a name with spaces through an Ableton export and re-import", () => {
+    const exported = settingsToAbletonScala({ name: "Slendro Bali", scale: ["240.", "2/1"], description: "S" });
+    expect(exported.split("\n")[0]).toBe("! Slendro Bali.ascl");
+    expect(fileToPreset("other.ascl", exported).name).toBe("Slendro Bali");
+  });
+
   it("keeps the name through a Scala export and re-import", () => {
     const exported = settingsToPlainScala({ name: "Pelog", scale: ["120.", "2/1"], description: "Pelog" });
     expect(fileToPreset("pelog.scl", exported).name).toBe("Pelog");

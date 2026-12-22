@@ -358,6 +358,25 @@ describe("useQuery history navigation", () => {
     act(() => latest.setValues(prev => ({ ...prev, emptyLabel: "x" })));
     expect(localStorage.getItem("zeroValue")).toBe("9");
   });
+
+  it("empties filters that a settings URL leaves out, but not on a hash link", () => {
+    view.unmount();
+    const Filters = ({ capture }) => {
+      const [values, setValues] = useQuery({ zeroValue: ExtractInt, degree_filters: ExtractTuningFilters },
+        { zeroValue: 7, degree_filters: [] });
+      useEffect(() => { capture({ values, setValues }); }, [values, setValues, capture]);
+      return null;
+    };
+    view = render(h(Filters, { capture: value => { latest = value; } }));
+    const triad = [{ name: "Triad", degrees: [0, 4, 7] }];
+    act(() => latest.setValues(prev => ({ ...prev, degree_filters: triad })));
+    history.replaceState({}, "", "http://localhost/");
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(latest.values.degree_filters).toEqual(triad);
+    history.replaceState({}, "", "?zeroValue=7");
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    expect(latest.values.degree_filters).toEqual([]);
+  });
 });
 
 it("restores once and skips identical settings writes", () => {

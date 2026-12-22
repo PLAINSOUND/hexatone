@@ -3,7 +3,7 @@
  * keybindings): the message line, Export with "Save first?", Export All and
  * Clear All.
  */
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { downloadJson, libraryExportFile } from "../persistence/library-io.js";
 
@@ -124,35 +124,63 @@ ExportAllButton.propTypes = {
 };
 
 /**
- * Clear All at the end of a library's file row. Asks first; the question
- * takes a line of its own, right-aligned. Renders nothing for an empty library.
+ * A destructive button that asks first. The question and Yes / Cancel cover
+ * the space to the button's left in its row; the button keeps its place,
+ * hidden, so opening the question moves nothing else. Disabling it withdraws
+ * an open question.
  */
-export function ClearAllButton({ count, question, onClear }) {
+export function ConfirmButton({ label, question, confirmLabel, onConfirm, disabled = false,
+  triggerClass = "delete-btn preset-utility-btn preset-actions__clear-trigger" }) {
   const [asking, setAsking] = useState(false);
-  useEffect(() => { if (!count) setAsking(false); }, [count]);
-  if (!count) return null;
+  const trigger = useRef(null);
+  const cancel = useRef(null);
+  useEffect(() => { if (disabled) setAsking(false); }, [disabled]);
+  // Focus follows the question: to Cancel when it opens (the button it hides
+  // must not keep focus), back to the button when Cancel or Escape closes it.
+  useEffect(() => { if (asking) cancel.current?.focus(); }, [asking]);
+  const close = () => { setAsking(false); trigger.current?.focus(); };
   return (
     <span class="preset-actions__clear-slot">
-      {asking ? (
-        <span class="preset-actions__confirm">
+      <button type="button" ref={trigger} class={triggerClass} disabled={disabled} onClick={() => setAsking(true)}
+        aria-hidden={asking ? "true" : undefined} tabIndex={asking ? -1 : undefined}>
+        {label}
+      </button>
+      {asking && (
+        <span class="preset-actions__confirm" role="group" aria-label={question}
+          onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); close(); } }}>
           <em class="preset-actions__confirm-text">{question}</em>
-          <button type="button" class="delete-btn preset-utility-btn settings-form__inline-button--nowrap"
-            onClick={() => { setAsking(false); onClear(); }}>
-            Yes, clear
-          </button>
-          <button type="button" class="preset-utility-btn settings-form__inline-button--nowrap"
-            onClick={() => setAsking(false)}>
-            Cancel
-          </button>
+          <span class="preset-actions__confirm-buttons">
+            <button type="button" class="delete-btn preset-utility-btn settings-form__inline-button--nowrap"
+              onClick={() => { setAsking(false); onConfirm(); }}>
+              {confirmLabel}
+            </button>
+            <button type="button" ref={cancel} class="preset-utility-btn settings-form__inline-button--nowrap"
+              onClick={close}>
+              Cancel
+            </button>
+          </span>
         </span>
-      ) : (
-        <button type="button" class="delete-btn preset-utility-btn preset-actions__clear-trigger"
-          onClick={() => setAsking(true)}>
-          Clear All
-        </button>
       )}
     </span>
   );
+}
+
+ConfirmButton.propTypes = {
+  label: PropTypes.node.isRequired,
+  question: PropTypes.string.isRequired,
+  confirmLabel: PropTypes.string.isRequired,
+  onConfirm: PropTypes.func.isRequired,
+  disabled: PropTypes.bool,
+  triggerClass: PropTypes.string,
+};
+
+/**
+ * Clear All at the end of a library's file row. Asks first, over the row.
+ * Renders nothing for an empty library.
+ */
+export function ClearAllButton({ count, question, onClear }) {
+  if (!count) return null;
+  return <ConfirmButton label="Clear All" question={question} confirmLabel="Yes, clear" onConfirm={onClear} />;
 }
 
 ClearAllButton.propTypes = {
