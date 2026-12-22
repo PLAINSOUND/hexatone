@@ -6,9 +6,9 @@
  *   makeHex(coords, cents, ...) → { noteOn(), noteOff(), retune(), aftertouch() }
  *
  * Routing:
- *   /s_new, note /n_set (bend, pressure, expressionY, gate) → layer server (57101–57104)
- *   /n_set expressionY (mod wheel)            → broadcast to all four servers, node 1
- *   /n_set vol (fader)                        → node 1 on specific layer server (57101–57104)
+ *   /s_new, note /n_set (bend, pressure, expressionY, gate) → layer server (one port per layer, supercollider-layers.js)
+ *   /n_set expressionY (mod wheel)            → broadcast to all layer servers, node 1
+ *   /n_set vol (fader)                        → node 1 on specific layer server
  *
  * A shared 128-slot nearest-note pool bounds active voice bookkeeping.
  * Each attack gets fresh, increasing SC node IDs per layer so releasing tails
@@ -17,6 +17,7 @@
  * Requires the osc-bridge Node.js process to be running locally:
  *   node osc-bridge/index.js
  */
+import { SC_DEFAULT_VOLUMES, SC_LAYER_PORTS, SC_LAYERS, SC_SYNTH_DEFS, followsReleaseControls } from "../supercollider-layers.js";
 import { DEFAULT_BRIDGE_URL, bridgeProtocols, subscribeBridgeToken } from "./bridge-auth.js";
 
 import { outputTimestamp } from "../../midi/output-transaction.js";
@@ -26,8 +27,8 @@ import { formantPresetToOscArgs, pickRandomFormantPreset } from "./formant-table
 import { debugEnabled, debugLog, warnLog } from "../../../debug/logging.js";
 
 const SC_DISPATCH_PORT = 57100;
-const OSC_LAYER_PORTS = [57101, 57102, 57103, 57104];
-const NODE_ID_BASES = [100000, 300000, 500000, 700000];
+const OSC_LAYER_PORTS = SC_LAYER_PORTS;
+const NODE_ID_BASES = SC_LAYERS.map(layer => layer.nodeBase);
 const MAX_NOTE_SLOTS = 128;
 const SC_MIN_NOTE_HZ = 20;
 const SC_MAX_NOTE_HZ = 16000;
@@ -36,11 +37,15 @@ const midiCcToScParam = (value) => 1 + value / 127;
 const isPlayableScFrequency = (value) =>
   Number.isFinite(value) && value >= SC_MIN_NOTE_HZ && value <= SC_MAX_NOTE_HZ;
 
-const isPlayableScPitch = (frequency, bend = 1) =>
-  isPlayableScFrequency(frequency) &&
-  Number.isFinite(bend) &&
-  bend > 0 &&
-  isPlayableScFrequency(frequency * bend);
+// A note starts only inside the SynthDefs' note range. Once sounding, it
+// follows retunes and bends to the edge of that range instead of stopping
+// where it crossed: the SynthDefs mute a base frequency outside it, and clip
+// the bent pitch to it. Bend reaches ±96 semitones (as the SynthDefs allow),
+// the widest MPE range, e.g. on the Haken Continuum.
+const SC_MAX_BEND = 2 ** 8;
+const scFrequency = (value) => Math.max(SC_MIN_NOTE_HZ, Math.min(SC_MAX_NOTE_HZ, value));
+const scBend = (value) => Math.max(1 / SC_MAX_BEND, Math.min(SC_MAX_BEND, value));
+const isValidBend = (value) => Number.isFinite(value) && value > 0;
 
 const _nextLayerNodeIds = NODE_ID_BASES.map((base) => base);
 const nextNodeId = (layerIndex) => {
@@ -327,9 +332,9 @@ const buildSNewArgs = (
     { type: "s", value: "vol" },
     { type: "f", value: vol },
     { type: "s", value: "quick_release" },
-    { type: "f", value: synthName === "tone" ? 0 : releaseEnvelope },
+    { type: "f", value: followsReleaseControls(synthName) ? releaseEnvelope : 0 },
     { type: "s", value: "quick_release_time" },
-    { type: "f", value: synthName === "tone" ? 0.1 : releaseTime },
+    { type: "f", value: followsReleaseControls(synthName) ? releaseTime : 0.1 },
     { type: "s", value: "gate" },
     { type: "i", value: 1 },
   ];
@@ -353,8 +358,8 @@ const buildSNewArgs = (
  */
 export const create_osc_synth = async (
   wsUrl = DEFAULT_BRIDGE_URL,
-  synthNames = ["pluck", "string", "formant", "tone"],
-  volumes = [0.5, 0.5, 0.5, 0.5],
+  synthNames = SC_SYNTH_DEFS,
+  volumes = SC_DEFAULT_VOLUMES,
   releaseEnvelope = 0,
   releaseTime = 0.1,
   releaseRasterOnly = false,
@@ -456,7 +461,7 @@ export const create_osc_synth = async (
     _releaseEnvelope.value = next;
     socket.setTailPruning?.(next);
     for (let i = 0; i < _slotState.length; i++) {
-      if (synthNames[i] === "tone") continue; // Saw keeps its natural release.
+      if (!followsReleaseControls(synthNames[i])) continue; // Saw keeps its natural release.
       for (const slot of _slotState[i]) {
         if (!slot?.active || slot.nodeId == null) continue;
         socket.send(
@@ -476,7 +481,7 @@ export const create_osc_synth = async (
     const next = Math.max(0.001, Math.min(4, value));
     _releaseTime.value = next;
     for (let i = 0; i < _slotState.length; i++) {
-      if (synthNames[i] === "tone") continue;
+      if (!followsReleaseControls(synthNames[i])) continue;
       for (const slot of _slotState[i]) {
         if (!slot?.active || slot.nodeId == null) continue;
         socket.send(
@@ -495,7 +500,7 @@ export const create_osc_synth = async (
   const setReleaseRasterOnly = (value) => {
     _releaseRasterOnly.value = value === true;
     for (let i = 0; i < _slotState.length; i++) {
-      if (synthNames[i] === "tone") continue;
+      if (!followsReleaseControls(synthNames[i])) continue;
       for (const slot of _slotState[i]) {
         if (!slot?.active || slot.nodeId == null) continue;
         socket.send(
@@ -795,7 +800,7 @@ function OscHex(
   this._knownNodeIds = knownNodeIds;
   this._slot = null;
   this._notePlayed = notePlayed;
-  this._bend = Number.isFinite(bend) && bend > 0 ? bend : 1;
+  this._bend = isValidBend(bend) ? scBend(bend) : 1;
   this._onVel = clampMidiValue(velocity_played, 72);
   this._filter = 1;
 
@@ -807,13 +812,11 @@ function OscHex(
 
 OscHex.prototype.noteOn = function (timestamp) {
   if (this.release) return;
-  if (!isPlayableScPitch(this._freq, this._bend)) {
+  if (!isPlayableScFrequency(this._freq)) {
     warnLog("[osc_synth] Ignoring out-of-range SuperCollider note", {
       coords: this.coords,
       cents: this.cents,
       frequency: this._freq,
-      bend: this._bend,
-      effectiveFrequency: this._freq * this._bend,
       supportedRangeHz: [SC_MIN_NOTE_HZ, SC_MAX_NOTE_HZ],
     });
     this.release = true;
@@ -848,7 +851,7 @@ OscHex.prototype.noteOn = function (timestamp) {
 // Never allocate a new logical slot or replay the other sounding layers.
 OscHex.prototype._startLayer = function (i, timestamp) {
     if (this.release || this._slot == null || this._volumes[i] === 0 ||
-        this._heldVoices.get(this._slot) !== this || !isPlayableScPitch(this._freq, this._bend)) return;
+        this._heldVoices.get(this._slot) !== this || !Number.isFinite(this._freq)) return;
     this._nodeIds[i] = nextNodeId(i);
     const slotState = this._slotState[i][this._slot];
     if (slotState.active && slotState.nodeId != null) {
@@ -871,7 +874,7 @@ OscHex.prototype._startLayer = function (i, timestamp) {
         this._synthNames[i],
         this._nodeIds[i],
         this._targetGroup,
-        this._freq,
+        scFrequency(this._freq),
         this._bend,
         this._onVel,
         this._modRef.value,
@@ -983,17 +986,7 @@ OscHex.prototype.retune = function (newCents) {
   if (this.release) return;
   this.cents = newCents;
   this._freq = this._centsToHz(newCents);
-  if (!isPlayableScPitch(this._freq, this._bend)) {
-    warnLog("[osc_synth] Ignoring out-of-range SuperCollider retune", {
-      coords: this.coords,
-      cents: this.cents,
-      frequency: this._freq,
-      bend: this._bend,
-      effectiveFrequency: this._freq * this._bend,
-      supportedRangeHz: [SC_MIN_NOTE_HZ, SC_MAX_NOTE_HZ],
-    });
-    return;
-  }
+  if (!Number.isFinite(this._freq)) return;
   this._sendJitter?.("retune", this._notePlayed ?? this._slot ?? -1);
   for (let i = 0; i < this._synthNames.length; i++) {
     const nodeId = this._nodeIds[i];
@@ -1003,7 +996,7 @@ OscHex.prototype.retune = function (newCents) {
       [
         { type: "i", value: nodeId },
         { type: "s", value: "freq" },
-        { type: "f", value: this._freq },
+        { type: "f", value: scFrequency(this._freq) },
       ],
       OSC_LAYER_PORTS[i],
       outputTimestamp(),
@@ -1074,17 +1067,8 @@ OscHex.prototype.pressure = function (value, value14 = null) {
 
 OscHex.prototype.pitchbend = function (value) {
   if (this.release) return;
-  if (!isPlayableScPitch(this._freq, value)) {
-    warnLog("[osc_synth] Ignoring out-of-range SuperCollider pitch bend", {
-      coords: this.coords,
-      frequency: this._freq,
-      bend: value,
-      effectiveFrequency: this._freq * value,
-      supportedRangeHz: [SC_MIN_NOTE_HZ, SC_MAX_NOTE_HZ],
-    });
-    return;
-  }
-  this._bend = value;
+  if (!isValidBend(value)) return;
+  this._bend = scBend(value);
   this._sendJitter?.("pitchbend", this._notePlayed ?? this._slot ?? -1);
   for (let i = 0; i < this._synthNames.length; i++) {
     if (this._slot == null) continue;
@@ -1095,7 +1079,7 @@ OscHex.prototype.pitchbend = function (value) {
       [
         { type: "i", value: this._nodeIds[i] },
         { type: "s", value: "bend" },
-        { type: "f", value },
+        { type: "f", value: this._bend },
       ],
       OSC_LAYER_PORTS[i],
     );
@@ -1125,7 +1109,7 @@ OscHex.prototype.cc74 = function (value, value14 = null) {
   }
 };
 
-// Modwheel → broadcast /n_set expressionY to node 1 on all four servers
+// Modwheel → broadcast /n_set expressionY to node 1 on all layer servers
 OscHex.prototype.modwheel = function (value) {
   const mod = midiCcToScParam(value);
   this._modRef.value = mod;

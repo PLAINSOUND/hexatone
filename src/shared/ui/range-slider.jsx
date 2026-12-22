@@ -5,6 +5,7 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { deriveStickyCenterValue, resetFaderOnDoubleClick } from "./sticky-center.js";
+import { ladderInterpolate, ladderPosition } from "../input/control-curves.js";
 
 function clamp(value, min, max) {
   const numeric = Number(value);
@@ -51,6 +52,7 @@ export default function CustomRangeSlider({
   exponent = 1,
   logarithmic = false,
   knee,
+  ladder,
   fineDrag = false,
   coarseStep,
   onInputValue,
@@ -74,17 +76,22 @@ export default function CustomRangeSlider({
   const hasKnee = knee && knee.value > safeMin && knee.value < safeMax &&
     knee.position > 0 && knee.position < 1;
   const kneeExponent = Number.isFinite(knee?.exponent) && knee.exponent > 0 ? knee.exponent : 1;
+  // A ladder (the target's MIDI knob steps) sets both the travel and the
+  // values a drag or arrow key lands on; Shift still gives fineStep.
+  const hasLadder = Array.isArray(ladder) && ladder.length > 1 && ladder[0] === safeMin && ladder.at(-1) === safeMax;
+  const snapValue = (v, useFineStep) => hasLadder && !(useFineStep && safeFineStep > 0)
+    ? ladder.reduce((best, step) => Math.abs(step - v) < Math.abs(best - v) ? step : best)
+    : snapToStep(v, safeMin, useFineStep && safeFineStep > 0 ? safeFineStep : safeStep);
   const clampedValue = useMemo(
     () => clamp(Number.isFinite(defaultValue) && Number(value) === defaultValue
-      ? defaultValue : snapToStep(Number(value), safeMin, safeFineStep > 0 ? safeFineStep : safeStep), safeMin, safeMax),
-    [value, safeMin, safeMax, safeStep, safeFineStep, defaultValue],
+      ? defaultValue : hasLadder ? Number(value) : snapToStep(Number(value), safeMin, safeFineStep > 0 ? safeFineStep : safeStep), safeMin, safeMax),
+    [value, safeMin, safeMax, safeStep, safeFineStep, defaultValue, hasLadder],
   );
 
   const commitNumericValue = (nextValue, commit = false, useFineStep = false) => {
-    const activeStep = useFineStep && safeFineStep > 0 ? safeFineStep : safeStep;
     const snappedValue = Number.isFinite(defaultValue) && nextValue === defaultValue
       ? clamp(defaultValue, safeMin, safeMax)
-      : clamp(snapToStep(Number(nextValue), safeMin, activeStep), safeMin, safeMax);
+      : clamp(snapValue(Number(nextValue), useFineStep), safeMin, safeMax);
     lastValue.current = snappedValue;
     onInputValue?.(snappedValue);
     if (commit) onCommitValue?.(snappedValue);
@@ -93,6 +100,7 @@ export default function CustomRangeSlider({
 
   const positionFor = v => logarithmic
     ? Math.log(v / safeMin) / Math.log(safeMax / safeMin)
+    : hasLadder ? ladderPosition(ladder, v)
     : hasKnee
     ? v <= knee.value
       ? (v - safeMin) / (knee.value - safeMin) * knee.position
@@ -135,6 +143,7 @@ export default function CustomRangeSlider({
   const valueAtPosition = (ratio, shiftKey, precise = false) => {
     const raw = logarithmic
       ? safeMin * (safeMax / safeMin) ** ratio
+      : hasLadder ? ladderInterpolate(ladder, ratio)
       : hasKnee
       ? ratio <= knee.position
         ? safeMin + ratio / knee.position * (knee.value - safeMin)
@@ -237,7 +246,10 @@ export default function CustomRangeSlider({
     const keyStep = useFineStep
       ? safeFineStep
       : typeof safeStep === "function" ? safeStep(clampedValue + direction * 1e-6) : safeStep;
-    if (event.key === "ArrowLeft" || event.key === "ArrowDown") nextValue -= keyStep || 1;
+    if (hasLadder && !useFineStep && event.key.startsWith("Arrow")) {
+      const index = Math.round(ladderPosition(ladder, clampedValue) * (ladder.length - 1));
+      nextValue = ladder[clamp(index + direction, 0, ladder.length - 1)];
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") nextValue -= keyStep || 1;
     else if (event.key === "ArrowRight" || event.key === "ArrowUp") nextValue += keyStep || 1;
     else if (event.key === "Home") nextValue = bipolar ? 0 : safeMin;
     else if (event.key === "End") nextValue = bipolar && clampedValue < 0 ? safeMin : safeMax;
@@ -308,6 +320,7 @@ CustomRangeSlider.propTypes = {
   logarithmic: PropTypes.bool,
   fineDrag: PropTypes.bool,
   coarseStep: PropTypes.number,
+  ladder: PropTypes.arrayOf(PropTypes.number),
   knee: PropTypes.shape({ value: PropTypes.number.isRequired, position: PropTypes.number.isRequired, exponent: PropTypes.number }),
   onInputValue: PropTypes.func,
   onCommitValue: PropTypes.func,

@@ -536,10 +536,19 @@ label.dsf-pressure-off {
   pointer-events: none;
 }
 
+/* Keep button and label text at the same scale when a phone rotates. */
+@media (max-width: 600px) and (orientation: portrait),
+  (max-height: 500px) and (orientation: landscape) {
+  #main-bottom-controls {
+    font-size: 0.8em;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+}
+
 /* Portrait includes PANIC in the row under the volume bar. */
 @media (max-width: 600px) and (orientation: portrait) {
   #main-bottom-controls {
-    font-size: 0.8em;
     grid-template-columns: repeat(4, max-content);
     gap: 0.5em 0.6em;
   }

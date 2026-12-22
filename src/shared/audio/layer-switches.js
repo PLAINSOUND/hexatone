@@ -1,4 +1,6 @@
-export const layerSwitches = ["pluck", "buzz", "formant", "saw"].map(name => "osc_enabled_" + name);
+import { SC_LAYERS } from "./supercollider-layers.js";
+
+export const layerSwitches = SC_LAYERS.map(layer => layer.enabledKey);
 
 // Performance switches silence the output while keeping the sound's fader values intact.
 export function createLayerSwitches() {

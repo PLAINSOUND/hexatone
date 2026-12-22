@@ -1,3 +1,5 @@
+import { SC_LAYERS } from "../audio/supercollider-layers.js";
+
 import { DEFAULT_HEX_SIZE } from "../keyboard/hex-size.js";
 import { TIMING_OFFSET_LIMITS } from "../audio/engine-timing.js";
 import { DEFAULT_BRIDGE_URL } from "../audio/osc/bridge-auth.js";
@@ -522,10 +524,7 @@ export const SETTINGS_REGISTRY = [
   // in-session rebuild) and localStorage (so values survive page reload and
   // are read back via CROSS_CONTROLLER_ENTRIES in settings/session-defaults.js).
   // tier: 'local', perController: false — plain key, cross-controller.
-  { key: "osc_volume_pluck", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
-  { key: "osc_volume_buzz", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
-  { key: "osc_volume_formant", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
-  { key: "osc_volume_saw", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
+  ...SC_LAYERS.map(layer => ({ key: layer.volumeKey, tier: "local", type: "float", default: layer.defaultVolume, perController: false, soundEngine: "supercollider" })),
   { key: "osc_brightness", tier: "local", type: "float", default: 0.2, perController: false, soundEngine: "supercollider" },
   { key: "osc_releaseEnvelope", tier: "local", type: "float", default: 0.5, perController: false, soundEngine: "supercollider" },
   {

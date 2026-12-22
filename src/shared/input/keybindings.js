@@ -5,7 +5,7 @@ import { masterVolume, masterMute, masterFloor, migrateMasterDb } from "../audio
 import { midiSettingBindings } from "./midi-setting-bindings.js";
 import { transportButtons } from "./workspace-bindings.js";
 import { exquisPanelButtons } from "./exquis-control-bindings.js";
-import { createBindingRouter, isRelease, sourceId } from "./keybinding-router.js";
+import { ccValueFor, createBindingRouter, isRelease, sourceId } from "./keybinding-router.js";
 import { isSoundParameter } from "../audio/sound-session.js";
 import { BINDINGS_FILE, fileTypeTag } from "../persistence/file-types.js";
 import { isReservedName, uniqueLibraryName } from "../persistence/library-io.js";
@@ -289,6 +289,16 @@ export function createKeybindings(storage, apply, read) {
     get presets() { return presets; }, get selected() { return selected; },
     get builtin() { return builtin; }, get metadata() { return metadata; },
     get keyboardPlays() { return keyboardPlays; }, setKeyboardPlays,
+    // The parameter value a binding controls.
+    targetValue: binding => read(binding.target.id),
+    // The CC position (0-127) a knob bound to this linear or reverse binding
+    // should show for a parameter value (by default the current one), or
+    // null. The knob's current position is kept while it still maps to it.
+    knobPosition(binding, current = null, value = read(binding.target.id)) {
+      if (binding.source.type !== "CC" || !["linear", "reverse"].includes(binding.mode)) return null;
+      return Number.isFinite(value) ? ccValueFor(binding, value, current) : null;
+    },
+    syncPosition(source, cc) { router.syncPosition({ ...source, port: sourcePort(source) }, cc / 127); },
     setXlPorts(inputs) {
       if (["xl3-midi", "xl3-daw"].every(id => inputs[id]?.id === xlInputs[id]?.id)) return;
       xlInputs = inputs;

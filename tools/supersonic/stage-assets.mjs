@@ -1,6 +1,7 @@
 /** Stage checksum-verified, committed engine assets for dev and production.
  * Native compilation is only needed when maintainers update the vendor bundle.
  */
+import { SC_SYNTH_DEFS } from "../../src/shared/audio/supercollider-layers.js";
 import { copyFile, mkdir, access, readFile, readdir, rm, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 const root = new URL("../../", import.meta.url);
@@ -27,7 +28,7 @@ const assets = [
   ["vendor/supersonic/manifest.json", "manifest.json"],
   ["vendor/supersonic/README.md", "README.md"],
 ];
-for (const name of ["pluck", "string", "formant", "tone"]) {
+for (const name of SC_SYNTH_DEFS) {
   assets.push([`vendor/supersonic/synthdefs/hexlab_${name}.scsyndef`, `synthdefs/hexlab_${name}.scsyndef`]);
 }
 assets.push(["node_modules/supersonic-scsynth/COPYING", "CLIENT-COPYING"]);

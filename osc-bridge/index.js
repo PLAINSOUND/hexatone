@@ -33,7 +33,8 @@ const { performance } = require("node:perf_hooks");
 const { decodeOscMessage, createBridgeTrafficCounters } = require("./diagnostics.js");
 
 function createOscBridge({ port = 8089, token = process.env.HEXATONE_OSC_TOKEN || randomBytes(32).toString('hex'),
-  allowedPorts = [57100, 57101, 57102, 57103, 57104, 57110, Number(process.env.SC_LANG_PORT || 57120)],
+  // 57101-57105: the SuperCollider layer servers (src/shared/audio/supercollider-layers.js).
+  allowedPorts = [57100, 57101, 57102, 57103, 57104, 57105, 57110, Number(process.env.SC_LANG_PORT || 57120)],
   allowedOrigins = DEFAULT_ORIGINS, tls } = {}) {
 if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error('Bridge token must be 32–128 URL-safe characters');
 const WS_PORT = port;

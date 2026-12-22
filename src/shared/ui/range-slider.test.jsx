@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import CustomRangeSlider from "./range-slider.jsx";
 import { dsfEnvelopeStep } from "../audio/dsf/controls.js";
+import { ladderFor } from "../input/control-curves.js";
 
 trackFocusOrigin();
 afterEach(cleanup);
@@ -259,4 +260,25 @@ it("continues from a grabbed sticky thumb and keeps the last value on capture lo
   pointer(slider, "pointerup", 0);
   expect(commit).toHaveBeenCalledTimes(1);
   expect(commit.mock.lastCall[0]).toBeCloseTo(26);
+});
+
+it("follows a target's knob ladder: the same travel, round values and arrow steps", () => {
+  const input = vi.fn();
+  const ladder = ladderFor("sample_release_ms", 0, 4000);
+  render(<CustomRangeSlider min={0} max={4000} step={1} fineStep={1} ladder={ladder}
+    value={140} onInputValue={input} />);
+  const slider = screen.getByRole("slider");
+  slider.getBoundingClientRect = () => ({ left: 0, width: 127 });
+  // Pixel n is knob step n: 61 → 140 ms, 77 → 300 ms; between steps a drag lands on the nearest one.
+  pointer(slider, "pointerdown", 61);
+  expect(input).toHaveBeenLastCalledWith(140);
+  for (const [x, expected] of [[77, 300], [77.3, 300], [93, 700], [123, 3000]]) {
+    pointer(slider, "pointermove", x);
+    expect(input).toHaveBeenLastCalledWith(expected);
+  }
+  pointer(slider, "pointerup", 123);
+  fireEvent.keyDown(slider, { key: "ArrowRight" });
+  expect(input).toHaveBeenLastCalledWith(150);
+  fireEvent.keyDown(slider, { key: "ArrowRight", shiftKey: true });
+  expect(input).toHaveBeenLastCalledWith(141);
 });

@@ -54,9 +54,10 @@ and manifest together.
 `tools/supersonic/compile.scd` reads the canonical source, assigns a fixed language
 random seed, prefixes definition names with `hexlab_`, and writes binaries into
 `tools/supersonic/generated/` instead of adding definitions to a running server.
-The integrated engine loads `hexlab_pluck`, `hexlab_string`, `hexlab_formant` and
-`hexlab_tone`; `formant_array` is also compiled but is not packaged as an integrated
-layer.
+The integrated engine loads `hexlab_pluck`, `hexlab_string`, `hexlab_formant`,
+`hexlab_tone` and `hexlab_reed` (the layers listed in
+`src/shared/audio/supercollider-layers.js`); `formant_array` is also compiled but is
+not packaged as an integrated layer.
 
 The compiler also modifies the formant one-shot envelope to free its node when
 the envelope finishes if recurring mode is off. Consequently, evaluating the

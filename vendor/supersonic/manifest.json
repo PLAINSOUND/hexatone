@@ -47,7 +47,7 @@
     "core/wasm/clockwork_gamepad_bg.wasm": "db833b199f8874780b65008a0c9876f6ef71f9f9fa05ece83e9d2a1bccf5330b",
     "core/wasm/clockwork_midi_bg.wasm": "bd83b1167a3420a32f854dcf0b804138a512ffce90509270c7299035a5675188",
     "core/workers/clockwork_audio_worklet.js": "a00d17b2ee9c97e2f46465ae3440f09646d665c87c284d28106bf91c09bf2304",
-    "sources/LumatoneSynths.scd": "0a7571f9ed69b888698fda77f03d6c7173beaabed5e4f0688bf5d877a6e5bb32",
+    "sources/LumatoneSynths.scd": "6ce1a0183b311b8ba10f3bc52eebc9b3528b3278f1a20f1c1c99091581362e84",
     "sources/TOOLCHAIN.md": "f8429c22f417bcfe54f7d00d2c24bc2a40ea83655e5b05d5155d3bdcdba03a28",
     "sources/build-dfm1-106.sh": "4cbe67af745c7283ffae33e88f7c2eb6186871142f51c21f8189ad44390be2d2",
     "sources/clockwork.tar.gz": "1c6acb0126a85124f51e5d46f2b5eb327a5a8e2af47652015477acfb89cf6af3",
@@ -56,9 +56,10 @@
     "sources/dfm1-registration-105.patch": "c8a5195eff253309af36065aae7925637fd95eb8b6f0234eb065200ccccd1102",
     "sources/sc3-plugins.tar.gz": "cee6043bc8da7cb3e008c90ecf3a6a0a54633401f2cf7f15cfa283afcfd6abf7",
     "sources/supersonic.tar.gz": "b9ce40940798b9a0ae477aac7aa3679a7ffa1ff0ea2e994fcceccba902ad88f2",
-    "synthdefs/hexlab_formant.scsyndef": "e65f94002a647d52ccc18ac96aac56016bdbaac01e10759a5b261d322dd4dda8",
-    "synthdefs/hexlab_pluck.scsyndef": "194bd746132f757701b5cc487167c34d01b530e6c0aa31dac5585a08c094db19",
-    "synthdefs/hexlab_string.scsyndef": "283ca5ea65485c9aa74cdf0636f53381311daf9c05e7b87d7bece7c0eb99eb93",
-    "synthdefs/hexlab_tone.scsyndef": "4d1cf0140eef13b82eeabb3b6f3161e6117c8fb51f9fe8a293e5b1c2b89a5155"
+    "synthdefs/hexlab_formant.scsyndef": "934169bb8cbc735a473bd98035449606323c3661f52df7e571765cd57332755d",
+    "synthdefs/hexlab_pluck.scsyndef": "152d18154c2ac23b20e5c70e6c2f75056c34cb1101812c15769334c7f041b1cf",
+    "synthdefs/hexlab_reed.scsyndef": "3da16307c23dbe24a7198498ab94a4622582cdda501c708e3438c8928ac36447",
+    "synthdefs/hexlab_string.scsyndef": "fe8bd0c450123e48fa1615f0183c4353c9ba926d90950c2b803f4741cf8e3ea4",
+    "synthdefs/hexlab_tone.scsyndef": "7d78fe20c43070252a4b6fa9cd19d8c9893526e898d77da4c732e267cbaf3f57"
   }
 }

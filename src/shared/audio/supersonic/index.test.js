@@ -286,7 +286,7 @@ describe("recoverable SuperSonic engine", () => {
     await restoring;
     expect(engines[0].destroy).toHaveBeenCalledOnce();
     expect(contexts[0].close).toHaveBeenCalledOnce();
-    expect(engines[1].loadSynthDef).toHaveBeenCalledTimes(4);
+    expect(engines[1].loadSynthDef).toHaveBeenCalledTimes(5);
     synth.applyZoneModwheel(127);
     expect(engines[1].send).toHaveBeenCalledWith("/n_set", 9100, "expressionY", 1);
     synth.shutdown({ panic: true });

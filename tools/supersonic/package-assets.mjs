@@ -1,4 +1,5 @@
 /** Maintainer-only: package tested binaries and pinned corresponding sources. */
+import { SC_SYNTH_DEFS } from "../../src/shared/audio/supercollider-layers.js";
 import { cp, mkdir, readdir, readFile, writeFile, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -32,7 +33,7 @@ await cp(new URL("tools/supersonic/generated/dfm1-core-106/", root), new URL("co
 // Upstream ignores these build outputs locally; Hexatone distributes them.
 await writeFile(new URL("core/.gitignore", dest), "# Runtime WASM and worker assets are intentionally vendored for GitHub Pages.\n");
 await mkdir(new URL("synthdefs/", dest), { recursive: true });
-for (const name of ["pluck", "string", "formant", "tone"]) {
+for (const name of SC_SYNTH_DEFS) {
   await cp(new URL(`tools/supersonic/generated/hexlab_${name}.scsyndef`, root), new URL(`synthdefs/hexlab_${name}.scsyndef`, dest));
 }
 for (const [directory, revision, name] of [

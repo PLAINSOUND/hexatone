@@ -249,6 +249,17 @@ const findInstrument = (fileName) => {
   return null;
 };
 
+// Each instrument has samples nominally at 110, 220, 440 and 880 Hz. An
+// instrument's tuning lists each sample's measured deviation in cents
+// (tools/samples/measure_sample_tuning.py), so playback corrects it.
+export const SAMPLE_NOMINAL_HZ = Object.freeze([110, 220, 440, 880]);
+export function sampleLayoutFor(instrument) {
+  return {
+    loopPoints: instrument.loopPoints || [0, 0, 0, 0, 0, 0, 0, 0],
+    frequencies: SAMPLE_NOMINAL_HZ.map((hz, i) => hz * 2 ** ((instrument.tuning?.[i] ?? 0) / 1200)),
+  };
+}
+
 const fetchRawSampleBuffers = async (fileName) => {
   const cached = rawSampleBufferCache.get(fileName);
   if (cached) return cached;
@@ -316,7 +327,7 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
           };
         })()
         : null;
-    const sampleLoopPoints = instrument.loopPoints || [0, 0, 0, 0, 0, 0, 0, 0];
+    const sampleLayout = sampleLayoutFor(instrument);
 
     let decodedBuffers = null;
     let masterGain = null;
@@ -585,7 +596,7 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
           sampleAttack,
           sampleRelease,
           sampleLoop,
-          sampleLoopPoints,
+          sampleLayout,
           velocity_response,
           velocity_floor,
           velocity_exp,
@@ -681,7 +692,7 @@ function ActiveHex(
   sampleAttack,
   sampleRelease,
   sampleLoop,
-  sampleLoopPoints,
+  sampleLayout,
   velocity_response,
   velocity_floor,
   velocity_exp,
@@ -707,7 +718,8 @@ function ActiveHex(
   this.sampleAttack = sampleAttack;
   this.sampleRelease = sampleRelease;
   this.sampleLoop = sampleLoop;
-  this.sampleLoopPoints = sampleLoopPoints;
+  this.sampleLoopPoints = sampleLayout.loopPoints;
+  this.sampleFrequencies = sampleLayout.frequencies;
   this.velocity_response = velocity_response;
   this.velocity_floor = velocity_floor;
   this.velocity_exp = velocity_exp;
@@ -773,23 +785,9 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
 
   const source = this.audioContext.createBufferSource();
 
-  // Choose the sample closest to the target frequency
-  let sampleFreq = 110;
-  let sampleNumber = 0;
-  if (sourceSelectionFreq > 155) {
-    if (sourceSelectionFreq > 311) {
-      if (sourceSelectionFreq > 622) {
-        sampleFreq = 880;
-        sampleNumber = 3;
-      } else {
-        sampleFreq = 440;
-        sampleNumber = 2;
-      }
-    } else {
-      sampleFreq = 220;
-      sampleNumber = 1;
-    }
-  }
+  // Choose the sample closest to the target frequency (boundaries at the
+  // geometric means of the nominal pitches).
+  const sampleNumber = sourceSelectionFreq > 622 ? 3 : sourceSelectionFreq > 311 ? 2 : sourceSelectionFreq > 155 ? 1 : 0;
 
   if (!this.sampleBuffer[sampleNumber]) return;
 
@@ -802,8 +800,9 @@ ActiveHex.prototype.noteOn = function (timestamp, patchAttack) {
       ? this.sampleLoopPoints[sampleNumber * 2 + 1]
       : 0;
 
-  source.playbackRate.value = freq / sampleFreq;
-  this.sampleFreq = sampleFreq; // stored so retune() can ramp playbackRate
+  // The sample's measured pitch, not its nominal one, sets the playback rate.
+  this.sampleFreq = this.sampleFrequencies[sampleNumber]; // stored so retune() can ramp playbackRate
+  source.playbackRate.value = freq / this.sampleFreq;
 
   // Keep the note envelope separate from expression gain. MIDI aftertouch can
   // arrive throughout the attack; sharing one AudioParam would replace the

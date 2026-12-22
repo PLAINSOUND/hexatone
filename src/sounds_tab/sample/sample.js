@@ -11,6 +11,7 @@ import {
 } from "../../shared/audio/sample/envelope.js";
 import { useWorkingSoundSettings } from "../../shared/audio/use-sound-session.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
+import { ladderFor } from "../../shared/input/control-curves.js";
 import MixerFader from "../mixer-fader.jsx";
 import PropTypes from "prop-types";
 
@@ -27,7 +28,7 @@ const Sample = (props) => {
       {label}<span class="sidebar-input settings-form__range-row">
         <CustomRangeSlider bindingTarget={key} bindingLabel={`Internal Sound ${label}`}
           ariaLabel={`Internal Sound ${label}`} ariaValueText={`${Math.round(value)} ms`}
-          min={min} max={max} step={step} knee={{ value: 100, position: 0.4, exponent: 2 }}
+          min={min} max={max} step={step} ladder={ladderFor(key, min, max)}
           fineDrag fineStep={fineStep} value={value}
           onInputValue={next => props.soundSession
             ? props.soundSession.setParameter(key, next)

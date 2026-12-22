@@ -1,3 +1,5 @@
+import { SC_LAYERS } from "./supercollider-layers.js";
+
 import { createLayerSwitches } from "./layer-switches.js";
 /**
  * src/hooks/use-synth-wiring.js
@@ -142,15 +144,8 @@ const snapshotWebMidiPorts = () => {
 };
 
 export const deriveOscVolumes = (settings) => {
-  if (Array.isArray(settings.osc_volumes) && settings.osc_volumes.length === 4) {
-    return settings.osc_volumes;
-  }
-  return [
-    localFloat(REGISTRY_BY_KEY.osc_volume_pluck.key, settings.osc_volume_pluck ?? 0.5),
-    localFloat(REGISTRY_BY_KEY.osc_volume_buzz.key, settings.osc_volume_buzz ?? 0.5),
-    localFloat(REGISTRY_BY_KEY.osc_volume_formant.key, settings.osc_volume_formant ?? 0.5),
-    localFloat(REGISTRY_BY_KEY.osc_volume_saw.key, settings.osc_volume_saw ?? 0.5),
-  ];
+  return SC_LAYERS.map(layer =>
+    localFloat(REGISTRY_BY_KEY[layer.volumeKey].key, settings[layer.volumeKey] ?? layer.defaultVolume));
 };
 
 export const deriveOscReleaseEnvelope = (settings) =>
@@ -1669,11 +1664,8 @@ const useSynthWiring = (
     // Articulation changes must not reload defaults over imperative fader values.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- volume inputs only
   }, [
-    settings.osc_volumes,
-    settings.osc_volume_pluck,
-    settings.osc_volume_buzz,
-    settings.osc_volume_formant,
-    settings.osc_volume_saw,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one dependency per layer volume.
+    ...SC_LAYERS.map(layer => settings[layer.volumeKey]),
   ]);
 
   useEffect(() => {

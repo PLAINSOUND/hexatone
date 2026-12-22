@@ -1,6 +1,8 @@
 import { createLayerSwitches } from "../audio/layer-switches.js";
 import { expect, it, vi } from "vitest";
-import { openXlDaw, xlPorts } from "./launch-control-xl.js";
+import { readFileSync } from "node:fs";
+import { KNOB_QUIET_MS, launchControlPreset, launchControlStandaloneLayout, openXlDaw, xlPorts } from "./launch-control-xl.js";
+import { decodeCustomMode } from "./xl3-custom-mode.js";
 import { createKeybindings, midiBindingInput } from "../input/keybindings.js";
 
 const port = (id, name) => Object.assign(new EventTarget(), { id, name, send: vi.fn() });
@@ -19,7 +21,7 @@ it.each([false, true])("routes all eight faders and transport buttons only on th
     for (const value of [127, 0]) manager.input(midiBindingInput(input, [0xb0, cc, value]));
   expect(apply.mock.calls).toEqual([
     ["dsf_volume", 1], ["synth_volume", 1], ["fluidsynth_internal_volume", 127],
-    ...["pluck", "buzz", "formant", "saw"].map(name => ["osc_volume_" + name, 1]), ["master:volume", 12],
+    ...["pluck", "saw", "reed", "buzz", "formant"].map(name => ["osc_volume_" + name, 1]),
     ...["step-back", "step-forward", "marker-back", "marker-forward"].map(name => ["recall:transport:" + name, 1]),
     ...["timed-start", "stop-playback", "timed-play", "timed-end"].map(id => ["recall:transport:" + id, 1]),
     ...(daw ? ["recall:canvas:octave-up", "recall:canvas:octave-down", "recall:transport:snap-off", "recall:transport:snap-on",
@@ -40,9 +42,9 @@ it("enters DAW Control, follows playback state and releases the DAW port", () =>
   }
   for (let i = 0; i < 8; i++) {
     driver.setSwitchMask(1 << i);
-    expect(output.send).toHaveBeenLastCalledWith([0xb0, 37 + i, i === 7 ? 0 : 22]);
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 37 + i, 22]);
     driver.setSwitchMask(0);
-    expect(output.send).toHaveBeenLastCalledWith([0xb0, 37 + i, i === 7 ? 22 : 0]);
+    expect(output.send).toHaveBeenLastCalledWith([0xb0, 37 + i, 0]);
   }
   for (const [value, colour] of [[127, 45], [0, 47]]) {
     input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [0xb0, 45, value] }));
@@ -60,7 +62,7 @@ it("toggles standalone buttons 1–8 once per press, independently of fader leve
   manager.setXlPorts(xlPorts([input]));
   manager.selectPreset("HEXATONE", true);
   const targets = ["output_dsf", "output_sample", "output_fluidsynth",
-    "osc_enabled_pluck", "osc_enabled_buzz", "osc_enabled_formant", "osc_enabled_saw", "master:mute"];
+    "osc_enabled_pluck", "osc_enabled_saw", "osc_enabled_reed", "osc_enabled_buzz", "osc_enabled_formant"];
   targets.forEach((id, i) => {
     for (const value of [127, 127, 0, 127, 0]) manager.input(midiBindingInput(input, [0xb0, 37 + i, value]));
     expect(apply.mock.calls.slice(-2)).toEqual([[id, 1], [id, 0]]);
@@ -120,7 +122,27 @@ it("maps standalone encoder rows, reserves Width and adjusts one partial per fin
       expect(current).toBe(expected);
     }
   }
-  for (let cc = 29; cc <= 36; cc++) expect(send(cc, 64)).toBe(false);
+  for (const cc of [29, 31, 32, 33, 34, 35]) expect(send(cc, 64)).toBe(false);
+  // Round steps: attack by 1 ms to 48, then 2, 5, 10 and 25 ms; release by 1 ms
+  // to 30, then 2, 5, 10, 25, 50, 100 and 250 ms.
+  for (const [cc, id, ticks] of [
+    [22, "sample_attack_ms", [[0, 0], [1, 1], [2, 2], [48, 48], [49, 50], [64, 80], [78, 150], [103, 400], [104, 425], [127, 1000]]],
+    [30, "sample_release_ms", [[0, 0], [1, 1], [30, 30], [31, 32], [45, 60], [61, 140], [77, 300], [93, 700], [107, 1400], [123, 3000], [124, 3250], [127, 4000]]],
+  ]) {
+    for (const [tick, ms] of ticks) {
+      expect(send(cc, tick)).toBe(true);
+      expect(apply.mock.lastCall).toEqual([id, ms]);
+    }
+  }
+  // Release Time: 5 ms steps to 210 ms, then 10, 25, 50, 100 and 250 ms.
+  for (const [tick, expected] of [[0, 0.01], [1, 0.015], [40, 0.21], [41, 0.22], [64, 0.45], [90, 1.1], [112, 2.2], [125, 3.5], [126, 3.75], [127, 4]]) {
+    send(25, tick);
+    expect(apply.mock.lastCall[0]).toBe("osc_releaseTime");
+    expect(apply.mock.lastCall[1]).toBeCloseTo(expected, 9);
+  }
+  // Bottom knob 8 is Master Volume.
+  expect(send(36, 127)).toBe(true);
+  expect(apply.mock.lastCall).toEqual(["master:volume", 12]);
 });
 
 it("drives the speed encoder from dim violet to full intensity on the DAW port", () => {
@@ -213,16 +235,17 @@ it("shows the button assignment and restores the latest octave and track lights 
   }
 });
 
-it("reports the applied switch state for engines and the inverted master mute", () => {
+it("reports the applied switch state for engines and SuperCollider layers", () => {
   vi.useFakeTimers();
   const input = port("xl", "LCXL3 DAW"), output = port("out", "LCXL3 DAW");
   const driver = openXlDaw(input, output, false, true);
   try {
-    const ids = ["output_dsf", "output_sample", "master:mute", "osc_enabled_pluck"];
+    const ids = ["output_dsf", "output_sample", "output_fluidsynth", "osc_enabled_pluck", "osc_enabled_saw", "osc_enabled_reed"];
     driver.setBindings(ids.map((id, i) => ({ target: { id, label: id },
       source: { port: input.id, channel: 1, number: 37 + i, type: "CC" } })));
     for (const [cc, mask, name] of [[37, 1, "DSF Osc Unmuted"], [37, 0, "DSF Osc Muted"],
-      [38, 2, "Int Samples Unmuted"], [39, 130, "Master Muted"], [40, 138, "Pluck unmute"], [40, 130, "Pluck mute"]]) {
+      [38, 2, "Int Samples Unmuted"], [39, 6, "FluidSynth Unmuted"], [40, 14, "Pluck unmute"], [40, 6, "Pluck mute"],
+      [42, 38, "Reed unmute"], [42, 6, "Reed mute"]]) {
       input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [176, cc, 127] }));
       driver.setSwitchMask(mask);
       expect(output.send).toHaveBeenCalledWith([240, 0, 32, 41, 2, 21, 6, 54, 0,
@@ -337,4 +360,129 @@ it("re-enters DAW Control on recovery, unless the user chose another mode on the
   expect(output.send.mock.calls[0]).toEqual([[0x9f, 12, 127]]);
   focus.mockRestore();
   driver.close();
+});
+
+it("moves DAW encoders to their parameters' values so a turn continues from the UI value", () => {
+  localStorage.clear();
+  const values = new Map([["dsf_timbre", 0.5], ["transport:pitch", 0], ["master:volume", 0]]);
+  const apply = vi.fn((id, value) => values.set(id, value));
+  const manager = createKeybindings(localStorage, apply, id => values.get(id) ?? 0);
+  const remote = port("daw", "Launch Control XL 3 DAW Out");
+  manager.setXlPorts(xlPorts([remote]));
+  manager.selectPreset("HEXATONE_DAW", true);
+  const knob = number => manager.bindings.find(b => b.source.channel === 16 && b.source.number === number);
+  // 0-1 targets have a dead zone: CC 64 is the midpoint. Pitch 0 is CC 64; Master 0 dB lies inside its range.
+  expect(manager.knobPosition(knob(21))).toBe(64);
+  expect(manager.knobPosition(knob(28))).toBe(64);
+  const master = manager.knobPosition(knob(36));
+  expect(master).toBeGreaterThan(0);
+  expect(master).toBeLessThan(127);
+  // After the host moves the encoder, the next step continues from there.
+  values.set("dsf_timbre", 0.2);
+  const position = manager.knobPosition(knob(21));
+  manager.syncPosition(knob(21).source, position);
+  manager.input(midiBindingInput(remote, [0xbf, 21, position + 1]));
+  expect(values.get("dsf_timbre")).toBeCloseTo(0.208, 5);
+
+  // Master Volume lands on whole dB, so neighbouring positions can share a
+  // value. Turning slowly through every position, each one is kept.
+  for (let position = 0; position <= 127; position++) {
+    manager.input(midiBindingInput(remote, [0xbf, 36, position]));
+    expect(manager.knobPosition(knob(36), position)).toBe(position);
+  }
+
+  // In the dead zone below CC 4 the value stays 0: a knob turned into it is
+  // left where it is rather than sent back to CC 0.
+  values.set("dsf_timbre", 0);
+  expect(manager.knobPosition(knob(21))).toBe(0);
+  expect(manager.knobPosition(knob(21), 3)).toBe(3);
+  expect(manager.knobPosition(knob(21), 20)).toBe(0);
+
+});
+
+it("places DAW encoders once still, keeps changes made while turning pending and re-places them on activation", () => {
+  localStorage.clear();
+  const values = new Map([["dsf_timbre", 0.5]]);
+  const manager = createKeybindings(localStorage, (id, value) => values.set(id, value), id => values.get(id) ?? 0);
+  const input = port("in", "LCXL3 DAW"), output = port("out", "LCXL3 DAW");
+  manager.setXlPorts(xlPorts([input]));
+  manager.selectPreset("HEXATONE_DAW", true);
+  const driver = openXlDaw(input, output, false, false);
+  driver.setBindings(manager.bindings.filter(b => b.source.number === 21));
+  const place = now => driver.placeEncoders(manager.targetValue,
+    (binding, value, current) => manager.knobPosition(binding, current, value), now);
+  const turn = value => input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [0xbf, 21, value] }));
+  const sent = () => output.send.mock.calls.filter(([bytes]) => bytes[0] === 0xbf && bytes[1] === 21).map(([bytes]) => bytes[2]);
+
+  // Unknown position: placed at once. Unchanged: nothing more is sent.
+  expect(place(1e9).map(([, position]) => position)).toEqual([64]);
+  expect(place(1e9 + 100)).toEqual([]);
+  expect(sent()).toEqual([64]);
+
+  // A preset changes the value while the knob turns: held, then sent once it is still.
+  vi.spyOn(performance, "now").mockReturnValue(2e9);
+  turn(70);
+  values.set("dsf_timbre", 0.2);
+  expect(place(2e9 + 100)).toEqual([]);
+  expect(place(2e9 + KNOB_QUIET_MS + 1).map(([, position]) => position)).toEqual([28]);
+  expect(sent()).toEqual([64, 28]);
+
+  // The knob's own turn is not sent back.
+  turn(29);
+  values.set("dsf_timbre", 0.208);
+  expect(place(2e9 + 10 * KNOB_QUIET_MS)).toEqual([]);
+
+  // The knob moves but the value comes back to where it was: the knob is placed again.
+  turn(40);
+  values.set("dsf_timbre", 0.208);
+  expect(place(2e9 + 15 * KNOB_QUIET_MS).map(([, position]) => position)).toEqual([29]);
+
+  // Re-entering DAW Control places every encoder again.
+  driver.activate();
+  expect(place(2e9 + 20 * KNOB_QUIET_MS).map(([, position]) => position)).toEqual([29]);
+  vi.restoreAllMocks();
+  driver.close();
+});
+
+it("places an encoder bound to several parameters for its first binding only", () => {
+  localStorage.clear();
+  const values = new Map([["dsf_timbre", 0.2], ["osc_brightness", 0.5]]);
+  const manager = createKeybindings(localStorage, (id, value) => values.set(id, value), id => values.get(id) ?? 0);
+  const input = port("in", "LCXL3 DAW"), output = port("out", "LCXL3 DAW");
+  manager.setXlPorts(xlPorts([input]));
+  manager.selectPreset("HEXATONE_DAW", true);
+  const timbre = manager.bindings.find(b => b.source.number === 21);
+  const brightness = { ...manager.bindings.find(b => b.source.number === 24), source: timbre.source };
+  const driver = openXlDaw(input, output, false, false);
+  driver.setBindings([timbre, brightness]);
+  const place = now => driver.placeEncoders(manager.targetValue,
+    (binding, value, current) => manager.knobPosition(binding, current, value), now).map(([, position]) => position);
+  expect(place(1e9)).toEqual([28]);
+  for (let i = 1; i <= 4; i++) expect(place(1e9 + i * 100)).toEqual([]);
+  driver.close();
+
+  // The display shows the same binding the position follows.
+  const display = port("out", "LCXL3 DAW");
+  const labelled = openXlDaw(input, display, false, true);
+  labelled.setBindings([timbre, brightness]);
+  const text = display.send.mock.calls.map(([bytes]) => bytes)
+    .filter(bytes => bytes[0] === 0xf0 && bytes[6] === 6 && bytes[7] === 21 && bytes.length > 10)
+    .map(bytes => String.fromCharCode(...bytes.slice(9, -1)));
+  expect(text.at(-1)).toBe("DSF Timbre");
+  labelled.close();
+});
+
+it("ships the standalone layout built from the binding table", () => {
+  const shipped = new Uint8Array(readFileSync("public/controllers/launch-control-xl-3/HEXATONE.syx"));
+  // Run `yarn xl3:layout` after changing the layout.
+  expect(shipped).toEqual(launchControlStandaloneLayout());
+  const controls = new Map(decodeCustomMode(shipped).map(control => [control.cc, control]));
+  const preset = launchControlPreset(false);
+  for (const { source, target } of preset.bindings) {
+    if (source.number > 52) continue;
+    expect(controls.get(source.number)?.label).toMatch(new RegExp(`^CC${source.number} `));
+    if (source.number <= 36 && target.id) expect(controls.get(source.number).label.length).toBeGreaterThan(`CC${source.number} `.length);
+  }
+  expect(controls.get(12).label).toBe("CC12 Formant");
+  expect(controls.get(44).label).toBe("CC44 Formant mute");
 });

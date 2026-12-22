@@ -1,5 +1,6 @@
 import { masterVolume, masterFloor } from "../audio/master-output.js";
 import { dsfEnvelopeStep } from "../audio/dsf/controls.js";
+import { ladderFor, ladderValue, usesPartialCurve } from "./control-curves.js";
 
 export const sourceId = s => s.type === "Key" ? `key:${s.code}` : `midi:${s.port}:${s.channel ?? ""}:${s.type}:${s.number ?? ""}`;
 
@@ -15,7 +16,9 @@ const pressReleaseTypes = new Set(["Note", "Key"]);
 // counts as pressed from its midpoint.
 export const isRelease = (source, value) => pressReleaseTypes.has(source.type) ? !(value > 0) : value < 0.5;
 
-const centeredRatio = value => Math.max(0, Math.min(100, Math.round(value * 127) - 14)) / 100;
+// A 0-1 or 0-100 target reaches its minimum at CC 4, its midpoint at CC 64
+// and its maximum at CC 124, so the ends are easy to hit.
+const centeredRatio = value => Math.max(0, Math.min(120, Math.round(value * 127) - 4)) / 120;
 
 // A bipolar MIDI control has 64 increments below neutral and 63 above it.
 const bipolarRatio = value => {
@@ -29,13 +32,67 @@ const pitchRatio = value => {
 };
 const linearRatio = value => value;
 
-function mappedValue(ratio, low, high, partials) {
+function mappedValue(ratio, low, high, { partials, ladder }) {
+  if (ladder) return ladderValue(ladder, high >= low ? ratio : 1 - ratio);
   if (partials) {
     const tick = Math.round(ratio * 127);
     const count = tick < 32 ? tick + 1 : 32 * 2 ** (5 * (tick - 31) / 96);
     ratio = (count - 1) / 1023;
   }
   return low + (high - low) * ratio;
+}
+
+// How a binding reads its source: the scale from a normalized input value to
+// a 0-1 ratio, and the target's response curve. Live input and the knob
+// position search both use it, so they always agree.
+function bindingShape({ target, low, high, mode }, source) {
+  const cc = source.type === "CC";
+  const centered = cc && target.min === 0 && (target.max === 1 || target.max === 100);
+  const bipolar = cc && (target.id === "transport:pitch" || target.id === "transport:speed");
+  const pitch = bipolar && target.id === "transport:pitch";
+  const curved = cc && mode !== "toggle";
+  return {
+    centered, bipolar,
+    scale: pitch ? pitchRatio : bipolar ? bipolarRatio : centered ? centeredRatio : linearRatio,
+    partials: curved && usesPartialCurve(target.id),
+    ladder: curved ? ladderFor(target.id, low, high) : null,
+  };
+}
+
+// The value the router applies for a mapped value: a coarse CC move on Master
+// Volume lands on whole dB, and every value snaps to the target's step.
+function appliedValue({ target, low, high }, raw, coarseCC) {
+  if (coarseCC && target.id === masterVolume && raw > masterFloor)
+    raw = Math.max(Math.min(low, high), Math.min(Math.max(low, high), Math.round(raw)));
+  const step = target.step || dsfEnvelopeStep(raw);
+  const snapped = target.min + Math.round((raw - target.min) / step) * step;
+  return Math.max(target.min, Math.min(target.max, target.id === masterVolume ? Number(snapped.toFixed(1)) : snapped));
+}
+
+// The value a linear or reverse CC binding applies for a normalized CC value,
+// with the same curves and rounding the router applies to live input.
+function ccApplied(binding, value) {
+  const shape = bindingShape(binding, { type: "CC" });
+  const ratio = shape.scale(value);
+  return appliedValue(binding, mappedValue(binding.mode === "reverse" ? 1 - ratio : ratio, binding.low, binding.high, shape), true);
+}
+
+// The CC value (0-127) whose mapping lies closest to a parameter value: the
+// knob position a controller should show for it. Searching all 128 positions
+// inverts every curve (dead zones, bipolar and partials) exactly. A current
+// position that already maps to the value is kept: several positions share a
+// value in a dead zone, and moving the knob back would stop it turning there.
+export function ccValueFor(binding, value, current = null) {
+  let best = 0, bestError = Infinity;
+  for (let cc = 0; cc <= 127; cc++) {
+    const error = Math.abs(ccApplied(binding, cc / 127) - value);
+    if (error < bestError) { best = cc; bestError = error; }
+  }
+  if (Number.isInteger(current) && current >= 0 && current <= 127) {
+    const tolerance = Math.max((binding.target.step || 0) / 2, 1e-9);
+    if (Math.abs(ccApplied(binding, current / 127) - value) <= bestError + tolerance) return current;
+  }
+  return best;
 }
 
 export function createBindingRouter(apply, read) {
@@ -107,6 +164,9 @@ export function createBindingRouter(apply, read) {
     releasePort(port) { releaseWhere(id => id.startsWith(`midi:${port}:`)); },
     releaseKeys() { releaseWhere(id => id.startsWith("key:")); },
     releaseAll() { releaseWhere(() => true); },
+    // A controller was moved to this position by the host (endless encoders):
+    // the next input continues from it rather than from the last one received.
+    syncPosition(source, value) { positions.set(sourceId(source), value); },
     input(source, value) {
       const id = sourceId(source);
       const matches = routes.get(id);
@@ -123,10 +183,8 @@ export function createBindingRouter(apply, read) {
       if (source.type === "CC") positions.set(id, value);
       for (const binding of matches) {
         const { target, low, high, mode } = binding;
-        const centered = source.type === "CC" && target.min === 0 && (target.max === 1 || target.max === 100);
-        const bipolar = source.type === "CC" && (target.id === "transport:pitch" || target.id === "transport:speed");
-        const pitch = bipolar && target.id === "transport:pitch";
-        const scale = pitch ? pitchRatio : bipolar ? bipolarRatio : centered ? centeredRatio : linearRatio;
+        const shape = bindingShape(binding, source);
+        const { centered, bipolar, scale, partials } = shape;
         let ratio = scale(value);
         if (mode === "reverse") ratio = 1 - ratio;
         if (mode === "toggle" || mode === "recall") {
@@ -139,15 +197,14 @@ export function createBindingRouter(apply, read) {
           const current = read(target.id);
           ratio = Math.abs(current - high) < Math.abs(current - low) ? 0 : 1;
         }
-        const partials = binding.curve === "partials" && target.id === "dsf_partials" && source.type === "CC" && mode !== "toggle";
-        let raw = mappedValue(ratio, low, high, partials);
+        let raw = mappedValue(ratio, low, high, shape);
         const linearCC = source.type === "CC" && (mode === "linear" || mode === "reverse");
         const fineEntry = linearCC ? currentFine(binding, target) : null;
         if (linearCC) {
           const span = (high - low) * (mode === "reverse" ? -1 : 1);
           if (fine) {
             const start = fineEntry?.raw ?? read(target.id);
-            const delta = (value - (previous ?? value)) * (centered ? 1.27 : 1);
+            const delta = (value - (previous ?? value)) * (centered ? 127 / 120 : 1);
             const ticks = Math.round(delta * 127) * Math.sign(span);
             let adjustment = delta * span / 10;
             if (bipolar) adjustment = ticks * target.step;
@@ -158,7 +215,7 @@ export function createBindingRouter(apply, read) {
             handoffs.delete(binding);
           } else {
             const before = scale(previous ?? value);
-            const previousRaw = mappedValue(mode === "reverse" ? 1 - before : before, low, high, partials);
+            const previousRaw = mappedValue(mode === "reverse" ? 1 - before : before, low, high, shape);
             const tolerance = (target.step || 0) / 2 + 1e-10;
             const pickup = usesSoftPickup(binding);
             const held = bipolar ? read(target.id) : fineEntry?.raw;
@@ -202,11 +259,7 @@ export function createBindingRouter(apply, read) {
           }
           if (!fine) fineValues.delete(binding);
         }
-        if (!fine && source.type === "CC" && target.id === masterVolume && raw > masterFloor)
-          raw = Math.max(Math.min(low, high), Math.min(Math.max(low, high), Math.round(raw)));
-        const step = target.step || dsfEnvelopeStep(raw);
-        const snapped = target.min + Math.round((raw - target.min) / step) * step;
-        const applied = Math.max(target.min, Math.min(target.max, target.id === masterVolume ? Number(snapped.toFixed(1)) : snapped));
+        const applied = appliedValue(binding, raw, !fine && source.type === "CC");
         apply(target.id, applied);
         const entry = fineValues.get(binding);
         if (entry) entry.applied = applied;

@@ -3,10 +3,10 @@
 // existing scsynth processes; do not run alongside unrelated server sessions.
 // The browser OSC backend reaches layer servers through osc-bridge/index.js.
 
-( // Run this first to set up and start five servers
+( // Run this first to set up and start six servers (dispatcher + five layers)
 // ~to_headphones and ~to_speakers assume you are running an aggregate device (macOS) with a 2 channel audio loopback device (Blackhole) on the first 2 channels, followed by Headphones on 3-4 and Built-In on 5-6; otherwise set the audio channels for headphones and speakers accordingly
 
-var id = 57100, count = 0, cleanup, fiveservers = true;
+var id = 57100, count = 0, cleanup, sixservers = true;
 Window.closeAll;
 "pkill -f scsynth".unixCmd;
 Server.all.do { |srv| srv.remove };
@@ -14,19 +14,19 @@ Server.all.clear;
 
 Routine({
 
-	if (fiveservers) {
-		~servers = 5.collect { |i|
+	if (sixservers) {
+		~servers = 6.collect { |i|
 			Server.new("server"++i, NetAddr("localhost", id+i), Server.local.options)
 		};
 	} {
-		~servers = [s,s,s,s,s];
+		~servers = [s,s,s,s,s,s];
 	};
 
 	~servers.do { |srv|
 		srv.boot;
 	};
 
-	5.do { |i| ~servers[i].makeWindow };
+	6.do { |i| ~servers[i].makeWindow };
 }).play(AppClock);
 
 ~to_headphones = { Out.ar(4, SoundIn.ar([0,1])) }; // route to headphones

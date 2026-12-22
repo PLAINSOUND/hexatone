@@ -12,7 +12,7 @@ HEXATONE is a microtonal workspace based on a two-dimensional hexagonal pitch la
 
 - customisable keyboard layouts and tunings
 - play with touch, mouse, computer keyboard, and MIDI
-- polyphonic built-in sounds with tuning and expression: DSF synthesis, samples, a SoundFont player, and four SuperCollider/SuperSonic layers
+- polyphonic built-in sounds with tuning and expression: DSF synthesis, samples, a SoundFont player, and five SuperCollider/SuperSonic layers
 - a scale table for editing tunings: use any degree as the reference note, tune any pitch to any frequency, and use scales of any size across the full frequency range
 - JI tools: rationalisation of cents-based intervals, modulation to any scale degree, automatic HEJI notation, and key colours derived from each ratio’s prime exponents
 - MIDI input from standard keyboards, MPE devices, and multichannel controllers such as Haken Continuum, Exquis, LinnStrument, and Lumatone; known controller geometries are matched to the on-screen layout and get specialised controls
@@ -545,9 +545,9 @@ Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth`, le
 
 ### Built-in scsynth
 
-Enable `Use SuperCollider Sounds` and select SuperSonic 0.106 under `scsynth Server` to run the Pluck, Buzz, Formant, and Saw layers in the browser, with the DFM1 filter. Each layer has its own level; 0 turns it off. `Brightness` also responds to the assigned wheel or pedal.
+Enable `Use SuperCollider Sounds` and select SuperSonic 0.106 under `scsynth Server` to run the Pluck, Saw, Reed, Buzz, and Formant layers in the browser, with the DFM1 filter. Each layer has its own level; 0 turns it off. Reed starts at 0. `Brightness` also responds to the assigned wheel or pedal.
 
-The fieldset toggle reveals `Release Envelope`, `Release Time`, and `Apply release envelope to Rastered Glissando only`, which shorten or blend the release of Pluck, Buzz, and Formant. Turn off the raster-only option to apply them to ordinarily played notes. `Retrigger Buzz + Formant while held` repeats the swells of held notes.
+The fieldset toggle reveals `Release Envelope`, `Release Time`, and `Apply release envelope to Rastered Glissando only`, which shorten or blend the release of Pluck, Reed, Buzz, and Formant. Turn off the raster-only option to apply them to ordinarily played notes. `Retrigger Buzz + Formant while held` repeats the swells of held notes.
 
 ### OSC
 
@@ -557,7 +557,7 @@ For an external SuperCollider server, select `Local via OSC Bridge` under `scsyn
 yarn osc-bridge
 ```
 
-The default `Bridge URL` is `wss://127.0.0.1:8090` and needs a [trusted local certificate](./DEVELOPER_QUICKSTART.md). Paste the token printed by the bridge into `Bridge pairing token`, then leave the field to connect. The token lasts for the tab session; restarting the bridge creates a new one. To run Hexatone locally as well, use `yarn start` in another terminal; `yarn build-bridge` builds a standalone bridge app.
+The default `Bridge URL` is `wss://127.0.0.1:8090` and needs a [trusted local certificate](./DEVELOPER_QUICKSTART.md). Paste the token printed by the bridge into `Bridge pairing token`, then leave the field to connect. The token lasts for the tab session; restarting the bridge creates a new one. To run Hexatone locally as well, use `yarn start` in another terminal; `yarn build-bridge` builds a standalone bridge app. The SuperCollider patch runs one server per layer on ports 57101–57105; a bridge built before Reed was added must be rebuilt, and a running patch restarted, for Reed to sound.
 
 See the [Developer Quickstart](./DEVELOPER_QUICKSTART.md) for local setup, and [the supplied SynthDefs](./Synths/SuperCollider-OSC/LumatoneSynths.scd) for the SuperCollider controls.
 
@@ -725,7 +725,7 @@ Listening takes a new press or movement, never the end of one already held: a no
 
 On a touchscreen, hold the fader knob and slide your finger above or below the track. The farther away you move, the finer the horizontal adjustment. The multiplier shows the current speed. Move back towards the track to speed up, or lift to keep the value.
 
-Click a fader to focus it; use the arrow keys to adjust it and *Esc* to release it. A bound fader has a green knob; a bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold *Ctrl* (*Control* on a Mac) while moving for fine adjustment; with `Soft pickup` on, the controller takes over again when it crosses the adjusted value after you release *Ctrl*. *Shift* does not affect MIDI controls, so latching notes never changes a controller’s response; it still gives fine steps when dragging a fader with the mouse. On a full 0–1 or 0–100 range, CC 14 reaches the minimum, CC 64 the midpoint, and CC 114 the maximum.
+Click a fader to focus it; use the arrow keys to adjust it and *Esc* to release it. A bound fader has a green knob; a bound checkbox has a green outline when off and a green fill when on. Bindings work with the sidebar closed. For linear and reverse MIDI CC bindings, hold *Ctrl* (*Control* on a Mac) while moving for fine adjustment; with `Soft pickup` on, the controller takes over again when it crosses the adjusted value after you release *Ctrl*. *Shift* does not affect MIDI controls, so latching notes never changes a controller’s response; it still gives fine steps when dragging a fader with the mouse. On a full 0–1 or 0–100 range, CC 4 reaches the minimum, CC 64 the midpoint, and CC 124 the maximum.
 
 In SOUNDS, bind the User Sounds menu to step forward or backward through the sounds in menu order. A knob bound to the Internal Samples instrument changes at its first step, then settles on where you stop turning; a knob bound to FluidSynth programs changes the program at every step and saves it once the knob rests. In HEXATONE, each tuning menu offers next, previous, and recall of its selected tuning; stepping wraps within that library. *Esc* closes an open TuneCell candidate list. In SEQUENCER, you can bind `PLAY FROM` navigation, a chosen bar, snapshot, or cue number, the `TIMED PLAYBACK` buttons, and the `SPEED` and `PITCH` faders.
 

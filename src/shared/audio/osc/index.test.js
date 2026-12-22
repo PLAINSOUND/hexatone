@@ -448,7 +448,7 @@ describe("osc_synth pooled slot allocation", () => {
     );
   });
 
-  it("does not send an active voice an out-of-range retune or pitch bend", async () => {
+  it("follows an active voice's retunes and bends to the edge of the SuperCollider range", async () => {
     const synth = await create_osc_synth(
       "ws://test-osc-frequency-update-range",
       ["pluck", "string", "formant", "tone"],
@@ -463,23 +463,26 @@ describe("osc_synth pooled slot allocation", () => {
     );
     await Promise.resolve();
 
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 1, 0, 0, undefined, 72, 1, 1);
     hex.noteOn();
     const ws = MockWebSocket.instances[0];
+    const updates = name => ws.sent.filter(message => message.address === "/n_set" && message.args[1]?.value === name)
+      .map(message => message.args[2].value);
+
+    // A glide above 16 kHz holds at 16 kHz and comes back from there.
     ws.sent.length = 0;
+    hex.retune(1200 * Math.log2(20000 / 261.6255653));
+    hex.retune(0);
+    expect(updates("freq")).toEqual([16000, 16000, 16000, 16000,
+      expect.closeTo(261.6255653, 4), expect.closeTo(261.6255653, 4), expect.closeTo(261.6255653, 4), expect.closeTo(261.6255653, 4)]);
 
-    hex.retune(1200 * Math.log2(16000.001 / 261.6255653));
-    hex.pitchbend(100);
-
-    const frequencyUpdates = ws.sent.filter(
-      (message) =>
-        message.address === "/n_set" &&
-        (message.args[1]?.value === "freq" || message.args[1]?.value === "bend"),
-    );
-    expect(frequencyUpdates).toHaveLength(0);
-    expect(warn).toHaveBeenCalledTimes(2);
-    warn.mockRestore();
+    // Bend reaches ±96 semitones (2^8) and stops there.
+    ws.sent.length = 0;
+    hex.pitchbend(2 ** 8);
+    hex.pitchbend(1000);
+    hex.pitchbend(2 ** -9);
+    expect(new Set(updates("bend"))).toEqual(new Set([2 ** 8, 2 ** -8]));
+    expect(updates("bend")).toHaveLength(12);
   });
 
   it("applies live layer volume changes to active note nodes and node 1 default state", async () => {
@@ -628,10 +631,10 @@ describe("osc_synth pooled slot allocation", () => {
           msg.address === "/n_set" && msg.args[0]?.value === 1 && msg.args[1]?.value === "expressionY",
       );
 
-    expect(groupModSets()).toHaveLength(4);
+    expect(groupModSets()).toHaveLength(5);
 
     synth.applyZoneModwheel(96);
-    expect(groupModSets()).toHaveLength(8);
+    expect(groupModSets()).toHaveLength(10);
   });
 
   it("applies stored timbre when cue playback reuses a sustaining note", async () => {
@@ -809,9 +812,9 @@ describe("osc_synth pooled slot allocation", () => {
     const groupFrees = MockWebSocket.instances[0].sent.filter(
       (msg) => msg.address === "/g_freeAll",
     );
-    expect(groupFrees).toHaveLength(4);
-    expect(groupFrees.map((msg) => msg.port)).toEqual([57101, 57102, 57103, 57104]);
-    expect(groupFrees.map((msg) => msg.args[0]?.value)).toEqual([7, 7, 7, 7]);
+    expect(groupFrees).toHaveLength(5);
+    expect(groupFrees.map((msg) => msg.port)).toEqual([57101, 57102, 57103, 57104, 57105]);
+    expect(groupFrees.map((msg) => msg.args[0]?.value)).toEqual([7, 7, 7, 7, 7]);
   });
 
   it("still releases nodes when the voice-pool coord lookup misses", async () => {

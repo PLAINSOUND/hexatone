@@ -2,6 +2,8 @@
  * Built-in sampled-instrument catalogue and playback/filter defaults.
  * Sample selection UI and sample_synth/index.js share these groups; fileName values
  * refer to public sound assets, while envelope/loop/tracking fields shape playback.
+ * tuning: each sample's measured deviation from 110/220/440/880 Hz in cents, which
+ * playback corrects (tools/samples/measure_sample_tuning.py measures and checks it).
  */
 
 export const instruments = [
@@ -142,6 +144,7 @@ export const instruments = [
       {
         fileName: "wurli",
         name: "Wurlitzer Electric Piano",
+        tuning: [-0.8, -0.5, -1.1, 2.1],
         gain: 0.42,
         attack: 0,
         release: 0.001,
@@ -154,6 +157,7 @@ export const instruments = [
       {
         fileName: "rhodes",
         name: "Fender Rhodes",
+        tuning: [-7.0, 2.1, 0.5, 1.8],
         gain: 0.5,
         attack: 0,
         release: 0.001,
@@ -166,6 +170,7 @@ export const instruments = [
       {
         fileName: "mkii",
         name: "MKII",
+        tuning: [-3.6, -1.9, 0.0, 1.8],
         gain: 0.5,
         attack: 0,
         release: 0.001,
@@ -178,6 +183,7 @@ export const instruments = [
       {
         fileName: "HvP8_retuned",
         name: "Baroque Organ",
+        tuning: [0.7, 0.9, -0.4, -0.4],
         gain: 0.53,
         attack: 0,
         release: 0.1,
@@ -189,6 +195,7 @@ export const instruments = [
       {
         fileName: "harpsichord",
         name: "Harpsichord",
+        tuning: [-0.5, 0.1, 1.2, 3.0],
         gain: 0.24,
         attack: 0,
         release: 0.2,
@@ -199,6 +206,7 @@ export const instruments = [
       {
         fileName: "lute",
         name: "Lute-Stop",
+        tuning: [-3.5, -3.8, 1.8, 6.1],
         gain: 0.22,
         attack: 0,
         release: 0.35,
@@ -209,6 +217,7 @@ export const instruments = [
       {
         fileName: "harp",
         name: "Harp",
+        tuning: [-0.3, -0.7, -0.7, -0.9],
         gain: 0.65,
         attack: 0,
         release: 4,
@@ -221,6 +230,7 @@ export const instruments = [
       {
         fileName: "qanun",
         name: "Qanun",
+        tuning: [-3.4, -5.1, -0.5, 1.2],
         gain: 0.55,
         attack: 0,
         release: 4,
@@ -233,6 +243,7 @@ export const instruments = [
       {
         fileName: "gayageum",
         name: "Gayageum",
+        tuning: [-2.8, -0.4, 4.7, 2.1],
         gain: 0.48,
         attack: 0,
         release: 4,
@@ -245,6 +256,7 @@ export const instruments = [
       {
         fileName: "cello-viola",
         name: "Pizzicato",
+        tuning: [-12.9, 2.2, -2.5, 7.2],
         gain: 0.75,
         attack: 0,
         release: 4,
@@ -257,6 +269,7 @@ export const instruments = [
       {
         fileName: "vibes",
         name: "Vibraphone",
+        tuning: [0.0, 2.0, -1.2, 1.1],
         gain: 0.8,
         attack: 0,
         release: 4,
@@ -269,6 +282,7 @@ export const instruments = [
       {
         fileName: "sruti",
         name: "Srutibox Harmonium",
+        tuning: [0.4, 0.6, 0.5, 1.4],
         gain: 0.27,
         attack: 0,
         release: 0.09,

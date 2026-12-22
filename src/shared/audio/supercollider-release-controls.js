@@ -8,6 +8,8 @@ export const releaseControls = {
   osc_releaseTime: {
     label: "Release Time",
     min: 0.01, max: 4, step: 0.005, defaultValue: 0.25,
+    // Shift: 5 ms steps along the whole range.
+    fineStep: 0.005,
     format: value => Math.round(value * 1000) + " ms",
   },
 };

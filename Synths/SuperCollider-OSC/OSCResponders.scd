@@ -4,16 +4,17 @@
 //   /s_new  synthName nodeId addAction targetGroup freq gate vol  → routed by synth name to correct server
 //   /n_set  nodeId [key val ...]                                  → broadcast to all servers (unknown nodes ignored)
 //   /n_free nodeId                                                → broadcast to all servers
-//   /n_set on layer ports (57101-57104)                           → sent directly to scsynth, bypasses sclang
+//   /n_set on layer ports (57101-57105)                           → sent directly to scsynth, bypasses sclang
 //
 // The volume faders send /n_set to node 1 (default group) directly on the scsynth
-// server ports (57101-57104) via osc-bridge — sclang is not in that path.
+// server ports (57101-57105) via osc-bridge — sclang is not in that path.
 //
 // Server routing (matches LumatoneSynths.scd):
 //   \pluck   → ~servers[1]  port 57101
 //   \string  → ~servers[2]  port 57102
 //   \formant → ~servers[3]  port 57103
 //   \tone    → ~servers[4]  port 57104
+//   \reed    → ~servers[5]  port 57105
 
 // Map synth name → server index, matching the assignment in HelperFunctionsSynth
 
@@ -22,6 +23,7 @@
 	\string,  2,
 	\formant, 3,
 	\tone,    4,
+	\reed,    5,
 ]);
 
 [
@@ -74,7 +76,7 @@
 	// if (args.includesEqual(\gate) and: { args.includesEqual(0) }) {
 	// 	("OSCResponders /n_set gate=0 node " ++ nodeId ++ " args: " ++ args).postln;
 	// };
-	(1..4).do { |i| ~servers[i].sendMsg(\n_set, nodeId, *args) };
+	(1..5).do { |i| ~servers[i].sendMsg(\n_set, nodeId, *args) };
 }, '/n_set');
 
 // /n_free — free a node (fallback; gate=0 in /n_set is the normal release path)
@@ -84,7 +86,7 @@
 	nodeId = msg[1].asInteger;
 	// Temporary sclang-side n_free trace retained for future debugging.
 	// ("OSCResponders /n_free node " ++ nodeId).postln;
-	(1..4).do { |i| ~servers[i].sendMsg(\n_free, nodeId) };
+	(1..5).do { |i| ~servers[i].sendMsg(\n_free, nodeId) };
 }, '/n_free');
 
 ~osc_jitter_last_ms = nil;

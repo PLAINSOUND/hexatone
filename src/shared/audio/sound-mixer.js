@@ -1,10 +1,12 @@
+import { SC_LAYERS } from "./supercollider-layers.js";
+
 import { peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { REVERB_KEY } from "./fluidsynth/reverb.js";
 
 export const FLUID_VOLUME_KEY = "fluidsynth_internal_volume";
-export const OSC_LAYER_KEYS = ["pluck", "buzz", "formant", "saw"].map(layer => "osc_volume_" + layer);
+export const OSC_LAYER_KEYS = SC_LAYERS.map(layer => layer.volumeKey);
 const defaults = new Map([
-  ...OSC_LAYER_KEYS.map(key => [key, 0.5]), ["synth_volume", 0.5],
+  ...SC_LAYERS.map(layer => [layer.volumeKey, layer.defaultVolume]), ["synth_volume", 0.5],
   [FLUID_VOLUME_KEY, 100], [REVERB_KEY, 20],
 ]);
 

@@ -4,6 +4,7 @@
  * aligned with persistence/settings-registry without turning cosmetic changes
  * into audio or canvas rebuilds.
  */
+import { SC_LAYERS } from "../audio/supercollider-layers.js";
 import { DSF_DEFAULTS } from "../audio/dsf/controls.js";
 
 const dsfRuntimeOnlyFields = [
@@ -182,10 +183,7 @@ export const SETTINGS_IMPACT_IGNORED_FIELDS = {
     "timing_offset_fluidsynth",
     "timing_offset_supercollider",
     "timing_offset_midi",
-    "osc_volume_pluck",
-    "osc_volume_buzz",
-    "osc_volume_formant",
-    "osc_volume_saw",
+    ...SC_LAYERS.map(layer => layer.volumeKey),
     // Saved fader preference; live Brightness uses the imperative OSC path.
     "osc_brightness",
     "osc_releaseEnvelope",

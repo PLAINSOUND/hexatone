@@ -96,7 +96,7 @@ it.each([1, 100])("centers CC 64 and clamps both ends for a 0–%i target", max 
   manager.open({ ...timbre, max, step: max / 100 }, "listen");
   manager.input(cc(64));
   manager.confirm();
-  for (const [input, percent] of [[0, 0], [14, 0], [15, 1], [64, 50], [113, 99], [114, 100], [127, 100]]) {
+  for (const [input, percent] of [[0, 0], [4, 0], [5, 1], [64, 50], [123, 99], [124, 100], [127, 100]]) {
     manager.input(cc(input));
     expect(apply.mock.lastCall[1]).toBeCloseTo(percent * max / 100, 10);
   }
@@ -115,8 +115,8 @@ it.each([undefined, false])("restores the fine-adjustment pickup preference %s",
   expect(apply.mock.lastCall[1]).toBeCloseTo(0.801);
   manager.setFine(false);
   manager.input(cc(80));
-  expect(apply.mock.lastCall[1]).toBeCloseTo(softPickup === false ? 0.66 : 0.801);
-  manager.input(cc(95));
+  expect(apply.mock.lastCall[1]).toBeCloseTo(softPickup === false ? 0.63 : 0.801);
+  manager.input(cc(101));
   expect(apply.mock.lastCall[1]).toBeCloseTo(0.81);
 });
 
@@ -660,5 +660,5 @@ it("drops soft pickup toward a fine value that something else has replaced", () 
   values.dsf_timbre = 0.2; // changed elsewhere after the fine adjustment
   manager.input(cc(80));
   // No pickup wait for the stale 0.801: the control follows its position.
-  expect(apply.mock.lastCall[1]).toBeCloseTo(0.66, 2);
+  expect(apply.mock.lastCall[1]).toBeCloseTo(0.63, 2);
 });

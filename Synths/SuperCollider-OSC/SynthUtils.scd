@@ -1,7 +1,7 @@
 // servers
-5.do { |i| ~servers[i].reboot}; // reboot all
-5.do { |i| ~servers[i].quit}; // quit all
-5.do { |i| ~servers[i].boot}; // boot all
+6.do { |i| ~servers[i].reboot}; // reboot all
+6.do { |i| ~servers[i].quit}; // quit all
+6.do { |i| ~servers[i].boot}; // boot all
 
 // post window
 (

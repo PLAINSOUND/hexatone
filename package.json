@@ -10,6 +10,8 @@
   "scripts": {
     "supersonic:assets": "node tools/supersonic/stage-assets.mjs",
     "fluidsynth:assets": "node tools/fluidsynth/stage-assets.mjs",
+    "xl3:layout": "node tools/controllers/write-xl3-layout.mjs",
+    "samples:tuning": "uv run --with numpy --with soundfile python -I tools/samples/measure_sample_tuning.py",
     "start": "vite",
     "start:hmr": "VITE_PREACT_PREFRESH=true vite",
     "start:https": "VITE_DEV_HTTPS=true vite",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { create_sample_synth } from "./index.js";
+import { create_sample_synth, sampleLayoutFor } from "./index.js";
 import { instruments } from "./instruments.js";
 import { create_composite_synth } from "../composite/index.js";
 
@@ -467,6 +467,17 @@ describe("sample_synth modwheel", () => {
     expect(hex.filterNode.frequency.setTargetAtTime).toHaveBeenCalledOnce();
     expect(hex.filterNode.frequency.setTargetAtTime.mock.calls[0][0]).toBeCloseTo(4400, 8);
     expect(hex.filterNode.frequency.setTargetAtTime.mock.calls[0][2]).toBe(0.005);
+  });
+
+  it("corrects each sample by its measured tuning", async () => {
+    const cello = instruments.flatMap(group => group.instruments).find(sound => sound.fileName === "cello-viola");
+    expect(sampleLayoutFor(cello).frequencies[0]).toBeCloseTo(110 * 2 ** (cello.tuning[0] / 1200), 9);
+    // fundamental 110 Hz: the 110 Hz sample, which sounds 12.9 cents flat, plays that much faster.
+    const synth = await create_sample_synth("cello-viola", 110, 0, [0, 100, 200]);
+    await synth.prepare();
+    const hex = synth.makeHex(null, 0, 0, 0, 12, null, null, 45, 96, 0, 1);
+    hex.noteOn();
+    expect(hex.source.playbackRate.value).toBeCloseTo(2 ** (-cello.tuning[0] / 1200), 9);
   });
 
   it.each([100, -100])("starts a pre-bent sample at %s cents without a pitch ramp", async (bendCents) => {

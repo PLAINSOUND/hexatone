@@ -1,8 +1,6 @@
 import { useEffect, useRef, useMemo } from "preact/hooks";
-import { isXlDawSource, openXlDaw, xlPorts } from "./launch-control-xl.js";
+import { isXlDawSource, openXlDaw, xlLayerOrder, xlPorts } from "./launch-control-xl.js";
 import { debugLog } from "../../debug/logging.js";
-
-import { masterMute, readMasterOutput, subscribeMasterOutput } from "../audio/master-output.js";
 
 export function useLaunchControlXL(midi, midiTick, manager, running, settings, layers, snap, octave, stopButtonState) {
   const light = useRef(null);
@@ -19,12 +17,13 @@ export function useLaunchControlXL(midi, midiTick, manager, running, settings, l
   const mask = useRef(0);
   useEffect(() => {
     const update = () => {
-      mask.current = engineMask | (readMasterOutput(masterMute) << 7);
-      for (let i = 0; i < 4; i++) if (oscEnabled && layers?.read(i)) mask.current |= 1 << (3 + i);
+      mask.current = engineMask;
+      // Buttons 4-8 show the SuperCollider layers in the sidebar's order.
+      xlLayerOrder.forEach((layer, i) => { if (oscEnabled && layers?.read(layer)) mask.current |= 1 << (3 + i); });
       light.current?.setSwitchMask(mask.current);
     };
     update();
-    const cleanups = [subscribeMasterOutput(update), ...[0, 1, 2, 3].map(i => layers?.subscribe(i, update))];
+    const cleanups = xlLayerOrder.map(layer => layers?.subscribe(layer, update));
     return () => cleanups.forEach(cleanup => cleanup?.());
   }, [engineMask, oscEnabled, layers]);
   const [inputs, outputs] = useMemo(() => [xlPorts(midi?.inputs), xlPorts(midi?.outputs)],
@@ -33,7 +32,21 @@ export function useLaunchControlXL(midi, midiTick, manager, running, settings, l
   const input = inputs["xl3-daw"], output = outputs["xl3-daw"];
   useEffect(() => manager.setXlPorts(inputs), [inputs, manager]);
   useEffect(() => {
-    const stop = () => { light.current?.close(); light.current = null; };
+    // Keep the endless encoders at their parameters' values, so a turn
+    // continues from the UI value after a preset, a mouse edit or another
+    // controller changed it. The timer runs only while a session is open.
+    let feedback = null;
+    const placeEncoders = () => {
+      for (const [source, position] of light.current?.placeEncoders(manager.targetValue,
+        (binding, value, current) => manager.knobPosition(binding, current, value)) ?? [])
+        manager.syncPosition(source, position);
+    };
+    const stop = () => {
+      clearInterval(feedback);
+      feedback = null;
+      light.current?.close();
+      light.current = null;
+    };
     debugLog("xl3", "ports", { input: input?.name ?? null, inputState: input?.state, output: output?.name ?? null, outputState: output?.state });
     const sync = event => {
       const wanted = manager.bindings.some(b => isXlDawSource(b.source, input)) ||
@@ -43,6 +56,7 @@ export function useLaunchControlXL(midi, midiTick, manager, running, settings, l
         light.current ??= openXlDaw(input, output, playing.current, midi.sysexEnabled, mask.current, snapping.current, octaveRef.current);
         light.current.setStopState(stopStateRef.current);
         light.current.setBindings(manager.bindings);
+        feedback ??= setInterval(placeEncoders, 100);
       } else stop();
     };
     // Like the Exquis App Mode recovery: focus and visibility often arrive

@@ -2,6 +2,7 @@
  * Owns an isolated AudioContext and engine; stale async candidates are disposed
  * by the existing output-request lifecycle. Assets are staged locally, no CDN.
  */
+import { SC_SYNTH_DEFS } from "../supercollider-layers.js";
 import { create_osc_synth } from "../osc/index.js";
 import { createLocalOscTransport } from "./transport.js";
 import { warnLog } from "../../../debug/logging.js";
@@ -222,9 +223,9 @@ export async function createSuperSonicOutput(SuperSonic, base, args) {
         nextSonic.node.disconnect();
         nextSonic.node.connect(nextGate.node);
         nextSonic.send("/notify", 1);
-        for (const name of args[1] ?? ["pluck", "string", "formant", "tone"]) {
+        for (const name of args[1] ?? SC_SYNTH_DEFS) {
           phase = `loading-synthdef:${name}`;
-          if (!["pluck", "string", "formant", "tone"].includes(name))
+          if (!SC_SYNTH_DEFS.includes(name))
             throw new Error(`Local SuperSonic does not include SynthDef ${name}`);
           failure = null;
           await step(nextSonic.loadSynthDef(`${base}synthdefs/hexlab_${name}.scsyndef`));

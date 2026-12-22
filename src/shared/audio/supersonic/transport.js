@@ -1,7 +1,8 @@
-/** Adapts the four external OSC layer ports to isolated local scsynth groups.
+/** Adapts the external OSC layer ports to isolated local scsynth groups.
  * Keeps performance.now() scheduling on the audio clock, not animation frames.
  * This transport exclusively owns its engine; panic may clear its scheduler.
  */
+import { SC_LAYERS } from "../supercollider-layers.js";
 import { getOutputTransaction, scheduledOutputTime } from "../../midi/output-transaction.js";
 import { warnLog } from "../../../debug/logging.js";
 import { audioAttackAllowed } from "../attack-gate.js";
@@ -22,7 +23,7 @@ function endsNode(address, args) {
 
 export function createLocalOscTransport(sonic, encodeBundle, dispose) {
   const outputDiagnostics = createOutputDiagnostics(sonic);
-  const groups = new Map([57101, 57102, 57103, 57104].map((port, i) => [port, 9100 + i]));
+  const groups = new Map(SC_LAYERS.map(layer => [layer.port, layer.group]));
   const nodes = new Map();
   const tails = new Map();
   const scheduledAttacks = new Map();

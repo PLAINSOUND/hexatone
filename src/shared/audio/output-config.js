@@ -1,3 +1,5 @@
+import { SC_SYNTH_DEFS } from "./supercollider-layers.js";
+
 import { DEFAULT_BRIDGE_URL } from "./osc/bridge-auth.js";
 /**
  * Pure output construction plans. Keys describe engine identity, not live
@@ -44,7 +46,7 @@ export function monoOutputConfig(settings, tuning, output, portIdentity) {
 export function oscOutputConfig(settings, tuning) {
   const connection = [
     settings.osc_bridge_url || DEFAULT_BRIDGE_URL,
-    settings.osc_synth_names || ["pluck", "string", "formant", "tone"],
+    SC_SYNTH_DEFS,
   ];
   const pitch = [settings.fundamental, tuning.referenceDegree, tuning.scale];
   return {

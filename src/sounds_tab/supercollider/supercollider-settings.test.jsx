@@ -218,4 +218,15 @@ describe("SuperCollider scsynth settings", () => {
     expect(screen.getByText("50%")).toBeTruthy();
     expect(screen.getByText("Blend between velocity-based release and Release Time")).toBeTruthy();
   });
+
+  it("steps Release Time along the knob ladder, with 5 ms Shift steps anywhere", () => {
+    const onOscReleaseTimeChange = vi.fn();
+    render(<SuperColliderSettings settings={{ output_osc: true, osc_local: true, osc_releaseTime: 3.5 }}
+      onChange={vi.fn()} onOscReleaseTimeChange={onOscReleaseTimeChange} />);
+    const slider = screen.getByLabelText("Release Time");
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(onOscReleaseTimeChange.mock.lastCall[0]).toBeCloseTo(3.75, 9);
+    fireEvent.keyDown(slider, { key: "ArrowLeft", shiftKey: true });
+    expect(onOscReleaseTimeChange.mock.lastCall[0]).toBeCloseTo(3.495, 9);
+  });
 });

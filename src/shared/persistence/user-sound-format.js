@@ -1,3 +1,5 @@
+import { SC_LAYERS } from "../audio/supercollider-layers.js";
+
 import { pressureTimbreDepth, pressureVolumeBoostDb, pressureVolumeCurveExponent,
   velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, DSF_RESPONSE_PROFILE } from "../audio/dsf/modulation.js";
 import { instruments } from "../audio/sample/instruments.js";
@@ -24,7 +26,7 @@ const fields = [
   ["sc_brightnessPercent", "osc_brightness", 100], ["sc_releaseEnvelopePercent", "osc_releaseEnvelope", 100],
   ["sc_releaseTimeMs", "osc_releaseTime", 1000],
   ["sc_releaseRasterOnly", "osc_releaseRasterOnly"], ["sc_retriggerBuzzFormant", "osc_retrigger_buzz_formant"],
-  ...["pluck", "buzz", "formant", "saw"].map(layer => ["sc_" + layer, "osc_volume_" + layer]),
+  ...SC_LAYERS.map(layer => [layer.soundKey, layer.volumeKey]),
   ["dsf_phaseDegrees", "dsf_phase"], ["dsf_phaseRandomDegrees", "dsf_phaseRandom"],
   ["dsf_phaseLevelCompensation", "dsf_phaseCompensation"], ["dsf_pressureToPhaseDegrees", "dsf_pressureToPhase"],
   ["timingOffsetInternalMs", "timing_offset_samples"], ["timingOffsetDsfMs", "timing_offset_dsf"],

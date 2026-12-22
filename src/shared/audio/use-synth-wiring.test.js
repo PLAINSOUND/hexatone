@@ -169,6 +169,7 @@ describe("use-synth-wiring runtime derivation", () => {
     localStorage.setItem("osc_volume_buzz", "0.22");
     localStorage.setItem("osc_volume_formant", "0.33");
     localStorage.setItem("osc_volume_saw", "0.44");
+    localStorage.setItem("osc_volume_reed", "0.55");
 
     expect(
       deriveOscVolumes({
@@ -177,7 +178,10 @@ describe("use-synth-wiring runtime derivation", () => {
         osc_volume_formant: 0.5,
         osc_volume_saw: 0.5,
       }),
-    ).toEqual([0.11, 0.22, 0.33, 0.44]);
+    ).toEqual([0.11, 0.22, 0.33, 0.44, 0.55]);
+    localStorage.removeItem("osc_volume_reed");
+    // Reed is a test layer and stays silent until turned up.
+    expect(deriveOscVolumes({})[4]).toBe(0);
 
     localStorage.removeItem("osc_volume_pluck");
     localStorage.removeItem("osc_volume_buzz");

@@ -74,7 +74,7 @@ token is carried in the WebSocket subprotocol header; only `hexatone-osc` is
 echoed in the response. The bridge intentionally has no unauthenticated mode.
 
 Only `/s_new`, `/n_set`, `/n_free`, `/g_new`, `/g_freeAll`, `/status`, and `/hex/jitter` are
-forwarded. UDP destinations are fixed to loopback, ports 57100–57104, 57110 and
+forwarded. UDP destinations are fixed to loopback, ports 57100–57105, 57110 and
 `SC_LANG_PORT` (default 57120). File-loading/writing and server shutdown commands
 are not accepted. These restrictions may require changes to custom OSC setups.
 Remote/LAN WebSocket connections are no longer supported.

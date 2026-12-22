@@ -20,7 +20,7 @@ SynthDef(\pluck, { |freq, transpose=1, bend=1,
 	freq_status = CheckBadValues.kr(requested_freq, id: 100, post: 0);
 	comparable_freq = Sanitize.kr(requested_freq, 0);
 	safe_freq = Sanitize.kr(requested_freq, 440).clip(min_note_hz, max_note_hz);
-	safe_bend = Sanitize.kr(bend, 1).clip(0.25, 4);
+	safe_bend = Sanitize.kr(bend, 1).clip(2 ** -8, 2 ** 8); // ±96 semitones, the widest MPE bend
 	pitched_freq = (safe_freq * safe_bend).clip(min_note_hz, max_note_hz);
 	valid_freq = (freq_status < 1)
 		* (comparable_freq >= min_note_hz)
@@ -77,7 +77,7 @@ SynthDef(\string, { |freq, transpose=1, bend=1,
 	freq_status = CheckBadValues.kr(requested_freq, id: 110, post: 0);
 	comparable_freq = Sanitize.kr(requested_freq, 0);
 	safe_freq = Sanitize.kr(requested_freq, 440).clip(min_note_hz, max_note_hz);
-	safe_bend = Sanitize.kr(bend, 1).clip(0.25, 4);
+	safe_bend = Sanitize.kr(bend, 1).clip(2 ** -8, 2 ** 8); // ±96 semitones, the widest MPE bend
 	pitched_freq = (safe_freq * safe_bend).clip(min_note_hz, max_note_hz);
 	valid_freq = (freq_status < 1)
 		* (comparable_freq >= min_note_hz)
@@ -167,7 +167,7 @@ SynthDef(\formant_array, { |freq, transpose=1, bend=1,
 	freq_status = CheckBadValues.kr(requested_freq, id: 120, post: 0);
 	comparable_freq = Sanitize.kr(requested_freq, 0);
 	safe_freq = Sanitize.kr(requested_freq, 440).clip(min_note_hz, max_note_hz);
-	safe_bend = Sanitize.kr(bend, 1).clip(0.25, 4);
+	safe_bend = Sanitize.kr(bend, 1).clip(2 ** -8, 2 ** 8); // ±96 semitones, the widest MPE bend
 	pitched_freq = (safe_freq * safe_bend).clip(min_note_hz, max_note_hz);
 	valid_freq = (freq_status < 1)
 		* (comparable_freq >= min_note_hz)
@@ -260,7 +260,7 @@ SynthDef(\formant, { |freq, transpose=1, bend=1,
 	freq_status = CheckBadValues.kr(requested_freq, id: 130, post: 0);
 	comparable_freq = Sanitize.kr(requested_freq, 0);
 	safe_freq = Sanitize.kr(requested_freq, 440).clip(min_note_hz, max_note_hz);
-	safe_bend = Sanitize.kr(bend, 1).clip(0.25, 4);
+	safe_bend = Sanitize.kr(bend, 1).clip(2 ** -8, 2 ** 8); // ±96 semitones, the widest MPE bend
 	pitched_freq = (safe_freq * safe_bend).clip(min_note_hz, max_note_hz);
 	valid_freq = (freq_status < 1)
 		* (comparable_freq >= min_note_hz)
@@ -354,7 +354,7 @@ SynthDef(\tone, { |freq, transpose=1, bend=1,
 	freq_status = CheckBadValues.kr(requested_freq, id: 140, post: 0);
 	comparable_freq = Sanitize.kr(requested_freq, 0);
 	safe_freq = Sanitize.kr(requested_freq, 440).clip(min_note_hz, max_note_hz);
-	safe_bend = Sanitize.kr(bend, 1).clip(0.25, 4);
+	safe_bend = Sanitize.kr(bend, 1).clip(2 ** -8, 2 ** 8); // ±96 semitones, the widest MPE bend
 	pitched_freq = (safe_freq * safe_bend).clip(min_note_hz, max_note_hz);
 	valid_freq = (freq_status < 1)
 		* (comparable_freq >= min_note_hz)
@@ -380,6 +380,108 @@ SynthDef(\tone, { |freq, transpose=1, bend=1,
 
 	output = Sanitize.ar(0.4 * (p + o) * valid_freq, 0);
 	Out.ar(0, output!2);
+}).add.postln;
+
+
+// Reed: a saw whose DFM1 filter opens as the note speaks, with resonance in
+// the bass and a wide dip around the 2nd-4th harmonics for a nasal colour.
+// Velocity sets loudness and attack speed, pressure the volume, body and
+// (a little) the cutoff, Y (mod wheel) the brightness and the depth of the dip.
+SynthDef(\reed, { |freq, transpose=1, bend=1,
+	on_vel=64, off_vel=64, expressionY=0, pressure=0, gate=0, vol=0,
+	quick_release=0, quick_release_time=0.1|
+
+	// Preserve original DSP ranges behind normalized expression controls.
+	var mod = expressionY + 1, filter = pressure + 1;
+	var amp_env, filter_env, o, amp, attack_scale, attack_time, pressure_gain, velocity_release, effective_release, sweep_ratio, sweep_power, sweep, settle, mod_cutoff, pressure_body, pressure_shaped, pressure_tone, pressure_target, pressure_change, pressure_slewed;
+	var requested_freq, comparable_freq, safe_freq, safe_bend, pitched_freq, valid_freq, freq_status;
+	var dfm_freq, lpf_freq, dip_db;
+	var min_note_hz = 20;
+	var max_note_hz = 16000;
+	var min_filter_hz = 20;
+	var max_filter_hz = SampleRate.ir * 0.45;
+	var eq_freq = { |hz| hz.clip(min_filter_hz, max_filter_hz) };
+
+	requested_freq = freq * transpose;
+	freq_status = CheckBadValues.kr(requested_freq, id: 150, post: 0);
+	comparable_freq = Sanitize.kr(requested_freq, 0);
+	safe_freq = Sanitize.kr(requested_freq, 440).clip(min_note_hz, max_note_hz);
+	safe_bend = Sanitize.kr(bend, 1).clip(2 ** -8, 2 ** 8); // ±96 semitones, the widest MPE bend
+	pitched_freq = (safe_freq * safe_bend).clip(min_note_hz, max_note_hz);
+	valid_freq = (freq_status < 1)
+		* (comparable_freq >= min_note_hz)
+		* (comparable_freq <= max_note_hz);
+	amp = on_vel.bilin(72, 1, 127, 0.6, 0.1, 0.9);
+	// Soft notes speak slowly: attacks x3 at velocity 1, x0.52 at 127.
+	attack_scale = on_vel.bilin(72, 1, 127, 1, 3, 0.52);
+	// The filter opens in 1.6x the amplitude attack at velocity 72 with an
+	// ease-in of power 1.6. Loud notes open sooner (1.5x) and more steeply
+	// (2.5); soft notes keep pace with their slow attack (0.8x, power 1).
+	sweep_ratio = on_vel.bilin(72, 1, 127, 1.6, 0.8, 1.5);
+	sweep_power = on_vel.bilin(72, 1, 127, 1.6, 1.0, 2.5);
+	attack_time = safe_freq.explin(55, 550, 0.32, 0.18) * attack_scale;
+	// Pressure slews like Hexatone's FluidSynth smoothing: a change of size d
+	// (0-1) ramps linearly over max(20 ms, 80 ms * d) from the current value.
+	// It is then shaped (power 0.7) so light pressure counts: 0.3 acts as
+	// 0.43. It adds up to +6 dB, even in dB, plus fuller fundamental and low
+	// mids, more drive and a brighter cutoff (below).
+	// VarLag restarts the ramp on every change, including changes in adjacent
+	// control blocks, so dense controller data glides without steps.
+	pressure_target = (filter - 1).clip(0, 1);
+	pressure_change = HPZ1.kr(pressure_target).abs * 2;
+	// Gate holds each change's duration until the next change: VarLag rescales
+	// a running ramp whenever its time input moves.
+	pressure_slewed = VarLag.kr(pressure_target,
+		Gate.kr((pressure_change * 0.08).max(0.02), pressure_change > 0), 0, \linear);
+	pressure_shaped = pressure_slewed ** 0.7;
+	pressure_gain = (pressure_shaped * 6).dbamp;
+	pressure_body = pressure_shaped;
+	// Pressure also lifts the velocity level towards velocity 127's (85% of
+	// the way at full pressure), so soft notes can grow nearly as loud.
+	amp = amp.blend(0.9, pressure_shaped * 0.85);
+	// The filters follow pressure a little later than the volume (~90 ms).
+	pressure_tone = Lag2.kr(pressure_shaped, 0.15);
+
+	// Attack 0.32 s (55 Hz) to 0.18 s (550 Hz) at velocity 72, then a swell to 1.8.
+	// Release velocity spans 2.5 ms (127, like a bellows stop) to Release Time
+	// (1), exponentially. The Release Envelope mix blends this velocity
+	// release (0) into the full Release Time for every note (1).
+	velocity_release = off_vel.clip(1, 127).linexp(1, 127, quick_release_time.max(0.0025), 0.0025);
+	effective_release = velocity_release.blend(quick_release_time.max(0.0025), quick_release.clip(0, 1));
+	amp_env = EnvGen.ar(
+		Env([0, 1, 1.8, 0], [attack_time, safe_freq.explin(55, 550, 1.5, 0.5), effective_release], 'lin', 2),
+		gate + Impulse.kr(0), doneAction: Done.freeSelf);
+	// The cutoff opens from 0.1 to 0.9 in sweep_ratio x the amplitude
+	// attack, so the note speaks dull and brightens after it, then
+	// to 1 over 1.5 s. The opening eases in (slow start, fast finish, in
+	// octaves): "fwa". Smoothing over 0.3x the attack (at most 80 ms) rounds
+	// both corners.
+	sweep = EnvGen.ar(Env([0, 1], [attack_time * sweep_ratio])) ** sweep_power;
+	settle = EnvGen.ar(Env([0, 0, 1], [attack_time * sweep_ratio, 1.5], [0, -2]));
+	filter_env = 2 ** Lag2.ar(0.1.log2 + (sweep * (0.9.log2 - 0.1.log2)) - (settle * 0.9.log2), (attack_time * 0.3).min(0.08));
+
+	// Low Y is a little darker: both filters x0.85 at Y 0, unchanged at Y 1.
+	mod_cutoff = Lag2.kr(mod.linexp(1, 2, 0.85, 1), 0.1);
+	o = Saw.ar(pitched_freq.lag(0.05), 0.7);
+	// Full pressure raises the DFM1 cutoff x1.8 and the low-pass x1.5.
+	dfm_freq = ((safe_freq * safe_freq.explin(55, 550, 12, 8)).clip(55, 17600) * (2 ** (pressure_tone * 1.8.log2)) * filter_env * mod_cutoff)
+		.clip(min_filter_hz, max_filter_hz);
+	o = DFM1.ar(o, dfm_freq, safe_freq.explin(55, 330, 0.6, 0.1), 1 + (pressure_body * 0.3));
+	lpf_freq = (safe_freq * 5 * ((440 / safe_freq) ** 0.66) * mod_cutoff * (2 ** (pressure_tone * 1.5.log2))).clip(min_filter_hz, max_filter_hz);
+	o = LPF.ar(o, lpf_freq);
+
+	dip_db = Lag2.kr(mod.linlin(1, 2, -20, -4), 0.1);
+	o = BPeakEQ.ar(o, eq_freq.(safe_freq), 1, -5 + (pressure_body * 3));
+	o = BPeakEQ.ar(o, eq_freq.(safe_freq * 2.5), 1, dip_db);
+	o = BPeakEQ.ar(o, eq_freq.(safe_freq * 4), 1, -5);
+	o = BPeakEQ.ar(o, 200, 2, -8 + (pressure_body * 3));
+	o = LeakDC.ar(o);
+
+	o = o * AmpCompA.kr(safe_freq, 55, 0.5, 1);
+	o = o * amp * pressure_gain * amp_env * Lag2.kr(vol, 0.25) * 0.45;
+	o = Sanitize.ar(o * valid_freq, 0);
+
+	Out.ar(0, o!2);
 }).add.postln;
 
 postln("Synths loaded !");

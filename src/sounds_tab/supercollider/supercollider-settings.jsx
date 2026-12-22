@@ -7,22 +7,24 @@ import { useEffect, useState } from "preact/hooks";
 import TimingOffsetFader from "../timing-offset-fader.jsx";
 import PropTypes from "prop-types";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
+import { ladderFor } from "../../shared/input/control-curves.js";
 import { DEFAULT_BRIDGE_URL, getBridgeToken, setBridgeToken } from "../../shared/audio/osc/bridge-auth.js";
 
 import MixerFader from "../mixer-fader.jsx";
-import { OSC_LAYER_KEYS } from "../../shared/audio/sound-mixer.js";
+import { SC_DISPLAY_ORDER, SC_LAYERS } from "../../shared/audio/supercollider-layers.js";
 import { releaseControls } from "../../shared/audio/supercollider-release-controls.js";
 import { useSoundParameter } from "../../shared/audio/use-sound-session.js";
 import { SUPERSONIC_VERSION } from "../../shared/audio/supersonic/version.js";
 
 function ReleaseFader({ parameter, session }) {
-  const { label, min, max, step, defaultValue, format, hint } = releaseControls[parameter];
+  const { label, min, max, step, fineStep, defaultValue, format, hint } = releaseControls[parameter];
   const value = useSoundParameter(session, parameter) ?? defaultValue;
   return <label>
     {label}
     <span class="sidebar-input settings-form__range-row">
       <CustomRangeSlider bindingTarget={parameter} bindingLabel={`SuperCollider ${label}`}
-        ariaLabel={label} min={min} max={max} step={step} defaultValue={defaultValue}
+        ariaLabel={label} min={min} max={max} step={step} defaultValue={defaultValue} ladder={ladderFor(parameter, min, max)}
+        fineDrag={fineStep > 0} fineStep={fineStep}
         value={value} onInputValue={next => session.setParameter(parameter, next)}
         onCommitValue={() => session.flush()} />
       <span class="settings-form__range-value">{format(value)}</span>
@@ -172,8 +174,8 @@ const SuperColliderSettings = ({
 
           <TimingOffsetFader session={soundSession}
             parameter="timing_offset_supercollider" engineLabel="SuperCollider" />
-          {["Pluck", "Buzz", "Formant", "Saw"].map((label, index) =>
-            <MixerFader key={label} session={soundSession} parameter={OSC_LAYER_KEYS[index]}
+          {SC_DISPLAY_ORDER.map(index => SC_LAYERS[index]).map(({ index, label, volumeKey }) =>
+            <MixerFader key={label} session={soundSession} parameter={volumeKey}
               label={label} ariaLabel={label + " volume"} layerIndex={index} switches={oscLayerSwitches} />)}
 
           <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">

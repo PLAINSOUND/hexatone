@@ -56,3 +56,6 @@ Thumbs.db
 # Local Claude instructions and notes
 CLAUDE.md
 _claude/
+
+# Novation manuals: kept locally for offline reference, not redistributed.
+docs/Novation LaunchControl XL3/
