@@ -332,10 +332,14 @@ describe("osc_synth pooled slot allocation", () => {
     const ws = MockWebSocket.instances[0];
     ws.sent = [];
 
+    // The next chord comes after the first one's attacks have run.
+    const now = performance.now();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(now + 50);
     runtime._snapshotHexes = playSnapshot(runtime, [{ midicents: 76 }, { midicents: 79 }], {
       legato: true,
     });
     await Promise.resolve();
+    clock.mockRestore();
 
     const bundles = ws.sent.filter((message) => Array.isArray(message.messages));
     expect(bundles).toHaveLength(4);
@@ -963,6 +967,46 @@ describe("osc_synth pooled slot allocation", () => {
     const attack = ws.sent.find(p => p.messages?.[0].address === "/s_new");
     const release = ws.sent.find(p => p.messages?.[0].address === "/n_set");
     expect(release.timetagUnixMs).toBeGreaterThan(attack.timetagUnixMs);
+    synth.shutdown();
+  });
+
+  it("keeps a release a scsynth block after its scheduled attack, whatever its timestamp", async () => {
+    const synth = await create_osc_synth("ws://release-guard", ["tone"], [0.5]);
+    await Promise.resolve();
+    const ws = MockWebSocket.instances[0];
+    const at = performance.now() + 100;
+    for (const releaseAt of [undefined, at - 50, at, at + 1, at + 10]) {
+      ws.sent = [];
+      const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 1, 0, 0, undefined, 72, 1, 1,
+        { deferNoteOn: true });
+      hex.noteOn(at);
+      const node = hex._nodeIds[0];
+      hex._socket.send("/n_set", [{ type: "i", value: node }, { type: "s", value: "gate" },
+        { type: "i", value: 0 }], 57101, releaseAt);
+      await Promise.resolve();
+      const attack = ws.sent.find(p => p.messages?.some(m => m.address === "/s_new"));
+      const release = ws.sent.find(p => p.messages?.some(m => m.address === "/n_set" &&
+        m.args[0].value === node));
+      expect(release.timetagUnixMs - attack.timetagUnixMs).toBeCloseTo(Math.max(2, (releaseAt ?? 0) - at), 6);
+      expect(ws.sent.indexOf(attack)).toBeLessThan(ws.sent.indexOf(release));
+      hex.noteOff(0);
+    }
+    synth.shutdown();
+  });
+
+  it("sends bundles in time order so late ones reach scsynth in order", async () => {
+    const synth = await create_osc_synth("ws://bundle-order", ["tone"], [0.5]);
+    await Promise.resolve();
+    const ws = MockWebSocket.instances[0];
+    ws.sent = [];
+    const at = performance.now() - 20;
+    for (const time of [at + 10, at, at + 5]) {
+      synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 1, 0, 0, undefined, 72, 1, 1,
+        { deferNoteOn: true }).noteOn(time);
+    }
+    await Promise.resolve();
+    const times = ws.sent.filter(p => p.messages).map(p => p.timetagUnixMs);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
     synth.shutdown();
   });
 

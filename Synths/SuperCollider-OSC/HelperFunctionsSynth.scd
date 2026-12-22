@@ -115,10 +115,13 @@
 	});
 };
 
+// The mod wheel as the SynthDefs' expressionY (0-1); CCs are stored as 1-2.
+~expression_y = { ((~controlchange[~mod_cc] ? 1) - 1).clip(0, 1) };
+
 ~resetArrays = {
 	"Re-initialising arrays!".postln;
-	~notes = Array.fill2D(16, 128, { [nil, nil, nil, nil] });
-	~notes_status = Array.fill2D(16, 128, { [0,0,0,0] });
+	~notes = Array.fill2D(16, 128, { nil ! ~layers.size });
+	~notes_status = Array.fill2D(16, 128, { 0 ! ~layers.size });
 
 	~most_recent_note = []; // array to keep track of notes in order played
 	~velocities = Array.fill2D(16, 128, { 0 }); // stores on-velocities
@@ -152,7 +155,7 @@
 				if (~most_recent_note[0].notNil) {
 					channel = ~most_recent_channel - 1;
 
-					(0..3).do { |synth| if(~notes[channel][note][synth].isPlaying)
+					~layer_indices.do { |synth| if(~notes[channel][note][synth].isPlaying)
 						{ ~notes[channel][note][synth].set(\freq, pitch.midicps) }
 					}
 				}
@@ -209,56 +212,29 @@
 	if (~internal_synth) {
 		// kill any already-sounding synth on this chan/num slot before retriggering
 		// (use direct .set rather than makeBundle+s.sync, which does not actually wait)
-		(0..3).do { |synth| if (~notes[chan][num][synth].isPlaying)
+		~layer_indices.do { |synth| if (~notes[chan][num][synth].isPlaying)
 			{
 				~notes[chan][num][synth].set(\off_vel, on_vel, \gate, 0); // kill a sounding pitch on the same chan/num combination; synth node will disappear by itself
 				~notes[chan][num][synth] = nil; // clear the slot
 			};
 		};
 
-		if (~notes_status[chan][num][0] != false) {
-			~notes[chan][num][0] = Synth(\pluck, [\freq, f, \transpose, t, \bend, ~bend, \on_vel, on_vel, \mod, ~controlchange[~mod_cc], \vol, ~levels[0].getValue, \gate, 1], ~servers[1]); //send to server1
-			NodeWatcher.register(~notes[chan][num][0]);
-			~notes_status[chan][num][0] = "p";
-		} {
-			~notes_status[chan][num][0] = "k";
-			~notes[chan][num][0].set(\off_vel, on_vel, \gate, 0); // node will disappear by itself
-			~notes[chan][num][0] = nil;
-		};
-
-		if (~notes_status[chan][num][1] != false) {
-			~notes[chan][num][1] = Synth(\string, [\freq, f, \transpose, t, \bend, ~bend, \on_vel, on_vel, \mod, ~controlchange[~mod_cc], \vol, ~levels[1].getValue, \gate, 1], ~servers[2]);
-			//send to server2
-			NodeWatcher.register(~notes[chan][num][1]);
-			~notes_status[chan][num][1] = "p";
-		} {
-			~notes_status[chan][num][1] = "k";
-			~notes[chan][num][1].set(\off_vel, on_vel, \gate, 0); // node will disappear by itself
-			~notes[chan][num][1] = nil;
-		};
-
-		if (~notes_status[chan][num][2] != false) {
-			formants = { FormantTable.rand }.value;
-
-			~notes[chan][num][2] = Synth(\formant_array, [\formant_freq, formants[0], \formant_reso, formants[1], \formant_amp, formants[2], \freq, f, \transpose, t, \bend, ~bend, \on_vel, on_vel, \mod, ~controlchange[~mod_cc], \vol, ~levels[2].getValue, \gate, 1], ~servers[3]);
-			//send to server3
-			NodeWatcher.register(~notes[chan][num][2]);
-			~notes_status[chan][num][2] = "p";
-		} {
-			~notes_status[chan][num][2] = "k";
-			~notes[chan][num][2].set(\off_vel, on_vel, \gate, 0); // node will disappear by itself
-			~notes[chan][num][2] = nil;
-		};
-
-		if (~notes_status[chan][num][3] != false) { // FIX: was [2], must check slot [3] for \tone
-			~notes[chan][num][3] = Synth(\tone, [\freq, f, \transpose, t, \bend, ~bend, \on_vel, on_vel, \mod, ~controlchange[~mod_cc], \vol, ~levels[3].getValue, \gate, 1], ~servers[4]);
-			//send to server4
-			NodeWatcher.register(~notes[chan][num][3]);
-			~notes_status[chan][num][3] = "p"; // playing
-		} {
-			~notes_status[chan][num][3] = "k"; // killed
-			~notes[chan][num][3].set(\off_vel, on_vel, \gate, 0); // node will disappear by itself
-			~notes[chan][num][3] = nil;
+		~layers.do { |layer, i|
+			var args = [\freq, f, \transpose, t, \bend, ~bend, \on_vel, on_vel,
+				\expressionY, ~expression_y.value, \vol, ~levels[i].getValue, \gate, 1];
+			if (layer[\formants] == true) {
+				formants = FormantTable.rand;
+				args = [\formant_freq, formants[0], \formant_reso, formants[1], \formant_amp, formants[2]] ++ args;
+			};
+			if (~notes_status[chan][num][i] != false) {
+				~notes[chan][num][i] = Synth(layer[\synth], args, ~servers[i + 1]); // layer i plays on server i + 1
+				NodeWatcher.register(~notes[chan][num][i]);
+				~notes_status[chan][num][i] = "p"; // playing
+			} {
+				~notes_status[chan][num][i] = "k"; // killed
+				~notes[chan][num][i].set(\off_vel, on_vel, \gate, 0); // node will disappear by itself
+				~notes[chan][num][i] = nil;
+			};
 		};
 	};
 });
@@ -284,7 +260,7 @@
 
 		// built-in sound synthesis
 		if (~internal_synth) {
-			(0..3).do { |synth| if (~notes[chan][num][synth].isPlaying) {
+			~layer_indices.do { |synth| if (~notes[chan][num][synth].isPlaying) {
 				~notes[chan][num][synth].set(\off_vel, off_vel, \gate, 0); // node will disappear by itself
 				~notes[chan][num][synth] = nil;
 				~notes_status[chan][num][synth] = 0; // reset to initial state (was "r"; never reset back to 0 before)
@@ -310,8 +286,8 @@
 	};
 
 	if (~internal_synth) {
-		(2..3).do { |synth| if (~notes[chan][num][synth].isPlaying) {
-			~notes[chan][num][synth].set(\filter, ~filter)
+		~layer_indices.do { |synth| if (~notes[chan][num][synth].isPlaying) {
+			~notes[chan][num][synth].set(\pressure, ~filter - 1)
 		}};
 	};
 });
@@ -345,7 +321,7 @@
 			note = ~most_recent_note[0] % 128;
 			// "bend-target: [".post; channel.post; ", ".post; note.post; "] ".postln;
 			~bend = (val).clip(1,16383).linexp(1, 16383, 1 / ~bendwheel, ~bendwheel);
-			(0..3).do { |synth| if(~notes[channel][note][synth].isPlaying)
+			~layer_indices.do { |synth| if(~notes[channel][note][synth].isPlaying)
 				{ ~notes[channel][note][synth].set(\bend, ~bend) }
 			}
 		};
@@ -370,8 +346,8 @@
 		if (~internal_synth) {
 			(0..15).do { |channel|
 				(0..127).do { |note|
-					(0..3).do { |synth| if(~notes[channel][note][synth].isPlaying)
-						{ ~notes[channel][note][synth].set(\mod, ~controlchange[~mod_cc]) }
+					~layer_indices.do { |synth| if(~notes[channel][note][synth].isPlaying)
+						{ ~notes[channel][note][synth].set(\expressionY, ~expression_y.value) }
 					}
 				}
 			}
@@ -396,7 +372,7 @@
 						~most_recent_note = ~most_recent_note.removeEvery([note + (channel * 128)]);
 
 						if (~internal_synth) {
-							(0..3).do { |synth|
+							~layer_indices.do { |synth|
 								if (~notes[channel][note][synth].isPlaying) {
 									~notes[channel][note][synth].set(\off_vel, ~sustained[channel][note], \gate, 0);
 									~notes[channel][note][synth] = nil;
@@ -439,7 +415,7 @@
 				~most_recent_note = ~most_recent_note.removeEvery([note + (channel * 128)]);
 
 				if (~internal_synth) {
-					(0..3).do { |synth| if (~notes[channel][note][synth].isPlaying)
+					~layer_indices.do { |synth| if (~notes[channel][note][synth].isPlaying)
 						{ ~notes[channel][note][synth].set(\off_vel, vel, \gate, 0);
 							~notes[channel][note][synth] = nil;
 					}}
@@ -461,7 +437,7 @@
 					~sustained[channel][note] = -1;
 					~most_recent_note = ~most_recent_note.removeEvery([note + (channel * 128)]);
 					if (~internal_synth) {
-						(0..3).do { |synth|
+						~layer_indices.do { |synth|
 							if (~notes[channel][note][synth].isPlaying) {
 								~notes[channel][note][synth].set(\off_vel, vel, \gate, 0);
 								~notes[channel][note][synth] = nil;
@@ -478,13 +454,13 @@
 					~most_recent_note = ~most_recent_note.removeEvery([note + (channel * 128)]);
 
 					if (~internal_synth) {
-						(0..3).do { |synth|
+						~layer_indices.do { |synth|
 							if (~notes[channel][note][synth].isPlaying) {
 								~notes[channel][note][synth].set(\off_vel, vel, \gate, 0);
 								~notes[channel][note][synth] = nil;
 						}};
 
-						4.do{ |i| ~servers[i+1].defaultGroup.set(\gate, 0) };
+						~servers.drop(1).do { |srv| srv.defaultGroup.set(\gate, 0) };
 
 					};
 				};
@@ -494,36 +470,14 @@
 
 	if (~internal_synth) {
 
-		if (num == 4) { // level of pluck
-			~levels[0].value = val.linlin(0,127,0,1);
-			(0..15).do { |channel|
-				(0..127).do { |note| if (~notes[channel][note][0].isPlaying)
-					{ ~notes[channel][note][0].set(\vol,~levels[0].getValue)}
-			}};
-		};
-
-		if (num == 14) { // level of buzz
-			~levels[1].value = val.linlin(0,127,0,1);
-			(0..15).do { |channel|
-				(0..127).do { |note| if (~notes[channel][note][1].isPlaying)
-					{ ~notes[channel][note][1].set(\vol,~levels[1].getValue)}
-			}};
-		};
-
-		if (num == 9) { // level of formant
-			~levels[2].value = val.linlin(0,127,0,1);
-			(0..15).do { |channel|
-				(0..127).do { |note| if (~notes[channel][note][2].isPlaying)
-					{ ~notes[channel][note][2].set(\vol,~levels[2].getValue)}
-			}};
-		};
-
-		if (num == 3) { // level of saw
-			~levels[3].value = val.linlin(0,127,0,1);
-			(0..15).do { |channel|
-				(0..127).do { |note| if (~notes[channel][note][3].isPlaying)
-					{ ~notes[channel][note][3].set(\vol,~levels[3].getValue)}
-			}};
+		~layers.do { |layer, i|
+			if (num == layer[\cc]) { // layer level
+				~levels[i].value = val.linlin(0,127,0,1);
+				(0..15).do { |channel|
+					(0..127).do { |note| if (~notes[channel][note][i].isPlaying)
+						{ ~notes[channel][note][i].set(\vol, ~levels[i].getValue) }
+				}};
+			};
 		};
 	};
 

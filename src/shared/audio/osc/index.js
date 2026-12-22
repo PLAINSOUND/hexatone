@@ -109,6 +109,16 @@ const createOscJitterTracker = (socket) => {
   };
 };
 
+// scsynth constructs a node's units at its first control block, and runs every
+// command due in that block before it. A release needs a later block than its
+// attack, or the node never sees its gate open. 64 frames (scsynth's default
+// block) at 44.1 kHz is 1.45 ms.
+const SC_RELEASE_GUARD_MS = 2;
+
+const oscNodeId = (address, args) => args?.[address === "/s_new" ? 1 : 0]?.value;
+const endsOscNode = (address, args) => address === "/n_free" || (address === "/n_set" &&
+  args.some((arg, i) => i % 2 === 1 && arg.value === "gate" && args[i + 1]?.value <= 0));
+
 /**
  * Shared WebSocket connection, lazily created and reused across all OscHex instances.
  * Reconnects automatically if the bridge is restarted.
@@ -123,6 +133,7 @@ class OscSocket {
     this._reconnectTimer = null;
     this._pendingBundles = new Map();
     this._bundleFlushScheduled = false;
+    this._attacks = new Map(); // `${port}:${node}` → attack time, until the node's release
     this._unsubscribeToken = subscribeBridgeToken(url, () => {
       if (this._reconnectTimer != null) clearTimeout(this._reconnectTimer);
       this._reconnectTimer = null;
@@ -150,6 +161,7 @@ class OscSocket {
   clearQueue() {
     this._queue = [];
     this._pendingBundles.clear();
+    this._attacks.clear();
     this._bundleFlushScheduled = false;
   }
 
@@ -224,15 +236,12 @@ class OscSocket {
       const packet = JSON.parse(message);
       for (const msg of packet.messages ?? [packet]) {
         const entry = packet.messages ? { ...packet, messages: [msg] } : packet;
-        const node = msg.args?.[msg.address === "/s_new" ? 1 : 0]?.value;
+        const node = oscNodeId(msg.address, msg.args);
         const sameNode = (queued) => {
           const prior = queued.messages?.[0] ?? queued;
-          return queued.port === entry.port &&
-            prior.args?.[prior.address === "/s_new" ? 1 : 0]?.value === node;
+          return queued.port === entry.port && oscNodeId(prior.address, prior.args) === node;
         };
-        const terminal = msg.address === "/n_free" || (msg.address === "/n_set" &&
-          msg.args.some((arg, i) => arg.value === "gate" && msg.args[i + 1]?.value === 0));
-        if (terminal) {
+        if (endsOscNode(msg.address, msg.args)) {
           const neverSent = this._queue.some((queued) => sameNode(queued) &&
             (queued.messages?.[0] ?? queued).address === "/s_new");
           this._queue = this._queue.filter((queued) => !sameNode(queued));
@@ -256,18 +265,34 @@ class OscSocket {
       this._pendingBundles.clear();
       return;
     }
-    for (const bundle of this._pendingBundles.values()) {
-      this._sendSerialized(JSON.stringify(bundle));
-    }
+    // scsynth runs late bundles in arrival order: send them in time order.
+    const bundles = [...this._pendingBundles.values()].sort((a, b) => a.timetagUnixMs - b.timetagUnixMs);
+    for (const bundle of bundles) this._sendSerialized(JSON.stringify(bundle));
     this._pendingBundles.clear();
   }
 
   send(address, args, port = OSC_LAYER_PORTS[0], timestamp) {
     if (this._disposed) return;
-    const at = Number(timestamp);
+    let at = Number(timestamp);
+    const node = oscNodeId(address, args);
+    const key = `${port}:${node}`;
+    if (address === "/s_new") {
+      // As in the SuperSonic transport, only scheduled attacks: an immediate
+      // attack runs on arrival, ahead of anything sent after it.
+      if (Number.isFinite(at)) this._attacks.set(key, at);
+      else this._attacks.delete(key);
+    } else if (address === "/g_freeAll") {
+      for (const attack of this._attacks.keys()) if (attack.startsWith(`${port}:`)) this._attacks.delete(attack);
+    } else if (this._attacks.has(key) && endsOscNode(address, args)) {
+      // Like the SuperSonic transport's guard: whatever its caller's clock, a
+      // release reaches scsynth after its attack's block, even sent at once.
+      const earliest = this._attacks.get(key) + SC_RELEASE_GUARD_MS;
+      this._attacks.delete(key);
+      if (!(at >= earliest) && earliest > performance.now()) at = earliest;
+    }
     if (Number.isFinite(at)) {
-      const key = `${port}:${at}`;
-      let bundle = this._pendingBundles.get(key);
+      const bundleKey = `${port}:${at}`;
+      let bundle = this._pendingBundles.get(bundleKey);
       if (!bundle) {
         const timeOrigin = Number(globalThis.performance?.timeOrigin);
         const fallbackOrigin = Date.now() - (globalThis.performance?.now?.() ?? 0);
@@ -276,7 +301,7 @@ class OscSocket {
           timetagUnixMs: (Number.isFinite(timeOrigin) ? timeOrigin : fallbackOrigin) + at,
           messages: [],
         };
-        this._pendingBundles.set(key, bundle);
+        this._pendingBundles.set(bundleKey, bundle);
       }
       bundle.messages.push({ address, args });
       if (!this._bundleFlushScheduled) {

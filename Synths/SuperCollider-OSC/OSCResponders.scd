@@ -76,7 +76,7 @@
 	// if (args.includesEqual(\gate) and: { args.includesEqual(0) }) {
 	// 	("OSCResponders /n_set gate=0 node " ++ nodeId ++ " args: " ++ args).postln;
 	// };
-	(1..5).do { |i| ~servers[i].sendMsg(\n_set, nodeId, *args) };
+	~servers.drop(1).do { |srv| srv.sendMsg(\n_set, nodeId, *args) };
 }, '/n_set');
 
 // /n_free — free a node (fallback; gate=0 in /n_set is the normal release path)
@@ -86,7 +86,7 @@
 	nodeId = msg[1].asInteger;
 	// Temporary sclang-side n_free trace retained for future debugging.
 	// ("OSCResponders /n_free node " ++ nodeId).postln;
-	(1..5).do { |i| ~servers[i].sendMsg(\n_free, nodeId) };
+	~servers.drop(1).do { |srv| srv.sendMsg(\n_free, nodeId) };
 }, '/n_free');
 
 ~osc_jitter_last_ms = nil;

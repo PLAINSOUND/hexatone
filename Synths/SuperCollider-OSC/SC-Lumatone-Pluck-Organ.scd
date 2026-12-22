@@ -46,6 +46,19 @@ CmdPeriod.doOnce(cleanup);
 
 ~internal_synth = true;
 
+// The sound layers, in server order: layer i plays on ~servers[i + 1].
+// label: the direct-MIDI fader label; cc: the direct-MIDI level controller;
+// formants: the SynthDef takes a random FormantTable vowel. Hexatone's OSC
+// path routes by SynthDef name instead (OSCResponders.scd).
+~layers = [
+	(synth: \pluck, label: "PLUCK", cc: 4),
+	(synth: \string, label: "BUZZ", cc: 14),
+	(synth: \formant_array, label: "FORMANT", cc: 9, formants: true),
+	(synth: \tone, label: "SAW", cc: 3),
+	(synth: \reed, label: "REED", cc: 15),
+];
+~layer_indices = (0 .. ~layers.size - 1);
+
 // ── MODE SWITCH ──────────────────────────────────────────────────────────────
 // true  = hexatone sends OSC directly via osc-bridge (no MIDI responders)
 // false = traditional MIDI responders (HelperFunctionsSynth.scd)
@@ -127,8 +140,8 @@ if (~use_cents_to_transpose) {
 };
 
 // polyphony arrays have one slot per possible MIDI note across all cahnnels
-~notes = Array.fill2D(16, 128, { [nil, nil, nil, nil] });
-~notes_status = Array.fill2D(16, 128, { [0,0,0,0] }); // keep track of note-on and -off status in case off function is evaluated before on...
+~notes = Array.fill2D(16, 128, { nil ! ~layers.size });
+~notes_status = Array.fill2D(16, 128, { 0 ! ~layers.size }); // keep track of note-on and -off status in case off function is evaluated before on...
 //Post << ~notes_status;
 ~most_recent_note = []; // array to keep track of notes in order played
 ~velocities = Array.fill2D(16, 128, { 0 }); // stores on-velocities
@@ -171,7 +184,7 @@ k.register(27, false, false, false, false,
 	{
 		if (~internal_synth) {
 			"Killing all stored synths!".postln;
-			(0..3).do
+			~layer_indices.do
 			{ |synth| (0..127).do
 				{ |note| (0..15).do
 					{ |chan| if (~notes[chan][note][synth].isPlaying) {
@@ -181,7 +194,7 @@ k.register(27, false, false, false, false,
 				}
 			};
 			"Killing all synths on server!".postln;
-			4.do{ |i| ~servers[i+1].defaultGroup.set(\off_vel, 64, \gate, 0) };
+			~servers.drop(1).do { |srv| srv.defaultGroup.set(\off_vel, 64, \gate, 0) };
 		};
 });
 
@@ -204,10 +217,10 @@ View.globalKeyDownAction = k;
 	destroy: { |self| self.changed(\didFree) }
 );
 
-~levels = Array.fill(4, { ~modelPrototype.copy.put(\value, 0.0) });
+~levels = Array.fill(~layers.size, { ~modelPrototype.copy.put(\value, 0.0) });
 ~maps = Array.fill(1, { ~modelPrototype.copy.put(\value, 0.0) });
 ~channels = Array.fill(1, { ~modelPrototype.copy.put(\value, 0.0) });
-~labels = ["PLUCK", "BUZZ", "FORMANT", "SAW"];
+~labels = ~layers.collect { |layer| layer[\label] };
 
 if (~use_osc.not) {
 	// Timbral mod fader — mirrors ~controlchange[~mod_cc] (mod wheel CC1).
@@ -270,8 +283,8 @@ if (~use_osc.not) {
 		~controlchange[~mod_cc] = modVal;
 		(0..15).do { |channel|
 			(0..127).do { |note|
-				(0..3).do { |synth| if (~notes[channel][note][synth].isPlaying)
-					{ ~notes[channel][note][synth].set(\mod, modVal) }
+				~layer_indices.do { |synth| if (~notes[channel][note][synth].isPlaying)
+					{ ~notes[channel][note][synth].set(\expressionY, modVal - 1) }
 				}
 			}
 		};
@@ -294,8 +307,8 @@ if (~use_osc.not) {
 		~controlchange[~mod_cc] = modVal;
 		(0..15).do { |channel|
 			(0..127).do { |note|
-				(0..3).do { |synth| if (~notes[channel][note][synth].isPlaying)
-					{ ~notes[channel][note][synth].set(\mod, modVal) }
+				~layer_indices.do { |synth| if (~notes[channel][note][synth].isPlaying)
+					{ ~notes[channel][note][synth].set(\expressionY, modVal - 1) }
 				}
 			}
 		};
@@ -403,30 +416,19 @@ if (~use_osc.not) {
 	)).front; // GUI window
 
 	w.layout = VLayout(
-		HLayout(
+		HLayout(*(~labels.collect { |label, i|
 			VLayout(
-				StaticText().string_(~labels[0]).align_(\center).font_(Font("Plainsound Text", 11)),
-				~sliders[0], ~numbers[0]
-			),
-			VLayout(
-				StaticText().string_(~labels[1]).align_(\center).font_(Font("Plainsound Text", 11)),
-				~sliders[1], ~numbers[1]
-			),
-			VLayout(
-				StaticText().string_(~labels[2]).align_(\center).font_(Font("Plainsound Text", 11)),
-				~sliders[2], ~numbers[2]
-			),
-			VLayout(
-				StaticText().string_(~labels[3]).align_(\center).font_(Font("Plainsound Text", 11)),
-				~sliders[3], ~numbers[3]
-			),
+				StaticText().string_(label).align_(\center).font_(Font("Plainsound Text", 11)),
+				~sliders[i], ~numbers[i]
+			)
+		} ++ [
 			VLayout(
 				StaticText().string_("MOD").align_(\center).font_(Font("Plainsound Text", 11))
 					.stringColor_(Color.fromHexString("#226666")),
 				~mod_slider,
 				~mod_number
 			)
-		)
+		]))
 	);
 
 	w.front;
@@ -485,7 +487,7 @@ if (~use_osc.not) { "Use faders to mix the Synths!"; };
 /////////////
 
 ( // kill hanging Synths
-(0..3).do { |synth| (0..15).do
+~layer_indices.do { |synth| (0..15).do
 	{ |chan| 127.do
 		{ |note| if (~notes[chan][note][synth].isPlaying) {
 			~notes[chan][note][synth].set(\off_vel, 64, \gate,0);
@@ -513,9 +515,9 @@ MIDIClient.disposeClient;
 ~servers[0].queryAllNodes;
 
 // code to kill lost synths
-4.do{ |i| ~servers[i+1].defaultGroup.set(\gate, 0) };
+~servers.drop(1).do { |srv| srv.defaultGroup.set(\gate, 0) };
 
-4.do { |i| ~servers[i+1].freeAll };
+~servers.drop(1).do { |srv| srv.freeAll };
 ~servers[0].freeAll; // free output routing
 
 Server.killAll; Window.closeAll; // kill all servers
