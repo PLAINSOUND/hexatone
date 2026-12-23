@@ -1386,3 +1386,47 @@ describe("ScaleTable — table structure", () => {
     expect(rows[0].classList.contains("center-degree-row")).toBe(false);
   });
 });
+
+// ── Row actions (rows are memoised; actions must use the latest settings) ─────
+
+describe("ScaleTable — degree row actions", () => {
+  const dataTransfer = () => ({ setData: vi.fn(), effectAllowed: "" });
+
+  it("deletes a degree from its gutter", () => {
+    const onAtomicChange = vi.fn();
+    render(<ScaleTable settings={settingsBase} onChange={() => {}} onAtomicChange={onAtomicChange} />);
+    fireEvent.click(screen.getByLabelText("scale degree gutter 2"));
+    fireEvent.click(screen.getByLabelText("delete scale degree 2"));
+    const { scale } = onAtomicChange.mock.lastCall[0];
+    expect(scale).toEqual(settingsBase.scale.filter((_, index) => index !== 1));
+  });
+
+  it("uses the latest settings after a rerender that leaves the row unchanged", () => {
+    const onAtomicChange = vi.fn();
+    const { rerender } = render(
+      <ScaleTable settings={settingsBase} onChange={() => {}} onAtomicChange={onAtomicChange} />,
+    );
+    const later = { ...settingsBase, scale: [...settingsBase.scale] };
+    later.scale[5] = "555.";
+    rerender(<ScaleTable settings={later} onChange={() => {}} onAtomicChange={onAtomicChange} />);
+    fireEvent.click(screen.getByLabelText("scale degree gutter 2"));
+    fireEvent.click(screen.getByLabelText("delete scale degree 2"));
+    expect(onAtomicChange.mock.lastCall[0].scale).toContain("555.");
+  });
+
+  it("moves a degree by dragging its gutter onto another row", () => {
+    const onAtomicChange = vi.fn();
+    render(<ScaleTable settings={settingsBase} onChange={() => {}} onAtomicChange={onAtomicChange} />);
+    const gutter = screen.getByLabelText("scale degree gutter 1");
+    // jsdom has no layout, so the drop side is always "before": degree 1 lands at 2.
+    const targetRow = screen.getByLabelText("scale degree gutter 4").closest("tr");
+    fireEvent.dragStart(gutter, { dataTransfer: dataTransfer() });
+    fireEvent.dragOver(targetRow);
+    fireEvent.drop(targetRow);
+    expect(onAtomicChange).toHaveBeenCalledTimes(1);
+    const { scale } = onAtomicChange.mock.lastCall[0];
+    const expected = [...settingsBase.scale];
+    expected.splice(1, 0, expected.shift());
+    expect(scale).toEqual(expected);
+  });
+});

@@ -304,6 +304,7 @@ const Scale = (props) => {
             key={props.settings.scale?.length}
             {...props}
             hasMusicalSurface={hasMusicalSurface}
+            workspace={workspace}
             previewState={previewState}
             onPreviewChange={setPreviewState}
             importCount={props.importCount}
