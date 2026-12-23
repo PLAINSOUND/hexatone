@@ -174,6 +174,7 @@ const Sequencer = ({
   onPlaySnapshot,
   onStopSnapshot,
   timedTransportStopRef = null,
+  timedTransportPauseRef = null,
   onSelectSequenceBar,
   onCueSequenceSnapshot,
   onCueSequenceCue,
@@ -1015,6 +1016,7 @@ const Sequencer = ({
     timedTransportUiState,
     getTimedTransportDisplay, getTimedTransportStatus,
     handleTimedTransportPlayPause,
+    handleTimedTransportPause,
     handleTimedTransportStop,
     previewTimedTransportSpeed,
     recordTimedTransportDiagnostic,
@@ -1051,6 +1053,15 @@ const Sequencer = ({
       }
     };
   }, [handleTimedTransportStop, timedTransportStopRef]);
+  useEffect(() => {
+    if (!timedTransportPauseRef) return undefined;
+    timedTransportPauseRef.current = handleTimedTransportPause;
+    return () => {
+      if (timedTransportPauseRef.current === handleTimedTransportPause) {
+        timedTransportPauseRef.current = null;
+      }
+    };
+  }, [handleTimedTransportPause, timedTransportPauseRef]);
   const viewportOwner = resolveSequencerViewportOwner({
     timedPlaybackRunning: timedTransportUiState.running,
   });

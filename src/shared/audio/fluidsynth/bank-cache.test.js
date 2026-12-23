@@ -45,7 +45,7 @@ it("returns to a resident bank without loading bytes, fading or reattacking", ()
 });
 
 it("evicts least recently used banks by estimated bytes while keeping the selected bank", () => {
-  const { p, module, load } = setup(450);
+  const { p, module, load } = setup(250);
   load("A"); load("B");
   p.handleMessage({ type: "select-cached-soundfont", cacheKey: "A" });
   load("C");
@@ -148,7 +148,7 @@ it("keeps playing the old bank until a cold patch finds silence without an immin
 });
 
 it("prepares another bank without activating it and protects both prepared banks from eviction", () => {
-  const { p, module, load, render, setVoices } = setup(400);
+  const { p, module, load, render, setVoices } = setup(350);
   load("Organ");
   p.handleMessage({ type: "select-cached-soundfont", cacheKey: "Organ", prepareOnly: true });
   module._ps_select_program.mockClear();
@@ -181,7 +181,7 @@ it("prepares another bank without activating it and protects both prepared banks
   }));
 });
 
-it("admits the 400, 400 and 80 MiB performance banks within the desktop budget", () => {
+it("admits the 400, 400 and 80 MiB performance banks within the desktop budget, counting each loaded bank once", () => {
   const { p, load, render } = setup(soundfontCacheBudget({ userAgent: "Macintosh" }));
   const banks = [["Organ", 400], ["Harpsichord", 400], ["Srutibox", 80]];
   for (const [name, mib] of banks) {
@@ -192,7 +192,7 @@ it("admits the 400, 400 and 80 MiB performance banks within the desktop budget",
   }
   expect(p.port.postMessage).toHaveBeenNthCalledWith(p.port.postMessage.mock.calls.length - 1, expect.objectContaining({
     type: "soundfont-cache", preparedKeys: ["Organ", "Harpsichord", "Srutibox"],
-    estimatedBytes: 1760 * 1024 * 1024, budgetBytes: 3072 * 1024 * 1024,
+    estimatedBytes: 880 * 1024 * 1024, budgetBytes: 3072 * 1024 * 1024,
   }));
   expect(p.port.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: "soundfont-loaded", cacheKey: "Srutibox" }));
 });
@@ -216,14 +216,14 @@ it("updates prepared memory immediately and releases unpinned resident bytes onc
   load("Prepared", { prepareOnly: true, waitForSilence: true });
   render();
   expect(p.port.postMessage).toHaveBeenNthCalledWith(p.port.postMessage.mock.calls.length - 1,
-    expect.objectContaining({ preparedBytes: 200, estimatedBytes: 400 }));
+    expect.objectContaining({ preparedBytes: 100, estimatedBytes: 200 }));
   setVoices(1);
   p.handleMessage({ type: "unpin-soundfonts", cacheKey: "Prepared" });
-  expect(p.port.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ preparedBytes: 0, estimatedBytes: 400 }));
+  expect(p.port.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ preparedBytes: 0, estimatedBytes: 200 }));
   expect(module._ps_unload_soundfont).not.toHaveBeenCalled();
   setVoices(0);
   p.collectRetiredSoundfonts(true);
-  expect(p.port.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ preparedBytes: 0, estimatedBytes: 200 }));
+  expect(p.port.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ preparedBytes: 0, estimatedBytes: 100 }));
   expect(module._ps_unload_soundfont).toHaveBeenCalledExactlyOnceWith(1, 2);
   expect(p.soundfontId).toBe(1);
 });
@@ -242,7 +242,7 @@ it("unloads the current bank after release and keeps another prepared bank resid
 });
 
 it("evicts only the oldest sufficient bank and retains smaller and newer banks", () => {
-  const { p, load, render, module } = setup(700);
+  const { p, load, render, module } = setup(540);
   for (const [name, size] of [["Small", 30], ["Older", 130], ["Newer", 140]]) {
     load(name, { prepareOnly: true, bytes: new ArrayBuffer(size) });
   }
@@ -253,7 +253,7 @@ it("evicts only the oldest sufficient bank and retains smaller and newer banks",
 });
 
 it("releases a resident bank before receiving replacement bytes, once voices finish", () => {
-  const { p, load, render, setVoices } = setup(400);
+  const { p, load, render, setVoices } = setup(300);
   load("Srutibox", { bytes: new ArrayBuffer(150) });
   setVoices(1);
   p.handleMessage({ type: "make-soundfont-room", fileBytes: 120, requestId: 7 });
@@ -313,4 +313,47 @@ it("answers a commit request for a cancelled bank without loading", () => {
   p.handleMessage({ type: "commit-pending-soundfont", requestId: 6 });
   expect(module._ps_load_soundfont).toHaveBeenCalledTimes(1);
   expect(p.port.postMessage).toHaveBeenCalledWith({ type: "soundfont-commit-skipped", requestId: 6 });
+});
+
+it("deletes a bank's file once loaded, and only that bank's samples count afterwards", () => {
+  const { p, module, load } = setup();
+  load("A", { requestId: 1 });
+  // Written for the native load, then deleted: FluidSynth has read every sample.
+  const [[path]] = module.FS.writeFile.mock.calls;
+  expect(module.FS.unlink).toHaveBeenCalledExactlyOnceWith(path);
+  expect(p.soundfontFiles.get(1).path).toBeNull();
+  expect(p.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "soundfont-cache", estimatedBytes: 100 }));
+  // Evicting it later does not try to delete the file again.
+  p.handleMessage({ type: "unpin-soundfonts", cacheKey: "A" });
+  p.soundfontCacheBudget = 0;
+  p.collectRetiredSoundfonts(true);
+  expect(module.FS.unlink).toHaveBeenCalledOnce();
+  expect(p.soundfontFiles.size).toBe(0);
+  expect(p.soundfontFileBytes).toBe(0);
+});
+
+it("keeps Organ16, Harpsichord and Srutibox resident together within the 1 GiB phone budget", () => {
+  const budget = soundfontCacheBudget({ userAgent: "iPhone", maxTouchPoints: 5 });
+  expect(budget).toBe(1024 * 1024 * 1024);
+  const { p, load, render } = setup(budget);
+  const banks = [["PlainsoundOrgan16", 235_216_136], ["PlainsoundHarpsichord", 261_086_098],
+    ["PlainsoundSrutibox", 83_084_350]];
+  for (const [name, bytes] of banks) {
+    load(name, { prepareOnly: true, waitForSilence: true, bytes: { byteLength: bytes } });
+    render();
+  }
+  expect(p.port.postMessage.mock.calls.filter(([m]) => m.type === "soundfont-switch-error")).toEqual([]);
+  expect([...p.soundfontCache.keys()]).toEqual(banks.map(([name]) => name));
+  expect(p.soundfontFileBytes).toBe(579_386_584);
+});
+
+it("says notes still sounding blocked the room for a bank, not that it is too large", () => {
+  const { p, load, setVoices } = setup(300);
+  load("Srutibox", { bytes: new ArrayBuffer(150) });
+  setVoices(1);
+  p.handleMessage({ type: "make-soundfont-room", fileBytes: 120, requestId: 7 });
+  p.commitPendingBank(); // Load Now before the worklet found silence.
+  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "soundfont-room-result", requestId: 7, fits: false,
+    blockedBy: "sounding" });
+  expect(p.soundfontCache.has("Srutibox")).toBe(true);
 });

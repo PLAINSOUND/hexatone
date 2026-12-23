@@ -33,6 +33,7 @@ import { canLoadColdSoundfont, forgetSoundfontReferences, performanceBankRemoval
 import MixerFader from "../mixer-fader.jsx";
 import { placeBelowWorkspaceTabs } from "../../shared/ui/place-below-tabs.js";
 import { overrideSilenceWait } from "../../shared/audio/audio-suspension.js";
+import { useLoadNowLabel } from "../../shared/audio/use-load-now-label.js";
 import { FLUID_VOLUME_KEY } from "../../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../../shared/audio/fluidsynth/reverb.js";
 import { SMOOTHING_KEY, normalizeFluidSynthSmoothing, readFluidSynthSmoothing, soundfontSmoothing } from "../../shared/audio/fluidsynth/smoothing.js";
@@ -234,6 +235,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
   const storageActionsReady = loaded && !!displayedSource && !activeEngine?.pendingSoundfont &&
     !banks.some(bank => bank.deviceCopy && soundfontStorageKey(bank) === soundfontStorageKey(displayedSource));
   const waitingForSilence = loadingProgress?.phase === "Waiting for silence to load";
+  const loadNow = useLoadNowLabel();
   const canCancelLoad = recalled?.phase === "waiting" ||
     (busy && (loadingProgress?.phase === "Downloading" || waitingForSilence) && !!downloadControllerRef.current);
   const cancelLoad = () => {
@@ -726,9 +728,9 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       </label>}
       {canCancelLoad && <div class="fluidsynth-settings__load-row">
         <div class="preset-actions preset-actions--end fluidsynth-settings__prepare-actions">
-          {/* Load the waiting SoundFont now, although notes still sound. */}
+          {/* Pause playback, release every note and load the waiting SoundFont. */}
           {(waitingForSilence || recalled?.phase === "waiting") &&
-            <button type="button" class="preset-action-btn" onClick={overrideSilenceWait}>Load Now</button>}
+            <button type="button" class="preset-action-btn" onClick={overrideSilenceWait}>{loadNow}</button>}
           <button type="button" class="preset-action-btn" onClick={cancelLoad}>
             {waitingForSilence || recalled?.phase === "waiting" ? "Cancel Load" : "Cancel Download"}
           </button>

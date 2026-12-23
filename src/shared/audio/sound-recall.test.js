@@ -102,8 +102,8 @@ it("names the locally available slim bank without reading its bytes when recall 
   fluid.engine = { soundfontCache: { keys: [], estimatedBytes: 60, budgetBytes: 100 } };
   const recall = createSoundRecall(() => ({ beginPatch: vi.fn(), discardEdits: vi.fn() }));
   expect(await recall.recall(sound("Harpsichord"))).toBe(false);
-  expect(recall.state).toMatchObject({ phase: "over-budget", name,
-    message: "Memory full; PlainsoundHarpsichordLute.sf2 loads when chosen" });
+  expect(recall.state).toMatchObject({ phase: "over-budget", name, cause: "too-large",
+    message: "PlainsoundHarpsichordLute.sf2 is too large for this device's memory; choose it in Current SoundFont to load one preset" });
   expect(blob.arrayBuffer).not.toHaveBeenCalled();
   expect(fluid.load).not.toHaveBeenCalled();
 });
@@ -336,4 +336,20 @@ it("keeps a recalled sound when a knob sweep's last instrument step was still pe
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("says notes still sounding kept a bank out, and ends Load Now when the recall finishes", async () => {
+  const { overrideSilenceWait, silenceWaitOverridden } = await import("./audio-suspension.js");
+  const name = "PlainsoundHarpsichordLute.sf2";
+  readBank.mockImplementation(async key => key.endsWith(name) ? { blob: { size: 30, arrayBuffer: vi.fn() } } : null);
+  fluid.engine = { soundfontCache: { keys: [], estimatedBytes: 60, budgetBytes: 100 } };
+  fluid.load.mockImplementation(async () => {
+    overrideSilenceWait();
+    throw new Error("SoundFont memory budget exceeded: notes still sounding.");
+  });
+  const recall = createSoundRecall(() => ({ beginPatch: vi.fn(), discardEdits: vi.fn() }));
+  expect(await recall.recall(sound("Harpsichord"))).toBe(false);
+  expect(recall.state).toMatchObject({ phase: "over-budget", name, cause: "sounding",
+    message: `No room for ${name} while notes sound; choose the sound again when they stop` });
+  expect(silenceWaitOverridden()).toBe(false);
 });

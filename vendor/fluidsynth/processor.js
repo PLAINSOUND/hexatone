@@ -1,6 +1,13 @@
 import createFluidSynth from "./fluidsynth.js";
 
-const SOUNDFONT_CACHE_BUDGET = 2048 * 1024 * 1024; // Estimated file + native sample bytes.
+const SOUNDFONT_CACHE_BUDGET = 2048 * 1024 * 1024; // Estimated native sample bytes.
+// Memory estimates, in multiples of the SoundFont file size. A resident bank
+// holds its samples in the WebAssembly heap (about the file size). While a
+// bank loads, the file itself is in MEMFS as well; once FluidSynth has read
+// every sample (dynamic sample loading is off) the file is deleted. So a load
+// needs twice its file size; a loaded bank keeps once.
+const RESIDENT_FACTOR = 1;
+const LOADING_FACTOR = 2;
 const MIDI_CHANNELS = 256;
 // FluidSynth rejects synth.sample-rate above 96 kHz and then keeps its default
 // rate, which detunes every note. Above that, render at the context rate
@@ -108,7 +115,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       }
       let soundfontFileRemoved = true;
       const paths = this.soundfontFiles?.size
-        ? [...this.soundfontFiles.values()].map(file => file.path) : ["/hexatone-soundfont.sf2"];
+        ? [...this.soundfontFiles.values()].map(file => file.path).filter(Boolean) : ["/hexatone-soundfont.sf2"];
       for (const path of paths) {
         try { this.module?.FS.unlink(path); }
         catch { if (this.soundfontFileBytes > 0) soundfontFileRemoved = false; }
@@ -310,13 +317,13 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     let estimatedBytes = 0;
     let preparedBytes = 0;
     for (const [id, bank] of this.soundfontFiles ?? []) {
-      estimatedBytes += bank.bytes * 2;
+      estimatedBytes += bank.bytes * RESIDENT_FACTOR;
       if (bank.cacheKey && this.soundfontCache?.get(bank.cacheKey) === id) {
         keys.push(bank.cacheKey);
         if (!bank.evictOnIdle) restartEntries.push([bank.cacheKey, bank.lastUsed ?? 0]);
         if (bank.pinned) {
           preparedKeys.push(bank.cacheKey);
-          preparedBytes += bank.bytes * 2;
+          preparedBytes += bank.bytes * RESIDENT_FACTOR;
         }
       }
     }
@@ -345,11 +352,13 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     this.pendingSoundfont = null;
     try {
       if (message.type === "make-soundfont-room") {
-        const extra = message.fileBytes * 2;
+        const extra = message.fileBytes * LOADING_FACTOR;
         const budget = this.soundfontCacheBudget ?? SOUNDFONT_CACHE_BUDGET;
+        this.evictionBlockedBy = null;
         if (extra <= budget) this.collectRetiredSoundfonts(true, extra, true);
-        this.port.postMessage({ type: "soundfont-room-result", requestId: message.requestId,
-          fits: (this.soundfontFileBytes ?? 0) * 2 + extra <= budget });
+        const fits = (this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR + extra <= budget;
+        this.port.postMessage({ type: "soundfont-room-result", requestId: message.requestId, fits,
+          ...(fits ? {} : { blockedBy: extra > budget ? "too-large" : this.evictionBlockedBy ?? "in-use" }) });
         return;
       }
       this.port.postMessage({ type: "soundfont-loading", requestId: message.requestId });
@@ -365,19 +374,22 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       throw new Error("Use replace-soundfont to change the loaded SoundFont");
     const allowEvictPrepared = message.waitForSilence && !message.prepareOnly;
     if (message.prepareOnly || allowEvictPrepared) {
-      const extra = message.bytes.byteLength * 2;
+      const extra = message.bytes.byteLength * LOADING_FACTOR;
       const budget = this.soundfontCacheBudget ?? SOUNDFONT_CACHE_BUDGET;
       if (message.prepareOnly && extra <= budget) this.collectRetiredSoundfonts(true, extra);
-      const required = extra + (message.prepareOnly ? (this.soundfontFileBytes ?? 0) * 2 : 0);
+      const required = extra + (message.prepareOnly ? (this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR : 0);
       if (required > budget) {
         const mib = 1024 * 1024;
         throw new Error(`SoundFont memory budget exceeded (${Math.ceil(required / mib)} MiB estimated, ` +
           `${Math.floor(budget / mib)} MiB allowed). Unload banks or choose a smaller bank.`);
       }
       if (allowEvictPrepared) {
+        this.evictionBlockedBy = null;
         this.collectRetiredSoundfonts(true, extra, true);
-        if ((this.soundfontFileBytes ?? 0) * 2 + extra > budget)
-          throw new Error("SoundFont memory budget exceeded: banks still in use.");
+        if ((this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR + extra > budget)
+          throw new Error(this.evictionBlockedBy === "sounding"
+            ? "SoundFont memory budget exceeded: notes still sounding."
+            : "SoundFont memory budget exceeded: banks still in use.");
       }
     }
     const previousId = this.soundfontId;
@@ -388,6 +400,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     this.port.postMessage({ type: "memory-snapshot", phase: "before-soundfont-load",
       inputBytes: message.bytes.byteLength, memory: this.memorySizes() });
     let soundfontId;
+    let residentPath = path;
     try {
       // The sender transferred this bank buffer. MEMFS can retain it directly.
       this.module.FS.writeFile(path, new Uint8Array(message.bytes), { canOwn: true });
@@ -400,7 +413,11 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       const bankReadyAt = Date.now();
       const presets = this.readPresets(soundfontId);
       if (!presets.length) throw new Error("The selected SoundFont contains no presets");
-      const bank = { path, bytes: message.bytes.byteLength, presets, cacheKey: message.cacheKey,
+      // FluidSynth has read every sample and closed the file (dynamic sample
+      // loading is off), so the file copy only doubles the bank's memory.
+      try { this.module.FS.unlink(path); residentPath = null; }
+      catch { /* Kept: dispose or eviction retries. */ }
+      const bank = { path: residentPath, bytes: message.bytes.byteLength, presets, cacheKey: message.cacheKey,
         pinned: message.prepareOnly === true && message.pinned !== false };
       if (message.prepareOnly) {
         this.retiredSoundfonts ??= new Set();
@@ -430,7 +447,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       // uses threads, so the adapter deliberately refuses it while voices play.
       if (soundfontId >= 0 && this.module._ps_unload_soundfont(this.synth, soundfontId) !== 0) {
         this.soundfontFiles ??= new Map();
-        this.soundfontFiles.set(soundfontId, { path, bytes: message.bytes.byteLength });
+        this.soundfontFiles.set(soundfontId, { path: residentPath, bytes: message.bytes.byteLength });
         this.retiredSoundfonts ??= new Set();
         this.retiredSoundfonts.add(soundfontId);
       } else {
@@ -447,8 +464,11 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     this.nextBankCleanupFrame = currentFrame + Math.ceil(sampleRate / 4);
     // Wait for release tails too. This conservative test avoids the native
     // lazy-unload timer, which requires threads unavailable in this WASM build.
-    if (this.lastOutputSounding || this.module._ps_active_voice_count(this.synth) !== 0) return;
-    let estimate = this.soundfontFileBytes * 2 + extra;
+    if (this.lastOutputSounding || this.module._ps_active_voice_count(this.synth) !== 0) {
+      this.evictionBlockedBy = "sounding";
+      return;
+    }
+    let estimate = this.soundfontFileBytes * RESIDENT_FACTOR + extra;
     let changed = false;
     let candidates = [...(this.retiredSoundfonts ?? [])].sort((a, b) =>
       Number(Boolean(this.soundfontFiles?.get(a)?.pinned)) - Number(Boolean(this.soundfontFiles?.get(b)?.pinned)) ||
@@ -458,8 +478,11 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       if (this.soundfontId != null && !candidates.includes(this.soundfontId)) candidates.push(this.soundfontId);
       candidates = candidates.filter(id =>
         !this.midiQueue?.some(event => event.command?.patchProgram?.soundfontId === id));
-      const bytes = id => (this.soundfontFiles.get(id)?.bytes ?? 0) * 2;
-      if (candidates.reduce((sum, id) => sum + bytes(id), 0) < deficit) return;
+      const bytes = id => (this.soundfontFiles.get(id)?.bytes ?? 0) * RESIDENT_FACTOR;
+      if (candidates.reduce((sum, id) => sum + bytes(id), 0) < deficit) {
+        this.evictionBlockedBy = "in-use";
+        return;
+      }
       // Prefer a single bank. Among sufficient banks, take the least recently
       // used. If several are needed, largest first minimizes the number lost.
       candidates.sort((a, b) => {
@@ -488,10 +511,10 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       const file = this.soundfontFiles?.get(id);
       if (file) {
         try {
-          this.module.FS.unlink(file.path);
+          if (file.path) this.module.FS.unlink(file.path);
           this.soundfontFiles.delete(id);
           this.soundfontFileBytes = Math.max(0, this.soundfontFileBytes - file.bytes);
-          estimate -= file.bytes * 2;
+          estimate -= file.bytes * RESIDENT_FACTOR;
         } catch { /* Dispose retries file cleanup. */ }
       }
     }

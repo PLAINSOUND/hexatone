@@ -158,17 +158,25 @@ const COMMIT_ATTEMPTS = 5;
 const SILENCE_RETRY_MS = 50;
 const commitAttempts = new Map();
 const waitingForSilence = new Set();
-// Banks staged in a worklet, waiting to be switched in: Load Now commits them
-// without waiting for the worklet to report its own silence.
+// Banks staged in a worklet, waiting to be switched in. Load Now commits a
+// staged bank load at once, without waiting for the worklet to report its own
+// silence: the bank loads alongside the notes still sounding. A reservation
+// that must unload banks ("room") still waits for the worklet's silence, since
+// a bank cannot be unloaded while any voice sounds; Load Now releases every
+// note first, so that silence follows within a few render blocks.
 const stagedRequests = new Map();
 // A commit in progress: a second one for the same request would wait for an
 // answer the worklet never sends, holding audio paused on WebKit.
 const committingRequests = new Set();
 onSilenceWaitOverride(() => {
-  for (const [requestId, { node, context }] of stagedRequests) commitStagedBank(node, context, requestId);
+  for (const [requestId, { node, context, kind }] of stagedRequests) {
+    if (kind === "load") commitStagedBank(node, context, requestId);
+  }
 });
 function commitStagedBank(node, context, requestId) {
-  if (retiringNodes.has(node) || committingRequests.has(requestId)) return;
+  // Only a staged request can commit: a late ready report for a bank already
+  // switched in, or for a cancelled one, is ignored.
+  if (retiringNodes.has(node) || committingRequests.has(requestId) || !stagedRequests.has(requestId)) return;
   const overridden = silenceWaitOverridden();
   if (!overridden && !otherAudioSilent()) {
     if (!waitingForSilence.has(requestId)) {
@@ -180,8 +188,17 @@ function commitStagedBank(node, context, requestId) {
     return;
   }
   waitingForSilence.delete(requestId);
-  if (overridden) endSilenceOverride();
   committingRequests.add(requestId);
+  const committedKind = stagedRequests.get(requestId)?.kind;
+  // A reservation and the bank load after it share a request id. If the load
+  // was staged while the reservation's commit was still resuming audio, Load
+  // Now commits it once that commit has finished.
+  const commitFollowingLoad = () => {
+    const staged = stagedRequests.get(requestId);
+    if (staged?.kind === "load" && committedKind !== "load" && silenceWaitOverridden()) {
+      commitStagedBank(staged.node, staged.context, requestId);
+    }
+  };
   recordAudioRuntime("fluidsynth-suspended-commit", { requestId, paused: heavyWorkSuspendsAudio(),
     ...(overridden ? { loadNow: true } : {}) });
   let done;
@@ -196,6 +213,7 @@ function commitStagedBank(node, context, requestId) {
   }, [context]).then(() => {
     committingRequests.delete(requestId);
     commitAttempts.delete(requestId);
+    commitFollowingLoad();
   }, error => {
     committingRequests.delete(requestId);
     if (error?.name !== "AudioSuspendFailedError" || retiringNodes.has(node)) {
@@ -867,6 +885,16 @@ export async function getFluidSynthEngine(canLoadColdBank, { signal, onWaitingFo
   return active;
 }
 
+// The worklet could not make room for a bank. blockedBy says why: "sounding"
+// (a bank can be unloaded only while no voice sounds) or "in-use" (the banks
+// that could go are still needed). The message keeps "memory budget exceeded",
+// which callers match to offer the bank on demand instead.
+export function soundfontMemoryError(blockedBy) {
+  const detail = blockedBy === "sounding" ? ": notes still sounding" :
+    blockedBy === "in-use" ? ": banks still in use" : "";
+  return Object.assign(new Error(`SoundFont memory budget exceeded${detail}.`), { blockedBy: blockedBy ?? null });
+}
+
 export async function waitForColdBankGap(canLoad, signal, onWaiting, onReady) {
   if (!canLoad || canLoad() || silenceWaitOverridden()) return;
   onWaiting?.();
@@ -906,6 +934,10 @@ export async function loadFluidSynthSoundFont(file, options = {}) {
     recordAudioRuntime(signal?.aborted ? "fluidsynth-soundfont-load-cancelled" : "fluidsynth-soundfont-load-failed",
       { ...detail, error: String(error.message ?? error), currentBank: engine?.soundfontSource?.name });
     throw error;
+  } finally {
+    // Load Now covers one chosen bank's load. A bank prepared in the
+    // background does not end it: the chosen bank may still be waiting.
+    if (!options.prepareOnly) endSilenceOverride();
   }
 }
 
@@ -985,11 +1017,11 @@ async function loadBankIntoEngine(active, file, {
           if (data.type === "soundfont-waiting" && data.requestId === requestId) onWaitingForSilence?.();
         } });
       node.port.postMessage({ type: "make-soundfont-room", fileBytes, requestId, commitOnRequest: true });
-      stagedRequests.set(requestId, { node, context: active.context });
+      stagedRequests.set(requestId, { node, context: active.context, kind: "room" });
       try {
         const result = await room;
         if (result.type === "soundfont-switch-error") throw new Error(result.message || "The SoundFont could not be loaded.");
-        if (!result.fits) throw new Error("SoundFont memory budget exceeded.");
+        if (!result.fits) throw soundfontMemoryError(result.blockedBy);
       } finally {
         stagedRequests.delete(requestId);
         if (signal?.aborted) node.port.postMessage({ type: "cancel-pending-soundfont", requestId });
@@ -1027,7 +1059,9 @@ async function loadBankIntoEngine(active, file, {
         if (data?.type === "soundfont-waiting" && matchRequest(data)) onWaitingForSilence?.();
         if (data?.type === "soundfont-staged" && matchRequest(data)) {
           stage("transfer");
-          stagedRequests.set(requestId, { node, context: active.context });
+          stagedRequests.set(requestId, { node, context: active.context, kind: "load" });
+          // Load Now pressed before this bank was staged covers it too.
+          if (silenceWaitOverridden()) queueMicrotask(() => commitStagedBank(node, active.context, requestId));
           if (!prepareOnly) active.pendingSoundfont = { source, cacheKey, requestId, preferredPreset: requestedPreset };
         }
       },

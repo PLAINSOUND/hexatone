@@ -227,14 +227,89 @@ it("Load Now commits a staged bank at once, while notes still sound, and only on
     overrideSilenceWait();
     await vi.waitFor(() => expect(sent("commit-pending-soundfont")).toEqual([
       expect.objectContaining({ requestId: request.requestId })]));
-    // The commit ends the override; a late ready report does not commit twice.
-    expect(silenceWaitOverridden()).toBe(false);
+    // A late ready report does not commit twice.
     nodes[0].emit({ type: "soundfont-commit-ready", requestId: request.requestId });
     expect(sent("commit-pending-soundfont")).toHaveLength(1);
+    // Load Now lasts until the load finishes, then the next load waits again.
+    expect(silenceWaitOverridden()).toBe(true);
     nodes[0].emit({ type: "soundfont-loaded", requestId: request.requestId, soundfontId: 1,
       presets: [{ bank: 0, program: 0, name: "Piano" }] });
     await load;
+    expect(silenceWaitOverridden()).toBe(false);
   } finally { unregister(); setAudioSuspensionPolicy(null); }
+});
+
+it("one Load Now covers a bank staged after it was pressed", async () => {
+  const { nodes, fluid } = await setup();
+  const { registerSilenceCheck, overrideSilenceWait, setAudioSuspensionPolicy } = await import("../audio-suspension.js");
+  setAudioSuspensionPolicy(false);
+  const unregister = registerSilenceCheck(() => false); // Playback still sounds.
+  try {
+    await fluid.getFluidSynthEngine();
+    const sent = type => nodes[0].port.postMessage.mock.calls.map(([message]) => message).filter(message => message.type === type);
+    // Pressed during the first wait, before any bank reached the worklet.
+    overrideSilenceWait();
+    const source = { name: "next.sf2", url: "https://example.com/next.sf2", arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) };
+    const load = fluid.loadFluidSynthSoundFont(source, {});
+    await vi.waitFor(() => expect(sent("commit-pending-soundfont")).toHaveLength(1));
+    const { requestId } = sent("commit-pending-soundfont")[0];
+    nodes[0].emit({ type: "soundfont-loaded", requestId, soundfontId: 1, presets: [{ bank: 0, program: 0, name: "Piano" }] });
+    await load;
+  } finally { unregister(); setAudioSuspensionPolicy(null); }
+});
+
+it("one Load Now makes room and then loads the bank while other engines still report sound", async () => {
+  const { context, nodes, fluid } = await setup();
+  const { registerSilenceCheck, overrideSilenceWait, silenceWaitOverridden, setAudioSuspensionPolicy } =
+    await import("../audio-suspension.js");
+  setAudioSuspensionPolicy(true); // WebKit: audio pauses for each commit.
+  const unregister = registerSilenceCheck(() => false);
+  try {
+    const engine = await fluid.getFluidSynthEngine();
+    // Two banks resident; the third fits only once one is unloaded.
+    nodes[0].emit({ type: "soundfont-cache", supportsBankReservation: true,
+      estimatedBytes: 600, budgetBytes: 1000, keys: [], preparedKeys: [], banks: [] });
+    expect(engine.soundfontCache?.supportsBankReservation).toBe(true);
+    const sent = type => nodes[0].port.postMessage.mock.calls.map(([message]) => message).filter(message => message.type === type);
+    const source = { name: "next.sf2", url: "https://example.com/next.sf2", size: 400,
+      arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) };
+    const onWaitingForSilence = vi.fn();
+    const load = fluid.loadFluidSynthSoundFont(source, { onWaitingForSilence });
+    await vi.waitFor(() => expect(sent("make-soundfont-room")).toHaveLength(1));
+    const { requestId } = sent("make-soundfont-room")[0];
+    overrideSilenceWait();
+    // Room needs the worklet's own silence, which the released notes bring.
+    expect(sent("commit-pending-soundfont")).toEqual([]);
+    nodes[0].emit({ type: "soundfont-commit-ready", requestId });
+    await vi.waitFor(() => expect(sent("commit-pending-soundfont")).toHaveLength(1));
+    nodes[0].emit({ type: "soundfont-room-result", requestId, fits: true });
+    // The bank load that follows commits without a second press.
+    await vi.waitFor(() => expect(sent("commit-pending-soundfont")).toHaveLength(2));
+    expect(sent("defer-pending-soundfont")).toEqual([]);
+    nodes[0].emit({ type: "soundfont-loaded", requestId, soundfontId: 3, presets: [{ bank: 0, program: 0, name: "Next" }] });
+    await load;
+    expect(engine.soundfontId).toBe(3);
+    expect(context.suspend).toHaveBeenCalledTimes(2);
+    expect(silenceWaitOverridden()).toBe(false);
+  } finally { unregister(); setAudioSuspensionPolicy(null); }
+});
+
+it("reports that notes still sounding blocked the room for a bank", async () => {
+  const { nodes, fluid } = await setup();
+  const engine = await fluid.getFluidSynthEngine();
+  nodes[0].emit({ type: "soundfont-cache", supportsBankReservation: true,
+    estimatedBytes: 600, budgetBytes: 1000, keys: [], preparedKeys: [], banks: [] });
+  expect(engine.soundfontCache?.supportsBankReservation).toBe(true);
+  const sent = type => nodes[0].port.postMessage.mock.calls.map(([message]) => message).filter(message => message.type === type);
+  const source = { name: "next.sf2", url: "https://example.com/next.sf2", size: 400,
+    arrayBuffer: vi.fn(async () => new ArrayBuffer(8)) };
+  const load = fluid.loadFluidSynthSoundFont(source, {});
+  const failure = expect(load).rejects.toMatchObject({ blockedBy: "sounding",
+    message: "SoundFont memory budget exceeded: notes still sounding." });
+  await vi.waitFor(() => expect(sent("make-soundfont-room")).toHaveLength(1));
+  const { requestId } = sent("make-soundfont-room")[0];
+  nodes[0].emit({ type: "soundfont-room-result", requestId, fits: false, blockedBy: "sounding" });
+  await failure;
 });
 
 it("Load Now ends the wait for a gap before a load", async () => {

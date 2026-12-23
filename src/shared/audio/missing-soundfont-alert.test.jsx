@@ -77,6 +77,38 @@ it("offers Load Now while waiting for notes to end, and not once loading begins"
   expect(screen.queryByRole("button", { name: "Load Now" })).toBeNull();
 });
 
+it("names Load Now Stop Playback & Load while playing, and pauses before the load goes ahead", async () => {
+  const { setLoadNowPreparation, setLoadNowStopsPlayback, silenceWaitOverridden, endSilenceOverride } =
+    await import("./audio-suspension.js");
+  const order = [];
+  const prepare = vi.fn(() => order.push(silenceWaitOverridden() ? "after" : "before"));
+  const removePreparation = setLoadNowPreparation(prepare);
+  try {
+    const recall = { state: { phase: "waiting", revision: 1 }, changes: new EventTarget() };
+    render(<MissingSoundfontAlert recall={recall} />);
+    act(() => setLoadNowStopsPlayback(true));
+    fireEvent.click(screen.getByRole("button", { name: "Stop Playback & Load" }));
+    // Playback pauses and notes are released before any wait is skipped.
+    expect(order).toEqual(["before"]);
+    expect(silenceWaitOverridden()).toBe(true);
+    act(() => setLoadNowStopsPlayback(false));
+    expect(screen.getByRole("button", { name: "Load Now" })).toBeTruthy();
+  } finally { removePreparation(); endSilenceOverride(); }
+});
+
+it("reports a failed recall, not only in the FluidSynth settings", () => {
+  const recall = { state: { phase: "failed", revision: 3,
+    message: "Couldn't load PlainsoundHarpsichord.sf2: not enough memory" }, changes: new EventTarget(),
+    dismissBankNotice(revision) {
+      this.dismissedBankNotice = revision;
+      this.changes.dispatchEvent(new Event("change"));
+    } };
+  render(<MissingSoundfontAlert lookupComplete recall={recall} />);
+  expect(screen.getByRole("status").textContent).toContain("Couldn't load PlainsoundHarpsichord.sf2: not enough memory");
+  fireEvent.click(screen.getByText("Dismiss"));
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
 it("identifies a cold restore waiting on held notes during startup", () => {
   const recall = { state: null, changes: new EventTarget() };
   const release = vi.fn();

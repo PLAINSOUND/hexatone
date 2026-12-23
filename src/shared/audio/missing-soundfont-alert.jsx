@@ -9,6 +9,7 @@ import { findSound, loadUserSounds, restoreSelection } from "../persistence/user
 import { readySoundfontRecall } from "./fluidsynth/soundfont-source.js";
 import AudioRecoveryAlert from "./recovery-alert.jsx";
 import { overrideSilenceWait } from "./audio-suspension.js";
+import { useLoadNowLabel } from "./use-load-now-label.js";
 
 export default function MissingSoundfontAlert({ enabled = true, deferMissing = false, startingAudio, waitingForRestore, lookupComplete, recall, onReleaseSustain, onLoadSoundfonts, onDisableFluidSynth, children }) {
   const state = useSoundRecallState(recall);
@@ -18,6 +19,7 @@ export default function MissingSoundfontAlert({ enabled = true, deferMissing = f
     return findSound(restoreSelection(sounds).selection, sounds)?.soundfont;
   }, [state]);
   const [, refresh] = useState(0);
+  const loadNow = useLoadNowLabel();
   const dismissed = useSoundRecallState(recall, () => recall.dismissedBankNotice);
   useEffect(() => subscribeFluidSynthEngine(() => refresh(value => value + 1)), []);
   const engine = peekFluidSynthEngine();
@@ -38,6 +40,9 @@ export default function MissingSoundfontAlert({ enabled = true, deferMissing = f
     ((lookupComplete || state?.phase === "complete") && (!state || state.phase === "complete")));
   const revision = state?.revision ?? 0;
   const overBudget = state?.phase === "over-budget" && !available && !hasPreset;
+  // A recall that failed (not enough memory, unreadable file) says so here,
+  // not only in the FluidSynth settings.
+  const failed = state?.phase === "failed" && !!state.message;
   const manual = useSoundRecallState(recall, () => recall.manualProgress);
   const pending = manual ?? state;
   const waiting = pending?.phase === "waiting" || waitingForRestore;
@@ -45,16 +50,16 @@ export default function MissingSoundfontAlert({ enabled = true, deferMissing = f
     manual?.phase === "starting" ? "Starting audio…" :
     startingAudio && !(enabled && (missing || overBudget)) ? "Starting audio…" :
     pending?.phase === "loading" ? `Loading ${pending.name}…` : null;
-  if ((!enabled && !progress) || (!progress && !missing && !overBudget) || (!manual && dismissed === revision)) return children ?? null;
+  if ((!enabled && !progress) || (!progress && !missing && !overBudget && !failed) || (!manual && dismissed === revision)) return children ?? null;
   // Not yet: the start prompt (children) asks for the first tap; this notice follows once audio runs.
   if (deferMissing && !progress && missing) return children ?? null;
   const missingMessage = `FluidSynth has no SoundFont${reference?.name ? ` (${reference.name})` : ""} in this browser.`;
   return <AudioRecoveryAlert
     onReleaseSustain={waiting ? onReleaseSustain : undefined}
-    message={progress ?? (overBudget ? state.message : missingMessage)}
+    message={progress ?? (overBudget || failed ? state.message : missingMessage)}
     onDismiss={() => manual ? recall.setManualLoadProgress(null) : recall.dismissBankNotice(revision)}>
-    {/* Load the waiting SoundFont now, although notes still sound. */}
-    {waiting && <button type="button" onClick={overrideSilenceWait}>Load Now</button>}
+    {/* Pause playback, release every note and load the waiting SoundFont. */}
+    {waiting && <button type="button" onClick={overrideSilenceWait}>{loadNow}</button>}
     {missing && !progress && onLoadSoundfonts && <button type="button" onClick={() => {
       recall.dismissBankNotice(revision);
       onLoadSoundfonts();

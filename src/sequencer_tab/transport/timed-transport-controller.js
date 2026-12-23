@@ -744,6 +744,14 @@ export default function useTimedTransportController({
     timedPlaybackBursts,
   ]);
 
+  // Pauses running timed playback where it is (PLAY resumes from there);
+  // returns whether it was running.
+  const handleTimedTransportPause = useCallback(() => {
+    if (timedTransportStateRef.current.status !== "running") return false;
+    handleTimedTransportPlayPause();
+    return true;
+  }, [handleTimedTransportPlayPause]);
+
   const handleTimedTransportStop = useCallback(
     (options = {}) => {
       const nowSeconds = getTimedTransportClockSecondsRef.current?.() ?? performance.now() / 1000;
@@ -860,6 +868,7 @@ export default function useTimedTransportController({
     getTimedTransportStatus: () => timedTransportStateRef.current.status,
     getTimedTransportDisplay,
     handleTimedTransportPlayPause,
+    handleTimedTransportPause,
     handleTimedTransportStop,
     previewTimedTransportSpeed,
     recordTimedTransportDiagnostic,

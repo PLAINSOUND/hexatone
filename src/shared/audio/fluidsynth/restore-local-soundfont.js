@@ -1,3 +1,4 @@
+import { endSilenceOverride } from "../audio-suspension.js";
 import { soundfontAdmission } from "./cache-budget.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 import { inspectPresetFile, extractPresetFile } from "./preset-file.js";
@@ -129,6 +130,8 @@ export async function restorePerformanceSoundfonts({ signal, canLoadColdBank, on
       if (/out of memory|allocation failed/i.test(error.message)) break;
     }
   }
+  // Load Now covered the restored banks' waits; later loads wait again.
+  endSilenceOverride();
   const report = { phase: "complete", prepared, unavailable };
   if (!signal?.aborted) onProgress?.(report);
   return report;

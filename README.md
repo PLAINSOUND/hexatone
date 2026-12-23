@@ -133,6 +133,8 @@ Workspaces, sequence editing and live performance. The detailed development hist
 - Updated FluidSynth and SuperSonic engines.
 - New Reed synthesis layer, additional SoundFonts and revised built-in sounds.
 - Improved SoundFont selection, loading, recall and memory management.
+- A loaded SoundFont now uses about half the memory, so PlainsoundOrgan16, PlainsoundHarpsichord and PlainsoundSrutibox stay loaded together on iPhone and iPad.
+- While a sequence plays, Load Now becomes Stop Playback & Load: one tap pauses playback where it is, releases the notes and loads the bank.
 - More reliable audio startup, recovery and rapid playback.
 
 **MIDI and BIND**

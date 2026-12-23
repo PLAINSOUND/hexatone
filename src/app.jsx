@@ -79,6 +79,7 @@ import useAudioRecovery, { audioRunsWithoutGesture } from "./shared/audio/use-au
 import { needsMobileBackgroundRecovery } from "./shared/audio/background-policy.js";
 import useScreenWakeLock from "./shared/ui/use-screen-wake-lock.js";
 import MissingSoundfontAlert from "./shared/audio/missing-soundfont-alert.jsx";
+import { setLoadNowPreparation, setLoadNowStopsPlayback } from "./shared/audio/audio-suspension.js";
 import { audioBannerState } from "./shared/audio/audio-banner-state.js";
 import useAudioAttempt from "./shared/audio/use-audio-attempt.js";
 import AudioRecoveryAlert from "./shared/audio/recovery-alert.jsx";
@@ -1508,6 +1509,7 @@ const App = () => {
   const [sequencePlayRepeats, setSequencePlayRepeats] = useState(true);
   const sequencerScrollPositionRef = useRef(0);
   const timedTransportStopRef = useRef(null);
+  const timedTransportPauseRef = useRef(null);
   const pendingManualCueUiCommitRef = useRef({ frameId: null, payload: null });
   const manualCueDiagnosticsRef = useRef({
     frameId: null,
@@ -4686,6 +4688,23 @@ const App = () => {
   const [transportPaused, setTransportPaused] = useState(false);
   const transportPlaying = timedRunning || sequencePlayhead.stopped === false || manualPlayingSnapshotIds.length > 0;
   const stopButtonState = transportPaused ? "paused" : transportPlaying ? "playing" : "stopped";
+  // Load Now ("Stop Playback & Load" while playing): pause timed playback
+  // where it is, so PLAY resumes from there, stop a sounding cue, and release
+  // every note. Only in silence can FluidSynth unload a bank to make room, and
+  // a frozen audio clock would otherwise hold the sequence mid-phrase.
+  const playbackSoundingRef = useRef(false);
+  playbackSoundingRef.current = transportPlaying && !transportPaused;
+  useEffect(() => { setLoadNowStopsPlayback(transportPlaying && !transportPaused); },
+    [transportPlaying, transportPaused]);
+  useEffect(() => () => setLoadNowStopsPlayback(false), []);
+  const pauseForSoundfontLoad = useCallback(() => {
+    cancelPendingManualCueUiCommit();
+    cancelManualSnapshotGestures();
+    if (!timedTransportPauseRef.current?.() && playbackSoundingRef.current) onStopSnapshot();
+    keysRef.current?.panic();
+    keybindingsRef.current?.releaseAll();
+  }, [onStopSnapshot, cancelManualSnapshotGestures, cancelPendingManualCueUiCommit]);
+  useEffect(() => setLoadNowPreparation(pauseForSoundfontLoad), [pauseForSoundfontLoad]);
   useLaunchControlXL(midi, midiTick, keybindings, timedRunning, settings, oscLayerSwitches, snapSequenceToCurrentTuning, octaveTranspose, stopButtonState);
   // Keep the editor draft when leaving SEQUENCER, even with no keyboard or
   // MIDI transport bindings. Don't load the editor just to retain a draft.
@@ -6881,6 +6900,7 @@ const App = () => {
                     onTimedRunningChange={setTimedRunning}
                     onTransportPausedChange={setTransportPaused}
                     timedTransportStopRef={timedTransportStopRef}
+                    timedTransportPauseRef={timedTransportPauseRef}
                     onSelectSequenceBar={onSelectSequenceBar}
                     onCueSequenceSnapshot={onCueSequenceSnapshot}
                     onCueSequenceCue={onCueSequenceCue}

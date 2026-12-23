@@ -20,7 +20,11 @@ export function formatMemory(bytes) {
 function loadFailures(failures) {
   const messages = new Set();
   for (const { name, reason } of failures) {
-    if (/memory budget exceeded/i.test(reason)) messages.add(`Memory full; ${name} loads when chosen`);
+    if (/memory budget exceeded/i.test(reason)) {
+      messages.add(/notes still sounding/i.test(reason)
+        ? `No room for ${name} while notes sound; it loads when chosen`
+        : `Memory full; ${name} loads when chosen`);
+    }
     else messages.add(reason.tooLarge ? reason.text : `Couldn't load ${name}: ${soundfontErrorDetail(reason)}`);
   }
   return [...messages].join(" · ");

@@ -1,6 +1,7 @@
 import { LAST_SOUNDFONT_KEY } from "./fluidsynth/soundfont-catalog.js";
 import { soundfontAdmission } from "./fluidsynth/cache-budget.js";
 import { soundfontErrorDetail } from "./fluidsynth/load-error.js";
+import { endSilenceOverride } from "./audio-suspension.js";
 import { ensureFluidSynthEngineAwake, isFluidSynthEngineRunning, loadFluidSynthSoundFont, peekFluidSynthEngine, waitForColdBankGap } from "./fluidsynth/index.js";
 import { readySoundfontRecall, resolveSoundfontRecall } from "./fluidsynth/soundfont-source.js";
 import { fluidSynthDeclined, MANUAL_SOUNDFONT_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
@@ -25,6 +26,15 @@ function storeSoundPatch(updates, sound) {
     localStorage.setItem(REVERB_KEY, String(sound.soundfont.reverb));
     localStorage.setItem(SMOOTHING_KEY, JSON.stringify(sound.soundfont.smoothing));
   } catch { /* Storage may be unavailable. Apply the patch for this session. */ }
+}
+
+// Why a recalled bank did not load, in words: too large for this device even
+// alone; no room while notes sounded (a bank unloads only in silence); or the
+// other loaded banks could not be unloaded.
+export function overBudgetMessage(name, cause) {
+  if (cause === "too-large") return `${name} is too large for this device's memory; choose it in Current SoundFont to load one preset`;
+  if (cause === "sounding") return `No room for ${name} while notes sound; choose the sound again when they stop`;
+  return `Memory full; ${name} loads when chosen`;
 }
 
 export function createSoundRecall(getBindings) {
@@ -60,6 +70,7 @@ export function createSoundRecall(getBindings) {
     request.controller.abort();
     request.transition?.abort();
     request.finish(false);
+    endSilenceOverride();
     publish({ reference: state?.reference, phase: "cancelled",
       message: quiet ? "" : "SoundFont load cancelled." });
   };
@@ -169,6 +180,8 @@ export function createSoundRecall(getBindings) {
       const current = () => pending === request && !signal.aborted;
       const complete = (phase, result = {}) => {
         if (!current()) return;
+        // Load Now covered this recall's waits; the next one waits again.
+        endSilenceOverride();
         pending = null;
         pendingPatch = null;
         request.finish(phase === "complete");
@@ -199,11 +212,11 @@ export function createSoundRecall(getBindings) {
           if (!current()) return;
         }
         const { active, candidate, source } = target;
-        const manualLoad = () => complete("over-budget", { name: candidate.name, preset: candidate.preset,
-          message: `Memory full; ${candidate.name} loads when chosen` });
+        const manualLoad = (cause = "full") => complete("over-budget", { name: candidate.name, preset: candidate.preset,
+          cause, message: overBudgetMessage(candidate.name, cause) });
         const cache = peekFluidSynthEngine()?.soundfontCache;
         const admission = soundfontAdmission(target.fileBytes, cache);
-        if (!admission.fitsAlone) return manualLoad();
+        if (!admission.fitsAlone) return manualLoad("too-large");
         const progress = phase => {
           if (current() && state?.phase !== phase) publish({ reference, phase, name: candidate.name });
         };
@@ -230,7 +243,9 @@ export function createSoundRecall(getBindings) {
               onLoadingBank: target.fileBytes != null ? () => progress("loading") : undefined,
             });
           } catch (error) {
-            if (String(error.message).includes("SoundFont memory budget exceeded")) return manualLoad();
+            if (String(error.message).includes("SoundFont memory budget exceeded")) {
+              return manualLoad(/notes still sounding/.test(error.message) ? "sounding" : "full");
+            }
             throw error;
           }
           if (!current()) return;

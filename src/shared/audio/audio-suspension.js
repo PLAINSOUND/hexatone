@@ -43,14 +43,42 @@ export function otherAudioSilent() {
   return true;
 }
 
-// Load Now: the user lets a SoundFont load that waits for silence go ahead
-// while notes still sound (on WebKit all audio pauses for it; elsewhere other
-// engines may click). It covers one load's waits, before its bytes are read
-// and before its bank is switched in, and ends when a bank is switched in.
-export const SILENCE_OVERRIDE_MS = 30000;
+// Load Now: the user lets a SoundFont load that waits for silence go ahead.
+// The app first pauses playback and releases every note (see
+// setLoadNowPreparation), so room can be made for the bank. The override
+// covers every wait of that load: for silence, for room, and for the switch.
+// The load ends it when it finishes or fails; SILENCE_OVERRIDE_MS is only a
+// backstop, so a load that never ends cannot leave later loads unguarded.
+export const SILENCE_OVERRIDE_MS = 60000;
 let silenceOverrideUntil = 0;
 const overrideListeners = new Set();
+let loadNowPreparation = null;
+// The app's pause-and-release step, run before the override begins.
+// Returns a function that removes it.
+export function setLoadNowPreparation(prepare) {
+  loadNowPreparation = prepare;
+  return () => { if (loadNowPreparation === prepare) loadNowPreparation = null; };
+}
+// Whether Load Now will also stop playback, for its button label.
+let loadNowStopsPlayback = false;
+const loadNowLabelListeners = new Set();
+export function setLoadNowStopsPlayback(stops) {
+  if (loadNowStopsPlayback === !!stops) return;
+  loadNowStopsPlayback = !!stops;
+  for (const listener of loadNowLabelListeners) {
+    try { listener(); } catch { /* One listener cannot stop the others. */ }
+  }
+}
+export function loadNowLabel() {
+  return loadNowStopsPlayback ? "Stop Playback & Load" : "Load Now";
+}
+export function onLoadNowLabelChange(listener) {
+  loadNowLabelListeners.add(listener);
+  return () => loadNowLabelListeners.delete(listener);
+}
 export function overrideSilenceWait() {
+  try { loadNowPreparation?.(); }
+  catch { /* A failed pause still lets the load go ahead. */ }
   silenceOverrideUntil = Date.now() + SILENCE_OVERRIDE_MS;
   for (const listener of overrideListeners) {
     try { listener(); } catch { /* One listener cannot stop the others. */ }

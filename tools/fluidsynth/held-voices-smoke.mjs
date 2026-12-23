@@ -122,7 +122,8 @@ assert.deepEqual(errors, []);
 for (const p of [processor, reference]) {
   module._ps_destroy(p.synth);
   module._free(p.leftPointer); module._free(p.rightPointer);
-  for (const file of p.soundfontFiles.values()) module.FS.unlink(file.path);
+  // A loaded bank's file is deleted once FluidSynth has read its samples.
+  for (const file of p.soundfontFiles.values()) assert.equal(file.path, null);
 }
 console.log(`Real WASM: prepared patch assigned only to the next attack channel; held waveform preserved (max difference ${maximumDifference}); cold bank waited for silence; unpinned banks/files evicted`);
 
