@@ -80,6 +80,9 @@
       }
     },
     "dsf_volume": 0.25,
+    "dsf_minimumSmoothingMs": 20,
+    "dsf_volumeSmoothingMs": 80,
+    "dsf_timbreSmoothingMs": 80,
     "dsf_volumeAdsr": true,
     "dsf_generateYZ": false,
     "dsf_expressionMode": "envelopes",

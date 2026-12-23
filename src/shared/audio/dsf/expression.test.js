@@ -9,7 +9,8 @@ const neutral = { expressionMode: "envelopes", partials: 1024, timbre: .25,
   timbreAttack: 0, timbreDecay: 0, timbreSustainOffset: 0, timbreRelease: 0,
   velocity: false, velocityToVolume: 0, velocityToTimbre: 0, velocityToAttack: 0,
   releaseVelocity: false, releaseVelocityToRelease: 0,
-  pressureToVolume: 0, pressureToTimbre: .5, expressionY: 0, iso226: 0, generateYZ: false };
+  pressureToVolume: 0, pressureToTimbre: .5, expressionY: 0, iso226: 0, generateYZ: false,
+  volumeSmoothing: 0, timbreSmoothing: 0, minimumSmoothing: 0 };
 
 beforeEach(async () => {
   vi.resetModules();

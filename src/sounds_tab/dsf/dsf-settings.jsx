@@ -211,7 +211,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
           Bypass too). The ADSR block already ends with a divider. */}
       {!collapsed && <>
         {!showEnvelopes && <hr class="dsf-envelope-divider" />}
-        <SmoothingFaders times={[["volumeSmoothing", "Volume Smoothing (ms)"], ["timbreSmoothing", "Timbre Smoothing (ms)"]]}
+        <SmoothingFaders times={[["volumeSmoothing", "Volume Smoothing"], ["timbreSmoothing", "Timbre Smoothing"]]}
           minimumKey="minimumSmoothing" values={controls} defaults={DSF_DEFAULTS} ariaPrefix="DSF "
           onInput={changeSmoothing} onCommit={() => soundSession?.flush()} />
         {!isBypass && <hr class="dsf-envelope-divider" />}

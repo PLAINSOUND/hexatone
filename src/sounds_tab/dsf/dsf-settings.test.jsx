@@ -94,14 +94,14 @@ it("places each envelope under its fader and hides bypassed controls without era
   expect(sliders.slice(0, 9)).toEqual(["DSF timing offset", "DSF Phase", "DSF Phase Random", "DSF Volume", "DSF ISO-226 Compensation Amount", "DSF Attack", "DSF Decay", "DSF Sustain", "DSF Release"]);
   // Smoothing follows the Timbre ADSR, between dividers.
   const timbreRelease = sliders.indexOf("DSF Timbre Release");
-  expect(sliders.slice(timbreRelease + 1, timbreRelease + 4)).toEqual(["DSF Minimum Smoothing (ms)",
-    "DSF Volume Smoothing (ms)", "DSF Timbre Smoothing (ms)"]);
+  expect(sliders.slice(timbreRelease + 1, timbreRelease + 4)).toEqual(["DSF Minimum Smoothing",
+    "DSF Volume Smoothing", "DSF Timbre Smoothing"]);
   const release = screen.getByRole("slider", { name: "DSF Timbre Release" });
-  const smoothing = screen.getByRole("slider", { name: "DSF Minimum Smoothing (ms)" });
+  const smoothing = screen.getByRole("slider", { name: "DSF Minimum Smoothing" });
   const divider = release.closest("label").nextElementSibling;
   expect(divider.matches(".dsf-envelope-divider")).toBe(true);
   expect(divider.nextElementSibling.contains(smoothing)).toBe(true);
-  expect(screen.getByRole("slider", { name: "DSF Timbre Smoothing (ms)" }).closest("label").nextElementSibling
+  expect(screen.getByRole("slider", { name: "DSF Timbre Smoothing" }).closest("label").nextElementSibling
     .matches(".dsf-envelope-divider")).toBe(true);
   const timbre = screen.getByRole("slider", { name: "DSF Timbre" });
   const tiltFrequency = screen.getByRole("slider", { name: "DSF Timbre Tilt Frequency" });
@@ -152,7 +152,7 @@ it("keeps collapsed Envelopes controls as compact as Bypass and restores its pro
   fireEvent.change(screen.getByRole("combobox", { name: "Expression" }), { target: { value: "bypass" } });
   expect(screen.getByRole("combobox", { name: "Expression" }).value).toBe("bypass");
   // Expanded Bypass is compact too, but keeps the smoothing faders below a divider.
-  const smoothing = ["DSF Minimum Smoothing (ms)", "DSF Volume Smoothing (ms)", "DSF Timbre Smoothing (ms)"];
+  const smoothing = ["DSF Minimum Smoothing", "DSF Volume Smoothing", "DSF Timbre Smoothing"];
   expect(compact()).toEqual([...compactSliders, ...smoothing]);
   expect(document.querySelectorAll(".dsf-envelope-divider")).toHaveLength(1);
   const profiles = JSON.parse(localStorage.getItem("dsf_expressionProfiles"));
@@ -481,17 +481,20 @@ it("shows smoothing like FluidSynth: minimum first, times off at 0 or floored at
   sessionStorage.setItem("hexatone_dsf_collapsed", "false");
   const changes = vi.fn();
   function Harness() {
-    const [settings, setSettings] = useState({ output_dsf: true, dsf_volumeSmoothing: 300, dsf_minimumSmoothing: 80 });
+    const [settings, setSettings] = useState({ output_dsf: true, dsf_volumeSmoothing: 300, dsf_timbreSmoothing: 0, dsf_minimumSmoothing: 80 });
     return <DsfSettings settings={settings} onChange={(key, value) => {
       changes(key, value);
       setSettings(current => ({ ...current, [key]: value }));
     }} />;
   }
   render(<Harness />);
-  const slider = name => screen.getByRole("slider", { name: `DSF ${name} Smoothing (ms)` });
-  expect(screen.getByText("Timbre Smoothing (ms)").className).toBe("smoothing-off");
-  expect(screen.getByText("Volume Smoothing (ms)").className).toBe("");
+  const slider = name => screen.getByRole("slider", { name: `DSF ${name} Smoothing` });
+  expect(screen.getByText("Timbre Smoothing").className).toBe("smoothing-off");
+  expect(screen.getByText("Volume Smoothing").className).toBe("");
   expect(slider("Minimum").getAttribute("aria-valuenow")).toBe("80");
+  // The unit follows the value, as for the ADSR faders.
+  expect(screen.getByText("Minimum Smoothing").textContent).toBe("Minimum Smoothing");
+  expect(slider("Minimum").closest("label").textContent).toContain("80 ms");
   expect(slider("Minimum").getAttribute("aria-valuemax")).toBe("100");
   const volume = slider("Volume");
   volume.focus();
@@ -501,9 +504,9 @@ it("shows smoothing like FluidSynth: minimum first, times off at 0 or floored at
   fireEvent.keyDown(volume, { key: "Home" });
   expect(changes).toHaveBeenLastCalledWith("dsf_volumeSmoothing", 0);
   expect(slider("Minimum").getAttribute("aria-disabled")).toBe("true");
-  expect(screen.getByText("Minimum Smoothing (ms)").className).toBe("smoothing-off");
+  expect(screen.getByText("Minimum Smoothing").className).toBe("smoothing-off");
   expect(slider("Minimum").closest("label").textContent).toContain("off");
-  expect(screen.getByText("Volume Smoothing (ms)").className).toBe("smoothing-off");
+  expect(screen.getByText("Volume Smoothing").className).toBe("smoothing-off");
   // A time switched on starts at the minimum.
   fireEvent.keyDown(slider("Timbre"), { key: "ArrowRight" });
   expect(changes).toHaveBeenLastCalledWith("dsf_timbreSmoothing", 80);

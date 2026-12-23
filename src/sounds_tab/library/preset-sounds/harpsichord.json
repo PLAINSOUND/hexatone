@@ -7,6 +7,9 @@
   "settings": {
     "dsf_expressionMode": "envelopes",
     "dsf_volume": 0.14,
+    "dsf_minimumSmoothingMs": 20,
+    "dsf_volumeSmoothingMs": 80,
+    "dsf_timbreSmoothingMs": 80,
     "dsf_iso226Percent": 0,
     "dsf_volumeAdsr": true,
     "dsf_attackMs": 10,

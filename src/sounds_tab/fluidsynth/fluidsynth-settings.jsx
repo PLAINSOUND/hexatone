@@ -775,7 +775,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
             ariaLabel="FluidSynth reverb" max={127} defaultValue={20} disabled={!loaded} />
 
           {!collapsed && <>
-          <SmoothingFaders times={[["pressureMs", "Pressure Smoothing (ms)"], ["expressionMs", "Expression Y Smoothing (ms)"]]}
+          <SmoothingFaders times={[["pressureMs", "Pressure Smoothing"], ["expressionMs", "Expression Y Smoothing"]]}
             minimumKey="minimumMs" values={smoothing} disabled={!loaded}
             onInput={(key, value) => changeSmoothing(key, value)}
             onCommit={(key, value) => changeSmoothing(key, value, true)} />

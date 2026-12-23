@@ -262,3 +262,19 @@ it("preserves the manual program while a player without a bank still reports its
     sessionStorage.removeItem("hexatone_manual_soundfont");
   }
 });
+
+it("stores DSF smoothing in every built-in sound and in exported and imported files", () => {
+  const smoothing = settings => [settings.dsf_minimumSmoothing, settings.dsf_volumeSmoothing, settings.dsf_timbreSmoothing];
+  for (const definition of builtinSoundDefinitions())
+    expect(definition.settings, definition.name).toMatchObject({
+      dsf_minimumSmoothingMs: 20, dsf_volumeSmoothingMs: 80, dsf_timbreSmoothingMs: 80 });
+  for (const sound of BUILTIN_USER_SOUNDS) expect(smoothing(sound.settings), sound.name).toEqual([20, 80, 80]);
+  const file = toUserSoundFile(captureUserSound("Smooth", { output_dsf: true,
+    dsf_minimumSmoothing: 10, dsf_volumeSmoothing: 120, dsf_timbreSmoothing: 0 }));
+  expect(file.settings).toMatchObject({ dsf_minimumSmoothingMs: 10, dsf_volumeSmoothingMs: 120, dsf_timbreSmoothingMs: 0 });
+  expect(smoothing(normalizeUserSound(JSON.parse(JSON.stringify(file))).settings)).toEqual([10, 120, 0]);
+  // A file written before smoothing existed gets the defaults.
+  const older = JSON.parse(JSON.stringify(file));
+  for (const key of ["dsf_minimumSmoothingMs", "dsf_volumeSmoothingMs", "dsf_timbreSmoothingMs"]) delete older.settings[key];
+  expect(smoothing(normalizeUserSound(older).settings)).toEqual([20, 80, 80]);
+});

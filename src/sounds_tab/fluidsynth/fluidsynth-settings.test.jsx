@@ -165,7 +165,7 @@ describe("FluidSynth settings", () => {
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
     await chooseCurrent(name);
     await vi.waitFor(() => expect(setSmoothing).toHaveBeenCalledWith({ pressureMs: 80, minimumMs: 20, expressionMs: 0 }));
-    expect(screen.getByRole("slider", { name: "Minimum Smoothing (ms)" }).getAttribute("aria-valuenow")).toBe("20");
+    expect(screen.getByRole("slider", { name: "Minimum Smoothing" }).getAttribute("aria-valuenow")).toBe("20");
   });
 
   it.each([
@@ -816,14 +816,14 @@ describe("FluidSynth settings", () => {
     const props = { onChange: vi.fn(), soundRecall };
     const view = render(<FluidSynthSettings {...props} settings={{ output_fluidsynth: true }} />);
     fireEvent.change(screen.getByLabelText("FluidSynth preset"), { target: { value: "0:2" } });
-    for (const label of ["FluidSynth volume", "FluidSynth reverb", "Pressure Smoothing (ms)", "Minimum Smoothing (ms)"])
+    for (const label of ["FluidSynth volume", "FluidSynth reverb", "Pressure Smoothing", "Minimum Smoothing"])
       fireEvent.keyDown(screen.getByRole("slider", { name: label }), { key: "ArrowRight" });
     view.rerender(<FluidSynthSettings {...props} settings={{ output_fluidsynth: false }} />);
     view.rerender(<FluidSynthSettings {...props} settings={{ output_fluidsynth: true }} />);
     expect(selectPreset).toHaveBeenCalledTimes(2);
     expect(screen.getByLabelText("FluidSynth preset").value).toBe("0:2");
     for (const [label, value] of [["FluidSynth volume", 31], ["FluidSynth reverb", 16],
-      ["Pressure Smoothing (ms)", 81], ["Minimum Smoothing (ms)", 21]])
+      ["Pressure Smoothing", 81], ["Minimum Smoothing", 21]])
       expect(screen.getByRole("slider", { name: label }).getAttribute("aria-valuenow")).toBe(String(value));
     view.rerender(<FluidSynthSettings {...props} soundRecall={{ ...soundRecall }} settings={{ output_fluidsynth: true }} />);
     expect(selectPreset).toHaveBeenLastCalledWith({ bank: 0, program: 1 }, { deferAttackProgram: true });
@@ -954,21 +954,21 @@ describe("FluidSynth settings", () => {
     expect(toggle.classList.contains("section-collapse-toggle")).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.querySelector(".disclosure-toggle-glyph--collapsed")).toBeTruthy();
-    expect(screen.queryByRole("slider", { name: "Pressure Smoothing (ms)" })).toBeNull();
-    expect(screen.queryByRole("slider", { name: "Expression Y Smoothing (ms)" })).toBeNull();
-    expect(screen.queryByRole("slider", { name: "Minimum Smoothing (ms)" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Pressure Smoothing" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Expression Y Smoothing" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Minimum Smoothing" })).toBeNull();
     expect(screen.getByRole("slider", { name: "FluidSynth volume" })).toBeTruthy();
     expect(screen.getByRole("slider", { name: "FluidSynth reverb" })).toBeTruthy();
     expect(screen.getByLabelText("Current SoundFont")).toBeTruthy();
     expect(screen.getByLabelText("FluidSynth preset")).toBeTruthy();
     fireEvent.click(toggle);
-    expect(screen.getByRole("slider", { name: "Pressure Smoothing (ms)" }).getAttribute("aria-valuenow")).toBe("100");
+    expect(screen.getByRole("slider", { name: "Pressure Smoothing" }).getAttribute("aria-valuenow")).toBe("100");
     expect(sessionStorage.getItem("hexatone_fluidsynth_collapsed")).toBe("false");
     view.unmount();
     render(<FluidSynthSettings settings={settings} onChange={onChange} />);
-    expect(screen.getByRole("slider", { name: "Minimum Smoothing (ms)" })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Minimum Smoothing" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Hide SoundFont Player settings" }));
-    expect(screen.queryByRole("slider", { name: "Pressure Smoothing (ms)" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Pressure Smoothing" })).toBeNull();
     expect(setSmoothing).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -980,9 +980,9 @@ describe("FluidSynth settings", () => {
       presets: [{ bank: 0, program: 0, name: "Organ" }], setSmoothing };
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
     const names = screen.getAllByRole("slider").map(slider => slider.getAttribute("aria-label"));
-    expect(names.indexOf("Minimum Smoothing (ms)")).toBe(names.indexOf("Pressure Smoothing (ms)") - 1);
-    const minimum = screen.getByRole("slider", { name: "Minimum Smoothing (ms)" });
-    const pressure = screen.getByRole("slider", { name: "Pressure Smoothing (ms)" });
+    expect(names.indexOf("Minimum Smoothing")).toBe(names.indexOf("Pressure Smoothing") - 1);
+    const minimum = screen.getByRole("slider", { name: "Minimum Smoothing" });
+    const pressure = screen.getByRole("slider", { name: "Pressure Smoothing" });
     expect(minimum.getAttribute("aria-valuemax")).toBe("100");
     // Raising the minimum lifts the enabled time and stores it lifted.
     fireEvent.keyDown(minimum, { key: "End" });
@@ -1001,9 +1001,9 @@ describe("FluidSynth settings", () => {
     expect(setSmoothing).toHaveBeenLastCalledWith({ pressureMs: 0, expressionMs: 0, minimumMs: floor });
     // With both times off the minimum is greyed, reads "off" and is disabled.
     expect(minimum.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByText("Minimum Smoothing (ms)").className).toBe("smoothing-off");
+    expect(screen.getByText("Minimum Smoothing").className).toBe("smoothing-off");
     expect(minimum.closest("label").textContent).toContain("off");
-    fireEvent.keyDown(screen.getByRole("slider", { name: "Expression Y Smoothing (ms)" }), { key: "ArrowRight" });
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Expression Y Smoothing" }), { key: "ArrowRight" });
     expect(setSmoothing).toHaveBeenLastCalledWith({ pressureMs: 0, expressionMs: floor, minimumMs: floor });
     expect(minimum.getAttribute("aria-disabled")).not.toBe("true");
   });
@@ -1012,20 +1012,20 @@ describe("FluidSynth settings", () => {
     fluidsynthMock.engine = { soundfontId: 1, soundfontSource: { name: "MyOrgan.sf2" },
       presets: [{ bank: 0, program: 0, name: "Organ" }], setSmoothing };
     const view = render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
-    const pressure = screen.getByRole("slider", { name: "Pressure Smoothing (ms)" });
-    const expression = screen.getByRole("slider", { name: "Expression Y Smoothing (ms)" });
-    expect(screen.getByText("Pressure Smoothing (ms)").className).toBe("smoothing-off");
+    const pressure = screen.getByRole("slider", { name: "Pressure Smoothing" });
+    const expression = screen.getByRole("slider", { name: "Expression Y Smoothing" });
+    expect(screen.getByText("Pressure Smoothing").className).toBe("smoothing-off");
     expect(pressure.getAttribute("aria-valuemax")).toBe("500");
     fireEvent.keyDown(pressure, { key: "End" });
     fireEvent.keyDown(expression, { key: "ArrowRight" });
     expect(setSmoothing).toHaveBeenLastCalledWith({ pressureMs: 500, expressionMs: 1, minimumMs: 0 });
-    expect(screen.getByText("Pressure Smoothing (ms)").className).toBe("");
+    expect(screen.getByText("Pressure Smoothing").className).toBe("");
     view.unmount();
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()} />);
-    expect(screen.getByRole("slider", { name: "Pressure Smoothing (ms)" }).getAttribute("aria-valuenow")).toBe("500");
-    fireEvent.keyDown(screen.getByRole("slider", { name: "Pressure Smoothing (ms)" }), { key: "Home" });
+    expect(screen.getByRole("slider", { name: "Pressure Smoothing" }).getAttribute("aria-valuenow")).toBe("500");
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Pressure Smoothing" }), { key: "Home" });
     expect(setSmoothing).toHaveBeenLastCalledWith({ pressureMs: 0, expressionMs: 1, minimumMs: 0 });
-    expect(screen.getByText("Pressure Smoothing (ms)").className).toBe("smoothing-off");
+    expect(screen.getByText("Pressure Smoothing").className).toBe("smoothing-off");
   });
   afterEach(() => vi.unstubAllGlobals());
   it("uses the shared output fader styling", () => {

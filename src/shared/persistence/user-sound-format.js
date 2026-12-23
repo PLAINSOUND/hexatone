@@ -19,7 +19,7 @@ const fields = [
   ...["volume", "volumeEnvelope", "generateYZ", "expressionMode", "partials", "timbre", "timbreEnvelope", "timbreTiltFrequency", "timbreTiltAmount"]
     .map(key => ["dsf_" + key, "dsf_" + key]),
   ...["attack", "decay", "release", "timbreLag", "releaseSpeed", "releaseDuration", "timbreAttack", "timbreDecay", "timbreRelease",
-    "volumeSmoothing", "timbreSmoothing", "minimumSmoothing"]
+    "minimumSmoothing", "volumeSmoothing", "timbreSmoothing"]
     .map(key => ["dsf_" + key + "Ms", "dsf_" + key]),
   ...["iso226", "sustain", "timbrePeakOffset", "timbreSustainOffset", "velocityToVolume",
     "velocityToTimbre", "velocityToAttack", "releaseVelocityToRelease", "pressureToVolume", "pressureToVolumeCurve", "pressureToTimbre", "releaseAmount", "expressionY"]
