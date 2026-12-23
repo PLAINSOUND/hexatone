@@ -15,6 +15,7 @@ import "./debug/sequencer-crash-diagnostics.js";
 import { installMenuCloseWatch } from "./debug/menu-close-watch.js";
 import "normalize.css";
 import "./hex-style.css";
+import "./performance-controls.css";
 import "./loader.css";
 import "./shared/ui/settings.css";
 import "./manual/manual-shared.css";

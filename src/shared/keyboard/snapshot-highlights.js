@@ -52,11 +52,12 @@ export function createSnapshotHighlights(keys, canvas) {
     if (!(fundamental > 0)) return;
     const base = 69 + 12 * Math.log2(fundamental / 440);
     for (const coords of keys._visibleGridCoords ?? []) {
-      const pitch = base + (keys.hexCoordsToCents(coords)[0] - reference) / 100;
+      const [cents, degree] = keys.hexCoordsToCents(coords);
+      const pitch = base + (cents - reference) / 100;
       if (!Number.isFinite(pitch)) continue;
       const key = pitchKey(pitch);
       const matches = index.get(key) ?? [];
-      matches.push({ pitch, coords });
+      matches.push({ pitch, coords, cents, degree });
       index.set(key, matches);
     }
   };
@@ -78,7 +79,7 @@ export function createSnapshotHighlights(keys, canvas) {
         for (const match of index.get(key + delta) ?? []) {
           // Floating-point tolerance only, never nearest-pitch approximation.
           if (Math.abs(match.pitch - pitch) <= 1e-6)
-            visible.set(`${match.coords.x},${match.coords.y}`, match.coords);
+            visible.set(`${match.coords.x},${match.coords.y}`, match);
         }
       }
     }
@@ -87,27 +88,9 @@ export function createSnapshotHighlights(keys, canvas) {
     const ratio = keys.state.pixelRatio || 1;
     const transform = keys._canvasTransform ?? [1, 0, 0, 1, 0, 0];
     context.setTransform(...transform.map(value => value * ratio));
-    context.lineJoin = "round";
-    for (const coords of visible.values()) {
-      const geometry = keys._hexGeometryCache.get(`${coords.x},${coords.y}`) ?? keys._buildHexGeometry(coords);
-      // A smooth fade carries the dark edge gently into the key.
-      const radius = Math.hypot(geometry.x[0] - geometry.center.x, geometry.y[0] - geometry.center.y);
-      context.shadowBlur = 0;
-      context.lineWidth = 4;
-      for (let depth = 0; depth < 10; depth++) {
-        const inset = Math.max(0, 1 - depth / Math.max(1, radius));
-        context.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const x = geometry.center.x + (geometry.x[i] - geometry.center.x) * inset;
-          const y = geometry.center.y + (geometry.y[i] - geometry.center.y) * inset;
-          if (i === 0) context.moveTo(x, y);
-          else context.lineTo(x, y);
-        }
-        context.closePath();
-        const fade = (1 + Math.cos(Math.PI * depth / 11)) / 16;
-        context.strokeStyle = `rgba(5, 3, 2, ${0.45 * fade})`;
-        context.stroke();
-      }
+    for (const { coords, cents, degree } of visible.values()) {
+      const [, labelColor] = keys.centsToColor(cents, true, degree);
+      keys.drawHex(coords, "#ff0000", labelColor, context);
     }
     drawn = new Set(visible.keys());
     dirty = false;

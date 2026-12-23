@@ -1,0 +1,92 @@
+{
+  "src/calc_tab/calculator.css": {
+    "rules": 19,
+    "important": 0,
+    "media": 1
+  },
+  "src/hex-style.css": {
+    "rules": 212,
+    "important": 27,
+    "media": 13
+  },
+  "src/hexatone_tab/scale/scale.css": {
+    "rules": 218,
+    "important": 19,
+    "media": 9
+  },
+  "src/loader.css": {
+    "rules": 16,
+    "important": 0,
+    "media": 0
+  },
+  "src/manual/manual-shared.css": {
+    "rules": 35,
+    "important": 0,
+    "media": 3
+  },
+  "src/manual/usermanual.css": {
+    "rules": 15,
+    "important": 0,
+    "media": 2
+  },
+  "src/retune/retune.css": {
+    "rules": 39,
+    "important": 0,
+    "media": 2
+  },
+  "src/sequencer_tab/sequencer.css": {
+    "rules": 394,
+    "important": 16,
+    "media": 15
+  },
+  "src/shared/input/bindings.css": {
+    "rules": 25,
+    "important": 0,
+    "media": 1
+  },
+  "src/shared/keyboard/keyboard.css": {
+    "rules": 2,
+    "important": 0,
+    "media": 0
+  },
+  "src/shared/ui/library-save.css": {
+    "rules": 8,
+    "important": 0,
+    "media": 2
+  },
+  "src/shared/ui/preset-actions.css": {
+    "rules": 24,
+    "important": 0,
+    "media": 2
+  },
+  "src/shared/ui/range-slider.css": {
+    "rules": 7,
+    "important": 0,
+    "media": 0
+  },
+  "src/shared/ui/settings.css": {
+    "rules": 0,
+    "important": 0,
+    "media": 0
+  },
+  "src/shared/ui/sidebar.css": {
+    "rules": 232,
+    "important": 11,
+    "media": 7
+  },
+  "src/shared/ui/workspace.css": {
+    "rules": 16,
+    "important": 0,
+    "media": 2
+  },
+  "src/sounds_tab/fluidsynth/smoothing.css": {
+    "rules": 1,
+    "important": 0,
+    "media": 0
+  },
+  "total": {
+    "rules": 1263,
+    "important": 73,
+    "media": 59
+  }
+}

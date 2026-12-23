@@ -1783,10 +1783,12 @@ class Keys {
         !this._staticDeferredBulkActive,
       );
     }
-    this._refreshOctaveColours(dir);
+    this._refreshOctaveDisplay(dir);
   };
 
-  _refreshOctaveColours(shift) {
+  _refreshOctaveDisplay(shift) {
+    // Snap matches absolute pitches even when the grid colours repeat.
+    if (shift) this._snapshotHighlights?.invalidate();
     // Spectrum hue repeats every 1200 cents, including in non-octave tunings.
     if (this.settings.spectrum_colors && (shift * this.tuning.equivInterval) % 1200 !== 0)
       this.scheduleGridRedraw();
@@ -1798,7 +1800,7 @@ class Keys {
   resetOctave = () => {
     const previous = this.settings.octave_offset || 0;
     this.settings.octave_offset = 0;
-    this._refreshOctaveColours(-previous);
+    this._refreshOctaveDisplay(-previous);
   };
 
   updateFundamental = (newFundamental) => {

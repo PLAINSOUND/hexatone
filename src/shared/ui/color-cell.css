@@ -1,0 +1,237 @@
+/* ── Colour cell widget ──────────────────────────────────────
+   → scale/colors.js  scale/scale-table/color-cell.js
+   Imported by settings.css after sidebar.css. */
+
+/* Swatch + hidden picker + hex text input */
+.color-cell {
+  display: flex;
+  align-items: center;
+  flex-direction: row-reverse; /* swatch on the right */
+  justify-content: flex-end;
+  gap: 2px;
+  height: 1.5em;
+  position: relative;
+  text-align: right;
+}
+
+.color-suggestion-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--btn-radius-square);
+  background: #f3efef;
+  color: var(--color-text-soft);
+  font-size: 0.82em;
+  line-height: 1;
+  position: relative;
+}
+
+.color-suggestion-btn:hover {
+  background: #ece2e2;
+}
+
+.color-suggestion-btn__swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+}
+
+.color-suggestion-btn__label {
+  font-family: monospace;
+}
+
+.color-suggestion-btn__preview {
+  display: none;
+  position: absolute;
+  right: calc(100% + 0.35em);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3.2em;
+  height: 3.2em;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  z-index: 8;
+}
+
+.color-suggestion-btn:hover .color-suggestion-btn__preview,
+.color-suggestion-btn:focus-visible .color-suggestion-btn__preview {
+  display: block;
+}
+
+.color-cell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45em;
+  height: 1.45em;
+  padding: 0;
+  border: 1px solid var(--color-border-ui);
+  border-radius: var(--btn-radius-square);
+  background: #ede8e8;
+  color: var(--color-text);
+  font-size: 0.95em;
+  line-height: 1;
+}
+
+.color-cell-btn:hover {
+  background: #ddd0d0;
+}
+
+.color-cell-btn--active {
+  color: var(--color-accent-dark);
+}
+
+.color-swatch-hitbox {
+  position: relative;
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  flex-shrink: 0;
+}
+
+.color-swatch {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 3px;
+  border: 1px solid #c3c8cb;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease;
+}
+
+.color-swatch:hover {
+  box-shadow: 0 0 0 2px rgba(153, 0, 0, 0.4);
+}
+
+.color-swatch--disabled {
+  cursor: default;
+  opacity: var(--opacity-disabled);
+}
+
+.color-swatch--disabled:hover {
+  box-shadow: none;
+}
+
+/* Transparent native picker sits over swatch — iOS needs a real touch target */
+.color-picker-hidden {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  border: none !important;
+  opacity: 0;
+  cursor: pointer;
+  pointer-events: all;
+}
+
+/* Hex text input — hidden by default, shown on focus */
+.color-input {
+  display: none;
+  width: calc(100% - 1.8em) !important;
+  padding: 0 0.3em;
+  box-sizing: content-box;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border-ui);
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 1em;
+  text-align: right;
+}
+
+.color-input:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+/* Expand colour cell on focus — full hex value visible on narrow screens */
+.color-cell:focus-within {
+  position: absolute;
+  z-index: 5;
+  background: var(--color-bg);
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  height: auto;
+  min-width: 10em;
+  right: 0;
+}
+
+.color-cell:focus-within .color-input {
+  display: block;
+  width: calc(10em - 1.8em) !important;
+}
+
+/* Colour cell as right-hand side of a label row (not inside a table cell).
+   Fixed percentage margin positions it relative to sidebar width. */
+#sidebar label .color-cell {
+  flex-shrink: 0;
+  width: auto;
+  margin-left: 40%;
+}
+
+@media (max-width: 550px) {
+  #sidebar label .color-cell {
+    margin-left: 30%;
+  }
+}
+
+/* Variant used in colors.js top row — margin-left: auto right-aligns on all widths */
+#sidebar label .color-cell--label-rhs {
+  margin-left: auto;
+}
+
+/* Always show the hex input text when the cell is inside a label (colors panel) */
+#sidebar label .color-cell .color-input {
+  display: block;
+  width: 6.3em !important;
+  flex: none;
+  text-align: right;
+}
+
+/* Scale table colour column */
+td.scale-color-col {
+  padding: 0 3px;
+  text-align: right;
+}
+
+td.scale-color-col .color-cell {
+  width: auto;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+td.scale-color-col .color-input {
+  width: 100% !important;
+  min-width: 5.5em;
+}
+
+/* Laptop/desktop: always show hex value in the scale table colour column */
+@media (width > 480px) {
+  td.scale-color-col .color-cell {
+    width: max-content;
+  }
+
+  td.scale-color-col .color-cell:focus-within {
+    position: relative;
+    z-index: auto;
+    background: transparent;
+    box-shadow: none;
+    height: 1.5em;
+    min-width: 0;
+    right: auto;
+  }
+
+  td.scale-color-col .color-input,
+  td.scale-color-col .color-cell:focus-within .color-input {
+    display: block;
+    width: 6.3em !important;
+    min-width: 0;
+    flex: none;
+  }
+}

@@ -16,19 +16,17 @@ function setup() {
   vi.spyOn(performance, "now").mockImplementation(() => time);
   vi.stubGlobal("requestAnimationFrame", vi.fn(callback => { frames.set(++next, callback); return next; }));
   vi.stubGlobal("cancelAnimationFrame", id => frames.delete(id));
-  const context = { setTransform: vi.fn(), clearRect: vi.fn(), beginPath: vi.fn(),
-    moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), fill: vi.fn(), stroke: vi.fn() };
+  const context = { setTransform: vi.fn(), clearRect: vi.fn() };
   const canvas = { width: 1, height: 1, style: {}, getContext: vi.fn(() => context) };
   const coords = [{ x: 0, y: 0 }, { x: 7, y: 0 }, { x: 7, y: 1 }, { x: 12, y: 0 }];
   const keys = {
     settings: { fundamental: 440 }, tuning: { degree0toRef_asArray: [0, 1] },
     state: { canvas: { width: 400, height: 300, style: { width: "400px", height: "300px", left: "0px", top: "0px" } }, pixelRatio: 1 },
-    _visibleGridCoords: coords, _hexGeometryCache: new Map(),
+    _visibleGridCoords: coords,
     _canvasTransform: [1, 0, 0, 1, 0, 0], _soundingSnapshotHexes: new Set(),
     hexCoordsToCents: vi.fn(point => [point.x * 100]),
-    _buildHexGeometry: point => ({ center: { x: point.x * 20, y: point.y * 20 },
-      x: Array.from({ length: 6 }, (_, i) => point.x * 20 + Math.cos(i * Math.PI / 3) * 10),
-      y: Array.from({ length: 6 }, (_, i) => point.y * 20 + Math.sin(i * Math.PI / 3) * 10) }),
+    centsToColor: vi.fn(() => ["red", "#ffffff"]),
+    drawHex: vi.fn(),
   };
   const layer = createSnapshotHighlights(keys, canvas);
   disposals.push(() => layer.dispose());
@@ -56,7 +54,7 @@ describe("Snap playback overlay", () => {
   });
 
   it("waits for onset, matches exact pitch/register and retains overlapping voices", () => {
-    const { layer, tick, note, context, keys, frames } = setup();
+    const { layer, tick, note, keys, frames } = setup();
     layer.setEnabled(true);
     const first = note(), second = note();
     layer.noteOn(first, 100);
@@ -68,16 +66,36 @@ describe("Snap playback overlay", () => {
     expect(layer.getDiagnostics().outlinedHexes).toBe(0);
     tick(100);
     expect(layer.getDiagnostics()).toMatchObject({ voices: 2, outlinedHexes: 2 });
-    const strokes = context.stroke.mock.calls.length;
+    const draws = keys.drawHex.mock.calls.length;
     tick(150);
     expect(layer.getDiagnostics()).toMatchObject({ voices: 1, outlinedHexes: 2 });
-    expect(context.stroke).toHaveBeenCalledTimes(strokes);
+    expect(keys.drawHex).toHaveBeenCalledTimes(draws);
     tick(200);
     expect(layer.getDiagnostics().outlinedHexes).toBe(0);
     expect(frames.size).toBe(0); // no continuous idle painting
     expect(keys.hexCoordsToCents).toHaveBeenCalledTimes(4); // one cached grid lookup
     expect(first.noteOn).not.toHaveBeenCalled();
     expect(first.noteOff).not.toHaveBeenCalled();
+  });
+
+  it("moves a held Snap outline from OCT -1 to 0 and uses the new register for the next snapshot", () => {
+    const { layer, keys, tick, note, context } = setup();
+    keys.settings.octave_offset = -1;
+    keys.hexCoordsToCents = point => [(point.x + 12 * keys.settings.octave_offset) * 100];
+    layer.setEnabled(true);
+    const held = note(69);
+    layer.noteOn(held, 0);
+    tick(0);
+    expect(keys.drawHex).toHaveBeenLastCalledWith({ x: 12, y: 0 }, "#ff0000", "#ffffff", context);
+    keys.settings.octave_offset = 0;
+    layer.invalidate();
+    tick(16);
+    expect(keys.drawHex).toHaveBeenLastCalledWith({ x: 0, y: 0 }, "#ff0000", "#ffffff", context);
+    expect(held.noteOff).not.toHaveBeenCalled();
+    layer.noteOff(held, 32);
+    layer.noteOn(note(76), 32);
+    tick(32);
+    expect(layer.getDiagnostics()).toMatchObject({ voices: 1, outlinedHexes: 2 });
   });
 
   it("does not approximate an off-grid pitch or substitute an octave", () => {
@@ -107,7 +125,7 @@ describe("Snap playback overlay", () => {
   });
 
   it("retunes legato without flashing unchanged notes or lighting a queued note early", () => {
-    const { layer, tick, note, context } = setup();
+    const { layer, tick, note, keys } = setup();
     layer.setEnabled(true);
     const held = note();
     layer.noteOn(held, 100);
@@ -115,10 +133,10 @@ describe("Snap playback overlay", () => {
     tick(50);
     expect(layer.getDiagnostics().outlinedHexes).toBe(0);
     tick(100);
-    const strokes = context.stroke.mock.calls.length;
+    const draws = keys.drawHex.mock.calls.length;
     layer.retune(held);
     tick(101);
-    expect(context.stroke).toHaveBeenCalledTimes(strokes);
+    expect(keys.drawHex).toHaveBeenCalledTimes(draws);
     held._snapshotMidicents = 69;
     layer.retune(held);
     tick(102);
@@ -126,13 +144,13 @@ describe("Snap playback overlay", () => {
   });
 
   it("collapses a delayed animation frame to the latest state", () => {
-    const { layer, tick, note, context } = setup();
+    const { layer, tick, note, keys } = setup();
     layer.setEnabled(true);
     const voice = note();
     layer.noteOn(voice, 10);
     layer.noteOff(voice, 20);
     tick(1000);
-    expect(context.stroke).not.toHaveBeenCalled();
+    expect(keys.drawHex).not.toHaveBeenCalled();
     expect(layer.getDiagnostics()).toMatchObject({ voices: 0, pending: 0 });
   });
 

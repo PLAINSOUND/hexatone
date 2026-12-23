@@ -1,0 +1,321 @@
+/* ── HEJI palette builder ────────────────────────────────────
+   calc_tab/heji-palette.jsx and the Key Labels panel
+   (scale/key-labels.js). Imported by settings.css after scale.css. */
+
+.heji-palette-builder {
+  margin-top: 0.5em;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+}
+
+#sidebar .heji-palette-builder__toggle-row {
+  display: flex;
+  align-items: center !important;
+  gap: 0.5em;
+  margin-top: 0;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+}
+
+/* Palette and its options form one compact checkbox list, spaced like the
+   Scale Degree Filters checkboxes: 22 px per row, 8 px from box to text. */
+#sidebar .heji-palette-builder__toggle-row + .heji-palette-builder__toggle-row {
+  margin-top: calc(-2px - 0.45em);
+}
+
+#sidebar .heji-palette-builder__output-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center !important;
+}
+
+#sidebar .heji-palette-builder__select-row {
+  display: flex;
+  align-items: center !important;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 0.65em;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+#sidebar .heji-palette-builder__decimals-select {
+  width: 50%;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.heji-palette-builder__output-controls > span,
+.heji-palette-builder__group-label {
+  color: var(--color-text-soft);
+  font-size: 0.9em;
+}
+
+.heji-palette-builder__output-controls {
+  display: grid;
+  grid-template-columns: 3.3em max-content;
+  align-items: center;
+  column-gap: 0.65em;
+  min-width: 0;
+}
+
+.heji-palette-builder__output {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin-left: 0;
+  font-family: inherit;
+}
+
+.heji-palette-builder__deviation {
+  flex: 0 0 6.6em;
+  width: 100%;
+  min-width: 0;
+  font-family: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.heji-palette-builder__output-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.4em;
+  margin-left: 0;
+}
+
+.heji-palette-builder__output-actions .preset-action-btn {
+  min-width: 4.5em;
+  text-align: center;
+}
+
+.heji-palette-builder__output-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.2em;
+  align-items: center;
+  gap: 0.65em;
+  width: 100%;
+  min-width: 0;
+  margin-left: 0;
+}
+
+.heji-palette-builder__output-fields > .sidebar-input {
+  width: 100% !important;
+}
+
+.heji-palette-builder__group-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  flex-wrap: wrap;
+}
+
+.heji-palette-builder__pitch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  column-gap: 1.25em;
+  row-gap: 0.35em;
+  align-items: start;
+}
+
+.heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--note,
+.heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--octave {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 3.3em max-content;
+  align-items: center;
+  column-gap: 0.65em;
+}
+
+.heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--chunks,
+.heji-palette-builder__pitch-grid > .heji-palette-builder__prime-grid {
+  display: contents;
+}
+
+.heji-palette-builder__pitch-grid
+  > .heji-palette-builder__group-row--chunks
+  > .heji-palette-builder__group-chunk:first-child,
+.heji-palette-builder__pitch-grid
+  > .heji-palette-builder__prime-grid
+  > .heji-palette-builder__group-chunk:first-child {
+  grid-column: 1;
+}
+
+.heji-palette-builder__pitch-grid .heji-palette-builder__group-chunk {
+  display: grid;
+  grid-template-columns: 3.3em max-content;
+  align-items: center;
+  column-gap: 0.65em;
+  min-width: 0;
+  margin-left: 0;
+}
+
+.heji-palette-builder__pitch-grid
+  .heji-palette-builder__group-chunk
+  + .heji-palette-builder__group-chunk,
+.heji-palette-builder__pitch-grid .heji-palette-builder__group-chunk--after-symbols {
+  margin-left: 0;
+}
+
+.heji-palette-builder__pitch-grid .heji-palette-builder__group-label {
+  flex: none;
+}
+
+.heji-palette-builder__group-label {
+  flex: 0 0 3.3em;
+}
+
+.heji-palette-builder__group-chunk {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65em;
+}
+
+.heji-palette-builder__group-chunk + .heji-palette-builder__group-chunk {
+  margin-left: 0.6em;
+}
+
+.heji-palette-builder__group-chunk--after-symbols {
+  margin-left: 0.6em;
+}
+
+.heji-palette-builder__group-row
+  > .heji-palette-builder__group-label
+  + .heji-palette-builder__symbols
+  + .heji-palette-builder__group-label {
+  margin-left: 0.6em;
+}
+
+.heji-palette-builder__symbols {
+  display: flex;
+  gap: 0.4em;
+  flex: 0 0 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.heji-palette-builder__pair {
+  display: inline-flex;
+  gap: 0.4em;
+}
+
+.heji-palette-builder__octave-value {
+  min-width: 2.1em;
+  align-self: center;
+  color: var(--color-text-soft);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.heji-palette-builder__symbol-btn {
+  min-width: 2.1em;
+  padding-left: 0.35em;
+  padding-right: 0.35em;
+  text-align: center;
+}
+
+.heji-palette-builder__symbol-btn--down {
+  padding-left: 0.25em;
+  padding-right: 0.25em;
+}
+
+.heji-palette-builder__word-label {
+  display: inline-block;
+  transform: scale(0.8);
+  transform-origin: center;
+}
+
+@media (max-width: 480px) {
+  .heji-palette-builder {
+    gap: 0.3em;
+  }
+
+  #sidebar .heji-palette-builder__output-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center !important;
+    row-gap: 0.18em;
+  }
+
+  .heji-palette-builder__output-controls {
+    grid-template-columns: 2.45em max-content;
+    column-gap: 0.22em;
+  }
+
+  .heji-palette-builder__output-actions {
+    margin-left: 0;
+    gap: 0.3em;
+  }
+
+  .heji-palette-builder__output-fields {
+    grid-template-columns: minmax(0, 1fr) 7.2em;
+    width: calc(100% - 2.67em);
+    margin-left: 2.67em;
+    gap: 0.27em;
+  }
+
+  .heji-palette-builder__group-row {
+    gap: 0.3em;
+  }
+
+  .heji-palette-builder__group-label {
+    flex-basis: 2.45em;
+  }
+
+  .heji-palette-builder__pitch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.38em;
+    row-gap: 0.2em;
+  }
+
+  .heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--note,
+  .heji-palette-builder__pitch-grid > .heji-palette-builder__group-row--octave {
+    grid-template-columns: 2.45em minmax(0, 1fr);
+    column-gap: 0.22em;
+  }
+
+  .heji-palette-builder__group-row--note .heji-palette-builder__symbols {
+    gap: 0.22em;
+    min-width: 0;
+    justify-content: flex-start;
+  }
+
+  .heji-palette-builder__pitch-grid .heji-palette-builder__group-chunk {
+    grid-template-columns: 2.45em minmax(0, 1fr);
+    column-gap: 0.22em;
+  }
+
+  .heji-palette-builder__pitch-grid .heji-palette-builder__symbols,
+  .heji-palette-builder__pitch-grid .heji-palette-builder__pair {
+    gap: 0.22em;
+    min-width: 0;
+  }
+
+  .heji-palette-builder__symbol-btn {
+    min-width: 1.85em;
+    padding-left: 0.24em;
+    padding-right: 0.24em;
+  }
+}
+
+@media (max-width: 340px) {
+  .heji-palette-builder__pitch-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+
+  #sidebar .heji-palette-builder__select-row {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  #sidebar .heji-palette-builder__select-row > .heji-palette-builder__decimals-select {
+    flex: 0 0 4em;
+    width: 4em !important;
+    min-width: 4em;
+    max-width: 4em;
+    margin-left: auto;
+  }
+}

@@ -1,0 +1,107 @@
+/* ── FluidSynth settings: SoundFont loading and preparation ──
+   → prepare-soundfonts.jsx. Imported by settings.css after library-actions.css,
+   before sidebar.css. */
+
+/* Button rows in the player keep the 0.25em gap that menu rows have above them. */
+.fluidsynth-settings__load-row {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  gap: 0;
+  margin-top: 0.25em;
+}
+
+.fluidsynth-settings__load-row > .preset-actions {
+  margin-top: 0;
+}
+
+.fluidsynth-settings__import-row {
+  margin-top: 0.25em;
+}
+
+/* Loaded and Memory are one piece of information: tight lines, no gap. */
+.fluidsynth-settings__bank-summary {
+  display: grid;
+  gap: 0;
+  padding-top: 0.25em;
+}
+
+/* Outrank the status-line margin and padding. */
+.fluidsynth-settings__bank-summary p,
+.output-routing-fieldset .fluidsynth-settings__bank-summary p.settings-form__feedback {
+  margin: 0;
+  line-height: 1.25em;
+  padding-block: 0;
+}
+
+/* Memory, then the All buttons at the right; they wrap below when needed. */
+.fluidsynth-settings__summary-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25em 0.4rem;
+}
+
+.fluidsynth-settings__summary-line > p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fluidsynth-settings__summary-line > .preset-actions {
+  margin: 0 0 0 auto;
+}
+
+.fluidsynth-settings__summary-line .preset-action-btn {
+  white-space: nowrap;
+}
+
+.fluidsynth-settings__prepare-actions {
+  width: 100%;
+  gap: 0.25rem;
+}
+
+/* Left of the download buttons; they keep to the right edge. */
+.fluidsynth-settings__download-size {
+  margin: 0 auto 0 0;
+  white-space: nowrap;
+  line-height: 1.25em;
+  padding-block: 0.125em;
+}
+
+.fluidsynth-settings__status-row {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25em 0.4rem;
+  width: 100%;
+}
+
+/* The button group sizes to its buttons and keeps to the right edge. */
+.fluidsynth-settings__status-row > .fluidsynth-settings__menu-buttons {
+  width: auto;
+  margin: 0 0 0 auto;
+}
+
+.fluidsynth-settings__prepare-actions > .preset-action-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .fluidsynth-settings__download-status,
+  .fluidsynth-settings__download-status p,
+  .fluidsynth-settings__download-status a {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .fluidsynth-settings__load-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.2em;
+  }
+}

@@ -10262,10 +10262,13 @@ describe("Keys MIDI input integration", () => {
     "redraws only for changed octave colours (Spectrum %s, equave %i)", (spectrum, equave, redraws) => {
       const keys = createKeys({ spectrum_colors: spectrum });
       keys.tuning.equivInterval = equave;
+      keys._snapshotHighlights = { invalidate: vi.fn() };
       keys.scheduleGridRedraw = vi.fn();
       keys.shiftOctave(1);
+      expect(keys._snapshotHighlights.invalidate).toHaveBeenCalledTimes(1);
       expect(keys.scheduleGridRedraw).toHaveBeenCalledTimes(redraws);
       keys.resetOctave();
+      expect(keys._snapshotHighlights.invalidate).toHaveBeenCalledTimes(2);
       expect(keys.scheduleGridRedraw).toHaveBeenCalledTimes(2 * redraws);
     },
   );

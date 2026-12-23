@@ -1,0 +1,83 @@
+/* ── Rationalise dropdown ────────────────────────────────────
+   Ratio candidates for a tuning cell (scale-table/tune-cell.js)
+   and the CALC tab. Imported by settings.css after scale.css. */
+
+/* Modifier variants — only differing properties listed */
+/* Rationalise candidate dropdown */
+.rationalise-dropdown {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  z-index: 20;
+  min-width: 238px;
+  background: var(--color-bg);
+  border: 1px solid #d6caca;
+  border-radius: 6px;
+  box-shadow: 0 3px 10px rgba(51, 0, 0, 0.08);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rationalise-candidate {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 3px 7px 5px;
+  margin-bottom: 3px;
+  border: 0;
+  border-radius: var(--btn-radius-square);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  font-family: monospace;
+  font-size: 1em;
+}
+
+.rationalise-candidate__row1 {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.rationalise-candidate__row2 {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 0.9em;
+  flex-wrap: wrap;
+}
+
+.rationalise-candidate:hover {
+  background: #f3ecec;
+}
+
+.rationalise-candidate--committed .rationalise-candidate__ratio {
+  font-style: italic;
+}
+
+.rationalise-candidate--out-of-bounds .rationalise-candidate__ratio {
+  color: var(--color-accent);
+  font-style: italic;
+}
+
+.rationalise-candidate--out-of-bounds .rationalise-candidate__meta {
+  color: var(--color-accent);
+}
+
+.rationalise-candidate__ratio {
+  font-weight: 700;
+}
+.rationalise-candidate__meta {
+  color: var(--color-text-soft);
+}
+.rationalise-candidate__heji {
+  display: inline-block;
+  font-family: "Plainsound Sans", serif;
+  font-size: 0.95em;
+  line-height: 1;
+  white-space: nowrap;
+}

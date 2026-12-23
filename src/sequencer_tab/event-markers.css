@@ -1,0 +1,908 @@
+/* ── Sequencer event markers ─────────────────────────────────
+   Bar, tempo, repeat and barline rows in the event list.
+   Imported by sequencer.css. */
+
+/* Focused event inputs turn white. These come before the marker rows'
+   rules, so bar, tempo and repeat inputs keep their row colour. */
+#sidebar .sequencer-events-grid input[type="number"].sequencer-event__input--stepper:focus {
+  outline: 1px solid rgba(160, 140, 140, 0.55);
+  background: #ffffff;
+  background-color: #ffffff;
+}
+
+#sidebar .sequencer-events-grid input[type="text"].sequencer-event__input:focus {
+  outline: 1px solid rgba(160, 140, 140, 0.55);
+  background: #ffffff;
+  background-color: #ffffff;
+}
+
+.sequencer-bar-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: var(--sequencer-structural-columns);
+  column-gap: 0.45em;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.04em 0 0.04em 0;
+  position: relative;
+  background: var(--color-bg);
+  border-radius: 4px;
+}
+
+.sequencer-tempo-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: var(--sequencer-structural-columns);
+  column-gap: 0.45em;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.04em 0 0.04em 0;
+  position: relative;
+  background: var(--color-bg);
+  border-radius: 4px;
+}
+
+.sequencer-repeat-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: var(--sequencer-structural-columns);
+  column-gap: 0.45em;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.04em 0 0.04em 0;
+  position: relative;
+  background: var(--color-bg);
+  border-radius: 4px;
+}
+
+.sequencer-barline-row {
+  grid-column: 1 / -1;
+  position: relative;
+  min-height: 1.4em;
+  width: 100%;
+  background: var(--color-bg);
+}
+
+.sequencer-bar-row__position-cell {
+  grid-column: 3 / span 2;
+  background: #ffe7eb;
+  width: 100%;
+  position: relative;
+  z-index: 2;
+}
+
+.sequencer-bar-row__signature-cell {
+  grid-column: 5 / span 4;
+  min-height: 1.5em;
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  background: transparent;
+  position: relative;
+  z-index: 2;
+}
+
+.sequencer-bar-row__position-cell .sequencer-event__input,
+.sequencer-bar-row__position-cell .sequencer-event__position {
+  background: #ffe7eb;
+  position: relative;
+  z-index: 2;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+.sequencer-bar-row__time-signature .sequencer-event__input,
+.sequencer-bar-row__time-signature .sequencer-bar-row__signature-input {
+  background: inherit;
+  position: relative;
+  z-index: 2;
+  box-shadow: inset 0 0 0 999px var(--color-bg);
+}
+
+.sequencer-tempo-row__summary {
+  grid-column: 5 / span 4;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.18em;
+  min-height: 1.5em;
+  min-width: 0;
+  width: 100%;
+  background: #fff2f4;
+  position: relative;
+  z-index: 2;
+  border-color: rgba(212, 160, 168, 0.52);
+  pointer-events: auto;
+  white-space: nowrap;
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.sequencer-tempo-row--gradual .sequencer-tempo-row__summary {
+  background: #fff0e3;
+  border-color: rgba(216, 172, 136, 0.72);
+}
+
+.sequencer-tempo-row__transition-cue {
+  grid-column: 5 / -2;
+  grid-row: 2;
+  align-self: start;
+  min-width: max-content;
+  margin-top: -0.08em;
+  font-size: 0.66em;
+  line-height: 1.15;
+  color: rgba(111, 94, 94, 0.86);
+  font-style: italic;
+  white-space: nowrap;
+  overflow: visible;
+  position: relative;
+  z-index: 2;
+}
+
+.sequencer-repeat-row__summary {
+  grid-column: 5 / span 4;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  align-items: center;
+  min-height: 1.5em;
+  min-width: 0;
+  width: 100%;
+  background: transparent;
+  position: relative;
+  z-index: 2;
+}
+
+.sequencer-repeat-row__summary--end {
+  justify-content: stretch;
+}
+
+.sequencer-repeat-row__dots {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 0.24em 0.24em;
+  column-gap: 0.34em;
+}
+
+.sequencer-repeat-row__summary--start .sequencer-repeat-row__dots {
+  top: calc(50% + 0.22em);
+}
+
+.sequencer-repeat-row__summary--end .sequencer-repeat-row__dots {
+  top: calc(50% - 0.48em);
+}
+
+.sequencer-repeat-row__dot {
+  display: block;
+  position: relative;
+  z-index: 2;
+  width: 0.24em;
+  height: 0.24em;
+  border-radius: 50%;
+  background: rgba(112, 92, 92, 0.9);
+}
+
+.sequencer-tempo-row__summary-sep,
+.sequencer-tempo-row__summary-unit {
+  flex: 0 0 auto;
+  line-height: 1;
+  position: relative;
+  z-index: 2;
+  font-size: 0.85em;
+  color: rgba(111, 94, 94, 0.82);
+}
+
+.sequencer-tempo-row__label {
+  /* Reserve the same text width for either mode in the existing summary grid. */
+  display: grid;
+  flex: 0 0 auto;
+  text-align: left;
+  font-family: var(--font-sans-bold, var(--font-sans, inherit));
+  font-size: 0.9em;
+  letter-spacing: 0.015em;
+  color: rgba(74, 42, 42, 0.96);
+  margin-right: 0.18em;
+  line-height: 1;
+}
+
+.sequencer-tempo-row__label::after {
+  content: "Ramp Start";
+  visibility: hidden;
+  height: 0;
+}
+
+.sequencer-tempo-row__mode-toggle {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sequencer-tempo-row__mode-toggle:hover,
+.sequencer-tempo-row__mode-toggle:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.sequencer-tempo-row__summary-input {
+  min-width: 0;
+  padding-left: 0;
+  background: #fff2f4;
+  background-color: #fff2f4;
+  box-shadow: inset 0 0 0 999px #fff2f4;
+  font-size: 1em;
+  line-height: 1.2;
+}
+
+.sequencer-tempo-row--gradual .sequencer-tempo-row__summary-input {
+  background: #fff0e3;
+  background-color: #fff0e3;
+  box-shadow: inset 0 0 0 999px #fff0e3;
+}
+
+.sequencer-tempo-row__summary-input--fraction-num,
+.sequencer-tempo-row__summary-input--fraction-den {
+  width: 2.2em;
+  max-width: 2.2em;
+  text-align: right;
+  padding-right: 0.16em;
+  padding-left: 0;
+}
+
+.sequencer-tempo-row__summary-input--bpm {
+  width: 3.4em;
+  max-width: 3.4em;
+  text-align: right;
+  padding-right: 0.2em;
+}
+
+.sequencer-tempo-row__position-cell {
+  grid-column: 3 / span 2;
+  grid-row: 1;
+  width: 100%;
+}
+
+.sequencer-tempo-row__gutter-spacer {
+  grid-column: 2;
+  grid-row: 1;
+  width: var(--sequencer-number-col);
+  min-width: var(--sequencer-number-col);
+}
+
+.sequencer-tempo-row__bar-cell {
+  grid-column: 9;
+  grid-row: 1;
+}
+
+.sequencer-tempo-row__beat-cell {
+  grid-column: 10;
+  grid-row: 1;
+}
+
+.sequencer-tempo-row__num-cell {
+  grid-column: 11;
+  grid-row: 1;
+}
+
+.sequencer-tempo-row__den-cell {
+  grid-column: 12;
+  grid-row: 1;
+}
+
+.sequencer-tempo-row__position-cell,
+.sequencer-tempo-row__time-cell {
+  background: #ffe7eb;
+  border-color: rgba(212, 160, 168, 0.68);
+  align-self: center;
+  width: 100%;
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.sequencer-repeat-row .sequencer-tempo-row__position-cell,
+.sequencer-repeat-row .sequencer-tempo-row__time-cell {
+  background: #ffe7eb;
+  border-color: rgba(212, 160, 168, 0.68);
+  align-self: center;
+  width: 100%;
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.sequencer-tempo-row__position-cell .sequencer-event__input,
+.sequencer-tempo-row__position-cell .sequencer-event__position,
+.sequencer-tempo-row__summary .sequencer-event__input,
+.sequencer-tempo-row__time-cell .sequencer-event__input,
+.sequencer-tempo-row__time-cell .sequencer-event__input--stepper {
+  background: #ffe7eb;
+  position: relative;
+  z-index: 2;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+  pointer-events: auto;
+}
+
+.sequencer-repeat-row .sequencer-tempo-row__position-cell .sequencer-event__input,
+.sequencer-repeat-row .sequencer-tempo-row__position-cell .sequencer-event__position,
+.sequencer-repeat-row .sequencer-tempo-row__time-cell .sequencer-event__input,
+.sequencer-repeat-row .sequencer-tempo-row__time-cell .sequencer-event__input--stepper {
+  background: #ffe7eb;
+  position: relative;
+  z-index: 2;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+  pointer-events: auto;
+}
+
+.sequencer-tempo-row__position-cell .sequencer-event__input,
+.sequencer-tempo-row__position-cell .sequencer-event__position {
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+.sequencer-repeat-row .sequencer-tempo-row__position-cell .sequencer-event__input,
+.sequencer-repeat-row .sequencer-tempo-row__position-cell .sequencer-event__position {
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+.sequencer-tempo-row .sequencer-row__delete-cell,
+.sequencer-bar-row .sequencer-row__delete-cell {
+  background: var(--color-bg);
+  position: relative;
+  z-index: 2;
+}
+
+.sequencer-tempo-row .sequencer-gutter__delete,
+.sequencer-bar-row .sequencer-gutter__delete {
+  position: relative;
+  z-index: 2;
+  background: var(--color-bg);
+}
+
+.sequencer-bar-row__line {
+  position: absolute;
+  left: 0.95em;
+  right: 0;
+  top: 50%;
+  border-top: 1.5px solid rgba(132, 112, 112, 0.78);
+  z-index: 1;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.sequencer-tempo-row__line {
+  position: absolute;
+  left: 0.95em;
+  right: 0;
+  top: calc(0.8em);
+  border-top: 1.5px solid rgba(132, 112, 112, 0.78);
+  z-index: 1;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.sequencer-tempo-row--immediate .sequencer-tempo-row__line {
+  border-top-color: rgba(149, 127, 127, 0.74);
+}
+
+.sequencer-tempo-row--gradual .sequencer-tempo-row__line {
+  border-top-style: dashed;
+  border-top-color: rgba(182, 142, 104, 0.72);
+}
+
+.sequencer-repeat-row__line-thick {
+  position: absolute;
+  left: 0.95em;
+  right: 0;
+  top: calc(0.44em);
+  height: 0.18em;
+  background: rgba(112, 92, 92, 0.9);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.sequencer-repeat-row--end .sequencer-repeat-row__line-thick {
+  top: calc(0.98em);
+}
+
+.sequencer-tempo-row__label,
+.sequencer-tempo-row__position-cell,
+.sequencer-tempo-row__time-cell {
+  position: relative;
+  z-index: 2;
+}
+
+.sequencer-repeat-row .sequencer-row__delete-cell {
+  background: var(--color-bg);
+  z-index: 2;
+}
+
+.sequencer-bar-row__time-signature {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  align-items: center;
+  justify-items: center;
+  min-height: 1.5em;
+  padding: 0;
+  width: 2.7em;
+  justify-self: center;
+  row-gap: 0;
+  background: var(--color-bg);
+  position: relative;
+  z-index: 2;
+  box-shadow: inset 0 0 0 999px var(--color-bg);
+}
+
+.sequencer-bar-row__signature-input {
+  justify-content: center;
+  text-align: center;
+  padding-left: 0;
+  width: 100%;
+  font-family: "Plainsound Sans", sans-serif;
+  font-weight: 700;
+}
+
+.sequencer-bar-row .sequencer-row__delete-cell {
+  align-self: center;
+}
+
+.sequencer-bar-row .sequencer-gutter__delete {
+  align-self: center;
+}
+
+.sequencer-bar-row__tail {
+  grid-column: 9 / -1;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 1.5em;
+  background: transparent;
+  z-index: 2;
+}
+
+.sequencer-tempo-row__tail {
+  grid-column: 13 / -1;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: var(--sequencer-event-actions-col);
+  min-height: 1.5em;
+  position: relative;
+  z-index: 2;
+}
+
+.sequencer-repeat-row__tail {
+  grid-column: 13 / -1;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-width: var(--sequencer-event-actions-col);
+  min-height: 1.5em;
+  position: relative;
+  z-index: 2;
+}
+
+.sequencer-repeat-row__count {
+  position: absolute;
+  right: 0;
+  top: -0.26em;
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 0.02em;
+  width: max-content;
+  font-size: 0.72em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+.sequencer-repeat-row__count-input {
+  width: 1.2em;
+  max-width: 1.2em;
+  min-width: 0;
+  height: 1.05em;
+  min-height: 1.05em;
+  padding: 0;
+  text-align: right;
+  font-size: 1em;
+  line-height: 1;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  display: inline-block;
+  flex: 0 0 auto;
+  color: var(--color-text);
+}
+
+#sidebar .sequencer-repeat-row .sequencer-repeat-row__count-input.sequencer-event__input,
+#sidebar
+  .sequencer-repeat-row
+  input[type="text"].sequencer-repeat-row__count-input.sequencer-event__input {
+  width: 1.2em;
+  max-width: 1.2em;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: right;
+  justify-content: flex-end;
+  color: inherit;
+}
+
+.sequencer-repeat-row__count-suffix {
+  display: inline-flex;
+  align-items: baseline;
+  line-height: 1;
+  margin-left: -0.02em;
+  color: var(--color-text);
+}
+
+.sequencer-repeat-row__count-input--hint,
+.sequencer-repeat-row__count-suffix--hint {
+  color: rgba(111, 94, 94, 0.6);
+}
+
+#sidebar .sequencer-repeat-row .sequencer-repeat-row__count-input--hint.sequencer-event__input,
+#sidebar
+  .sequencer-repeat-row
+  input[type="text"].sequencer-repeat-row__count-input--hint.sequencer-event__input,
+#sidebar .sequencer-repeat-row .sequencer-repeat-row__count-suffix--hint {
+  color: rgba(111, 94, 94, 0.6);
+}
+
+.sequencer-barline-row__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.sequencer-barline-row__line--upper {
+  top: calc(50% - 0.12em);
+  border-top: 1.5px solid rgba(132, 112, 112, 0.78);
+}
+
+.sequencer-barline-row__line--lower {
+  top: calc(50% + 0.12em);
+  border-top: 3px solid rgba(112, 92, 92, 0.88);
+}
+
+.sequencer-tempo-row--bar-relative-draft .sequencer-event__bar,
+.sequencer-tempo-row--bar-relative-draft .sequencer-event__beat,
+.sequencer-tempo-row--bar-relative-draft .sequencer-event__fraction-num,
+.sequencer-tempo-row--bar-relative-draft .sequencer-event__fraction-den {
+  background: #fff4b8;
+  background-color: #fff4b8;
+  box-shadow: inset 0 0 0 999px #fff4b8;
+}
+
+.sequencer-repeat-row--bar-relative-draft .sequencer-event__bar,
+.sequencer-repeat-row--bar-relative-draft .sequencer-event__beat,
+.sequencer-repeat-row--bar-relative-draft .sequencer-event__fraction-num,
+.sequencer-repeat-row--bar-relative-draft .sequencer-event__fraction-den {
+  background: #fff4b8;
+  background-color: #fff4b8;
+  box-shadow: inset 0 0 0 999px #fff4b8;
+}
+
+#sidebar .sequencer-bar-row input[type="number"].sequencer-event__input--stepper,
+#sidebar .sequencer-tempo-row input[type="number"].sequencer-event__input--stepper {
+  all: unset;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 1.5em;
+  min-width: 0;
+  padding-left: 0.28em;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  text-align: left;
+  cursor: text;
+  pointer-events: auto;
+  appearance: auto;
+  -webkit-appearance: auto;
+}
+
+#sidebar .sequencer-bar-row input[type="text"].sequencer-event__input,
+#sidebar .sequencer-tempo-row input[type="text"].sequencer-event__input {
+  all: unset;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 1.5em;
+  min-width: 0;
+  padding-left: 0.28em;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  text-align: left;
+  cursor: text;
+  pointer-events: auto;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+#sidebar
+  .sequencer-bar-row
+  .sequencer-bar-row__position-cell
+  input[type="text"].sequencer-event__input,
+#sidebar
+  .sequencer-bar-row
+  .sequencer-bar-row__position-cell
+  input[type="text"].sequencer-event__position {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-bar-row
+  .sequencer-bar-row__time-signature
+  input[type="number"].sequencer-event__input--stepper,
+#sidebar
+  .sequencer-bar-row
+  .sequencer-bar-row__time-signature
+  input[type="number"].sequencer-bar-row__signature-input {
+  background: var(--color-bg);
+  background-color: var(--color-bg);
+  box-shadow: inset 0 0 0 999px var(--color-bg);
+}
+
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__input,
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__position {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-tempo-row--gradual
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__input,
+#sidebar
+  .sequencer-tempo-row--gradual
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__position {
+  background: #fff0e3;
+  background-color: #fff0e3;
+  box-shadow: inset 0 0 0 999px #fff0e3;
+}
+
+#sidebar
+  .sequencer-repeat-row
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__input,
+#sidebar
+  .sequencer-repeat-row
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__position {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__summary
+  input[type="number"].sequencer-event__input--stepper,
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__time-cell
+  input[type="number"].sequencer-event__input--stepper {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-tempo-row--gradual
+  .sequencer-tempo-row__summary
+  input[type="number"].sequencer-event__input--stepper,
+#sidebar
+  .sequencer-tempo-row--gradual
+  .sequencer-tempo-row__time-cell
+  input[type="number"].sequencer-event__input--stepper {
+  background: #fff0e3;
+  background-color: #fff0e3;
+  box-shadow: inset 0 0 0 999px #fff0e3;
+}
+
+#sidebar
+  .sequencer-repeat-row
+  .sequencer-tempo-row__time-cell
+  input[type="number"].sequencer-event__input--stepper {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__summary
+  input[type="number"].sequencer-tempo-row__summary-input--fraction-num {
+  text-align: right;
+  padding-left: 0;
+  padding-right: 0.16em;
+}
+
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__summary
+  input[type="number"].sequencer-tempo-row__summary-input--fraction-den {
+  text-align: right;
+  padding-left: 0;
+  padding-right: 0.16em;
+}
+
+#sidebar
+  .sequencer-bar-row
+  input[type="text"].sequencer-event__input.sequencer-bar-row__signature-input {
+  font-family: "Plainsound Sans", sans-serif;
+  font-weight: bold;
+}
+
+#sidebar
+  .sequencer-bar-row
+  input[type="number"].sequencer-event__input--stepper.sequencer-bar-row__signature-input {
+  font-family: "Plainsound Sans", sans-serif;
+  font-weight: bold;
+  min-height: 1.18em;
+  height: 1.18em;
+  line-height: 1;
+  padding-top: 0;
+  padding-bottom: 0;
+  text-align: center;
+  padding-left: 0;
+  justify-content: center;
+}
+
+#sidebar .sequencer-bar-row input[type="number"].sequencer-event__input--stepper:focus,
+#sidebar .sequencer-tempo-row input[type="number"].sequencer-event__input--stepper:focus {
+  outline: 1px solid rgba(160, 140, 140, 0.55);
+  background: #ffffff;
+  background-color: #ffffff;
+}
+
+#sidebar .sequencer-bar-row input[type="text"].sequencer-event__input:focus {
+  outline: 1px solid rgba(160, 140, 140, 0.55);
+  background: #ffffff;
+  background-color: #ffffff;
+}
+
+#sidebar .sequencer-tempo-row input[type="text"].sequencer-event__input:focus {
+  outline: 1px solid rgba(160, 140, 140, 0.55);
+  background: #ffffff;
+  background-color: #ffffff;
+}
+
+#sidebar
+  .sequencer-bar-row
+  .sequencer-bar-row__position-cell
+  input[type="text"].sequencer-event__input:focus,
+#sidebar
+  .sequencer-bar-row
+  .sequencer-bar-row__position-cell
+  input[type="text"].sequencer-event__position:focus {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__input:focus,
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__position:focus {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-tempo-row--gradual
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__input:focus,
+#sidebar
+  .sequencer-tempo-row--gradual
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__position:focus {
+  background: #fff0e3;
+  background-color: #fff0e3;
+  box-shadow: inset 0 0 0 999px #fff0e3;
+}
+
+#sidebar
+  .sequencer-repeat-row
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__input:focus,
+#sidebar
+  .sequencer-repeat-row
+  .sequencer-tempo-row__position-cell
+  input[type="text"].sequencer-event__position:focus {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-bar-row
+  .sequencer-bar-row__time-signature
+  input[type="number"].sequencer-event__input--stepper:focus,
+#sidebar
+  .sequencer-bar-row
+  .sequencer-bar-row__time-signature
+  input[type="number"].sequencer-bar-row__signature-input:focus {
+  background: var(--color-bg);
+  background-color: var(--color-bg);
+  box-shadow: inset 0 0 0 999px var(--color-bg);
+}
+
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__summary
+  input[type="number"].sequencer-event__input--stepper:focus,
+#sidebar
+  .sequencer-tempo-row
+  .sequencer-tempo-row__time-cell
+  input[type="number"].sequencer-event__input--stepper:focus {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}
+
+#sidebar
+  .sequencer-tempo-row--gradual
+  .sequencer-tempo-row__summary
+  input[type="number"].sequencer-event__input--stepper:focus,
+#sidebar
+  .sequencer-tempo-row--gradual
+  .sequencer-tempo-row__time-cell
+  input[type="number"].sequencer-event__input--stepper:focus {
+  background: #fff0e3;
+  background-color: #fff0e3;
+  box-shadow: inset 0 0 0 999px #fff0e3;
+}
+
+#sidebar
+  .sequencer-repeat-row
+  .sequencer-tempo-row__time-cell
+  input[type="number"].sequencer-event__input--stepper:focus {
+  background: #ffe7eb;
+  background-color: #ffe7eb;
+  box-shadow: inset 0 0 0 999px #ffe7eb;
+}

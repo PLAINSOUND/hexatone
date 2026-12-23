@@ -1,10 +1,15 @@
 @import url("./workspace.css");
 @import url("../../calc_tab/calculator.css");
+@import url("./library-actions.css");
+@import url("../../sounds_tab/fluidsynth/fluidsynth-settings.css");
 @import url("./sidebar.css");
+@import url("./color-cell.css");
 @import url("./range-slider.css");
 @import url("../../sequencer_tab/sequencer.css");
 @import url("./library-save.css");
 @import url("./preset-actions.css");
 @import url("../../hexatone_tab/scale/scale.css");
+@import url("./rationalise.css");
+@import url("./heji-palette.css");
 @import url("../../sounds_tab/fluidsynth/smoothing.css");
 @import url("../input/bindings.css");

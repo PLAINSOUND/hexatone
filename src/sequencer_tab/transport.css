@@ -1,0 +1,516 @@
+/* ── Sequencer transport ─────────────────────────────────────
+   Playback rows, play/stop controls, speed and pitch modifiers,
+   pitch frame. Imported by sequencer.css. */
+
+.sequencer-playback-block {
+  position: sticky;
+  z-index: 6;
+  background: var(--color-bg);
+}
+
+/* In the Sounds/MIDI transport fieldset the last row is a bordered panel.
+   A panel edge reads tighter than a row of text or buttons, so it keeps a
+   little margin to match other fieldsets optically (15 px in all). */
+.io-sequencer-transport .sequencer-playback-block > :last-child {
+  margin-bottom: 4px;
+}
+
+/* Its first row starts 10 px under the legend, like other fieldsets. */
+.io-sequencer-transport .sequencer-playback-block > :first-child {
+  margin-top: 0;
+}
+
+.sequencer-playback-row {
+  display: flex;
+  align-items: first baseline;
+  flex-wrap: wrap;
+  gap: 0.34em 0.55em;
+  margin: 0.55em 0 0.6em;
+  padding: 0.35em 0.45em;
+  background: color-mix(in srgb, var(--color-bg-btn) 52%, transparent);
+  border: 1px solid rgba(200, 184, 184, 0.82);
+  border-radius: 4px;
+  box-shadow: 0 1px 0 rgba(250, 249, 248, 0.98);
+  line-height: 1;
+}
+
+.sequencer-playback-row__break {
+  display: none;
+  flex-basis: 100%;
+  width: 100%;
+  height: 0;
+}
+
+.sequencer-playback-row--timed {
+  margin-top: 0;
+  padding-top: 0.25em;
+}
+
+.sequencer-playback-row--modifiers {
+  margin-top: 0;
+  padding-top: 0.3em;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0.55em 0.8em;
+}
+
+.sequencer-playback-label {
+  font-weight: bold;
+  font-size: 0.9em;
+  white-space: nowrap;
+  margin-right: 0.4em;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5em;
+}
+
+.sequencer-playback-control,
+.sequencer-playback-actions {
+  display: inline-flex;
+  margin-right: 0.25em;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.sequencer-playback-control {
+  align-items: first baseline;
+  gap: 0.24em;
+  margin-left: 0.25em;
+}
+
+.sequencer-playback-actions {
+  align-items: center;
+  gap: 0.4em;
+  margin-left: auto;
+}
+
+.sequencer-playback-key {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  min-height: 1.5em;
+  vertical-align: baseline;
+  font-size: 0.9em;
+}
+
+#sidebar .sequencer-playback-select {
+  width: 3.2em;
+  min-width: 3.2em;
+  height: 1.5em;
+  font-size: 0.9em;
+  padding-right: 0.2em;
+}
+
+#sidebar .sequencer-playback-select--pending {
+  width: 3.75em;
+  min-width: 3.75em;
+}
+
+#sidebar .sequencer-playback-select--active-target {
+  border-color: rgba(205, 159, 49, 0.78);
+  background-color: color-mix(in srgb, #ffd96a 18%, var(--color-bg));
+  box-shadow:
+    0 0 0 1px rgba(230, 181, 58, 0.2),
+    0 0 0.42em rgba(237, 190, 65, 0.34);
+}
+
+.sequencer-playback-status {
+  min-width: 1.8em;
+  text-align: center;
+  color: rgba(92, 72, 72, 0.88);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.sequencer-playback-control--timed {
+  min-width: 0;
+}
+
+.sequencer-playback-status--timed {
+  min-width: 5.6em;
+  text-align: left;
+}
+
+#sidebar .sequencer-playback-row--modifiers > .sequencer-playback-modifier {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15em;
+  min-width: 0;
+  width: 0;
+  flex: 1 1 0;
+  margin-top: 0;
+  line-height: normal;
+}
+
+.sequencer-playback-modifier__head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.35em;
+  width: 100%;
+}
+
+.sequencer-playback-modifier__value-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.sequencer-playback-modifier__label {
+  font-size: 0.9em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sequencer-playback-modifier__courtesy {
+  color: rgba(92, 72, 72, 0.74);
+  font-size: 0.9em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  min-height: 1em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sequencer-playback-modifier__slider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  width: 100%;
+}
+
+#sidebar .sequencer-playback-row--modifiers .sequencer-playback-input {
+  width: 6.5em !important;
+  max-width: 6.5em !important;
+  flex: 0 0 6.5em;
+  min-width: 0;
+  height: 1.5em;
+  font-size: 0.9em;
+  text-align: center !important;
+  justify-content: center;
+}
+
+/* The fader itself is styled in shared/ui/range-slider.css. */
+.sequencer-playback-modifier__slider-row > .settings-range-slider {
+  width: auto;
+  margin: 0 0.3rem 0 0;
+}
+
+#sidebar .sequencer-playback-reset-btn {
+  min-width: 1.55em;
+  width: 1.55em;
+  height: 1.55em;
+  padding: 0;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+@media (width > 480px) {
+  .sequencer-playback-block {
+    top: 2.1em;
+  }
+
+  .sequencer-playback-row {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (max-width: 926px) and (orientation: landscape) {
+  /* Grow targets away from menus; a small select margin separates the hit
+     regions without increasing button dimensions or wrapping the row. */
+  .sequencer-playback-row[aria-label="Sequence playback"] {
+    flex-wrap: nowrap;
+  }
+
+  #sidebar .sequencer-playback-control:not(.sequencer-playback-control--bar)
+    .sequencer-playback-select {
+    margin-inline: 0.12em;
+  }
+
+  #sidebar .sequencer-playback-row[aria-label="Sequence playback"]
+    .sequencer-arrow-btn--snapshot {
+    position: relative;
+    touch-action: manipulation;
+  }
+
+  #sidebar .sequencer-playback-row[aria-label="Sequence playback"]
+    .sequencer-arrow-btn--snapshot::after {
+    content: "";
+    position: absolute;
+    inset: -0.45em 0;
+  }
+
+  #sidebar .sequencer-playback-row[aria-label="Sequence playback"]
+    .sequencer-arrow-btn--snapshot:has(.sequencer-arrow-glyph--left)::after {
+    left: -0.8em;
+  }
+
+  #sidebar .sequencer-playback-row[aria-label="Sequence playback"]
+    .sequencer-arrow-btn--snapshot:has(.sequencer-arrow-glyph--right)::after {
+    right: -0.8em;
+  }
+
+  .sequencer-playback-block {
+    top: -0.7em;
+  }
+}
+
+@media (max-width: 480px) and (orientation: portrait) {
+  .sequencer-playback-block {
+    top: 5em;
+  }
+
+  .sequencer-playback-row__break {
+    display: block;
+    order: 4;
+  }
+
+  .sequencer-playback-row[aria-label="Sequence playback"] > .sequencer-playback-label {
+    order: 1;
+  }
+
+  .sequencer-playback-row[aria-label="Sequence playback"] > .sequencer-playback-control--bar {
+    order: 2;
+  }
+
+  .sequencer-playback-row[aria-label="Sequence playback"] > .sequencer-playback-actions {
+    order: 3;
+    margin-left: auto;
+    margin-right: 0;
+  }
+
+  .sequencer-playback-row[aria-label="Sequence playback"]
+    > .sequencer-playback-control:not(.sequencer-playback-control--bar) {
+    order: 5;
+  }
+
+  .sequencer-playback-row[aria-label="Sequence playback"]
+    > .sequencer-playback-control:not(.sequencer-playback-control--bar)
+    + .sequencer-playback-control:not(.sequencer-playback-control--bar) {
+    margin-left: auto;
+  }
+
+  /* Keep the compact row geometry. Extra touch height stays outside layout;
+     horizontal expansion is bounded by the gap beside each select menu. */
+  #sidebar .sequencer-playback-row[aria-label="Sequence playback"]
+    .sequencer-arrow-btn--snapshot {
+    width: 1.1em;
+    min-width: 1.1em;
+    height: 1.5em;
+    min-height: 1.5em;
+    position: relative;
+    touch-action: manipulation;
+  }
+
+  #sidebar .sequencer-playback-row[aria-label="Sequence playback"]
+    .sequencer-arrow-btn--snapshot::after {
+    content: "";
+    position: absolute;
+    inset: -0.35em -0.1em;
+  }
+
+  #sidebar .sequencer-playback-row[aria-label="Sequence playback"]
+    .sequencer-arrow-btn--snapshot:has(.sequencer-arrow-glyph--left)::after {
+    left: -0.6em;
+  }
+
+  #sidebar .sequencer-playback-row[aria-label="Sequence playback"]
+    .sequencer-arrow-btn--snapshot:has(.sequencer-arrow-glyph--right)::after {
+    right: -0.6em;
+  }
+
+  .sequencer-playback-row[aria-label="Sequence playback"]
+    > .sequencer-playback-control--cue {
+    margin-left: auto;
+    margin-right: 0.9em;
+  }
+
+  .sequencer-playback-row[aria-label="Timed sequence playback"] > .sequencer-playback-label {
+    order: 1;
+  }
+
+  .sequencer-playback-row[aria-label="Timed sequence playback"] > .sequencer-playback-actions {
+    order: 2;
+    margin-left: auto;
+    margin-right: 0;
+  }
+
+  .sequencer-playback-row[aria-label="Timed sequence playback"] > .sequencer-playback-control {
+    order: 5;
+  }
+
+  .sequencer-playback-control {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  #sidebar .sequencer-playback-row--modifiers .sequencer-playback-input {
+    width: 4.5em !important;
+    max-width: 4.5em !important;
+    flex-basis: 4.5em;
+  }
+}
+
+#sidebar .sequencer-transport-trigger-btn {
+  width: 1.22em;
+  min-width: 1.22em;
+  height: 1.22em;
+  min-height: 1.22em;
+}
+
+#sidebar .sequencer-playback-actions .snapshot-play-btn {
+  width: 1.42rem;
+  min-width: 1.42rem;
+  height: 1.42rem;
+  min-height: 1.42rem;
+  font-size: 0.9rem;
+  transform: translateY(0.06rem);
+}
+
+#sidebar .sequencer-playback-actions .snapshot-play-glyph {
+  width: 0.66rem;
+  height: 0.66rem;
+  flex: 0 0 0.66rem;
+}
+
+#sidebar .sequencer-playback-actions .snapshot-play-glyph--play::before {
+  border-top-width: 0.275rem;
+  border-bottom-width: 0.275rem;
+  border-left-width: 0.42rem;
+}
+
+#sidebar .sequencer-pause-glyph {
+  position: relative;
+  width: 0.66rem;
+  height: 0.58rem;
+  flex: 0 0 0.66rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  vertical-align: middle;
+}
+
+#sidebar .sequencer-pause-glyph::before,
+#sidebar .sequencer-pause-glyph::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 0.18rem;
+  height: 0.58rem;
+  background: currentColor;
+  transform: translateY(-50%);
+}
+
+#sidebar .sequencer-pause-glyph::before {
+  left: 0.1rem;
+}
+
+#sidebar .sequencer-pause-glyph::after {
+  right: 0.1rem;
+}
+
+#sidebar .sequencer-playback-actions .snapshot-stop-glyph {
+  width: 0.44rem;
+  height: 0.44rem;
+  flex-basis: 0.44rem;
+}
+
+#sidebar .sequencer-playback-actions .snapshot-start-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+#sidebar .sequencer-playback-actions .snapshot-start-icon--end {
+  transform: scaleX(-1);
+}
+
+.sequencer-pitch-frame {
+  margin: 0 0 0.35rem;
+  border: 1px solid var(--border, #ccbcbc);
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--panel-background, #fff) 88%, transparent);
+  font-size: 0.82rem;
+}
+
+.sequencer-pitch-frame summary {
+  cursor: pointer;
+  padding: 0.35rem 0.5rem;
+  font-family: "Plainsound Sans", sans-serif;
+}
+
+.sequencer-pitch-frame__details {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) min(48%, calc(var(--frame-value-width) + 1em)) max-content;
+  gap: 0.2rem 0.4rem;
+  align-items: center;
+  margin: 0;
+  padding: 0 0.5rem 0.45rem;
+}
+
+.sequencer-pitch-frame__details > div {
+  display: contents;
+}
+
+.sequencer-pitch-frame__details dt {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+
+.sequencer-pitch-frame__details dt,
+.sequencer-pitch-frame__details dd {
+  margin: 0;
+}
+
+.sequencer-pitch-frame__details dd {
+  display: contents;
+  font-family: "Plainsound Sans", sans-serif;
+}
+
+#sidebar input[type="text"].sequencer-pitch-frame__input {
+  grid-column: 2;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+}
+
+.sequencer-pitch-frame__unit {
+  white-space: nowrap;
+}
+
+/* Speed courtesy: whole bpm on phones in portrait, so it clears PITCH. */
+.sequencer-tempo-courtesy--short {
+  display: none;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .sequencer-tempo-courtesy--full {
+    display: none;
+  }
+
+  .sequencer-tempo-courtesy--short {
+    display: inline;
+  }
+}
+
+/* Put touch sensitivity in the label's place, clear of the numeric readout. */
+.sequencer-playback-modifier:has([data-precision]) .sequencer-playback-modifier__label {
+  visibility: hidden;
+}
+
+#sidebar .sequencer-playback-modifier__slider-row > .settings-range-slider[data-precision]::after {
+  left: 0;
+  right: auto;
+  bottom: calc(100% + 0.15em);
+  padding: 0;
+  font-size: 0.8em;
+}
