@@ -21,7 +21,7 @@ import { readRecoverySoundfont } from "./recovery-source.js";
 import { soundfontAdmission, soundfontCacheBudget } from "./cache-budget.js";
 import { recordAudioRuntime, recordSoundfontLoad, registerFluidSynthLifecycleDiagnostics,
   startEngineTiming } from "../runtime-diagnostics.js";
-import { endSilenceOverride, heavyWorkSuspendsAudio, onSilenceWaitOverride, otherAudioSilent,
+import { heavyWorkSuspendsAudio, holdSilenceOverride, onSilenceWaitOverride, otherAudioSilent,
   silenceWaitOverridden, withAudioSuspended } from "../audio-suspension.js";
 import { waitForAudioTime } from "../audio-readiness.js";
 import { getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "../runtime-diagnostics.js";
@@ -886,17 +886,27 @@ export async function getFluidSynthEngine(canLoadColdBank, { signal, onWaitingFo
 }
 
 // The worklet could not make room for a bank. blockedBy says why: "sounding"
-// (a bank can be unloaded only while no voice sounds) or "in-use" (the banks
-// that could go are still needed). The message keeps "memory budget exceeded",
-// which callers match to offer the bank on demand instead.
+// (a bank can be unloaded only while no voice sounds), "in-use" (the banks
+// that could go are still needed) or "too-large" (it does not fit even
+// alone). The message keeps "memory budget exceeded", which callers match to
+// offer the bank on demand instead.
 export function soundfontMemoryError(blockedBy) {
   const detail = blockedBy === "sounding" ? ": notes still sounding" :
-    blockedBy === "in-use" ? ": banks still in use" : "";
+    blockedBy === "in-use" ? ": banks still in use" :
+    blockedBy === "too-large" ? ": too large for this device" : "";
   return Object.assign(new Error(`SoundFont memory budget exceeded${detail}.`), { blockedBy: blockedBy ?? null });
 }
 
 export async function waitForColdBankGap(canLoad, signal, onWaiting, onReady) {
   if (!canLoad || canLoad() || silenceWaitOverridden()) return;
+  // Load Now pressed during this wait lasts at least until the wait ends.
+  const releaseOverride = holdSilenceOverride();
+  try { await waitForGap(canLoad, signal, onWaiting); }
+  finally { releaseOverride(); }
+  onReady?.();
+}
+
+async function waitForGap(canLoad, signal, onWaiting) {
   onWaiting?.();
   do {
     if (silenceWaitOverridden()) break;
@@ -911,7 +921,6 @@ export async function waitForColdBankGap(canLoad, signal, onWaiting, onReady) {
     });
     signal?.throwIfAborted();
   } while (!canLoad() && !silenceWaitOverridden());
-  onReady?.();
 }
 
 export async function loadFluidSynthSoundFont(file, options = {}) {
@@ -919,12 +928,20 @@ export async function loadFluidSynthSoundFont(file, options = {}) {
   if (!file) throw new Error("Choose a SoundFont file first");
   const detail = { bank: file.name, operation: options.prepareOnly ? "preload" : "select" };
   recordAudioRuntime("fluidsynth-soundfont-load-start", detail);
+  // Load Now pressed while this load waits covers it until it ends.
+  const releaseOverride = holdSilenceOverride();
   try {
     // A suspended context cannot render the block that commits a waiting bank.
     if (engine?.context.state && engine.context.state !== "running") {
       if (!await ensureFluidSynthEngineAwake()) {
         throw new Error("Audio is suspended. Activate audio before loading SoundFonts.");
       }
+    }
+    const resident = !options.prepareOnly && engine && await selectResidentBankNow(engine, file, options);
+    if (resident) {
+      recordAudioRuntime("fluidsynth-soundfont-load-complete", { ...detail, resident: true,
+        currentBank: engine?.soundfontSource?.name });
+      return resident;
     }
     const active = await getFluidSynthEngine(canLoadColdBank, { signal, onWaitingForSilence, onLoadingBank });
     const result = await loadBankIntoEngine(active, file, options);
@@ -935,10 +952,34 @@ export async function loadFluidSynthSoundFont(file, options = {}) {
       { ...detail, error: String(error.message ?? error), currentBank: engine?.soundfontSource?.name });
     throw error;
   } finally {
-    // Load Now covers one chosen bank's load. A bank prepared in the
-    // background does not end it: the chosen bank may still be waiting.
-    if (!options.prepareOnly) endSilenceOverride();
+    releaseOverride();
   }
+}
+
+// A loaded bank switches at once: the worklet only changes its current bank.
+// It does not queue behind banks prepared in the background, which may be
+// waiting for silence. A chosen bank still loading stays ahead of it, since
+// it would replace this choice when it finished; with nothing queued, the
+// usual path is as quick. Returns null to take the usual path.
+async function selectResidentBankNow(active, source, { preferredPreset, signal, retainSoundingVoices = false }) {
+  if (!pendingLoad && !restoringBanks) return null;
+  if ((pendingLoad && !pendingLoad.prepareOnly) || active.pendingSoundfont) return null;
+  const cacheKey = soundfontStorageKey(source);
+  if (!source.url || !active.soundfontCache?.keys.includes(cacheKey) || failedNodes.has(active.node)) return null;
+  signal?.throwIfAborted();
+  const requestId = ++nextSoundfontRequest;
+  const requestedPreset = preferredPreset ?? (active.soundfontSource?.name === source.name && active.selectedPreset
+    ? `${active.selectedPreset.bank}:${active.selectedPreset.program}` : undefined);
+  const cached = waitForMessage(active.node,
+    data => data?.type === "soundfont-cache-result" && data.requestId === requestId, true, 30000, { signal });
+  active.node.port.postMessage({ type: "select-cached-soundfont", cacheKey, requestId,
+    preferredPreset: requestedPreset, reverbSend: active.reverb, retainSoundingVoices, prepareOnly: false });
+  const result = await cached;
+  signal?.throwIfAborted();
+  if (engine !== active) throw new DOMException("FluidSynth was turned off", "AbortError");
+  if (!result.hit) return null;
+  adoptSoundfont(active, source, result, requestedPreset, retainSoundingVoices);
+  return result;
 }
 
 async function loadBankIntoEngine(active, file, {
@@ -1016,7 +1057,7 @@ async function loadBankIntoEngine(active, file, {
         data.requestId === requestId, true, Infinity, { signal, observe: data => {
           if (data.type === "soundfont-waiting" && data.requestId === requestId) onWaitingForSilence?.();
         } });
-      node.port.postMessage({ type: "make-soundfont-room", fileBytes, requestId, commitOnRequest: true });
+      node.port.postMessage({ type: "make-soundfont-room", fileBytes, requestId, commitOnRequest: true, prepareOnly });
       stagedRequests.set(requestId, { node, context: active.context, kind: "room" });
       try {
         const result = await room;
@@ -1101,6 +1142,7 @@ async function loadBankIntoEngine(active, file, {
   }).finally(() => {
     if (pendingLoad === request) pendingLoad = null;
   });
+  request.prepareOnly = prepareOnly;
   pendingLoad = request;
   return request;
 }

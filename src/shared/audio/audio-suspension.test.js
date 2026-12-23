@@ -223,12 +223,13 @@ describe("WebKit-only pause", () => {
 });
 
 describe("Load Now (silence wait override)", () => {
-  it("lasts for one load's waits, tells listeners, and can be ended", async () => {
+  it("lasts while a load holds it, tells listeners, and can be ended", async () => {
     vi.useFakeTimers();
-    const { overrideSilenceWait, silenceWaitOverridden, endSilenceOverride, onSilenceWaitOverride, SILENCE_OVERRIDE_MS } =
-      await import("./audio-suspension.js");
+    const { overrideSilenceWait, silenceWaitOverridden, endSilenceOverride, onSilenceWaitOverride, holdSilenceOverride,
+      SILENCE_OVERRIDE_MS } = await import("./audio-suspension.js");
     const listener = vi.fn();
     const stop = onSilenceWaitOverride(listener);
+    const release = holdSilenceOverride();
     try {
       expect(silenceWaitOverridden()).toBe(false);
       overrideSilenceWait();
@@ -239,6 +240,29 @@ describe("Load Now (silence wait override)", () => {
       overrideSilenceWait();
       endSilenceOverride();
       expect(silenceWaitOverridden()).toBe(false);
-    } finally { stop(); vi.useRealTimers(); }
+    } finally { release(); stop(); vi.useRealTimers(); }
+  });
+
+  it("ends with the last load holding it, not the first to finish", async () => {
+    const { overrideSilenceWait, silenceWaitOverridden, holdSilenceOverride } = await import("./audio-suspension.js");
+    const background = holdSilenceOverride();
+    const chosen = holdSilenceOverride();
+    overrideSilenceWait();
+    background();
+    background();
+    expect(silenceWaitOverridden()).toBe(true);
+    chosen();
+    expect(silenceWaitOverridden()).toBe(false);
+  });
+
+  it("is brief when nothing holds it", async () => {
+    vi.useFakeTimers();
+    const { overrideSilenceWait, silenceWaitOverridden, SILENCE_OVERRIDE_IDLE_MS } = await import("./audio-suspension.js");
+    try {
+      overrideSilenceWait();
+      expect(silenceWaitOverridden()).toBe(true);
+      vi.advanceTimersByTime(SILENCE_OVERRIDE_IDLE_MS + 1);
+      expect(silenceWaitOverridden()).toBe(false);
+    } finally { vi.useRealTimers(); }
   });
 });

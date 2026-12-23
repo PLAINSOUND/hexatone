@@ -169,7 +169,9 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
           if (!signal.aborted) onBankAvailableOrDownloading?.(bankName);
         } catch (error) {
           signal.throwIfAborted();
-          if (/memory budget exceeded/i.test(error.message) &&
+          const tooLarge = admission?.fitsAlone === false || error.blockedBy === "too-large" ||
+            isSoundfontAllocationError(error);
+          if (/memory budget exceeded/i.test(error.message) && !tooLarge &&
               memory?.estimatedBytes > 0 && admission?.fitsAlone) {
             signal.throwIfAborted();
             const replacement = retainedBlob ? createSoundfontSource({
@@ -178,8 +180,8 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
             await onReplaceForMemory(replacement, signal);
             continue;
           }
-          if (admission?.fitsAlone === false || isSoundfontAllocationError(error)) onBrowsePresets(bankName);
-          errors.push({ name: bankName, reason: admission?.fitsAlone === false || isSoundfontAllocationError(error)
+          if (tooLarge) onBrowsePresets(bankName);
+          errors.push({ name: bankName, reason: tooLarge
             ? { tooLarge: true, text: `${bankName} is too large to preload; choose it in Current SoundFont to load one preset.` }
             : error.message });
         }

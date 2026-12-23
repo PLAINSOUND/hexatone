@@ -46,11 +46,25 @@ export function otherAudioSilent() {
 // Load Now: the user lets a SoundFont load that waits for silence go ahead.
 // The app first pauses playback and releases every note (see
 // setLoadNowPreparation), so room can be made for the bank. The override
-// covers every wait of that load: for silence, for room, and for the switch.
-// The load ends it when it finishes or fails; SILENCE_OVERRIDE_MS is only a
-// backstop, so a load that never ends cannot leave later loads unguarded.
+// covers every wait of the loads in progress: for silence, for room, and for
+// the switch. Each load, recall or restore holds it (holdSilenceOverride)
+// until it ends, however it ends; the override ends with the last hold, so
+// one load finishing does not end it for another still waiting.
+// SILENCE_OVERRIDE_MS is only a backstop against a hold never released.
+// Pressed with nothing holding it, it lasts SILENCE_OVERRIDE_IDLE_MS.
 export const SILENCE_OVERRIDE_MS = 60000;
+export const SILENCE_OVERRIDE_IDLE_MS = 3000;
 let silenceOverrideUntil = 0;
+const overrideHolds = new Set();
+// Returns the release function; calling it more than once does nothing.
+export function holdSilenceOverride() {
+  const hold = {};
+  overrideHolds.add(hold);
+  return () => {
+    if (!overrideHolds.delete(hold)) return;
+    if (!overrideHolds.size) silenceOverrideUntil = 0;
+  };
+}
 const overrideListeners = new Set();
 let loadNowPreparation = null;
 // The app's pause-and-release step, run before the override begins.
@@ -79,7 +93,7 @@ export function onLoadNowLabelChange(listener) {
 export function overrideSilenceWait() {
   try { loadNowPreparation?.(); }
   catch { /* A failed pause still lets the load go ahead. */ }
-  silenceOverrideUntil = Date.now() + SILENCE_OVERRIDE_MS;
+  silenceOverrideUntil = Date.now() + (overrideHolds.size ? SILENCE_OVERRIDE_MS : SILENCE_OVERRIDE_IDLE_MS);
   for (const listener of overrideListeners) {
     try { listener(); } catch { /* One listener cannot stop the others. */ }
   }
@@ -87,6 +101,7 @@ export function overrideSilenceWait() {
 export function silenceWaitOverridden() {
   return Date.now() < silenceOverrideUntil;
 }
+// Ends the override at once, whatever holds it (tests, teardown).
 export function endSilenceOverride() {
   silenceOverrideUntil = 0;
 }

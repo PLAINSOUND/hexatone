@@ -1,7 +1,7 @@
 import { LAST_SOUNDFONT_KEY } from "./fluidsynth/soundfont-catalog.js";
 import { soundfontAdmission } from "./fluidsynth/cache-budget.js";
 import { soundfontErrorDetail } from "./fluidsynth/load-error.js";
-import { endSilenceOverride } from "./audio-suspension.js";
+import { holdSilenceOverride } from "./audio-suspension.js";
 import { ensureFluidSynthEngineAwake, isFluidSynthEngineRunning, loadFluidSynthSoundFont, peekFluidSynthEngine, waitForColdBankGap } from "./fluidsynth/index.js";
 import { readySoundfontRecall, resolveSoundfontRecall } from "./fluidsynth/soundfont-source.js";
 import { fluidSynthDeclined, MANUAL_SOUNDFONT_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
@@ -31,6 +31,14 @@ function storeSoundPatch(updates, sound) {
 // Why a recalled bank did not load, in words: too large for this device even
 // alone; no room while notes sounded (a bank unloads only in silence); or the
 // other loaded banks could not be unloaded.
+// Why a bank found no room: the worklet's blockedBy, or for an error raised
+// inside the worklet's load, its message.
+export function memoryErrorCause(error) {
+  if (error?.blockedBy === "too-large") return "too-large";
+  if (error?.blockedBy === "sounding" || /notes still sounding/.test(String(error?.message))) return "sounding";
+  return "full";
+}
+
 export function overBudgetMessage(name, cause) {
   if (cause === "too-large") return `${name} is too large for this device's memory; choose it in Current SoundFont to load one preset`;
   if (cause === "sounding") return `No room for ${name} while notes sound; choose the sound again when they stop`;
@@ -70,7 +78,6 @@ export function createSoundRecall(getBindings) {
     request.controller.abort();
     request.transition?.abort();
     request.finish(false);
-    endSilenceOverride();
     publish({ reference: state?.reference, phase: "cancelled",
       message: quiet ? "" : "SoundFont load cancelled." });
   };
@@ -135,8 +142,15 @@ export function createSoundRecall(getBindings) {
       pendingPatch = null;
       const controller = new AbortController();
       const { signal } = controller;
-      let finish;
-      const bankReady = needsBank ? new Promise(resolve => { finish = resolve; }) : null;
+      let resolveReady;
+      const bankReady = needsBank ? new Promise(resolve => { resolveReady = resolve; }) : null;
+      // Load Now pressed while this recall waits covers all its waits; the
+      // hold ends with the recall, however it ends.
+      const releaseOverride = needsBank ? holdSilenceOverride() : () => {};
+      const finish = value => {
+        releaseOverride();
+        resolveReady?.(value);
+      };
       const request = { controller, finish, transition: null };
       if (bankReady) pending = request;
       const begin = (patchPolicy = policy) => {
@@ -180,8 +194,6 @@ export function createSoundRecall(getBindings) {
       const current = () => pending === request && !signal.aborted;
       const complete = (phase, result = {}) => {
         if (!current()) return;
-        // Load Now covered this recall's waits; the next one waits again.
-        endSilenceOverride();
         pending = null;
         pendingPatch = null;
         request.finish(phase === "complete");
@@ -244,7 +256,7 @@ export function createSoundRecall(getBindings) {
             });
           } catch (error) {
             if (String(error.message).includes("SoundFont memory budget exceeded")) {
-              return manualLoad(/notes still sounding/.test(error.message) ? "sounding" : "full");
+              return manualLoad(memoryErrorCause(error));
             }
             throw error;
           }

@@ -240,7 +240,9 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
         return;
       }
       if (message.type === "select-cached-soundfont") {
-        this.pendingSoundfont = null;
+        // A newer choice replaces a chosen bank still waiting, but not a bank
+        // prepared in the background: that one keeps waiting for silence.
+        if (!this.pendingSoundfont?.prepareOnly) this.pendingSoundfont = null;
         const id = this.soundfontCache?.get(message.cacheKey);
         const bank = this.soundfontFiles?.get(id);
         if (bank) {
@@ -359,6 +361,21 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
         const fits = (this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR + extra <= budget;
         this.port.postMessage({ type: "soundfont-room-result", requestId: message.requestId, fits,
           ...(fits ? {} : { blockedBy: extra > budget ? "too-large" : this.evictionBlockedBy ?? "in-use" }) });
+        return;
+      }
+      // Load Now commits before release tails have ended. A bank that needs
+      // another unloaded (possible only in silence) waits for this worklet's
+      // silence instead of failing: it stays staged and is offered again
+      // with "soundfont-commit-ready".
+      if (message.waitForSilence && !message.prepareOnly && message.bytes &&
+          (this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR + message.bytes.byteLength * LOADING_FACTOR >
+            (this.soundfontCacheBudget ?? SOUNDFONT_CACHE_BUDGET) &&
+          (this.lastOutputSounding || this.module._ps_active_voice_count(this.synth) !== 0)) {
+        // Load Now was pressed already: no second wait notice.
+        message.commitRequested = false;
+        message.waitReported = true;
+        this.pendingSoundfont = message;
+        this.port.postMessage({ type: "soundfont-commit-skipped", requestId: message.requestId });
         return;
       }
       this.port.postMessage({ type: "soundfont-loading", requestId: message.requestId });

@@ -1,4 +1,4 @@
-import { endSilenceOverride } from "../audio-suspension.js";
+import { holdSilenceOverride } from "../audio-suspension.js";
 import { soundfontAdmission } from "./cache-budget.js";
 import { readWorkingSoundfont, soundfontStorageKey } from "./soundfont-storage.js";
 import { inspectPresetFile, extractPresetFile } from "./preset-file.js";
@@ -87,7 +87,15 @@ function forgetMissingBank(key, name) {
   forgetSoundfontReferences(key, name);
 }
 
-export async function restorePerformanceSoundfonts({ signal, canLoadColdBank, onProgress } = {}) {
+// Load Now pressed while the restore waits covers every bank it restores; the
+// hold ends with the restore, however it ends.
+export async function restorePerformanceSoundfonts(options = {}) {
+  const releaseOverride = holdSilenceOverride();
+  try { return await restorePinnedBanks(options); }
+  finally { releaseOverride(); }
+}
+
+async function restorePinnedBanks({ signal, canLoadColdBank, onProgress }) {
   if (!restoreSoundOnReload()) return;
   const banks = readPerformanceBanks().filter(bank => bank.preload);
   if (!banks.length) return;
@@ -130,8 +138,6 @@ export async function restorePerformanceSoundfonts({ signal, canLoadColdBank, on
       if (/out of memory|allocation failed/i.test(error.message)) break;
     }
   }
-  // Load Now covered the restored banks' waits; later loads wait again.
-  endSilenceOverride();
   const report = { phase: "complete", prepared, unavailable };
   if (!signal?.aborted) onProgress?.(report);
   return report;

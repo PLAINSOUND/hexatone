@@ -353,3 +353,23 @@ it("says notes still sounding kept a bank out, and ends Load Now when the recall
     message: `No room for ${name} while notes sound; choose the sound again when they stop` });
   expect(silenceWaitOverridden()).toBe(false);
 });
+
+it("keeps Load Now while another load holds it, and tells a too-large bank apart", async () => {
+  const { overrideSilenceWait, silenceWaitOverridden, holdSilenceOverride } = await import("./audio-suspension.js");
+  const name = "PlainsoundHarpsichordLute.sf2";
+  readBank.mockImplementation(async key => key.endsWith(name) ? { blob: { size: 30, arrayBuffer: vi.fn() } } : null);
+  fluid.engine = { soundfontCache: { keys: [], estimatedBytes: 60, budgetBytes: 100 } };
+  fluid.load.mockImplementation(async () => {
+    overrideSilenceWait();
+    throw Object.assign(new Error("SoundFont memory budget exceeded: too large for this device."), { blockedBy: "too-large" });
+  });
+  const background = holdSilenceOverride();
+  try {
+    const recall = createSoundRecall(() => ({ beginPatch: vi.fn(), discardEdits: vi.fn() }));
+    expect(await recall.recall(sound("Harpsichord"))).toBe(false);
+    expect(recall.state).toMatchObject({ phase: "over-budget", cause: "too-large" });
+    // The restore still waiting keeps Load Now until it ends too.
+    expect(silenceWaitOverridden()).toBe(true);
+  } finally { background(); }
+  expect(silenceWaitOverridden()).toBe(false);
+});

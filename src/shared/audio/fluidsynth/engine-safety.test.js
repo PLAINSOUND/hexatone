@@ -346,3 +346,55 @@ it("commits a bank without pausing other audio outside WebKit", async () => {
     expect(engine.soundfontId).toBe(1);
   } finally { setAudioSuspensionPolicy(null); }
 });
+
+async function residentSetup() {
+  const { nodes, fluid } = await setup();
+  const { soundfontStorageKey } = await import("./soundfont-storage.js");
+  const engine = await fluid.getFluidSynthEngine();
+  const node = nodes[0];
+  const post = node.port.postMessage.getMockImplementation();
+  node.port.postMessage.mockImplementation(message => {
+    post(message);
+    if (message.type === "select-cached-soundfont") queueMicrotask(() => node.emit({ type: "soundfont-cache-result",
+      requestId: message.requestId, hit: true, soundfontId: 1, presets: [{ bank: 0, program: 0 }],
+      selectedPreset: { bank: 0, program: 0 } }));
+  });
+  const bank = name => ({ name, url: `https://example.com/${name}`, size: 8, arrayBuffer: async () => new ArrayBuffer(8) });
+  const resident = bank("Resident.sf2");
+  node.emit({ type: "soundfont-cache", keys: [soundfontStorageKey(resident)], preparedKeys: [], estimatedBytes: 8,
+    budgetBytes: 1e9 });
+  const sent = type => node.port.postMessage.mock.calls.map(([m]) => m).filter(m => m.type === type);
+  return { engine, fluid, bank, resident, sent };
+}
+
+it("switches to a loaded bank at once while a bank prepared in the background waits for silence", async () => {
+  const { engine, fluid, bank, resident, sent } = await residentSetup();
+  const preload = fluid.loadFluidSynthSoundFont(bank("Background.sf2"), { prepareOnly: true, canLoadColdBank: () => false });
+  preload.catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const onWaitingForSilence = vi.fn();
+  const result = await fluid.loadFluidSynthSoundFont(resident, { canLoadColdBank: () => false, onWaitingForSilence });
+  expect(result.hit).toBe(true);
+  expect(engine.soundfontSource).toBe(resident);
+  expect(onWaitingForSilence).not.toHaveBeenCalled();
+  expect(sent("cancel-pending-soundfont")).toEqual([]);
+});
+
+it("a loaded bank does not overtake a chosen bank still loading", async () => {
+  const { fluid, bank, resident, sent } = await residentSetup();
+  const chosen = fluid.loadFluidSynthSoundFont(bank("Chosen.sf2"), { canLoadColdBank: () => false });
+  chosen.catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  let switched = false;
+  void fluid.loadFluidSynthSoundFont(resident, { canLoadColdBank: () => false }).then(() => { switched = true; }, () => {});
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(switched).toBe(false);
+  expect(sent("select-cached-soundfont")).toEqual([]);
+});
+
+it("a too-large room result says so", async () => {
+  const { soundfontMemoryError } = await import("./index.js");
+  const error = soundfontMemoryError("too-large");
+  expect(error.message).toBe("SoundFont memory budget exceeded: too large for this device.");
+  expect(error.blockedBy).toBe("too-large");
+});

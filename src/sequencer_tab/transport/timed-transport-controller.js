@@ -749,7 +749,9 @@ export default function useTimedTransportController({
   const handleTimedTransportPause = useCallback(() => {
     if (timedTransportStateRef.current.status !== "running") return false;
     handleTimedTransportPlayPause();
-    return true;
+    // The pause does nothing when there is nothing left to play; the caller
+    // then stops the sounding notes itself.
+    return timedTransportStateRef.current.status === "paused";
   }, [handleTimedTransportPlayPause]);
 
   const handleTimedTransportStop = useCallback(

@@ -357,3 +357,38 @@ it("says notes still sounding blocked the room for a bank, not that it is too la
     blockedBy: "sounding" });
   expect(p.soundfontCache.has("Srutibox")).toBe(true);
 });
+
+it("keeps a bank that needs room staged until the release tails end, instead of failing", () => {
+  const { p, module, load, render, setVoices } = setup(300);
+  load("Srutibox", { bytes: new ArrayBuffer(150) });
+  setVoices(1);
+  load("Organ", { waitForSilence: true, commitOnRequest: true, requestId: 8, bytes: new ArrayBuffer(120) });
+  // Load Now commits while the released notes still sound.
+  p.handleMessage({ type: "commit-pending-soundfont", requestId: 8 });
+  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "soundfont-commit-skipped", requestId: 8 });
+  expect(p.port.postMessage.mock.calls.filter(([m]) => m.type === "soundfont-switch-error")).toEqual([]);
+  expect(module._ps_load_soundfont).toHaveBeenCalledOnce();
+  setVoices(0); render(); render();
+  expect(p.port.postMessage.mock.calls.filter(([m]) => m.type === "soundfont-waiting")).toEqual([]);
+  expect(p.port.postMessage).toHaveBeenCalledWith({ type: "soundfont-commit-ready", requestId: 8 });
+  p.handleMessage({ type: "commit-pending-soundfont", requestId: 8 });
+  expect(p.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "soundfont-loaded", requestId: 8 }));
+  expect([...p.soundfontCache.keys()]).toEqual(["Organ"]);
+});
+
+it("switches to a resident bank without dropping a bank prepared in the background", () => {
+  const { p, load, setVoices } = setup();
+  load("A", { requestId: 1 });
+  load("B", { requestId: 2, prepareOnly: true });
+  setVoices(1);
+  load("C", { requestId: 3, prepareOnly: true, waitForSilence: true, commitOnRequest: true });
+  p.handleMessage({ type: "select-cached-soundfont", cacheKey: "B", requestId: 4 });
+  expect(p.soundfontId).toBe(2);
+  expect(p.pendingSoundfont?.requestId).toBe(3);
+  // A chosen bank still waiting is replaced by the newer choice.
+  p.pendingSoundfont = null;
+  load("D", { requestId: 5, waitForSilence: true, commitOnRequest: true });
+  p.handleMessage({ type: "select-cached-soundfont", cacheKey: "A", requestId: 6 });
+  expect(p.soundfontId).toBe(1);
+  expect(p.pendingSoundfont).toBeNull();
+});

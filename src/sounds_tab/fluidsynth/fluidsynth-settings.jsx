@@ -32,7 +32,7 @@ import { rememberWorkingBank, isLargeHostedSoundfont, matchSoundfontVariant, BAN
 import { canLoadColdSoundfont, forgetSoundfontReferences, performanceBankRemovals, readPerformanceBanks, rememberExtractedSoundfontOrigin, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
 import MixerFader from "../mixer-fader.jsx";
 import { placeBelowWorkspaceTabs } from "../../shared/ui/place-below-tabs.js";
-import { overrideSilenceWait } from "../../shared/audio/audio-suspension.js";
+import { holdSilenceOverride, overrideSilenceWait } from "../../shared/audio/audio-suspension.js";
 import { useLoadNowLabel } from "../../shared/audio/use-load-now-label.js";
 import { FLUID_VOLUME_KEY } from "../../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../../shared/audio/fluidsynth/reverb.js";
@@ -426,6 +426,8 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
 
   const replaceForMemory = async (bank, signal) => {
     const report = phase => soundRecall?.setManualLoadProgress(phase, bank.name);
+    // Load Now pressed during the wait covers the load after it.
+    const releaseOverride = holdSilenceOverride();
     try {
       const released = () => keysRef?.current?.isSoundInteractionIdle?.() !== false && canLoadColdBank();
       await waitForColdBankGap(released, signal, () => report("waiting"));
@@ -436,6 +438,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
       const preset = matchSoundfontVariant(reference, bank.name)?.preset;
       return await loadSoundFont(bank, signal, preset);
     } finally {
+      releaseOverride();
       report(null);
     }
   };

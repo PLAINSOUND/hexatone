@@ -538,7 +538,7 @@ Enable the sample engine, choose an `Instrument`, and set its `Volume`. The libr
 |---|---|
 | Bank name | A hosted bank: `Download to Hexatone` adds it to the browser; `Download to Device` saves the file. `Import Local SoundFont(s)`, above the menu, adds local .sf2 or .sf3 files. |
 | (available) | The browser has a copy. `Load` prepares it for smooth switching in performance; selecting it in Current SoundFont plays it. |
-| (loaded) | The bank is in player memory. `Unload` releases it when safe; `Remove` also deletes the browser copy. `Save Current SoundFont` saves the playing bank to your device. |
+| (loaded) | The bank is in player memory and is chosen at once, even while another bank waits to load. `Unload` releases it when safe; `Remove` also deletes the browser copy. `Save Current SoundFont` saves the playing bank to your device. |
 
 Before a performance, load your banks and check `Memory` (used of the budget). `Unload All` and `Remove All` beside it act on every loaded bank and every browser copy; each appears only when there is something to act on. The estimated bank budget is 3 GiB on desktop and 1 GiB on iPhone and iPad. Android uses 512 MiB below 4 GB of reported memory, 1 GiB from 4 GB, and 2 GiB from 8 GB. When Android does not report memory, the budget is 1 GiB. A loaded bank counts about its file size; while it loads it needs twice that. When a new bank needs more space, the player can unload older eligible banks, but only once no note sounds.
 
