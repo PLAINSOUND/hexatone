@@ -4,6 +4,14 @@ const MAX_EVENTS = 2048;
 const pitchKey = pitch => Math.round(pitch * 1e6);
 const now = () => performance.now();
 
+function preferredHighlight(current, candidate) {
+  if (!current) return candidate;
+  if (candidate.full !== current.full) return candidate.full ? candidate : current;
+  const order = candidate.distanceSquared - current.distanceSquared ||
+    candidate.coords.x - current.coords.x || candidate.coords.y - current.coords.y;
+  return order < 0 ? candidate : current;
+}
+
 export function createSnapshotHighlights(keys, canvas) {
   const state = keys._snapshotHighlightState ?? { events: [], active: new Map(), dropped: 0 };
   keys._snapshotHighlightState = state;
@@ -51,13 +59,22 @@ export function createSnapshotHighlights(keys, canvas) {
     const reference = keys.tuning?.degree0toRef_asArray?.[0] ?? 0;
     if (!(fundamental > 0)) return;
     const base = 69 + 12 * Math.log2(fundamental / 440);
+    const fullyVisible = new Set(keys._fullyVisibleGridCoords);
+    const center = keys.state.centerpoint;
     for (const coords of keys._visibleGridCoords ?? []) {
       const [cents, degree] = keys.hexCoordsToCents(coords);
       const pitch = base + (cents - reference) / 100;
       if (!Number.isFinite(pitch)) continue;
       const key = pitchKey(pitch);
+      const geometry = keys._hexGeometryCache.get(keys._coordKey(coords)) ?? keys._buildHexGeometry(coords);
+      const point = keys._transformCanvasPoint(geometry.center.x, geometry.center.y);
+      const distanceSquared = (point.x - center.x) ** 2 + (point.y - center.y) ** 2;
+      const candidate = { pitch, coords, cents, degree, distanceSquared, full: fullyVisible.has(coords) };
+      // Keep distinct pitches within a rounded bucket for the tolerance check.
       const matches = index.get(key) ?? [];
-      matches.push({ pitch, coords, cents, degree });
+      const slot = matches.findIndex(match => match.pitch === pitch);
+      if (slot < 0) matches.push(candidate);
+      else matches[slot] = preferredHighlight(matches[slot], candidate);
       index.set(key, matches);
     }
   };
@@ -71,17 +88,19 @@ export function createSnapshotHighlights(keys, canvas) {
     const resized = canvas.width !== source.width || canvas.height !== source.height;
     if (resized) { canvas.width = source.width; canvas.height = source.height; }
     for (const property of ["width", "height", "left", "top"]) canvas.style[property] = source.style[property];
-    if (!index) buildIndex();
+    if (!index || resized) buildIndex();
     const visible = new Map();
     for (const pitch of state.active.values()) {
       const key = pitchKey(pitch);
+      let best;
       for (let delta = -1; delta <= 1; delta++) {
         for (const match of index.get(key + delta) ?? []) {
           // Floating-point tolerance only, never nearest-pitch approximation.
           if (Math.abs(match.pitch - pitch) <= 1e-6)
-            visible.set(`${match.coords.x},${match.coords.y}`, match);
+            best = preferredHighlight(best, match);
         }
       }
+      if (best) visible.set(keys._coordKey(best.coords), best);
     }
     if (!dirty && !resized && visible.size === drawn.size && [...visible.keys()].every(key => drawn.has(key))) return;
     clearCanvas();

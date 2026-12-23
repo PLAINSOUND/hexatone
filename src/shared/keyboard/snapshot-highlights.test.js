@@ -21,8 +21,17 @@ function setup() {
   const coords = [{ x: 0, y: 0 }, { x: 7, y: 0 }, { x: 7, y: 1 }, { x: 12, y: 0 }];
   const keys = {
     settings: { fundamental: 440 }, tuning: { degree0toRef_asArray: [0, 1] },
-    state: { canvas: { width: 400, height: 300, style: { width: "400px", height: "300px", left: "0px", top: "0px" } }, pixelRatio: 1 },
+    state: { centerpoint: { x: 200, y: 150 }, canvas: { width: 400, height: 300, style: { width: "400px", height: "300px", left: "0px", top: "0px" } }, pixelRatio: 1 },
     _visibleGridCoords: coords,
+    _fullyVisibleGridCoords: coords,
+    _coordKey: point => point,
+    _hexGeometryCache: new Map(coords.map(point => [point, {
+      center: { x: 200, y: 70 + point.y * 80 },
+    }])),
+    _transformCanvasPoint(x, y) {
+      const [a, b, c, d, e, f] = this._canvasTransform;
+      return { x: a * x + c * y + e, y: b * x + d * y + f };
+    },
     _canvasTransform: [1, 0, 0, 1, 0, 0], _soundingSnapshotHexes: new Set(),
     hexCoordsToCents: vi.fn(point => [point.x * 100]),
     centsToColor: vi.fn(() => ["red", "#ffffff"]),
@@ -65,10 +74,10 @@ describe("Snap playback overlay", () => {
     tick(99);
     expect(layer.getDiagnostics().outlinedHexes).toBe(0);
     tick(100);
-    expect(layer.getDiagnostics()).toMatchObject({ voices: 2, outlinedHexes: 2 });
+    expect(layer.getDiagnostics()).toMatchObject({ voices: 2, outlinedHexes: 1 });
     const draws = keys.drawHex.mock.calls.length;
     tick(150);
-    expect(layer.getDiagnostics()).toMatchObject({ voices: 1, outlinedHexes: 2 });
+    expect(layer.getDiagnostics()).toMatchObject({ voices: 1, outlinedHexes: 1 });
     expect(keys.drawHex).toHaveBeenCalledTimes(draws);
     tick(200);
     expect(layer.getDiagnostics().outlinedHexes).toBe(0);
@@ -76,6 +85,43 @@ describe("Snap playback overlay", () => {
     expect(keys.hexCoordsToCents).toHaveBeenCalledTimes(4); // one cached grid lookup
     expect(first.noteOn).not.toHaveBeenCalled();
     expect(first.noteOff).not.toHaveBeenCalled();
+  });
+
+  it("chooses one central hex per pitch and repositions held highlights on rotation and resize", () => {
+    const { layer, keys, note, tick } = setup();
+    layer.setEnabled(true);
+    layer.noteOn(note());
+    tick(0);
+    expect(keys.drawHex).toHaveBeenCalledTimes(1);
+    expect(keys.drawHex.mock.lastCall[0]).toEqual({ x: 7, y: 1 });
+    keys._canvasTransform = [0, 1, -1, 0, 270, -50];
+    layer.invalidate();
+    tick(1);
+    expect(keys.drawHex.mock.lastCall[0]).toEqual({ x: 7, y: 0 });
+    keys.state.canvas.width = 240;
+    keys.state.centerpoint.x = 120;
+    // The renderer invalidates geometry on resize.
+    layer.invalidate();
+    tick(3);
+    expect(keys.drawHex.mock.lastCall[0]).toEqual({ x: 7, y: 1 });
+  });
+
+  it("prefers fully visible matches and falls back to clipped matches in stable order", () => {
+    const { layer, keys, note, tick } = setup();
+    keys._fullyVisibleGridCoords = [keys._visibleGridCoords[1]];
+    layer.setEnabled(true);
+    layer.noteOn(note());
+    tick(0);
+    expect(keys.drawHex.mock.lastCall[0]).toEqual({ x: 7, y: 0 });
+    keys._fullyVisibleGridCoords = [];
+    layer.invalidate();
+    tick(1);
+    expect(keys.drawHex.mock.lastCall[0]).toEqual({ x: 7, y: 1 });
+    keys.state.centerpoint.y = 110;
+    keys._visibleGridCoords.reverse();
+    layer.invalidate();
+    tick(2);
+    expect(keys.drawHex.mock.lastCall[0]).toEqual({ x: 7, y: 0 });
   });
 
   it("moves a held Snap outline from OCT -1 to 0 and uses the new register for the next snapshot", () => {
@@ -95,7 +141,16 @@ describe("Snap playback overlay", () => {
     layer.noteOff(held, 32);
     layer.noteOn(note(76), 32);
     tick(32);
-    expect(layer.getDiagnostics()).toMatchObject({ voices: 1, outlinedHexes: 2 });
+    expect(layer.getDiagnostics()).toMatchObject({ voices: 1, outlinedHexes: 1 });
+  });
+
+  it("keeps simultaneous octaves distinct", () => {
+    const { layer, keys, note, tick } = setup();
+    layer.setEnabled(true);
+    layer.noteOn(note(69));
+    layer.noteOn(note(81));
+    tick(0);
+    expect(keys.drawHex.mock.calls.map(([coords]) => coords.x)).toEqual([0, 12]);
   });
 
   it("does not approximate an off-grid pitch or substitute an octave", () => {
@@ -163,13 +218,13 @@ describe("Snap playback overlay", () => {
     tick(0);
     expect(layer.getDiagnostics().outlinedHexes).toBe(0);
     tick(100);
-    expect(layer.getDiagnostics().outlinedHexes).toBe(2);
+    expect(layer.getDiagnostics().outlinedHexes).toBe(1);
     layer.setEnabled(false);
     expect(layer.getDiagnostics()).toMatchObject({ voices: 0, pending: 0 });
     expect(canvas.width).toBe(1);
     layer.setEnabled(true);
     tick(101);
-    expect(layer.getDiagnostics().outlinedHexes).toBe(2);
+    expect(layer.getDiagnostics().outlinedHexes).toBe(1);
   });
 
   it("rebuilds cached pitch matches after a grid change and uses the main canvas transform", () => {
@@ -181,7 +236,7 @@ describe("Snap playback overlay", () => {
     tick(0);
     expect(context.setTransform).toHaveBeenLastCalledWith(0, 2, -2, 0, 600, 0);
     expect(canvas.style.width).toBe("400px");
-    keys._visibleGridCoords = [{ x: 0, y: 0 }];
+    keys._visibleGridCoords = keys._visibleGridCoords.slice(0, 1);
     layer.invalidate();
     tick(1);
     expect(layer.getDiagnostics().outlinedHexes).toBe(0);
@@ -197,7 +252,7 @@ describe("Snap playback overlay", () => {
     disposals.push(() => next.dispose());
     next.setEnabled(true);
     tick(100);
-    expect(next.getDiagnostics().outlinedHexes).toBe(2);
+    expect(next.getDiagnostics().outlinedHexes).toBe(1);
     next.dispose();
     const off = createSnapshotHighlights({ ...keys }, canvas);
     disposals.push(() => off.dispose());
