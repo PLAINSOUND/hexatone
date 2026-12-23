@@ -502,6 +502,8 @@ Enable `Use Oscillator` for a polyphonic additive sound. The fieldset arrow show
 
 `Phase` (0–180°, below Timing) mixes a second copy of each note's waveform, shifted by that phase, into the first. Harmonic n is scaled by |cos(n·phase/2)|: small settings thin the sound gently, 90° removes the 2nd, 6th, 10th… harmonics, and 180° removes the fundamental and every odd harmonic, leaving the timbre an octave up. At Off the sound is unchanged. `Phase Random` gives each new note its own phase, up to that far either side of the Phase setting; each note keeps its share, so moving either fader moves every sounding note. Changes glide smoothly on sounding notes. `Pressure → Phase` (with the other pressure routes, ±180°, Off at the centre) adds pressure × that amount to each note's phase, using the same pressure as Pressure → Timbre; it is inactive in Bypass and kept per Expression mode. `Phase Level Compensation` (on by default) restores the loudness lost to cancellation, by up to 12 dB. Phase is saved with the sound (`dsf_phaseDegrees`, `dsf_phaseRandomDegrees`, `dsf_phaseLevelCompensation`, `dsf_pressureToPhaseDegrees` in sound JSON).
 
+Below the Timbre ADSR, between two dividers, the three smoothing faders `Minimum Smoothing` (0–100 ms), `Volume Smoothing` and `Timbre Smoothing` (0–500 ms, off at 0) smooth continuous changes, as for FluidSynth. Volume Smoothing covers the `Volume` fader and Pressure → Volume; Timbre Smoothing covers `Timbre`, `Timbre Tilt Frequency`, `Timbre Tilt Amount`, Expression Y and Pressure → Timbre. A full-range move takes the smoothing time and smaller moves proportionally less, but never less than `Minimum Smoothing`. An enabled time cannot be set below the minimum, and raising the minimum raises it; a time at 0 stays off. With both times off, `Minimum Smoothing` is greyed out and has no effect. Each new value glides from the sound at that moment. Attacks, the ADSRs, generated Y/Z, note-off and `Release Amount` accents stay immediate, and `Timbre Lag` still applies on top for pressure: the longer time wins. The settings are saved with the sound (`dsf_volumeSmoothingMs`, `dsf_timbreSmoothingMs`, `dsf_minimumSmoothingMs`).
+
 `Expression` sets how a note responds:
 
 - `Bypass`: fixed Volume and Timbre
@@ -548,7 +550,7 @@ Selecting a sound chooses its bank automatically when available. With `Change pa
 
 Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth`, left of the checkbox, frees its memory and hides the rest of the player until FluidSynth is turned on again. While FluidSynth is off and its section is collapsed, the bank library is hidden too; expand the section to reach it. On restart, the player reloads the previously resident banks from browser copies. Enable `Keep downloaded SoundFonts` to retain browser copies across reloads. When it is off, keep a file on your device if you need it later.
 
-`Volume` and `Reverb` set the mix. Expand the fieldset for `Pressure Smoothing`, `Expression Y Smoothing`, and `Minimum Smoothing`. Each SoundFont determines how its instruments respond to expression.
+`Volume` and `Reverb` set the mix. Expand the fieldset for `Minimum Smoothing` (0–100 ms), `Pressure Smoothing` and `Expression Y Smoothing` (0–500 ms, off at 0). As for DSF, an enabled time is never below the minimum, and the minimum is greyed out while both times are off. Each SoundFont determines how its instruments respond to expression.
 
 ### Built-in scsynth
 

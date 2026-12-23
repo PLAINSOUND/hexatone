@@ -1,3 +1,5 @@
+import { floorSmoothingTime, minimumSmoothingTime, smoothingTime } from "../smoothing-law.js";
+
 // Saved sound controls, shared by the UI, adapter and worklet.
 export const dsfEnvelopeStep = value => value <= 100 ? 1 : value <= 500 ? 5 : value <= 1000 ? 10 : 20;
 export const DSF_EXPRESSION_MODES = Object.freeze(["bypass", "envelopes", "pressure", "handoff"]);
@@ -5,7 +7,9 @@ export const DSF_DEFAULTS = Object.freeze({ partials: 1024, timbre: 0.25, timbre
   volumeEnvelope: true, timbreEnvelope: true,
   timbrePeakOffset: -0.5, timbreAttack: 750, timbreDecay: 5000, timbreSustainOffset: -0.75, timbreRelease: 2,
   volume: 0.25, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureToVolume: 0.5, pressureToVolumeCurve: 0.5, pressureToTimbre: 0.5, expressionY: 0.5, iso226: 0, expressionMode: "envelopes", generateYZ: false,
-  phase: 0, phaseRandom: 0, phaseCompensation: true, pressureToPhase: 0 });
+  phase: 0, phaseRandom: 0, phaseCompensation: true, pressureToPhase: 0,
+  // Smoothing of continuous changes (see smoothing-law.js); 0 is off.
+  volumeSmoothing: 80, timbreSmoothing: 80, minimumSmoothing: 20 });
 // The editor and the engine accept the same runtime ranges. Percent scaling
 // belongs to presentation and the User Sound file format.
 const DSF_RANGES = {
@@ -17,6 +21,7 @@ const DSF_RANGES = {
   timbreAttack: [0, 2000], timbreDecay: [0, 5000], timbreRelease: [0, 4000],
   timbrePeakOffset: [-1, 1], timbreSustainOffset: [-1, 1], partials: [1, 1024],
   phase: [0, 180], phaseRandom: [0, 180], pressureToPhase: [-180, 180],
+  volumeSmoothing: [0, 500], timbreSmoothing: [0, 500], minimumSmoothing: [0, 100],
 };
 const unitRange = [0, 1];
 export const dsfRange = key => DSF_RANGES[key] ?? unitRange;
@@ -39,6 +44,9 @@ export function normalizeDsfControls(values = {}) {
   const velocityToAttack = bounded(values.velocityToAttack, legacyAmount(legacyVelocity, DSF_DEFAULTS.velocityToAttack), 0, 1);
   const velocity = velocityToVolume > 0 || velocityToTimbre > 0 || velocityToAttack > 0;
   const control = key => bounded(values[key], DSF_DEFAULTS[key], ...dsfRange(key));
+  const minimumSmoothing = minimumSmoothingTime(values.minimumSmoothing);
+  const volumeSmoothing = floorSmoothingTime(smoothingTime(values.volumeSmoothing), minimumSmoothing);
+  const timbreSmoothing = floorSmoothingTime(smoothingTime(values.timbreSmoothing), minimumSmoothing);
   return {
     expressionMode,
     generateYZ: values.generateYZ === true,
@@ -77,6 +85,8 @@ export function normalizeDsfControls(values = {}) {
     phaseRandom: control("phaseRandom"),
     pressureToPhase: control("pressureToPhase"),
     phaseCompensation: values.phaseCompensation !== false && values.phaseCompensation !== "false",
+    volumeSmoothing, timbreSmoothing,
+    minimumSmoothing,
   };
 }
 // Keep migration at the settings boundary; rendering only sees normalized amounts.

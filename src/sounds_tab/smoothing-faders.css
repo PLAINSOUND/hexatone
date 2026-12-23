@@ -1,0 +1,4 @@
+/* Smoothing faders (smoothing-faders.jsx): a time at 0 is greyed. */
+.smoothing-off {
+  color: var(--color-text-muted);
+}

@@ -2,6 +2,7 @@ import { createDsfYzEnvelope } from "./generated-yz.js";
 import { DsfOscillator } from "./dsf-oscillator.js";
 import { dsfLoudnessGain } from "./equal-loudness.js";
 import { normalizeDsfControls } from "./controls.js";
+import { slewMs } from "../smoothing-law.js";
 import {
   compileDsfModulation, tangentVelocityCurve, velocityVolumeMultiplier,
   velocityAttackMultiplier, velocityReleaseMultiplier, relativeTimbreOffset,
@@ -20,6 +21,23 @@ function pressureRampFrames(depth) {
   const scale = depth > 0 ? Math.min(1, 10 * depth) + Math.max(0, depth - 1) : 1;
   return Math.max(1, Math.round(sampleRate * TRANSITION_SECONDS * scale));
 }
+
+// Timbre and Volume Smoothing (smoothing-law.js): continuous changes glide;
+// attacks, envelopes, generated Y/Z and release accents stay immediate. The
+// faders glide in the units the user moves them in: Tilt Frequency by octave.
+// Each glide is rendered in crossfades one render block long, so they join
+// without a pause between blocks.
+// A moving Timbre ADSR stage is rendered in about this many crossfade
+// segments, each between the two bounds: short attacks keep their colour
+// shape, long stages cost no more than the usual 10 ms crossfades.
+const ENVELOPE_SEGMENTS = 16;
+const ENVELOPE_SEGMENT_MIN_SECONDS = 0.0005;
+const SPECTRAL_INDEX = Object.freeze({ timbre: 0, timbreTiltFrequency: 1, timbreTiltAmount: 2 });
+const SPECTRAL_GLIDES = Object.freeze([
+  { key: "timbre", toUnits: value => value, fromUnits: value => value, span: 1 },
+  { key: "timbreTiltFrequency", toUnits: Math.log2, fromUnits: value => 2 ** value, span: Math.log2(20000 / 20) },
+  { key: "timbreTiltAmount", toUnits: value => value, fromUnits: value => value, span: 1 },
+]);
 
 const smoothStep = t => t * t * (3 - 2 * t);
 const PICKUP_EPSILON = 1e-7;
@@ -128,10 +146,16 @@ export class DsfProcessor extends AudioWorkletProcessor {
         (generationChanged && controls.pressureToPhase !== 0);
       const phaseLevelChanged = this.controls.phaseCompensation !== controls.phaseCompensation;
       const volumeChanged = this.controls.volume !== controls.volume;
+      const previous = this.controls;
       this.controls = controls;
       this.prepareControls();
+      this.retargetSpectralGlides(previous);
+      if (!controls.timbreSmoothing || !controls.expressionY || controls.generateYZ) this.endExpressionYGlides();
       if (volumeChanged) {
-        this.volumeRemaining = Math.max(1, Math.round(sampleRate * TRANSITION_SECONDS));
+        // Volume Smoothing ramps from the level sounding now; the 10 ms ramp
+        // stays as the shortest, so a jump never clicks.
+        this.volumeRemaining = Math.max(1, Math.round(sampleRate * TRANSITION_SECONDS),
+          this.slewFrames(Math.abs(this.controls.volume - this.volume), this.controls.volumeSmoothing));
         this.volumeStep = (this.controls.volume - this.volume) / this.volumeRemaining;
       }
       if (!spectrumChanged && !pressureChanged && !compensationChanged && !sustainChanged && !volumeEnvelopeChanged && !velocityChanged &&
@@ -191,6 +215,114 @@ export class DsfProcessor extends AudioWorkletProcessor {
     let index = this.queue.length;
     while (index > 0 && this.queue[index - 1].frame > event.frame) index--;
     this.queue.splice(index, 0, event);
+  }
+
+  // Frames for a smoothed move of normalized distance (see smoothing-law.js).
+  slewFrames(distance, fullRangeMs) {
+    return Math.round(sampleRate * slewMs(distance, fullRangeMs, this.controls.minimumSmoothing) / 1000);
+  }
+
+  // The value of a spectral fader sounding now: gliding, or the setting.
+  spectralValue(key) {
+    const glide = this.spectralGlides?.[SPECTRAL_INDEX[key]];
+    return glide?.remaining ? glide.fromUnits(glide.current) : this.controls[key];
+  }
+
+  // A new Timbre, Tilt Frequency or Tilt Amount glides from the value
+  // sounding now. A glide already heading for the same value continues; with
+  // Timbre Smoothing off the change applies at once, crossfaded as before.
+  // The three glide records are made once and reused.
+  retargetSpectralGlides(previous) {
+    this.spectralGlides ??= SPECTRAL_GLIDES.map(glide => ({ ...glide, current: 0, target: 0, step: 0, remaining: 0 }));
+    for (const glide of this.spectralGlides) {
+      const to = glide.toUnits(this.controls[glide.key]);
+      if (glide.remaining && glide.target === to && this.controls.timbreSmoothing) continue;
+      const from = glide.remaining ? glide.current : glide.toUnits(previous[glide.key]);
+      const frames = from === to ? 0 : this.slewFrames(Math.abs(to - from) / glide.span, this.controls.timbreSmoothing);
+      if (frames <= 0) {
+        // A glide cut short (smoothing turned off) jumps to its value.
+        if (glide.remaining) this.spectralJump = true;
+        glide.remaining = 0;
+        continue;
+      }
+      glide.current = from;
+      glide.target = to;
+      glide.step = (to - from) / frames;
+      glide.remaining = frames;
+    }
+  }
+
+  // Expression Y glides per voice; a generated Y follows its own curve.
+  // voice.timbre is the Y sounding; voice.yTarget the Y last received.
+  glideExpressionY(voice, target) {
+    const frames = voice.generated || !this.controls.expressionY ? 0
+      : this.slewFrames(Math.abs(target - voice.timbre), this.controls.timbreSmoothing);
+    voice.yTarget = target;
+    if (frames <= 0) {
+      voice.timbre = target;
+      voice.yRemaining = 0;
+      return;
+    }
+    voice.yStep = (target - voice.timbre) / frames;
+    voice.yRemaining = frames;
+  }
+
+  // Ends every Expression Y glide at its target, when smoothing or Y is
+  // turned off, or Y becomes generated.
+  endExpressionYGlides() {
+    for (const voice of this.voices.values()) {
+      if (!voice.yRemaining) continue;
+      voice.timbre = voice.yTarget;
+      voice.yRemaining = 0;
+      this.spectralJump = true;
+    }
+  }
+
+  // Advances the glides by one render block, then moves each voice's
+  // spectrum toward the new values in short crossfades. Allocates nothing.
+  advanceGlides(frames) {
+    let spectral = this.spectralJump === true;
+    this.spectralJump = false;
+    const glides = this.spectralGlides;
+    if (glides) for (let g = 0; g < glides.length; g++) {
+      const glide = glides[g];
+      if (!glide.remaining) continue;
+      spectral = true;
+      const step = Math.min(frames, glide.remaining);
+      glide.current += glide.step * step;
+      glide.remaining -= step;
+    }
+    if (this.voiceListDirty) {
+      this.voiceList = [...this.voices.values()];
+      this.voiceListDirty = false;
+    }
+    const voices = this.voiceList;
+    for (let v = 0; v < voices.length; v++) {
+      const voice = voices[v];
+      if (voice.finished) continue;
+      const gliding = voice.yRemaining > 0;
+      if (gliding) {
+        const step = Math.min(frames, voice.yRemaining);
+        voice.timbre += voice.yStep * step;
+        voice.yRemaining -= step;
+        if (!voice.yRemaining) voice.timbre = voice.yTarget;
+      }
+      if (spectral || gliding) {
+        // Only the crossfades a glide starts are shortened to segments.
+        voice.glideSegment = true;
+        this.transition(voice, voice.frequency);
+      }
+    }
+  }
+
+  // The pressure-driven level at pressure z, for Volume Smoothing's range.
+  pressureLevelAt(voice, z) {
+    const mode = this.controls.expressionMode;
+    if (isBypassMode(mode)) return 1;
+    if (mode === "handoff") return voice.handoffVolumeOwned ? this.handoffVolumeLevel(voice, z) : 1;
+    if (mode === "pressure")
+      return pressureVolumeEnvelope(z, this.controls.pressureToVolumeCurve) * pressureVolumeMultiplier(this.controls.pressureToVolume, z);
+    return this.controls.pressureToVolume ? pressureVolumeMultiplier(this.controls.pressureToVolume, z) : 1;
   }
 
   attackLevel(voice) {
@@ -289,8 +421,10 @@ export class DsfProcessor extends AudioWorkletProcessor {
   timbreFor(voice, mapped = this.pressureTimbreTarget(voice)) {
     const expression = voice.generatedValues ?? voice;
     const yOffset = expressionYTimbre(this.modulation, expression.timbre);
-    const base = this.controls.timbre + relativeTimbreOffset(this.controls.timbre, yOffset);
-    const tilt = timbreTiltOffset(voice.frequency, this.controls.timbreTiltFrequency, this.controls.timbreTiltAmount);
+    const timbre = this.spectralValue("timbre");
+    const base = timbre + relativeTimbreOffset(timbre, yOffset);
+    const tilt = timbreTiltOffset(voice.frequency, this.spectralValue("timbreTiltFrequency"),
+      this.spectralValue("timbreTiltAmount"));
     if (isBypassMode(this.controls.expressionMode)) return unitValue(base + tilt);
     const envelopeTimbre = this.controls.timbreEnvelope && voice.timbreEnvelope
       ? voice.timbreEnvelope.gain : 0;
@@ -329,7 +463,17 @@ export class DsfProcessor extends AudioWorkletProcessor {
     this.envelope(state, this.controls.timbrePeakOffset, this.envelopeTime(this.controls.timbreAttack, voice.velocity));
     this.advanceEnvelopeStage(state, this.timbreEnvelopeControls, this.controls.timbrePeakOffset);
     voice.timbreEnvelope = state;
-    voice.nextTimbreFrame = this.frame + Math.max(1, Math.round(sampleRate * 0.002));
+    voice.nextTimbreFrame = this.frame + this.envelopeSegmentFrames(state);
+  }
+
+  // Crossfade segment for a Timbre ADSR stage: its length / ENVELOPE_SEGMENTS,
+  // from 0.5 ms up to the usual 10 ms crossfade.
+  envelopeSegmentFrames(envelope) {
+    const longest = Math.max(1, Math.round(sampleRate * TRANSITION_SECONDS));
+    // The stage just ended keeps its segment for the last step to its value.
+    if (!(envelope.envelopeLength > 0)) return longest;
+    const shortest = Math.max(1, Math.round(sampleRate * ENVELOPE_SEGMENT_MIN_SECONDS));
+    return Math.max(shortest, Math.min(longest, Math.round(envelope.envelopeLength / ENVELOPE_SEGMENTS)));
   }
 
   initGenerated(voice) {
@@ -394,7 +538,9 @@ export class DsfProcessor extends AudioWorkletProcessor {
     voice.pluckEnd = pressure === 0 ? voice.pluckPeakFrame + this.pluckFrames : Infinity;
   }
 
-  expressiveGain(voice) {
+  // live: a received pressure change, which Volume Smoothing slews from the
+  // level sounding now across the full pressure range.
+  expressiveGain(voice, live = false) {
     if (voice.releaseOwnsGain) return;
     if (this.controls.expressionMode === "handoff" && !voice.handoffVolumeOwned) return;
     const target = this.pressureLevel(voice);
@@ -406,7 +552,12 @@ export class DsfProcessor extends AudioWorkletProcessor {
     if (target === voice.expressionTarget) return;
     voice.expressionTarget = target;
     voice.pluckFadeLength = 0;
-    voice.expressionRemaining = this.pressureRampFrames;
+    let smoothed = 0;
+    if (live && this.controls.volumeSmoothing) {
+      const span = Math.abs(this.pressureLevelAt(voice, 1) - this.pressureLevelAt(voice, 0));
+      if (span > 0) smoothed = this.slewFrames(Math.abs(target - voice.expressionGain) / span, this.controls.volumeSmoothing);
+    }
+    voice.expressionRemaining = Math.max(this.pressureRampFrames, smoothed);
     if (this.controls.releaseAmount && voice.pluckVolumeEnd >= this.frame && target < voice.expressionGain) {
       voice.expressionRemaining = voice.pluckVolumeEnd - this.frame;
       if (target === 0) {
@@ -519,6 +670,12 @@ export class DsfProcessor extends AudioWorkletProcessor {
       if (voice.pressureRampTarget !== target || voice.pressureRampLag !== this.controls.timbreLag ||
           voice.pressureRampTime !== this.timbreRampFrames) {
         let travel = this.timbreRampFrames;
+        // Timbre Smoothing follows live pressure, measured as a share of the
+        // full Pressure → Timbre travel; a generated Z keeps its own curve.
+        const depth = Math.abs(pressureTimbreDepth(this.controls.pressureToTimbre));
+        if (this.controls.timbreSmoothing && depth > 0 &&
+            (usesPressureControls(this.controls.expressionMode) || !voice.generatedValues))
+          travel = Math.max(travel, this.slewFrames(Math.abs(delta) / depth, this.controls.timbreSmoothing));
         if (this.controls.timbreLag) {
           const start = this.timbreFor(voice, voice.mappedPressureTimbre);
           const end = this.timbreFor(voice, target);
@@ -552,8 +709,18 @@ export class DsfProcessor extends AudioWorkletProcessor {
       if (frame + duration < voice.pluckPeakFrame || Number.isFinite(voice.pluckEnd)) voice.pendingTransition = true;
     }
     if (!voice.pendingTransition && voice.osc.frequency === frequency && voice.osc.timbre === timbre &&
-        voice.osc.partials === this.controls.partials) return;
+        voice.osc.partials === this.controls.partials) {
+      voice.glideSegment = false;
+      voice.envelopeSegment = 0;
+      return;
+    }
     if (voice.osc.timbre === timbre && !voice.pendingTransition) duration = Math.max(1, Math.round(sampleRate * TRANSITION_SECONDS));
+    // A fader or Expression Y glide moves on in one-block segments, which
+    // end as the next block's glide step begins.
+    if (voice.glideSegment) duration = Math.min(duration, Math.max(1, this.blockFrames ?? 128));
+    voice.glideSegment = false;
+    if (voice.envelopeSegment) duration = Math.min(duration, voice.envelopeSegment);
+    voice.envelopeSegment = 0;
     voice.spareOscillator ??= new DsfOscillator(sampleRate);
     voice.previous = voice.spareOscillator.copyFrom(voice.osc);
     voice.osc.configure(frequency, timbre, this.controls.partials);
@@ -611,24 +778,26 @@ export class DsfProcessor extends AudioWorkletProcessor {
         // A legato snapshot can explicitly clear Z. A Y-only event preserves it.
         const pressure = event.pressure === null ? undefined :
           Number.isFinite(event.pressure) ? this.normalized(event.pressure) : voice.pressure;
-        const timbre = Number.isFinite(event.timbre) ? this.normalized(event.timbre) : voice.timbre;
+        // Y as received; voice.timbre is the value sounding, which may glide.
+        const heldTimbre = voice.yRemaining ? voice.yTarget : voice.timbre;
+        const timbre = Number.isFinite(event.timbre) ? this.normalized(event.timbre) : heldTimbre;
         const pressureChanged = pressure !== voice.pressure;
-        const timbreChanged = timbre !== voice.timbre;
+        const timbreChanged = timbre !== heldTimbre;
         if (!pressureChanged && !timbreChanged) return;
         // Retain controller positions for live enabling, but do no modulation
         // or oscillator work for sources whose amount is zero.
         if (!voice.generated || usesPressureControls(this.controls.expressionMode))
           this.addReleasePluck(voice, voice.pressure, pressure);
         voice.pressure = pressure;
-        voice.timbre = timbre;
+        if (timbreChanged) this.glideExpressionY(voice, timbre);
         if (pressureChanged) this.followPressurePhase(voice);
         if (voice.generated) {
           if (this.controls.expressionMode === "pressure") {
-            if (pressureChanged) this.expressiveGain(voice);
+            if (pressureChanged) this.expressiveGain(voice, true);
             if (pressureChanged && (pressureTimbreDepth(this.controls.pressureToTimbre) !== 0 || this.controls.releaseAmount > 0))
               this.transition(voice, voice.frequency);
           } else if (this.controls.expressionMode === "handoff") {
-            if (pressureChanged && voice.handoffVolumeOwned) this.expressiveGain(voice);
+            if (pressureChanged && voice.handoffVolumeOwned) this.expressiveGain(voice, true);
             if (pressureChanged && (pressureTimbreDepth(this.controls.pressureToTimbre) !== 0 || this.controls.releaseAmount > 0))
               this.transition(voice, voice.frequency);
           } else if (pressureChanged && pressure != null) {
@@ -636,7 +805,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
           }
           return;
         }
-        if (pressureChanged && (isBypassMode(this.controls.expressionMode) || usesPressureControls(this.controls.expressionMode) || this.controls.pressureToVolume > 0)) this.expressiveGain(voice);
+        if (pressureChanged && (isBypassMode(this.controls.expressionMode) || usesPressureControls(this.controls.expressionMode) || this.controls.pressureToVolume > 0)) this.expressiveGain(voice, true);
         if ((pressureChanged && ((!isBypassMode(this.controls.expressionMode) && pressureTimbreDepth(this.controls.pressureToTimbre) !== 0) || this.controls.releaseAmount > 0)) ||
             (timbreChanged && this.controls.expressionY > 0)) this.transition(voice, voice.frequency);
       }
@@ -700,15 +869,18 @@ export class DsfProcessor extends AudioWorkletProcessor {
   }
 
   voiceSample(voice) {
-    // The envelope advances per sample; spectral targets are sampled every
-    // 2 ms and at stage boundaries, then use the existing smooth crossfade.
+    // The envelope advances per sample; spectral targets are sampled once per
+    // segment (envelopeSegmentFrames) and at stage boundaries, each followed
+    // by a crossfade one segment long.
     const timbreEnvelope = voice.timbreEnvelope;
     if (timbreEnvelope) {
       const stage = timbreEnvelope.stage;
       const moving = timbreEnvelope.remaining > 0;
       this.advanceEnvelope(timbreEnvelope, this.timbreEnvelopeControls, this.controls.timbrePeakOffset);
       if (moving && (this.frame >= voice.nextTimbreFrame || stage !== timbreEnvelope.stage || timbreEnvelope.remaining === 0)) {
-        voice.nextTimbreFrame = this.frame + Math.max(1, Math.round(sampleRate * 0.002));
+        const segment = this.envelopeSegmentFrames(timbreEnvelope);
+        voice.nextTimbreFrame = this.frame + segment;
+        voice.envelopeSegment = segment;
         this.transition(voice, voice.frequency);
       }
     }
@@ -770,6 +942,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
     }
     let peak = 0;
     let ended = null;
+    this.blockFrames = channels[0].length;
+    this.advanceGlides(this.blockFrames);
     for (let i = 0; i < channels[0].length; i++, this.frame++) {
       while (this.queue.length && this.queue[0].frame <= this.frame) this.apply(this.queue.shift());
       if (this.volumeRemaining > 0) {

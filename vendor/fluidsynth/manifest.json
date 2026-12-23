@@ -17,13 +17,13 @@
     "workingTreeSnapshot": "sources/fluidsynth-smoothing.tar.gz"
   },
   "files": {
-    "README.md": "20b63b2d74864c7d39941ccfc4590ff2dc9d45a8dccdb806ca26505080ef8a71",
+    "README.md": "78a841f8d1b802d6e1c14623d82ca62f3ba00e654e437999fb522ecc9f03b8f3",
     "fluidsynth.js": "26355df4d5ee20b6f12dd1a8fdee40f9ad64daa7204106312e97ce1d104e9476",
     "fluidsynth.wasm": "16e807defb795a502bd7c97b2ad48f31c7a6a6d30f57f2e6a7160023618ff00a",
     "licenses/FLUIDSYNTH-LGPL-2.1.txt": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
     "licenses/GCEM-APACHE-2.0.txt": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
     "licenses/SIGNALSMITH-MIT.txt": "b81eab3abab58e20eb74c74e70b8f3cbf7160ae3b3f1951b8f5e6692b52d10b5",
-    "processor.js": "700023f8459073a341197354a9b570881bcd2dde7d0cad576b366358d5baa6b0",
+    "processor.js": "9f82a0acb4211c0bbb475adf73580a8aa9407e33e049e01b599184a3dce6a70f",
     "sources/adapter_core.cpp": "4d4c8831fdfb30a695b8f265ed81ba05e8a85c6a259e2ed8807d75aadd7dcc6e",
     "sources/emscripten-cxx17.patch": "71b1b33e85e1fb8c54cf9436fc98dacd0e7116f7eed6f6d03b46612f020b134a",
     "sources/fluidsynth-2.6.1-71e85b2.tar.gz": "188840c6bb017405e596f0e9dc09f55684559e3fe00ce255652bae2951a619cc",

@@ -15,7 +15,6 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import PrepareSoundfonts from "./prepare-soundfonts.jsx";
 import { useSoundRecallState } from "../../shared/audio/use-sound-session.js";
-import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import { findSound, loadUserSounds, restoreSelection } from "../../shared/persistence/user-sounds.js";
 import { createSoundfontSource, recallCandidates, readySoundfontRecall } from "../../shared/audio/fluidsynth/soundfont-source.js";
 import { importedSoundfonts, rememberImportedSoundfont, removeSoundfontCopy, soundfontStorageKey, readWorkingSoundfont, storeSoundfontCopy, saveSoundfontFile } from "../../shared/audio/fluidsynth/soundfont-storage.js";
@@ -37,6 +36,7 @@ import { useLoadNowLabel } from "../../shared/audio/use-load-now-label.js";
 import { FLUID_VOLUME_KEY } from "../../shared/audio/sound-mixer.js";
 import { REVERB_KEY } from "../../shared/audio/fluidsynth/reverb.js";
 import { SMOOTHING_KEY, normalizeFluidSynthSmoothing, readFluidSynthSmoothing, soundfontSmoothing } from "../../shared/audio/fluidsynth/smoothing.js";
+import SmoothingFaders from "../smoothing-faders.jsx";
 
 const readSavedPreset = (key) => {
   try {
@@ -775,31 +775,10 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
             ariaLabel="FluidSynth reverb" max={127} defaultValue={20} disabled={!loaded} />
 
           {!collapsed && <>
-          {[["pressureMs", "Pressure Smoothing (ms)"], ["expressionMs", "Expression Y Smoothing (ms)"]].map(([key, label]) => (
-            <label key={key}>
-              <span class={smoothing[key] === 0 ? "fluidsynth-settings__smoothing-off" : undefined}>{label}</span>
-              <span class="sidebar-input settings-form__range-row">
-                <CustomRangeSlider ariaLabel={label} min={0} max={500} step={1}
-                  defaultValue={0} value={smoothing[key]} disabled={!loaded}
-                  onInputValue={(value) => changeSmoothing(key, value)}
-                  onCommitValue={(value) => changeSmoothing(key, value, true)} />
-                <span class="settings-form__range-value">{smoothing[key] === 0 ? "off" : smoothing[key]}</span>
-              </span>
-            </label>
-          ))}
-
-          <label>
-            <span class={smoothing.minimumMs === 0 ? "fluidsynth-settings__smoothing-off" : undefined}>Minimum Smoothing (ms)</span>
-            <span class="sidebar-input settings-form__range-row">
-              <CustomRangeSlider ariaLabel="Minimum Smoothing (ms)" min={0}
-                max={Math.min(...[smoothing.pressureMs, smoothing.expressionMs].filter(ms => ms > 0), 500)}
-                step={1} defaultValue={0} value={smoothing.minimumMs}
-                disabled={!loaded || (!smoothing.pressureMs && !smoothing.expressionMs)}
-                onInputValue={value => changeSmoothing("minimumMs", value)}
-                onCommitValue={value => changeSmoothing("minimumMs", value, true)} />
-              <span class="settings-form__range-value">{smoothing.minimumMs}</span>
-            </span>
-          </label>
+          <SmoothingFaders times={[["pressureMs", "Pressure Smoothing (ms)"], ["expressionMs", "Expression Y Smoothing (ms)"]]}
+            minimumKey="minimumMs" values={smoothing} disabled={!loaded}
+            onInput={(key, value) => changeSmoothing(key, value)}
+            onCommit={(key, value) => changeSmoothing(key, value, true)} />
 
           </>}
           </>}

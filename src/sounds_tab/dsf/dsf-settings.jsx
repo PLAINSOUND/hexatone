@@ -1,11 +1,12 @@
 import { Fragment } from "preact";
 import TimingOffsetFader from "../timing-offset-fader.jsx";
+import SmoothingFaders from "../smoothing-faders.jsx";
 import { useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { useWorkingSoundSettings } from "../../shared/audio/use-sound-session.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 import { DSF_AMOUNT_ROUTES, modulationRouteDescription, pressureTimbreDepth, pressureVolumeBoostDb, pressureVolumeCurveExponent, velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
-import { DSF_DEFAULTS, dsfControlsFromSettings, dsfEnvelopeStep, dsfRange } from "../../shared/audio/dsf/controls.js";
+import { DSF_DEFAULTS, dsfControlsFromSettings, dsfEnvelopeStep, dsfRange, normalizeDsfControls } from "../../shared/audio/dsf/controls.js";
 import { prepareDsfExpressionModeChange, writeDsfExpressionProfiles } from "../../shared/audio/dsf/expression-profiles.js";
 
 const FADER_HELP = Object.freeze({
@@ -84,6 +85,19 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     for (const [key, value] of Object.entries(change.activeProfile))
       if (controls[key] !== value) save(`dsf_${key}`, value);
     save("dsf_expressionMode", change.expressionMode);
+  };
+  // As FluidSynth stores its smoothing: a time is stored as 0 (off) or at
+  // least the minimum, and raising the minimum stores the times it lifts, so
+  // they stay lifted when the minimum is lowered again. The lifted times are
+  // set first, while the old minimum still tells them apart.
+  const changeSmoothing = (key, value) => {
+    const set = (name, next) => soundSession ? soundSession.setParameter(`dsf_${name}`, next) : save(`dsf_${name}`, next);
+    const next = normalizeDsfControls({ ...controls, [key]: value });
+    if (key === "minimumSmoothing") {
+      for (const time of ["volumeSmoothing", "timbreSmoothing"])
+        if (next[time] !== Number(workingSettings[`dsf_${time}`] ?? 0)) set(time, next[time]);
+    }
+    set(key, next[key]);
   };
   const faders = [
     ["volume", "Volume", 0.01, controls.volume.toFixed(2)],
@@ -192,7 +206,16 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
         {showEnvelopes && ((fader[0] === "iso226" && !controls.volumeEnvelope) ||
           (fader[0] === "timbreTiltAmount" && !controls.timbreEnvelope)) && <hr class="dsf-envelope-divider" />}
       </Fragment>)}
-      {!isBypass && !collapsed && isPressureControlMode && <hr class="dsf-envelope-divider" />}
+      {/* Smoothing of continuous changes, below the Timbre ADSR and shown like
+          FluidSynth's whenever the panel is expanded (the faders glide in
+          Bypass too). The ADSR block already ends with a divider. */}
+      {!collapsed && <>
+        {!showEnvelopes && <hr class="dsf-envelope-divider" />}
+        <SmoothingFaders times={[["volumeSmoothing", "Volume Smoothing (ms)"], ["timbreSmoothing", "Timbre Smoothing (ms)"]]}
+          minimumKey="minimumSmoothing" values={controls} defaults={DSF_DEFAULTS} ariaPrefix="DSF "
+          onInput={changeSmoothing} onCommit={() => soundSession?.flush()} />
+        {!isBypass && <hr class="dsf-envelope-divider" />}
+      </>}
       {!isBypass && !collapsed && (isPressure
         ? DSF_AMOUNT_ROUTES.filter(({ control }) => PRESSURE_MODE_AMOUNT_ROUTES.has(control))
         : showEnvelopes ? DSF_AMOUNT_ROUTES : []).map(({ control, label }) => <Fragment key={control}>

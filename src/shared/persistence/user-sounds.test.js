@@ -133,7 +133,7 @@ it("validates versions and sanitizes imported sound parameters", () => {
   expect(result.settings.dsf_attack).toBe(2000);
   expect(result.settings.dsf_timbreSustainOffset).toBe(-1);
   expect(result.settings.output_mpe).toBeUndefined();
-  expect(result.soundfont.smoothing.minimumMs).toBe(100);
+  expect(result.soundfont.smoothing).toEqual({ pressureMs: 100, expressionMs: 200, minimumMs: 100 });
 });
 
 it("recovers from corrupt local storage and records a staged bank's intended preset", () => {

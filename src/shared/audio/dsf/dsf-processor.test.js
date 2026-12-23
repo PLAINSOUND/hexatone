@@ -3,7 +3,8 @@ import { pressureVolumeMultiplier, tangentVelocityCurve } from "./modulation.js"
 let Processor;
 const neutral = { partials: 1024, timbre: 0, timbreTiltFrequency: 1000, timbreTiltAmount: 0,
   attack: 0, decay: 0, sustain: 1, release: 80, volume: 0.2,
-  timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureToVolume: false, pressureToTimbre: false, expressionY: false, iso226: false };
+  timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureToVolume: false, pressureToTimbre: false, expressionY: false, iso226: false,
+  volumeSmoothing: 0, timbreSmoothing: 0, minimumSmoothing: 0 };
 beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal("sampleRate", 48000);
@@ -637,7 +638,8 @@ it("samples timbre targets at a bounded rate without touching ISO or pressure ra
   expect(voice.timbreEnvelope.gain).toBe(.5);
   expect(voice.timbreEnvelope.stage).toBe("decay");
   expect(configure.mock.calls.length).toBeGreaterThan(0);
-  expect(configure.mock.calls.length).toBeLessThanOrEqual(12);
+  // About 16 crossfade segments per moving stage.
+  expect(configure.mock.calls.length).toBeLessThanOrEqual(17);
   expect(compensation).not.toHaveBeenCalled();
   expect(expressiveGain).not.toHaveBeenCalled();
 });
@@ -999,4 +1001,189 @@ it("moves each note's phase with pressure, centred on the Phase setting, except 
   send(p, { command: "controls", controls: { expressionMode: "bypass", phase: 30, pressureToPhase: -60 } });
   expect(p.controls.pressureToPhase).toBe(0);
   expect(osc.phaseTarget).toBeCloseTo(30 * Math.PI / 180, 12);
+});
+
+const ms = frames => frames * 1000 / 48000;
+it("glides the Timbre fader by Timbre Smoothing, with the shared minimum for small moves", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { timbre: 0 } });
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, timbre: 0 });
+  render(p);
+  const voice = p.voices.get(1);
+  expect(voice.osc.timbre).toBe(0);
+  send(p, { command: "controls", controls: { timbre: 1, timbreSmoothing: 200, minimumSmoothing: 40 } });
+  expect(ms(p.spectralGlides[0].remaining)).toBeCloseTo(200, 0);
+  render(p, 128 * 20); // about 53 ms: under a third of the way
+  expect(p.spectralValue("timbre")).toBeGreaterThan(0.2);
+  expect(p.spectralValue("timbre")).toBeLessThan(0.33);
+  expect(voice.osc.timbre).toBeGreaterThan(0.1);
+  render(p, 48000 * 0.2);
+  expect(p.spectralGlides.every(glide => !glide.remaining)).toBe(true);
+  expect(voice.osc.timbre).toBe(1);
+  // A small step takes the minimum, not 200 ms × 0.01.
+  send(p, { command: "controls", controls: { timbre: 0.99, timbreSmoothing: 200, minimumSmoothing: 40 } });
+  expect(ms(p.spectralGlides[0].remaining)).toBeCloseTo(40, 0);
+});
+
+it("glides Tilt Frequency by octave and Tilt Amount, and jumps when smoothing is turned off", () => {
+  const p = new Processor();
+  send(p, { command: "start", id: 1, frequency: 440, velocity: 64, timbre: 0 });
+  send(p, { command: "controls", controls: { timbreSmoothing: 500, timbreTiltFrequency: 2000, timbreTiltAmount: 0.5 } });
+  const tilt = p.spectralGlides[1];
+  expect(ms(tilt.remaining)).toBeCloseTo(500 / Math.log2(1000), 0);
+  render(p, 128);
+  expect(p.spectralValue("timbreTiltFrequency")).toBeGreaterThan(1000);
+  expect(p.spectralValue("timbreTiltFrequency")).toBeLessThan(2000);
+  expect(p.spectralValue("timbreTiltAmount")).toBeGreaterThan(0);
+  expect(p.spectralValue("timbreTiltAmount")).toBeLessThan(0.5);
+  send(p, { command: "controls", controls: { timbreSmoothing: 0, timbreTiltFrequency: 2000, timbreTiltAmount: 0.5 } });
+  expect(p.spectralGlides.every(glide => !glide.remaining)).toBe(true);
+  render(p, 48000 * 0.05);
+  const voice = p.voices.get(1);
+  expect(voice.osc.timbre).toBeCloseTo(p.timbreFor(voice, voice.mappedPressureTimbre), 12);
+});
+
+it("keeps the 10 ms Volume ramp without smoothing and stretches it by Volume Smoothing", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { volume: 0.6 } });
+  expect(ms(p.volumeRemaining)).toBeCloseTo(10, 0);
+  render(p, 48000 * 0.02);
+  send(p, { command: "controls", controls: { volume: 0.1, volumeSmoothing: 200 } });
+  expect(ms(p.volumeRemaining)).toBeCloseTo(100, 0);
+});
+
+it("glides live Expression Y and pressure, but starts each note at its attack values", () => {
+  const p = new Processor();
+  const controls = { expressionMode: "envelopes", expressionY: 1, pressureToVolume: 1, pressureToTimbre: 1,
+    volumeSmoothing: 200, timbreSmoothing: 300 };
+  send(p, { command: "controls", controls });
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, pressure: 0.25, timbre: 0.25 });
+  render(p, 1);
+  const voice = p.voices.get(1);
+  expect(voice.timbre).toBe(0.25);
+  expect(voice.yRemaining).toBeFalsy();
+  send(p, { command: "expression", id: 1, timbre: 0.75 });
+  render(p, 1);
+  expect(ms(voice.yRemaining)).toBeCloseTo(150, 0);
+  render(p, 128 * 10);
+  expect(voice.timbre).toBeGreaterThan(0.25);
+  expect(voice.timbre).toBeLessThan(0.75);
+  send(p, { command: "expression", id: 1, pressure: 0.75 });
+  render(p, 1);
+  // Measured from the level sounding, across the full pressure range.
+  const span = Math.abs(p.pressureLevelAt(voice, 1) - p.pressureLevelAt(voice, 0));
+  expect(ms(voice.expressionRemaining)).toBeCloseTo(200 * Math.abs(voice.expressionTarget - voice.expressionGain) / span, 0);
+  expect(ms(voice.expressionRemaining)).toBeGreaterThan(10);
+  expect(ms(voice.pressureRampLeft + Math.round(48000 * 0.002))).toBeGreaterThan(100);
+  render(p, 48000 * 0.4);
+  expect(voice.yRemaining).toBe(0);
+  expect(voice.timbre).toBe(0.75);
+});
+
+it("leaves a generated Y on its own curve", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionY: 1, generateYZ: true, timbreSmoothing: 300 } });
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, pressure: 0, timbre: 0 });
+  render(p, 1);
+  send(p, { command: "expression", id: 1, timbre: 1 });
+  render(p, 1);
+  const voice = p.voices.get(1);
+  expect(voice.yRemaining).toBe(0);
+  expect(voice.timbre).toBe(1);
+});
+
+it("slews a fast pressure sweep by Volume Smoothing from the level sounding now", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "pressure", pressureToVolume: 1, volumeSmoothing: 500 } });
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, pressure: 0, timbre: 0 });
+  render(p, 1);
+  const voice = p.voices.get(1);
+  const full = p.pressureLevelAt(voice, 1);
+  // 0 to 127 in 30 ms, one step per message.
+  for (let step = 1; step <= 127; step++) {
+    send(p, { command: "expression", id: 1, pressure: step / 127 });
+    render(p, Math.round(48000 * 0.03 / 127));
+  }
+  expect(voice.expressionGain).toBeLessThan(full * 0.25);
+  render(p, 48000 * 0.5);
+  expect(voice.expressionGain).toBeCloseTo(full, 6);
+});
+
+it("keeps the usual crossfade for a pitch change once a glide has ended", () => {
+  const p = new Processor();
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, timbre: 0 });
+  render(p, 1);
+  const voice = p.voices.get(1);
+  send(p, { command: "controls", controls: { timbre: 1, timbreSmoothing: 40 } });
+  render(p, 128);
+  expect(voice.transitionLength).toBe(128);
+  render(p, 48000 * 0.1);
+  expect(voice.transitionRemaining).toBe(0);
+  send(p, { command: "frequency", id: 1, frequency: 230 });
+  render(p, 1);
+  expect(ms(voice.transitionLength)).toBeGreaterThan(5);
+});
+
+it("crossfades a glide in every frame, with no pause between blocks", () => {
+  const p = new Processor();
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, timbre: 0 });
+  render(p, 48000 * 0.05);
+  const voice = p.voices.get(1);
+  send(p, { command: "controls", controls: { timbre: 1, timbreSmoothing: 100 } });
+  render(p, 1);
+  const sample = p.voiceSample;
+  let frames = 0, fading = 0;
+  p.voiceSample = function(v) {
+    if (v === voice) { frames++; if (v.transitionRemaining > 0) fading++; }
+    return sample.call(this, v);
+  };
+  for (let block = 0; block < 20; block++) render(p, 128);
+  expect(frames).toBe(20 * 128);
+  expect(fading).toBe(frames);
+});
+
+it("renders a short Timbre ADSR attack in short crossfades", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "envelopes", timbreEnvelope: true,
+    timbrePeakOffset: 0.8, timbreSustainOffset: 0.8, timbreAttack: 5, timbreDecay: 0, pressureToTimbre: 0.75 } });
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, pressure: 0, timbre: 0 });
+  render(p, 1);
+  const voice = p.voices.get(1);
+  const lengths = [];
+  const transition = p.transition;
+  p.transition = function(...args) {
+    transition.apply(this, args);
+    if (voice.previous && voice.transitionRemaining === voice.transitionLength) lengths.push(voice.transitionLength);
+  };
+  // A 5 ms attack is split into 0.5 ms segments and reaches its colour by 6 ms.
+  render(p, Math.round(48000 * 0.006));
+  expect(lengths.length).toBeGreaterThan(5);
+  expect(Math.max(...lengths)).toBe(24);
+  const attacked = voice.osc.timbre;
+  render(p, 48000 * 0.05);
+  expect(voice.osc.timbre).toBeCloseTo(attacked, 6);
+  expect(attacked).toBeGreaterThan(0);
+});
+
+it("keeps the usual 10 ms crossfades for a long Timbre ADSR stage", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionMode: "envelopes", timbreEnvelope: true,
+    timbrePeakOffset: 0.8, timbreSustainOffset: 0.8, timbreAttack: 400, timbreDecay: 0, pressureToTimbre: 0.75 } });
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, pressure: 0, timbre: 0 });
+  render(p, 48000 * 0.1);
+  expect(p.voices.get(1).transitionLength).toBe(480);
+});
+
+it("ends Expression Y glides when Timbre Smoothing is turned off", () => {
+  const p = new Processor();
+  send(p, { command: "controls", controls: { expressionY: 1, timbreSmoothing: 500 } });
+  send(p, { command: "start", id: 1, frequency: 220, velocity: 64, pressure: 0, timbre: 0 });
+  render(p, 1);
+  send(p, { command: "expression", id: 1, timbre: 1 });
+  render(p, 128);
+  const voice = p.voices.get(1);
+  expect(voice.yRemaining).toBeGreaterThan(0);
+  send(p, { command: "controls", controls: { expressionY: 1, timbreSmoothing: 0 } });
+  expect(voice.yRemaining).toBe(0);
+  expect(voice.timbre).toBe(1);
 });

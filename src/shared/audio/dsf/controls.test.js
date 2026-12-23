@@ -6,7 +6,8 @@ it("uses the requested DSF preset consistently in the engine and saved settings"
     volumeEnvelope: true, timbreEnvelope: true,
     timbrePeakOffset: -0.5, timbreAttack: 750, timbreDecay: 5000, timbreSustainOffset: -0.75, timbreRelease: 2,
     attack: 12, decay: 1500, sustain: 1.5, release: 120, velocity: true, velocityToVolume: .5, velocityToTimbre: .5, velocityToAttack: .5, releaseVelocity: true, releaseVelocityToRelease: .5, pressureToVolume: .5, pressureToVolumeCurve: .5, pressureToTimbre: .5, expressionY: .5, iso226: 0, expressionMode: "envelopes", generateYZ: false,
-    phase: 0, phaseRandom: 0, phaseCompensation: true, pressureToPhase: 0 });
+    phase: 0, phaseRandom: 0, phaseCompensation: true, pressureToPhase: 0,
+    volumeSmoothing: 0, timbreSmoothing: 0, minimumSmoothing: 0 });
   expect(normalizeDsfControls()).toEqual(DSF_DEFAULTS);
   expect(dsfControlsFromSettings()).toEqual(DSF_DEFAULTS);
   expect(REGISTRY_BY_KEY.output_dsf.default).toBe(true);

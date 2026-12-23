@@ -54,8 +54,10 @@ times per second, at render boundaries. Unchanged native settings are skipped
 to avoid unnecessary per-voice callback scans. The underlying fork settings
 still support up to 500 ms for other hosts.
 
-Minimum Smoothing is shared by pressure and Expression Y, defaults to zero,
-and cannot exceed the lowest enabled full-range time. A change of normalized
+Minimum Smoothing (0-100 ms) is shared by pressure and Expression Y and
+defaults to zero.
+It is the floor of both full-range times: an enabled time is at least the
+minimum, and a time of zero stays off. A change of normalized
 distance d takes max(minimum, full-range time * d). Each target change starts
 a linear ramp from the current rendered value; identical targets do not restart
 it. Equal minimum and full-range times give fixed-duration ramps. Zero full-range

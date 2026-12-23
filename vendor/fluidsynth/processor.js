@@ -147,9 +147,10 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       if (message.type === "set-smoothing") {
         const time = (value) => Number.isFinite(Number(value))
           ? Math.max(0, Math.min(500, Math.round(Number(value)))) : 0;
-        const next = { pressureMs: time(message.pressureMs), expressionMs: time(message.expressionMs), minimumMs: time(message.minimumMs) };
-        const enabled = [next.pressureMs, next.expressionMs].filter(ms => ms > 0);
-        next.minimumMs = Math.min(next.minimumMs, enabled.length ? Math.min(...enabled) : 0);
+        // An enabled time is at least the minimum; 0 stays off.
+        const minimumMs = Math.min(100, time(message.minimumMs));
+        const floor = (value) => { const ms = time(value); return ms > 0 ? Math.max(ms, minimumMs) : 0; };
+        const next = { pressureMs: floor(message.pressureMs), expressionMs: floor(message.expressionMs), minimumMs };
         if (this.smoothing?.pressureMs === next.pressureMs && this.smoothing?.expressionMs === next.expressionMs && this.smoothing?.minimumMs === next.minimumMs) return;
         this.smoothing = next;
         // Messages may arrive in a burst after suspension or during a drag.
