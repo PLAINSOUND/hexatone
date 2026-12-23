@@ -436,7 +436,7 @@ export function currentWheelPitchStateForHex(hex) {
   const { bentCents } = this._resolveRecencyWheelTarget(hex, this._wheelValue14);
   return {
     value14: this._wheelValue14,
-    cents: this._retuneGlides.get(hex)?.wheelHandoff ? hex.cents : bentCents,
+    cents: this._wheelHandoffGlides?.has(hex) ? hex.cents : bentCents,
   };
 }
 
@@ -514,16 +514,15 @@ export function rememberControllerStateInSynth() {
 }
 
 export function handleWheelBend(val14) {
-  for (const [hex, glide] of this._retuneGlides) {
+  for (const [hex] of this._wheelHandoffGlides) {
     if (
-      glide.wheelHandoff &&
-      (hex !== this.recencyStack.front ||
-        hex.release ||
-        !this.inputRuntime.wheelPortamento ||
-        !this.inputRuntime.wheelToRecent ||
-        usesPerChannelPitchBend(this.inputRuntime))
+      hex !== this.recencyStack.front ||
+      hex.release ||
+      !this.inputRuntime.wheelPortamento ||
+      !this.inputRuntime.wheelToRecent ||
+      usesPerChannelPitchBend(this.inputRuntime)
     )
-      this._retuneGlides.delete(hex);
+      this._wheelHandoffGlides.delete(hex);
   }
   this._wheelValue14 = val14;
   if (!this.inputRuntime.wheelToRecent) {
@@ -550,12 +549,12 @@ export function handleWheelBend(val14) {
   const { baseCents, bentCents } = this._resolveRecencyWheelTarget(target, val14);
   this._wheelBaseCents = baseCents;
   this._wheelBend = bentCents - baseCents;
-  const glide = this._retuneGlides.get(target);
+  const glide = this._wheelHandoffGlides.get(target);
   if (this.inputRuntime.bypassBend || this._bendBypassGlides?.has(target)) {
     applyInputBend(this, target, bentCents, { value14: val14 });
     return;
   }
-  if (glide?.wheelHandoff) {
+  if (glide) {
     const now = performance.now();
     const remaining = glide.startAt + glide.duration - now;
     if (remaining > 0) {
@@ -575,7 +574,7 @@ export function handleWheelBend(val14) {
       this._kickRetuneGlides();
       return;
     }
-    this._retuneGlides.delete(target);
+    this._wheelHandoffGlides.delete(target);
   }
   applyInputBend(this, target, bentCents, { value14: val14 });
   this._syncTransferredWheelBend(target);
@@ -648,17 +647,52 @@ export function queueRetuneGlide(hex, targetBase, bendOnly = false) {
   this._retuneGlides.set(hex, { currentBase, targetBase, bendOnly });
 }
 
+function hasPendingGlides(keys) {
+  return (
+    keys._retuneGlides.size > 0 ||
+    keys._wheelHandoffGlides.size > 0 ||
+    !!keys._bendBypassWheelGlide ||
+    !!keys._bendBypassGlides?.size
+  );
+}
+
 export function kickRetuneGlides() {
-  if (this._retuneGlides.size === 0 && !this._bendBypassWheelGlide && !this._bendBypassGlides?.size) return;
+  if (!hasPendingGlides(this)) return;
   if (this._retuneGlideTimer == null) {
     this._retuneGlideLastTime = performance.now() - RETUNE_GLIDE_TICK_MS;
     this._retuneGlideTimer = setTimeout(this._tickRetuneGlides, 0);
   }
 }
 
+// Wheel handoffs end on the note's current base plus the wheel bend, so a
+// tuning glide during a handoff moves where it lands instead of cutting it short.
+function tickWheelHandoffs(keys, now) {
+  let pending = false;
+  for (const [hex, glide] of keys._wheelHandoffGlides) {
+    if (
+      !hex?.retune ||
+      hex.release ||
+      hex !== keys._wheelTarget ||
+      !keys.inputRuntime.wheelPortamento ||
+      usesPerChannelPitchBend(keys.inputRuntime) ||
+      !keys.inputRuntime.wheelToRecent
+    ) {
+      keys._wheelHandoffGlides.delete(hex);
+      continue;
+    }
+    glide.to = keys._resolveRecencyWheelTarget(hex, keys._wheelValue14).bentCents;
+    const fraction = Math.min(1, Math.max(0, (now - glide.startAt) / glide.duration));
+    hex.retune(wheelHandoffPitch(glide, now), true);
+    keys._syncTransferredWheelBend(hex);
+    if (fraction === 1) keys._wheelHandoffGlides.delete(hex);
+    else pending = true;
+  }
+  return pending;
+}
+
 export function tickRetuneGlides() {
   this._retuneGlideTimer = null;
-  if (this._retuneGlides.size === 0 && !this._bendBypassWheelGlide && !this._bendBypassGlides?.size) {
+  if (!hasPendingGlides(this)) {
     this._retuneGlideLastTime = 0;
     return;
   }
@@ -676,23 +710,6 @@ export function tickRetuneGlides() {
       this._retuneGlides.delete(hex);
       continue;
     }
-    if (glide.wheelHandoff) {
-      if (
-        hex !== this._wheelTarget ||
-        !this.inputRuntime.wheelPortamento ||
-        usesPerChannelPitchBend(this.inputRuntime) ||
-        !this.inputRuntime.wheelToRecent
-      ) {
-        this._retuneGlides.delete(hex);
-        continue;
-      }
-      const fraction = Math.min(1, Math.max(0, (now - glide.startAt) / glide.duration));
-      hex.retune(wheelHandoffPitch(glide, now), true);
-      this._syncTransferredWheelBend(hex);
-      if (fraction === 1) this._retuneGlides.delete(hex);
-      else hasPending = true;
-      continue;
-    }
     hasBaseGlide = true;
     const factor = 1 - Math.exp(-dt / RETUNE_GLIDE_TAU_MS);
     const desiredStep = (glide.targetBase - glide.currentBase) * factor;
@@ -705,7 +722,9 @@ export function tickRetuneGlides() {
       hasPending = true;
     }
     glide.currentBase = nextBase;
-    this._retuneHexFromBase(hex, nextBase, glide.bendOnly);
+    // A wheel handoff owns this note's sounding pitch; it follows the new base below.
+    if (this._wheelHandoffGlides.has(hex)) hex._baseCents = nextBase;
+    else this._retuneHexFromBase(hex, nextBase, glide.bendOnly);
     if (nextBase === glide.targetBase) this._retuneGlides.delete(hex);
   }
 
@@ -713,10 +732,11 @@ export function tickRetuneGlides() {
   if (hasBaseGlide && !this.inputRuntime.mpeInput && this._wheelValue14 !== 8192) {
     this._reapplyCurrentWheelBend();
   }
+  hasPending = tickWheelHandoffs(this, now) || hasPending;
   // Compose expression offsets only after this tick's base tuning is current.
   hasPending = tickBendBypassGlides(this, now) || hasPending;
 
-  if (hasPending || this._retuneGlides.size > 0) {
+  if (hasPending || this._retuneGlides.size > 0 || this._wheelHandoffGlides.size > 0) {
     this._retuneGlideTimer = setTimeout(this._tickRetuneGlides, RETUNE_GLIDE_TICK_MS);
   } else {
     this._retuneGlideLastTime = 0;
@@ -745,9 +765,10 @@ export function reapplyCurrentInputBends() {
 
 export function refreshSoundingHexNeighbors() {
   const refresh = (hex) => {
+    // The note's own frame, as for its pitch.
     const pitchAtCoords =
-      typeof this.hexCoordsToLiveCents === "function"
-        ? this.hexCoordsToLiveCents(hex.coords)
+      typeof this._liveCentsForHex === "function"
+        ? this._liveCentsForHex(hex)
         : this.hexCoordsToCents(hex.coords);
     const [, , , , , centsPrev, centsNext] = pitchAtCoords;
     hex.cents_prev = centsPrev;
@@ -767,9 +788,7 @@ export function updateWheelTarget(smoothReturn = false) {
   const newFront = this.recencyStack.front;
   if (newFront === this._wheelTarget) return;
 
-  for (const [hex, glide] of this._retuneGlides) {
-    if (glide.wheelHandoff) this._retuneGlides.delete(hex);
-  }
+  this._wheelHandoffGlides.clear();
 
   this._wheelTarget = newFront;
 
@@ -794,8 +813,7 @@ export function updateWheelTarget(smoothReturn = false) {
         newFront?.retune &&
         newFront.cents !== bentCents
       ) {
-        this._retuneGlides.set(newFront, {
-          wheelHandoff: true,
+        this._wheelHandoffGlides.set(newFront, {
           from: newFront.cents,
           to: bentCents,
           startAt: performance.now(),

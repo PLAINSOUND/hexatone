@@ -2874,6 +2874,87 @@ describe("Keys MIDI input integration", () => {
     }
   });
 
+  it("retunes a note held across a modulation by the degree of its own frame", () => {
+    vi.useFakeTimers();
+    try {
+      const synth = {
+        makeHex: vi.fn((coords, cents) => ({
+          coords, cents, noteOn: vi.fn(), noteOff: vi.fn(),
+          retune(newCents) { this.cents = newCents; },
+        })),
+      };
+      const keys = createKeys({}, {}, synth);
+      const coords = new Point(1, 0);
+      const [, activeDegree] = keys.hexCoordsToCents(coords);
+      const hex = keys.hexOn(coords);
+      keys.state.sustainedNotes.push([hex, 0]);
+      keys.state.sustainedCoords.add(`${coords.x},${coords.y}`);
+      // Held from a frame two steps up on a stable surface.
+      hex._noteContext = {
+        frame: { id: "held", transpositionSteps: 2, transpositionCents: 0,
+          strategy: "reinterpret_surface_from_target" },
+        geometryMode: "stable_surface",
+      };
+      const [ownPitch, ownDegree] = keys._liveCentsForHex(hex);
+      expect(ownDegree).toBe(activeDegree + 2);
+      hex.cents = ownPitch;
+
+      // Previewing the degree it shows in the current frame leaves it alone.
+      keys.updateScaleDegree(activeDegree, keys.tuning.scale[activeDegree] + 20);
+      vi.advanceTimersByTime(800);
+      expect(hex.cents).toBeCloseTo(ownPitch, 5);
+
+      keys.updateScaleDegree(ownDegree, keys.tuning.scale[ownDegree] + 20);
+      vi.advanceTimersByTime(800);
+      expect(hex.cents).toBeCloseTo(ownPitch + 20, 3);
+      // Its neighbours come from the same frame.
+      const [, , , , , prev, next] = keys._liveCentsForHex(hex);
+      expect(hex.cents_prev).toBeCloseTo(prev, 5);
+      expect(hex.cents_next).toBeCloseTo(next, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets a wheel handoff finish its curve when a tuning glide starts on the same note", () => {
+    const keys = createKeys({}, { wheelToRecent: true, wheelPortamento: true, wheelPortamentoTime: 80 });
+    const makeHex = (x, cents) => ({
+      coords: new Point(x, 0), cents, _baseCents: cents, release: false, noteOff: vi.fn(),
+      retune: vi.fn(function (newCents) { this.cents = newCents; }),
+    });
+    const aHex = makeHex(1, 1000);
+    const bHex = makeHex(2, 2000);
+    keys.recencyStack.push(aHex);
+    keys.recencyStack.push(bHex);
+    keys._wheelTarget = bHex;
+    keys._wheelValue14 = 12000;
+    vi.spyOn(keys, "_kickRetuneGlides").mockImplementation(() => {});
+    const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+    try {
+      keys.recencyStack.remove(bHex);
+      keys._updateWheelTarget(true);
+      const bend = keys._wheelHandoffGlides.get(aHex).to - 1000;
+
+      clock.mockReturnValue(120);
+      keys._queueRetuneGlide(aHex, 1100);
+      keys._tickRetuneGlides();
+      // Still early on the handoff curve, not snapped to the bent pitch.
+      expect(keys._wheelHandoffGlides.has(aHex)).toBe(true);
+      expect(aHex.cents - 1000).toBeLessThan(bend * 0.25);
+
+      for (let time = 124; time <= 400; time += 4) {
+        clock.mockReturnValue(time);
+        keys._tickRetuneGlides();
+      }
+      expect(aHex._baseCents).toBe(1100);
+      expect(aHex.cents).toBeCloseTo(1100 + bend, 3);
+      expect(keys._wheelHandoffGlides.size).toBe(0);
+      expect(keys._retuneGlides.size).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("stores cumulative rational modulation identity in new note contexts when available", () => {
     const keys = createKeys();
     const exactInterval = parseExactInterval("15/8");
@@ -10638,14 +10719,14 @@ describe("Keys MIDI input integration", () => {
     if (enabled && duration > 0) {
       expect(kickSpy).toHaveBeenCalled();
       expect(aHex.retune).not.toHaveBeenCalled();
-      const target = keys._retuneGlides.get(aHex).to;
+      const target = keys._wheelHandoffGlides.get(aHex).to;
       clock.mockReturnValue(140);
       keys._tickRetuneGlides();
       expect(aHex.cents).toBeCloseTo(1000 + (target - 1000) * 0.5 ** 2.5);
       clock.mockReturnValue(180);
       keys._tickRetuneGlides();
       expect(aHex.cents).toBeCloseTo(target);
-      expect(keys._retuneGlides.size).toBe(0);
+      expect(keys._wheelHandoffGlides.size).toBe(0);
     } else {
       expect(kickSpy).not.toHaveBeenCalled();
       expect(aHex.retune).toHaveBeenCalled();
@@ -10670,7 +10751,7 @@ describe("Keys MIDI input integration", () => {
     vi.spyOn(keys, "_kickRetuneGlides").mockImplementation(() => {});
     const clock = vi.spyOn(performance, "now").mockReturnValue(100);
     keys._updateWheelTarget(true);
-    const initialTarget = keys._retuneGlides.get(hex).to;
+    const initialTarget = keys._wheelHandoffGlides.get(hex).to;
     for (const time of [105, 110, 115]) {
       clock.mockReturnValue(time);
       keys._handleWheelBend(downward ? 4000 : 12000);
@@ -10687,14 +10768,14 @@ describe("Keys MIDI input integration", () => {
         time > 150 ? (downward ? 12000 : 4000) :
         (downward ? 2000 + time : 14000 - time);
       keys._handleWheelBend(value);
-      const glide = keys._retuneGlides.get(hex);
+      const glide = keys._wheelHandoffGlides.get(hex);
       expect(glide.startAt + glide.duration).toBe(180);
     }
     const finalTarget = keys._resolveRecencyWheelTarget(hex, keys._wheelValue14).bentCents;
     clock.mockReturnValue(180);
     keys._tickRetuneGlides();
     expect(hex.cents).toBeCloseTo(finalTarget);
-    expect(keys._retuneGlides.size).toBe(0);
+    expect(keys._wheelHandoffGlides.size).toBe(0);
     keys._handleWheelBend(8192);
     expect(hex.cents).toBe(1000);
     expect(hex._baseCents).toBe(1000);

@@ -338,6 +338,9 @@ class Keys {
     this._hakenMpePressure14ByChannel = new Map();
     this._hakenMpePlusLsbByChannel = new Map();
     this._retuneGlides = new Map();
+    // Most Recent Note wheel handoffs, kept apart from tuning glides so neither
+    // replaces the other on the same note.
+    this._wheelHandoffGlides = new Map();
     this._retuneGlideTimer = null;
     this._retuneGlideLastTime = 0;
     this._gridRedrawRaf = null;
@@ -515,20 +518,15 @@ class Keys {
       Math.abs(newCents - committedCents) > 0.000001
         ? setDegreePreview(this._tuningPreviewState, degree, newCents)
         : clearDegreePreview(this._tuningPreviewState, degree);
-    for (const hex of this._allActiveHexes()) {
-      const [, reducedSteps] = this.hexCoordsToCents(hex.coords);
-      if (reducedSteps === degree && hex.retune) {
-        const [baseCents] = this._liveCentsForHex(hex);
-        this._queueRetuneGlide(hex, baseCents, bendOnly);
-      }
-    }
-    for (const [hex] of this.state.sustainedNotes) {
-      const [, reducedSteps] = this.hexCoordsToCents(hex.coords);
-      if (reducedSteps === degree && hex.retune) {
-        const [baseCents] = this._liveCentsForHex(hex);
-        this._queueRetuneGlide(hex, baseCents, bendOnly);
-      }
-    }
+    // Each note's degree and pitch come from its own frame, which differs from
+    // the current one for a note held across a modulation.
+    const retuneIfOnDegree = (hex) => {
+      if (!hex.retune) return;
+      const [baseCents, liveDegree] = this._liveCentsForHex(hex);
+      if (liveDegree === degree) this._queueRetuneGlide(hex, baseCents, bendOnly);
+    };
+    for (const hex of this._allActiveHexes()) retuneIfOnDegree(hex);
+    for (const [hex] of this.state.sustainedNotes) retuneIfOnDegree(hex);
     if (this._hasSoundingNotes()) this._bumpLiveScaleTableVersion();
     this._refreshSoundingHexNeighbors();
     this._kickRetuneGlides();
@@ -2351,6 +2349,7 @@ class Keys {
       this._pendingRasterAutoReleases.clear();
     }
     this._retuneGlides.clear();
+    this._wheelHandoffGlides.clear();
     this._retuneGlideLastTime = 0;
     this._deferredBulkMapRefresh = false;
     this._staticDeferredBulkActive = false;

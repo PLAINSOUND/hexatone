@@ -59,7 +59,7 @@ export function transitionBendBypass(keys) {
     const desired = hex._inputBendTarget ?? { cents: hex._lastPitchBendCents ?? base };
     // A wheel handoff is expression-only and is superseded by this transition;
     // a tuning/modulation glide must keep its independent destination.
-    if (keys._retuneGlides.get(hex)?.wheelHandoff) keys._retuneGlides.delete(hex);
+    keys._wheelHandoffGlides?.delete(hex);
     keys._bendBypassGlides.set(hex, {
       fromOffset: hex.cents - base, toOffset: keys.inputRuntime.bypassBend ? 0 : desired.offset ?? desired.cents - base,
       expression: desired, startAt: now, duration });

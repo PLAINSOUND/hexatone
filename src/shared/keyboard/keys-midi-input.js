@@ -194,7 +194,7 @@ export function primeHakenRasterModeEntry(entry, channel) {
   if (!hex || hex.release) return;
   const bend14 = this._mpeInputBendByChannel.get(channel);
   const bend21 = this._hakenMpeBend21ByChannel.get(channel) ?? null;
-  const currentCenterCents = hex.coords ? this.hexCoordsToCents(hex.coords)?.[0] : null;
+  const currentCenterCents = hex.coords ? this._liveCentsForHex(hex)?.[0] : null;
   const currentBentCents =
     bend14 != null
       ? computeContinuumPitchBendCents(this, entry, channel, bend14, bend21)
@@ -855,6 +855,7 @@ export function allnotesOff({ disconnect = false } = {}) {
   }
   flushAllPendingRasterReleases(this);
   this._retuneGlides.clear();
+  this._wheelHandoffGlides?.clear();
   this._suppressedMidiNotes?.clear();
   if (this._retuneGlideTimer != null) {
     clearTimeout(this._retuneGlideTimer);
@@ -974,7 +975,7 @@ export function hakenRasterBend(entry, channel, bend14, scaleMode) {
         retuneDuringHandoff();
         return;
       }
-      const centerCents = hex.coords ? this.hexCoordsToCents(hex.coords)?.[0] : hex.cents;
+      const centerCents = hex.coords ? this._liveCentsForHex(hex)?.[0] : hex.cents;
       if (Number.isFinite(centerCents)) {
         hex._lastPitchBend14 = bend14;
         hex._lastPitchBend21 = bend21;

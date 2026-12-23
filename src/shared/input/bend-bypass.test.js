@@ -8,7 +8,7 @@ afterEach(() => vi.useRealTimers());
 function fixture(hexes = []) {
   const keys = {
     inputRuntime: { mpeInput: true, bypassBend: false, bendRange: "1200.", wheelPortamentoTime: 60 },
-    _retuneGlides: new Map(), _mpeInputBendByChannel: new Map(),
+    _retuneGlides: new Map(), _wheelHandoffGlides: new Map(), _mpeInputBendByChannel: new Map(),
     _normalizePitchBend14: value => value, _allActiveHexes: () => hexes,
     _passthroughPitchBend: vi.fn(),
   };

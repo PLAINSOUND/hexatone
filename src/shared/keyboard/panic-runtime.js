@@ -12,6 +12,7 @@ import { cancelPressureHandoff } from "../input/pressure-handoff.js";
 
 export function panic(keys) {
   keys._retuneGlides.clear();
+  keys._wheelHandoffGlides?.clear();
   if (keys._retuneGlideTimer != null) {
     clearTimeout(keys._retuneGlideTimer);
     keys._retuneGlideTimer = null;
