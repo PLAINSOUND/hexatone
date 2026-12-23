@@ -30,8 +30,9 @@ export function useLibrarySave({ visible, dirty, label = "Save", save, copy, onA
     if (!request) return;
     setRequest(null);
     try {
-      if (request === "copy") copy();
-      else save();
+      // A save that asks first (an overwrite) returns a promise.
+      const result = request === "copy" ? copy() : save();
+      if (typeof result?.then === "function") result.then(null, (error) => onError(error.message));
     } catch (error) {
       onError(error.message);
     }

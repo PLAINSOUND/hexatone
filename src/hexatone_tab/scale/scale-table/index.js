@@ -28,7 +28,7 @@ import { deleteScaleDegree, moveScaleDegree } from "../sort-scale.js";
 import {
   createTuningPreviewState,
   getDegreeDeviationCents,
-  getEffectiveDegreeCents,
+  getDegreeCentsFromFrequency,
   getEffectiveFrequencyAtDegree,
   isDegreeComparing,
 } from "../../../shared/tuning/tuning-preview-runtime.js";
@@ -353,6 +353,12 @@ const ScaleTable = (props) => {
   const bumpResetVersion = useCallback((degreeIndex) => {
     setResetVersion((prev) => ({ ...prev, [degreeIndex]: (prev[degreeIndex] ?? 0) + 1 }));
   }, []);
+  // structureRevision: bumped when degrees are sorted, moved or deleted, or all of
+  // them shift together. It is part of the row keys, so every row remounts and
+  // drops unsaved previews and drafts that would otherwise stay on the old index.
+  const [structureRevision, setStructureRevision] = useState(0);
+  const bumpStructureRevision = useCallback(() => setStructureRevision((n) => n + 1), []);
+  const rowKey = `${props.importCount}-${structureRevision}`;
 
   useEffect(() => {
     setResetVersion({});
@@ -364,7 +370,7 @@ const ScaleTable = (props) => {
     setDropTargetSide("before");
     dropTargetSideRef.current = "before";
     setSelectedDegree(null);
-  }, [props.importCount]);
+  }, [props.importCount, structureRevision]);
 
   useEffect(() => {
     setDraftNoteNames({});
@@ -397,8 +403,10 @@ const ScaleTable = (props) => {
 
   const sortDegreesAscending = useCallback(() => {
     const updates = sortScaleDegreesAscending(props.settings);
-    if (updates && props.onAtomicChange) props.onAtomicChange(updates);
-  }, [props]);
+    if (!updates || !props.onAtomicChange) return;
+    props.onAtomicChange(updates);
+    bumpStructureRevision();
+  }, [props, bumpStructureRevision]);
 
   const getDropInsertionDegree = useCallback(
     (targetDegree, side) => {
@@ -419,18 +427,22 @@ const ScaleTable = (props) => {
       const insertionDegree = getDropInsertionDegree(targetDegree, side);
       if (!insertionDegree || insertionDegree === sourceDegree) return;
       const updates = moveScaleDegree(props.settings, sourceDegree, insertionDegree);
-      if (updates && props.onAtomicChange) props.onAtomicChange(updates);
+      if (!updates || !props.onAtomicChange) return;
+      props.onAtomicChange(updates);
+      bumpStructureRevision();
     },
-    [draggedDegree, getDropInsertionDegree, props],
+    [draggedDegree, getDropInsertionDegree, props, bumpStructureRevision],
   );
 
   const removeDegree = useCallback(
     (degree) => {
       const updates = deleteScaleDegree(props.settings, degree);
-      if (updates && props.onAtomicChange) props.onAtomicChange(updates);
       setSelectedDegree(null);
+      if (!updates || !props.onAtomicChange) return;
+      props.onAtomicChange(updates);
+      bumpStructureRevision();
     },
-    [props],
+    [props, bumpStructureRevision],
   );
 
   const getDropSide = useCallback((event) => {
@@ -725,20 +737,18 @@ const ScaleTable = (props) => {
     }
   }, [props, frequencyAtDegree, searchPrefs, getCommittedCentsAtDegree]);
 
-  const centsFromFrequency = (frequency) =>
-    getEffectiveDegreeCents(workspace, previewState, referenceDegree) +
-    1200 *
-      Math.log2(
-        frequency /
-          (props.settings.fundamental * Math.pow(2, modulationTranspositionCents / 1200.0)),
-      );
+  // Exactly the inverse of frequencyAtDegree, previews included.
+  const centsFromFrequency = (degreeIndex, frequency) =>
+    getDegreeCentsFromFrequency(workspace, previewState, degreeIndex, frequency, {
+      modulationTranspositionCents,
+    });
   // deviationCentsAtDegree: cents delta from committed value (for frequency colour)
   const deviationCentsAtDegree = (degreeIndex) => {
     return getDegreeDeviationCents(workspace, previewState, degreeIndex);
   };
   const isComparingAtDegree = (degreeIndex) => isDegreeComparing(previewState, degreeIndex);
   const commitFrequencyAtDegree = (degreeIndex, frequency) => {
-    const targetCents = centsFromFrequency(frequency);
+    const targetCents = centsFromFrequency(degreeIndex, frequency);
 
     if (degreeIndex === 0) {
       const delta = targetCents;
@@ -756,8 +766,13 @@ const ScaleTable = (props) => {
       } else {
         props.onChange("scale", newScale);
       }
+      // Every degree moved, so no unsaved preview still fits.
+      bumpStructureRevision();
       return;
     }
+
+    // A typed frequency replaces any unsaved preview of its degree.
+    bumpResetVersion(degreeIndex);
 
     if (degreeIndex === referenceDegree && props.settings.retuning_mode !== "transpose_scale") {
       props.onChange("fundamental", frequency / Math.pow(2, modulationTranspositionCents / 1200.0));
@@ -1058,254 +1073,50 @@ const ScaleTable = (props) => {
           })}
         </fieldset>
       )}
-      <table>
-        <thead>
-          <tr>
-            <th class="scale-data-col" id="leftaligned">
-              Degree&nbsp;:&nbsp;Ratio&nbsp;|&nbsp;Cents&nbsp;|&nbsp;EDO
-            </th>
-            <th class="scale-frequency-col">Freq&nbsp;&nbsp;</th>
-            <th class="scale-name-col">{isHeji ? "HEJI" : "Name"}</th>
-            <th class="scale-color-col">Colour</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            key={`0-${props.importCount}`}
-            class={
-              [
-                props.settings.reference_degree === 0 ? "reference-degree-row" : "",
-                props.settings.center_degree === 0 ? "center-degree-row" : "",
-              ]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
-          >
-            <td class="scale-data-col">
-              <div class="scale-degree-cell">
-                <span class={degreeGutterClass(0)} aria-label="scale degree gutter 0">
-                  {liveDegreeLed(0)}
-                  <span class="degree-gutter__number">{degrees[0]}</span>
-                </span>
-                <div class="freq-cell">
-                  <input
-                    type="text"
-                    disabled
-                    value="1/1  |  0.0  |  0\n"
-                    aria-label="pitch value root"
-                  />
-                  <TuneCell
-                    key={`tune0-${props.importCount}`}
-                    scaleStr="0.0"
-                    degree={0}
-                    committedInterval={getRowRuntimeAtDegree(0).committedInterval}
-                    committedCents={getRowRuntimeAtDegree(0).committedCents}
-                    workspace={workspace}
-                    settings={props.settings}
-                    frequencyAtDegree={frequencyAtDegree}
-                    searchPrefs={searchPrefs}
-                    keysRef={props.keysRef}
-                    reference_degree={props.settings.reference_degree}
-                    fundamental={props.settings.fundamental}
-                    retuning_mode={props.settings.retuning_mode}
-                    previewState={previewState}
-                    onPreviewChange={onPreviewChange}
-                    hejiAnchorLabelEff={props.heji_anchor_label_eff}
-                    hejiAnchorRatioEff={props.heji_anchor_ratio_eff}
-                    colorSuggestionOptions={autoColorOptions}
-                    onDegree0Save={(delta) => {
-                      // delta: cents degree 0 moved up.
-                      // The equave is never touched — it is a period ratio, not a pitch.
-                      const oldScale = [...(props.settings.scale || [])];
-                      // Subtract delta from every degree except the equave so all
-                      // other notes stay at the same absolute Hz.
-                      const newScale = oldScale.map((str, idx) => {
-                        if (idx === oldScale.length - 1) return str; // equave unchanged
-                        const cents = scalaToCents(String(str));
-                        return (cents - delta).toFixed(6);
-                      });
-                      const ref = props.settings.reference_degree;
-                      if (ref === 0) {
-                        // Degree 0 is the reference: fundamental shifts up by delta.
-                        // Scale degrees (excl. equave) shift down by delta to keep
-                        // all other notes at the same Hz.
-                        const newFundamental =
-                          props.settings.fundamental * Math.pow(2, delta / 1200.0);
-                        props.onAtomicChange({ scale: newScale, fundamental: newFundamental });
-                      } else {
-                        // Another degree is the reference: fundamental stays.
-                        // Subtracting delta from all non-equave scale degrees keeps
-                        // every other note at the same Hz and shifts degree 0 up.
-                        props.onChange("scale", newScale);
-                      }
-                    }}
-                  />
-                </div>
-              </div>
-            </td>
-            <td class="scale-frequency-col">
-              <FrequencyInput
-                ariaLabel="pitch frequency 0"
-                value={displayedFrequencyAtDegree(0)}
-                onCommit={(frequency) => commitFrequencyAtDegree(0, frequency)}
-                disabled
-                deviationCents={deviationCentsAtDegree(0)}
-                comparing={isComparingAtDegree(0)}
-                liveModulated={modulationDisplayActive || !!liveRowAtDegree(0)}
-              />
-            </td>
-            <td class="scale-name-col">
-              {isHeji ? (
-                <span
-                  class={`heji-name-cell${modulationDisplayActive || liveRowAtDegree(0) ? " heji-name-cell--modulated" : ""}${liveRowAtDegree(0)?.mixed ? " heji-name-cell--mixed" : ""}`}
-                  title={liveHejiTitleAtDegree(0)}
-                >
-                  {displayedHejiNameAtDegree(0)}
-                </span>
-              ) : (
-                <input
-                  id="centered"
-                  type="text"
-                  name="name0"
-                  value={draftNoteNames.name0 ?? note_names[0] ?? ""}
-                  onInput={nameChange}
-                  onBlur={(e) => {
-                    commitNameChange("name0", e.currentTarget.value);
-                  }}
-                  aria-label="pitch name 0"
-                />
-              )}
-            </td>
-            <td class="scale-color-col">
-              <ColorCell
-                name="color0"
-                value={getDisplayedColorAtDegree(0)}
-                disabled={editable_colors}
-                onChange={colorChange}
-                suggestedColor={rootSuggestedColor?.screenHex ?? null}
-                suggestedLabel={rootSuggestedColor?.explanation ?? ""}
-                onApplySuggestion={(hex) => previewColorAt(0, hex)}
-                onPreviewColor={(hex) => previewColorAt(0, hex)}
-              />
-            </td>
-          </tr>
-          {rows.slice(1).map(([freq, degree, name], i) => (
+      {/* Scrolls sideways on portrait phones (scale.css). */}
+      <div class="scale-table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="scale-data-col" id="leftaligned">
+                Degree&nbsp;:&nbsp;Ratio&nbsp;|&nbsp;Cents&nbsp;|&nbsp;EDO
+              </th>
+              <th class="scale-frequency-col">Freq&nbsp;&nbsp;</th>
+              <th class="scale-name-col">{isHeji ? "HEJI" : "Name"}</th>
+              <th class="scale-color-col">Colour</th>
+            </tr>
+          </thead>
+          <tbody>
             <tr
-              key={`${i + 1}-${props.importCount}`}
+              key={`0-${rowKey}`}
               class={
                 [
-                  props.settings.reference_degree === i + 1 ? "reference-degree-row" : "",
-                  props.settings.center_degree === i + 1 ? "center-degree-row" : "",
-                  dropTargetDegree === i + 1 ? "scale-row--drop-target" : "",
-                  dropTargetDegree === i + 1 && dropTargetSide === "before"
-                    ? "scale-row--drop-target-before"
-                    : "",
-                  dropTargetDegree === i + 1 && dropTargetSide === "after"
-                    ? "scale-row--drop-target-after"
-                    : "",
-                  selectedDegree === i + 1 ? "scale-row--selected" : "",
+                  props.settings.reference_degree === 0 ? "reference-degree-row" : "",
+                  props.settings.center_degree === 0 ? "center-degree-row" : "",
                 ]
                   .filter(Boolean)
                   .join(" ") || undefined
               }
-              onDragOver={(e) => {
-                e.preventDefault();
-                updateDropTarget(e, i + 1);
-              }}
-              onDragEnter={(e) => {
-                e.preventDefault();
-                updateDropTarget(e, i + 1);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const rowDegree = i + 1;
-                const sourceDegree = draggedDegreeRef.current ?? draggedDegree;
-                const cachedTargetDegree = dropTargetDegreeRef.current;
-                const useCachedTarget =
-                  cachedTargetDegree != null &&
-                  !(cachedTargetDegree === sourceDegree && rowDegree !== sourceDegree);
-                const targetDegree = useCachedTarget ? cachedTargetDegree : rowDegree;
-                const side =
-                  useCachedTarget && cachedTargetDegree === rowDegree
-                    ? dropTargetSideRef.current
-                    : getDropSide(e);
-                commitDraggedDegree(targetDegree, side);
-                draggedDegreeRef.current = null;
-                dropTargetDegreeRef.current = null;
-                dropTargetSideRef.current = "before";
-                setDraggedDegree(null);
-                setDropTargetDegree(null);
-                setDropTargetSide("before");
-              }}
             >
               <td class="scale-data-col">
                 <div class="scale-degree-cell">
-                  <span
-                    class={degreeGutterClass(
-                      i + 1,
-                      `degree-gutter--draggable${draggedDegree === i + 1 ? " degree-gutter--dragging" : ""}${selectedDegree === i + 1 ? " degree-gutter--selected" : ""}`,
-                    )}
-                    aria-label={`scale degree gutter ${i + 1}`}
-                    draggable="true"
-                    title="Drag to reorder this scale degree"
-                    onClick={() => {
-                      setSelectedDegree((prev) => (prev === i + 1 ? null : i + 1));
-                    }}
-                    onDragStart={(e) => {
-                      draggedDegreeRef.current = i + 1;
-                      dropTargetDegreeRef.current = null;
-                      dropTargetSideRef.current = "before";
-                      setDraggedDegree(i + 1);
-                      setDropTargetDegree(null);
-                      setDropTargetSide("before");
-                      setSelectedDegree(null);
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", String(i + 1));
-                    }}
-                    onDragEnd={() => {
-                      draggedDegreeRef.current = null;
-                      dropTargetDegreeRef.current = null;
-                      dropTargetSideRef.current = "before";
-                      setDraggedDegree(null);
-                      setDropTargetDegree(null);
-                      setDropTargetSide("before");
-                    }}
-                  >
-                    {liveDegreeLed(i + 1)}
-                    {selectedDegree === i + 1 && (
-                      <button
-                        type="button"
-                        class="degree-gutter__delete"
-                        aria-label={`delete scale degree ${i + 1}`}
-                        title={`Delete scale degree ${i + 1}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeDegree(i + 1);
-                        }}
-                      >
-                        <span class="degree-gutter__delete-glyph" aria-hidden="true">
-                          ×
-                        </span>
-                      </button>
-                    )}
-                    <span class="degree-gutter__number">{degree}</span>
+                  <span class={degreeGutterClass(0)} aria-label="scale degree gutter 0">
+                    {liveDegreeLed(0)}
+                    <span class="degree-gutter__number">{degrees[0]}</span>
                   </span>
                   <div class="freq-cell">
-                    <ScalaInput
-                      context="degree"
-                      commitNegative
-                      name={`scale${i}`}
-                      value={freq}
-                      onChange={(str) => scaleCommitAt(i, str, i + 1)}
-                      showCents={!String(freq).includes(".")}
-                      aria-label={`pitch value ${i}`}
+                    <input
+                      type="text"
+                      disabled
+                      value="1/1  |  0.0  |  0\n"
+                      aria-label="pitch value root"
                     />
                     <TuneCell
-                      key={`tune${i + 1}-${props.importCount}`}
-                      scaleStr={(props.settings.scale || [])[i] || String(freq)}
-                      degree={i + 1}
-                      committedInterval={getRowRuntimeAtDegree(i + 1).committedInterval}
-                      committedCents={getRowRuntimeAtDegree(i + 1).committedCents}
+                      key={`tune0-${rowKey}`}
+                      scaleStr="0.0"
+                      degree={0}
+                      committedInterval={getRowRuntimeAtDegree(0).committedInterval}
+                      committedCents={getRowRuntimeAtDegree(0).committedCents}
                       workspace={workspace}
                       settings={props.settings}
                       frequencyAtDegree={frequencyAtDegree}
@@ -1316,22 +1127,33 @@ const ScaleTable = (props) => {
                       retuning_mode={props.settings.retuning_mode}
                       previewState={previewState}
                       onPreviewChange={onPreviewChange}
-                      resetVersion={resetVersion[i + 1] ?? 0}
                       hejiAnchorLabelEff={props.heji_anchor_label_eff}
                       hejiAnchorRatioEff={props.heji_anchor_ratio_eff}
                       colorSuggestionOptions={autoColorOptions}
-                      onChange={(newStr) => {
-                        const next = [...(props.settings.scale || [])];
-                        next[i] = newStr;
-                        props.onChange("scale", next);
-                      }}
-                      onFundamentalChange={(newFreq, newStr) => {
-                        if (newStr !== undefined) {
-                          const next = [...(props.settings.scale || [])];
-                          next[i] = newStr;
-                          props.onAtomicChange({ fundamental: newFreq, scale: next });
+                      onDegree0Save={(delta) => {
+                        // delta: cents degree 0 moved up.
+                        // The equave is never touched — it is a period ratio, not a pitch.
+                        const oldScale = [...(props.settings.scale || [])];
+                        // Subtract delta from every degree except the equave so all
+                        // other notes stay at the same absolute Hz.
+                        const newScale = oldScale.map((str, idx) => {
+                          if (idx === oldScale.length - 1) return str; // equave unchanged
+                          const cents = scalaToCents(String(str));
+                          return (cents - delta).toFixed(6);
+                        });
+                        const ref = props.settings.reference_degree;
+                        if (ref === 0) {
+                          // Degree 0 is the reference: fundamental shifts up by delta.
+                          // Scale degrees (excl. equave) shift down by delta to keep
+                          // all other notes at the same Hz.
+                          const newFundamental =
+                            props.settings.fundamental * Math.pow(2, delta / 1200.0);
+                          props.onAtomicChange({ scale: newScale, fundamental: newFundamental });
                         } else {
-                          props.onChange("fundamental", newFreq);
+                          // Another degree is the reference: fundamental stays.
+                          // Subtracting delta from all non-equave scale degrees keeps
+                          // every other note at the same Hz and shifts degree 0 up.
+                          props.onChange("scale", newScale);
                         }
                       }}
                     />
@@ -1340,131 +1162,327 @@ const ScaleTable = (props) => {
               </td>
               <td class="scale-frequency-col">
                 <FrequencyInput
-                  ariaLabel={`pitch frequency ${i + 1}`}
-                  value={displayedFrequencyAtDegree(i + 1)}
-                  onCommit={(frequency) => commitFrequencyAtDegree(i + 1, frequency)}
-                  deviationCents={deviationCentsAtDegree(i + 1)}
-                  comparing={isComparingAtDegree(i + 1)}
-                  liveModulated={modulationDisplayActive || !!liveRowAtDegree(i + 1)}
+                  ariaLabel="pitch frequency 0"
+                  value={displayedFrequencyAtDegree(0)}
+                  onCommit={(frequency) => commitFrequencyAtDegree(0, frequency)}
+                  disabled
+                  deviationCents={deviationCentsAtDegree(0)}
+                  comparing={isComparingAtDegree(0)}
+                  liveModulated={modulationDisplayActive || !!liveRowAtDegree(0)}
                 />
               </td>
               <td class="scale-name-col">
                 {isHeji ? (
-                  <input
-                    key={`heji-name-${i + 1}-${displayedHejiNameAtDegree(i + 1)}`}
-                    type="text"
-                    class={`heji-name-cell heji-name-input${modulationDisplayActive || liveRowAtDegree(i + 1) ? " heji-name-cell--modulated" : ""}${liveRowAtDegree(i + 1)?.mixed ? " heji-name-cell--mixed" : ""}`}
-                    defaultValue={displayedHejiNameAtDegree(i + 1)}
-                    title={liveHejiTitleAtDegree(i + 1)}
-                    aria-label={`heji pitch name ${i + 1}`}
-                    onBlur={(e) => {
-                      commitHejiNameAtDegree(i + 1, e.currentTarget.value);
-                    }}
-                  />
+                  <span
+                    class={`heji-name-cell${modulationDisplayActive || liveRowAtDegree(0) ? " heji-name-cell--modulated" : ""}${liveRowAtDegree(0)?.mixed ? " heji-name-cell--mixed" : ""}`}
+                    title={liveHejiTitleAtDegree(0)}
+                  >
+                    {displayedHejiNameAtDegree(0)}
+                  </span>
                 ) : (
                   <input
                     id="centered"
                     type="text"
-                    name={`name${i + 1}`}
-                    value={draftNoteNames[`name${i + 1}`] ?? name}
+                    name="name0"
+                    value={draftNoteNames.name0 ?? note_names[0] ?? ""}
                     onInput={nameChange}
                     onBlur={(e) => {
-                      commitNameChange(`name${i + 1}`, e.currentTarget.value);
+                      commitNameChange("name0", e.currentTarget.value);
                     }}
-                    aria-label={`pitch name ${i + 1}`}
+                    aria-label="pitch name 0"
                   />
                 )}
               </td>
               <td class="scale-color-col">
-                {(() => {
-                  const suggestion = getSuggestedColorAtDegree(i + 1);
-                  const displayedColor = getDisplayedColorAtDegree(i + 1);
-                  const showSuggestion =
-                    suggestion &&
-                    normaliseColorForCompare(suggestion.screenHex) !==
-                      normaliseColorForCompare(displayedColor);
-                  return (
-                    <ColorCell
-                      name={`color${i + 1}`}
-                      value={displayedColor}
-                      disabled={editable_colors}
-                      onChange={colorChange}
-                      suggestedColor={showSuggestion ? suggestion.screenHex : null}
-                      suggestedLabel={showSuggestion ? (suggestion.explanation ?? "") : ""}
-                      onPreviewColor={(previewHex) => previewColorAt(i + 1, previewHex)}
-                    />
-                  );
-                })()}
-              </td>
-            </tr>
-          ))}
-          {props.hasMusicalSurface !== false ? (
-            <tr
-              key={`equiv-${props.importCount}`}
-              class={
-                props.settings.reference_degree === scale.length
-                  ? "reference-degree-row"
-                  : undefined
-              }
-            >
-              <td class="scale-data-col">
-                <div class="scale-degree-cell">
-                  <span
-                    class={degreeGutterClass(scale.length)}
-                    aria-label="scale degree gutter equave"
-                  >
-                    {liveDegreeLed(scale.length)}
-                    <span class="degree-gutter__number">{scale.length}</span>
-                  </span>
-                  <div class="freq-cell">
-                    <ScalaInput
-                      context="interval"
-                      commitNegative
-                      name={`scale${scale.length - 1}`}
-                      value={equiv_interval}
-                      onChange={(str) => scaleCommitAt(scale.length - 1, str, scale.length)}
-                      showCents={!String(equiv_interval).includes(".")}
-                      aria-label={`pitch ${scale.length - 1}`}
-                    />
-                    <div class="tune-cell-spacer" aria-hidden="true" />
-                  </div>
-                </div>
-              </td>
-              <td class="scale-frequency-col">
-                <FrequencyInput
-                  ariaLabel="equave frequency"
-                  value={frequencyAtDegree(scale.length)}
-                  onCommit={(frequency) => commitFrequencyAtDegree(scale.length, frequency)}
-                  deviationCents={deviationCentsAtDegree(scale.length)}
-                  comparing={isComparingAtDegree(scale.length)}
-                  liveModulated={modulationDisplayActive}
+                <ColorCell
+                  name="color0"
+                  value={getDisplayedColorAtDegree(0)}
+                  disabled={editable_colors}
+                  onChange={colorChange}
+                  suggestedColor={rootSuggestedColor?.screenHex ?? null}
+                  suggestedLabel={rootSuggestedColor?.explanation ?? ""}
+                  onApplySuggestion={(hex) => previewColorAt(0, hex)}
+                  onPreviewColor={(hex) => previewColorAt(0, hex)}
                 />
               </td>
-              <td class="scale-name-col">
-                {isHeji ? (
-                  <span
-                    class={`heji-name-cell${modulationDisplayActive ? " heji-name-cell--modulated" : ""}`}
-                  >
-                    {heji_names[0] ?? ""}
-                  </span>
-                ) : (
-                  <input
-                    id="centered"
-                    type="text"
-                    disabled
-                    class="equiv-cell"
-                    value={note_names[0] || ""}
-                    aria-label="pitch name equave"
-                  />
-                )}
-              </td>
-              <td class="scale-color-col">
-                <span class="scale-table__equave-label">Equave</span>
-              </td>
             </tr>
-          ) : null}
-        </tbody>
-      </table>
+            {rows.slice(1).map(([freq, degree, name], i) => (
+              <tr
+                key={`${i + 1}-${rowKey}`}
+                class={
+                  [
+                    props.settings.reference_degree === i + 1 ? "reference-degree-row" : "",
+                    props.settings.center_degree === i + 1 ? "center-degree-row" : "",
+                    dropTargetDegree === i + 1 ? "scale-row--drop-target" : "",
+                    dropTargetDegree === i + 1 && dropTargetSide === "before"
+                      ? "scale-row--drop-target-before"
+                      : "",
+                    dropTargetDegree === i + 1 && dropTargetSide === "after"
+                      ? "scale-row--drop-target-after"
+                      : "",
+                    selectedDegree === i + 1 ? "scale-row--selected" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  updateDropTarget(e, i + 1);
+                }}
+                onDragEnter={(e) => {
+                  e.preventDefault();
+                  updateDropTarget(e, i + 1);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const rowDegree = i + 1;
+                  const sourceDegree = draggedDegreeRef.current ?? draggedDegree;
+                  const cachedTargetDegree = dropTargetDegreeRef.current;
+                  const useCachedTarget =
+                    cachedTargetDegree != null &&
+                    !(cachedTargetDegree === sourceDegree && rowDegree !== sourceDegree);
+                  const targetDegree = useCachedTarget ? cachedTargetDegree : rowDegree;
+                  const side =
+                    useCachedTarget && cachedTargetDegree === rowDegree
+                      ? dropTargetSideRef.current
+                      : getDropSide(e);
+                  commitDraggedDegree(targetDegree, side);
+                  draggedDegreeRef.current = null;
+                  dropTargetDegreeRef.current = null;
+                  dropTargetSideRef.current = "before";
+                  setDraggedDegree(null);
+                  setDropTargetDegree(null);
+                  setDropTargetSide("before");
+                }}
+              >
+                <td class="scale-data-col">
+                  <div class="scale-degree-cell">
+                    <span
+                      class={degreeGutterClass(
+                        i + 1,
+                        `degree-gutter--draggable${draggedDegree === i + 1 ? " degree-gutter--dragging" : ""}${selectedDegree === i + 1 ? " degree-gutter--selected" : ""}`,
+                      )}
+                      aria-label={`scale degree gutter ${i + 1}`}
+                      draggable="true"
+                      title="Drag to reorder this scale degree"
+                      onClick={() => {
+                        setSelectedDegree((prev) => (prev === i + 1 ? null : i + 1));
+                      }}
+                      onDragStart={(e) => {
+                        draggedDegreeRef.current = i + 1;
+                        dropTargetDegreeRef.current = null;
+                        dropTargetSideRef.current = "before";
+                        setDraggedDegree(i + 1);
+                        setDropTargetDegree(null);
+                        setDropTargetSide("before");
+                        setSelectedDegree(null);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(i + 1));
+                      }}
+                      onDragEnd={() => {
+                        draggedDegreeRef.current = null;
+                        dropTargetDegreeRef.current = null;
+                        dropTargetSideRef.current = "before";
+                        setDraggedDegree(null);
+                        setDropTargetDegree(null);
+                        setDropTargetSide("before");
+                      }}
+                    >
+                      {liveDegreeLed(i + 1)}
+                      {selectedDegree === i + 1 && (
+                        <button
+                          type="button"
+                          class="degree-gutter__delete"
+                          aria-label={`delete scale degree ${i + 1}`}
+                          title={`Delete scale degree ${i + 1}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeDegree(i + 1);
+                          }}
+                        >
+                          <span class="degree-gutter__delete-glyph" aria-hidden="true">
+                            ×
+                          </span>
+                        </button>
+                      )}
+                      <span class="degree-gutter__number">{degree}</span>
+                    </span>
+                    <div class="freq-cell">
+                      <ScalaInput
+                        context="degree"
+                        commitNegative
+                        name={`scale${i}`}
+                        value={freq}
+                        onChange={(str) => scaleCommitAt(i, str, i + 1)}
+                        showCents={!String(freq).includes(".")}
+                        aria-label={`pitch value ${i}`}
+                      />
+                      <TuneCell
+                        key={`tune${i + 1}-${rowKey}`}
+                        scaleStr={(props.settings.scale || [])[i] || String(freq)}
+                        degree={i + 1}
+                        committedInterval={getRowRuntimeAtDegree(i + 1).committedInterval}
+                        committedCents={getRowRuntimeAtDegree(i + 1).committedCents}
+                        workspace={workspace}
+                        settings={props.settings}
+                        frequencyAtDegree={frequencyAtDegree}
+                        searchPrefs={searchPrefs}
+                        keysRef={props.keysRef}
+                        reference_degree={props.settings.reference_degree}
+                        fundamental={props.settings.fundamental}
+                        retuning_mode={props.settings.retuning_mode}
+                        previewState={previewState}
+                        onPreviewChange={onPreviewChange}
+                        resetVersion={resetVersion[i + 1] ?? 0}
+                        hejiAnchorLabelEff={props.heji_anchor_label_eff}
+                        hejiAnchorRatioEff={props.heji_anchor_ratio_eff}
+                        colorSuggestionOptions={autoColorOptions}
+                        onChange={(newStr) => {
+                          const next = [...(props.settings.scale || [])];
+                          next[i] = newStr;
+                          props.onChange("scale", next);
+                        }}
+                        onFundamentalChange={(newFreq, newStr) => {
+                          if (newStr !== undefined) {
+                            const next = [...(props.settings.scale || [])];
+                            next[i] = newStr;
+                            props.onAtomicChange({ fundamental: newFreq, scale: next });
+                          } else {
+                            props.onChange("fundamental", newFreq);
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                </td>
+                <td class="scale-frequency-col">
+                  <FrequencyInput
+                    ariaLabel={`pitch frequency ${i + 1}`}
+                    value={displayedFrequencyAtDegree(i + 1)}
+                    onCommit={(frequency) => commitFrequencyAtDegree(i + 1, frequency)}
+                    deviationCents={deviationCentsAtDegree(i + 1)}
+                    comparing={isComparingAtDegree(i + 1)}
+                    liveModulated={modulationDisplayActive || !!liveRowAtDegree(i + 1)}
+                  />
+                </td>
+                <td class="scale-name-col">
+                  {isHeji ? (
+                    <input
+                      key={`heji-name-${i + 1}-${displayedHejiNameAtDegree(i + 1)}`}
+                      type="text"
+                      class={`heji-name-cell heji-name-input${modulationDisplayActive || liveRowAtDegree(i + 1) ? " heji-name-cell--modulated" : ""}${liveRowAtDegree(i + 1)?.mixed ? " heji-name-cell--mixed" : ""}`}
+                      defaultValue={displayedHejiNameAtDegree(i + 1)}
+                      title={liveHejiTitleAtDegree(i + 1)}
+                      aria-label={`heji pitch name ${i + 1}`}
+                      onBlur={(e) => {
+                        commitHejiNameAtDegree(i + 1, e.currentTarget.value);
+                      }}
+                    />
+                  ) : (
+                    <input
+                      id="centered"
+                      type="text"
+                      name={`name${i + 1}`}
+                      value={draftNoteNames[`name${i + 1}`] ?? name}
+                      onInput={nameChange}
+                      onBlur={(e) => {
+                        commitNameChange(`name${i + 1}`, e.currentTarget.value);
+                      }}
+                      aria-label={`pitch name ${i + 1}`}
+                    />
+                  )}
+                </td>
+                <td class="scale-color-col">
+                  {(() => {
+                    const suggestion = getSuggestedColorAtDegree(i + 1);
+                    const displayedColor = getDisplayedColorAtDegree(i + 1);
+                    const showSuggestion =
+                      suggestion &&
+                      normaliseColorForCompare(suggestion.screenHex) !==
+                        normaliseColorForCompare(displayedColor);
+                    return (
+                      <ColorCell
+                        name={`color${i + 1}`}
+                        value={displayedColor}
+                        disabled={editable_colors}
+                        onChange={colorChange}
+                        suggestedColor={showSuggestion ? suggestion.screenHex : null}
+                        suggestedLabel={showSuggestion ? (suggestion.explanation ?? "") : ""}
+                        onPreviewColor={(previewHex) => previewColorAt(i + 1, previewHex)}
+                      />
+                    );
+                  })()}
+                </td>
+              </tr>
+            ))}
+            {props.hasMusicalSurface !== false ? (
+              <tr
+                key={`equiv-${props.importCount}`}
+                class={
+                  props.settings.reference_degree === scale.length
+                    ? "reference-degree-row"
+                    : undefined
+                }
+              >
+                <td class="scale-data-col">
+                  <div class="scale-degree-cell">
+                    <span
+                      class={degreeGutterClass(scale.length)}
+                      aria-label="scale degree gutter equave"
+                    >
+                      {liveDegreeLed(scale.length)}
+                      <span class="degree-gutter__number">{scale.length}</span>
+                    </span>
+                    <div class="freq-cell">
+                      <ScalaInput
+                        context="interval"
+                        commitNegative
+                        name={`scale${scale.length - 1}`}
+                        value={equiv_interval}
+                        onChange={(str) => scaleCommitAt(scale.length - 1, str, scale.length)}
+                        showCents={!String(equiv_interval).includes(".")}
+                        aria-label={`pitch ${scale.length - 1}`}
+                      />
+                      <div class="tune-cell-spacer" aria-hidden="true" />
+                    </div>
+                  </div>
+                </td>
+                <td class="scale-frequency-col">
+                  <FrequencyInput
+                    ariaLabel="equave frequency"
+                    value={frequencyAtDegree(scale.length)}
+                    onCommit={(frequency) => commitFrequencyAtDegree(scale.length, frequency)}
+                    deviationCents={deviationCentsAtDegree(scale.length)}
+                    comparing={isComparingAtDegree(scale.length)}
+                    liveModulated={modulationDisplayActive}
+                  />
+                </td>
+                <td class="scale-name-col">
+                  {isHeji ? (
+                    <span
+                      class={`heji-name-cell${modulationDisplayActive ? " heji-name-cell--modulated" : ""}`}
+                    >
+                      {heji_names[0] ?? ""}
+                    </span>
+                  ) : (
+                    <input
+                      id="centered"
+                      type="text"
+                      disabled
+                      class="equiv-cell"
+                      value={note_names[0] || ""}
+                      aria-label="pitch name equave"
+                    />
+                  )}
+                </td>
+                <td class="scale-color-col">
+                  <span class="scale-table__equave-label">Equave</span>
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

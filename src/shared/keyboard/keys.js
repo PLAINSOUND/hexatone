@@ -78,6 +78,7 @@ import {
   clearFundamentalPreview,
   createTuningPreviewState,
   getEffectiveScaleRuntime,
+  getDegreePreview,
   getFundamentalPreviewDeltaCents,
   setDegreePreview,
   clearDegreePreview,
@@ -1696,6 +1697,21 @@ class Keys {
 
   previewDegree0 = (deltaCents) => {
     this.updateScaleDegree(0, deltaCents);
+  };
+
+  /**
+   * Drop a degree's unsaved preview, as when its editor goes away, and retune
+   * its sounding and sustained notes. Uses this keyboard's own committed
+   * value, so it cannot undo a save the keyboard was rebuilt with.
+   */
+  cancelDegreePreview = (degree) => {
+    if (!getDegreePreview(this._tuningPreviewState, degree)) return;
+    const committed = this.tuning.scale?.[degree];
+    if (committed === undefined) {
+      this._tuningPreviewState = clearDegreePreview(this._tuningPreviewState, degree);
+      return;
+    }
+    this.updateScaleDegree(degree, committed);
   };
 
   // Imperatively update the Reference Frequency without rebuilding Keys.

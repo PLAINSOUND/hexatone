@@ -8,6 +8,7 @@ import SequenceLibrary, {
   normalizeSequenceRecord,
 } from "./sequence-library.jsx";
 import { loadPresetSequenceByName, presetSequenceGroups } from "./preset-sequences/index.js";
+import { answerPageDialog, mountPageDialogHost, pageDialogShowing } from "../../shared/test-utils/page-dialog.js";
 
 let fallPresetSequence = null;
 
@@ -111,7 +112,7 @@ describe("SequenceLibrary", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
-    window.confirm = vi.fn(() => true);
+    mountPageDialogHost();
   });
 
   it.each([false, true])("checks actual startup sound edits before opening Harmonic Series (edited=%s)", async edited => {
@@ -124,8 +125,10 @@ describe("SequenceLibrary", () => {
       hasSoundEdits={() => soundState({ sound: { settings } }).isDirty()} />);
     const option = screen.getByRole("option", { name: /^Harmonic Series/ });
     fireEvent.change(screen.getByLabelText("Built-in sequences"), { target: { value: option.value } });
+    if (edited) expect(await answerPageDialog("Load included sound"))
+      .toBe("Discard current sound edits and load the sequence's included sound?");
     await waitFor(() => expect(onLoadSpy).toHaveBeenCalledOnce());
-    expect(window.confirm).toHaveBeenCalledTimes(edited ? 1 : 0);
+    expect(pageDialogShowing()).toBe(false);
     expect(onLoadSpy.mock.calls[0][0].defaultSound.name).toBe("Soft Sine ISO226");
   });
 
@@ -340,7 +343,7 @@ describe("SequenceLibrary", () => {
     expect(downloads).toEqual([]);
     fireEvent.click(screen.getByText("Save and export"));
     expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["Export gate"]);
-    expect(downloads).toEqual(["export-gate.json"]);
+    await waitFor(() => expect(downloads).toEqual(["export-gate.json"]));
 
     await waitFor(() => expect(screen.getByText("Save")).toBeTruthy());
     fireEvent.click(screen.getByText("Export .json"));
@@ -687,7 +690,7 @@ describe("SequenceLibrary", () => {
     expect(loadUserSequences().map((sequence) => sequence.name)).toEqual([`${builtIn} 2`]);
   });
 
-  it("uses a single discard confirmation when loading another saved sequence from a dirty workspace", () => {
+  it("uses a single discard confirmation when loading another saved sequence from a dirty workspace", async () => {
     localStorage.setItem(
       "hexatone_user_sequences",
       JSON.stringify([
@@ -699,8 +702,6 @@ describe("SequenceLibrary", () => {
       ]),
     );
 
-    const confirmSpy = vi.fn(() => true);
-    window.confirm = confirmSpy;
     const onLoadSpy = vi.fn();
 
     render(
@@ -716,11 +717,12 @@ describe("SequenceLibrary", () => {
       target: { value: "Prompt Load" },
     });
 
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
-    expect(onLoadSpy).toHaveBeenCalledWith(
+    expect(await answerPageDialog("Discard")).toBe("Discard current unsaved sequence?");
+    expect(pageDialogShowing()).toBe(false);
+    await waitFor(() => expect(onLoadSpy).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Prompt Load" }),
       expect.objectContaining({ source: "user" }),
-    );
+    ));
     expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["Prompt Load"]);
   });
 
@@ -897,8 +899,6 @@ describe("SequenceLibrary", () => {
       ]),
     );
 
-    const confirmSpy = vi.fn(() => true);
-    window.confirm = confirmSpy;
     const onLoadSpy = vi.fn();
 
     render(
@@ -922,7 +922,7 @@ describe("SequenceLibrary", () => {
       target: { value: builtIn?.name ?? "" },
     });
 
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(pageDialogShowing()).toBe(false);
     return waitFor(() => {
       expect(onLoadSpy).toHaveBeenCalledWith(
         expect.objectContaining({ name: builtIn?.name }),
@@ -944,8 +944,6 @@ describe("SequenceLibrary", () => {
       ]),
     );
 
-    const confirmSpy = vi.fn(() => true);
-    window.confirm = confirmSpy;
     const onLoadSpy = vi.fn();
 
     render(
@@ -969,7 +967,7 @@ describe("SequenceLibrary", () => {
       target: { value: builtIn?.name ?? "" },
     });
 
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(pageDialogShowing()).toBe(false);
     expect(onLoadSpy).toHaveBeenCalledWith(
       expect.objectContaining({ name: builtIn?.name }),
       expect.objectContaining({ source: "user" }),

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MissingSoundfontAlert from "../../shared/audio/missing-soundfont-alert.jsx";
 import { importedSoundfonts, soundfontCopiesChanged, workingSoundfontKeys } from "../../shared/audio/fluidsynth/soundfont-storage.js";
 import { act, fireEvent, render, screen, within } from "@testing-library/preact";
+import { answerPageDialog, mountPageDialogHost } from "../../shared/test-utils/page-dialog.js";
 
 const fluidsynthMock = vi.hoisted(() => ({ engine: null, load: vi.fn(), stop: vi.fn(async () => {}), listeners: new Set() }));
 const storageMock = vi.hoisted(() => ({ read: vi.fn(), store: vi.fn(), save: vi.fn(), remove: vi.fn() }));
@@ -276,13 +277,13 @@ describe("FluidSynth settings", () => {
     expect(screen.getByRole("button", { name: "Unload All" })).toBeTruthy();
     expect(removeAll.closest(".fluidsynth-settings__summary-line").textContent).toContain("Memory:");
 
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    mountPageDialogHost();
     fireEvent.click(removeAll);
+    expect(await answerPageDialog("Cancel")).toBe("Remove all 2 SoundFonts from this browser?");
     expect(storageMock.remove).not.toHaveBeenCalled();
     fireEvent.click(removeAll);
+    await answerPageDialog("Remove");
     await vi.waitFor(() => expect(storageMock.remove).toHaveBeenCalledTimes(names.length));
-    expect(confirm).toHaveBeenLastCalledWith("Remove all 2 SoundFonts from this browser?");
-    confirm.mockRestore();
     workingSoundfontKeys.mockResolvedValue([]);
     storageMock.remove.mockReset();
   });

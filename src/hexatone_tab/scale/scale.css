@@ -9,6 +9,43 @@
 
 /* ── 4a. Column widths ─────────────────────────────────────── */
 
+/* Portrait phones: the table keeps a usable width and scrolls sideways on
+   its own, so an active tune cell has room next to its degree's value. */
+@media (max-width: 480px) and (orientation: portrait) {
+  .scale-table-scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* Wide enough for an active tune cell, narrow enough that Degree and
+     Freq both show without scrolling. */
+  .scale-table-scroll > table {
+    min-width: 25.5rem;
+  }
+  .scale-table-scroll th.scale-data-col,
+  .scale-table-scroll td.scale-data-col {
+    width: 60%;
+  }
+  .scale-table-scroll th.scale-frequency-col,
+  .scale-table-scroll td.scale-frequency-col {
+    width: 14%;
+  }
+  /* A compact tune cell, to leave room for the degree's value. */
+  .freq-cell .tune-cell {
+    gap: 2px;
+    margin-left: 2px;
+    margin-right: 2px;
+  }
+  .freq-cell .tune-delta {
+    min-width: 0;
+    margin-right: 3px;
+    font-size: 1.1em;
+  }
+  .freq-cell .tune-btn {
+    width: 22px;
+  }
+}
+
 .scale-degree-cell {
   display: flex;
   align-items: center;
@@ -42,9 +79,11 @@ td.scale-name-col input {
 
 /* Phone portrait: more room for degree data, tighter freq/name/colour */
 @media (max-width: 480px) {
-  .degree-gutter {
-    width: 2ch;
-    min-width: 2ch;
+  /* Room for two digits and the live LED. The class pair outranks the base
+     .degree-gutter rule further down. */
+  .scale-degree-cell .degree-gutter {
+    width: 3.3ch;
+    min-width: 3.3ch;
   }
   .scale-degree-cell {
     gap: 0.1em;
@@ -324,6 +363,18 @@ input.equiv-cell:disabled,
   width: 100%;
 }
 
+/* Where the column has room for a tune cell showing its delta and buttons,
+   the column's width does not follow this cell's content: the tune cell
+   takes room from the input, and Freq, Name and Colour stay in place.
+   Between 481 and 599px (the desktop column on a narrow sidebar) and on
+   phones in landscape there is not enough room, and the column grows
+   instead. */
+@media (min-width: 600px), (max-width: 480px) and (orientation: portrait) {
+  .freq-cell {
+    contain: inline-size;
+  }
+}
+
 .freq-cell input,
 .freq-cell > span,
 .freq-cell > span input {
@@ -372,6 +423,8 @@ input.equiv-cell:disabled,
   border-radius: 3px;
   background: #ede8e8;
   color: var(--color-text);
+  /* The drag hook handles every touch: sideways drags, vertical swipes
+     scroll in code (use-tuning-drag.js). */
   touch-action: none;
   border: 1px solid var(--color-border-ui);
   font-size: 1.7em;

@@ -5,7 +5,7 @@ import FloatingSave, { useElementVisibility } from "../../shared/ui/floating-sav
 // to the tuning and scale runtime modules.
 
 import { loadGenericKeyboardAnchor, saveGenericKeyboardAnchor } from "../../shared/input/controller-anchor.js";
-import { useState, useEffect, useMemo, useCallback } from "preact/hooks";
+import { useState, useEffect, useMemo, useCallback, useRef } from "preact/hooks";
 import PropTypes from "prop-types";
 import Colors from "./colors.js";
 import KeyLabels from "./key-labels.js";
@@ -69,6 +69,28 @@ const Scale = (props) => {
   useEffect(() => {
     setPreviewState((prev) => clearAllTuningPreviews(prev));
   }, [fundamental, props.importCount]);
+
+  // A rebuilt keyboard starts without previews. Hand it the table's unsaved
+  // ones, so what sounds matches what the table shows. Not after a tuning
+  // load or a Reference Frequency change: those clear the previews (above).
+  const previewStateRef = useRef(previewState);
+  previewStateRef.current = previewState;
+  const reconciledFor = useRef({ importCount: props.importCount, fundamental });
+  useEffect(() => {
+    const cleared = reconciledFor.current.importCount !== props.importCount ||
+      reconciledFor.current.fundamental !== fundamental;
+    reconciledFor.current = { importCount: props.importCount, fundamental };
+    const keys = props.keysRef?.current;
+    if (cleared || !keys) return;
+    const state = previewStateRef.current;
+    for (const [degree, preview] of Object.entries(state.degreePreviews ?? {})) {
+      if (preview?.cents === null || preview?.cents === undefined || preview.comparing) continue;
+      keys.updateScaleDegree?.(Number(degree), preview.cents);
+    }
+    const delta = getFundamentalDeviationCents(state);
+    if (delta !== null && !isFundamentalComparing(state)) keys.previewFundamental?.(delta);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per keyboard instance
+  }, [props.keysReadyRevision]);
 
   useEffect(() => {
     if (collapsed) {

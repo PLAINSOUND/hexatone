@@ -10,7 +10,7 @@ function clearWidth(field) {
 export function fitFieldWidth(field, enabled) {
   if (field.hasAttribute("data-wide-editor")) clearWidth(field);
   if (!enabled || !field.matches('input[type="text"]')) return;
-  const container = field.closest(".sequencer-scroll-panel, .scale-table-workspace table");
+  const container = field.closest(".sequencer-scroll-panel, .scale-table-scroll");
   if (!container) return;
   // scrollWidth includes the unused space in a short field. Only grow
   // when the editable text actually overflows, plus room for the caret.

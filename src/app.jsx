@@ -25,6 +25,7 @@ import { useKeybindings } from "./shared/input/use-keybindings.js";
 import { computerKeyboard } from "./shared/input/keybindings.js";
 import { useKeyboardPresent } from "./shared/ui/keyboard-presence.js";
 import { BoundControlColors, KeybindingDialog } from "./shared/input/binding-controls.jsx";
+import { PageDialogHost, askConfirm } from "./shared/ui/page-dialog.jsx";
 import { isTextEntryElement, sidebarEntryProps } from "./shared/ui/text-entry.js";
 import { isAppleTouchDevice } from "./shared/ui/device.js";
 /**
@@ -3006,22 +3007,33 @@ const App = () => {
     ],
   );
 
-  const onAddSequenceBar = useCallback((position = null, numerator = 4, denominator = 4) => {
+  // A bar change that would replace a bar asks first. The question cannot be
+  // asked inside a state updater, so the change runs once against the current
+  // bars to see whether it would replace one, and is then applied with the
+  // answer. change(bars, confirmReplace) returns { bars, nextBarId }.
+  const changeSequenceBars = useCallback(async (change) => {
+    let replaces = false;
+    change(sequenceBarsRef.current, () => { replaces = true; return false; });
+    const replace = replaces && await askConfirm("There already is a bar at the specified position. Replace?",
+      { confirmLabel: "Replace" });
+    if (replaces && !replace) return;
     setSequenceBars((prev) => {
-      const nextId = sequenceBarIdRef.current + 1;
-      const result = addSequenceBarMarker({
-        bars: prev,
-        nextBarId: nextId,
-        position,
-        numerator,
-        denominator,
-        confirmReplace: () =>
-          window.confirm("There already is a bar at the specified position. Replace?"),
-      });
+      const result = change(prev, () => replace);
       sequenceBarIdRef.current = result.nextBarId;
       return result.bars;
     });
   }, []);
+
+  const onAddSequenceBar = useCallback((position = null, numerator = 4, denominator = 4) => {
+    void changeSequenceBars((bars, confirmReplace) => addSequenceBarMarker({
+      bars,
+      nextBarId: sequenceBarIdRef.current + 1,
+      position,
+      numerator,
+      denominator,
+      confirmReplace,
+    }));
+  }, [changeSequenceBars]);
 
   const onDeleteSequenceBar = useCallback((id) => {
     setSequenceBars((prev) => prev.filter((bar) => bar.id !== id));
@@ -3072,40 +3084,30 @@ const App = () => {
 
   const onUpdateSequenceBar = useCallback(
     (id, updates) => {
-      setSequenceBars((prev) => {
-        const result = updateSequenceBarMarker({
-          bars: prev,
-          snapshots,
-          barId: id,
-          updates,
-          nextBarId: sequenceBarIdRef.current,
-          confirmReplace: () =>
-            window.confirm("There already is a bar at the specified position. Replace?"),
-        });
-        sequenceBarIdRef.current = result.nextBarId;
-        return result.bars;
-      });
+      void changeSequenceBars((bars, confirmReplace) => updateSequenceBarMarker({
+        bars,
+        snapshots,
+        barId: id,
+        updates,
+        nextBarId: sequenceBarIdRef.current,
+        confirmReplace,
+      }));
     },
-    [snapshots],
+    [snapshots, changeSequenceBars],
   );
 
   const onMoveSequenceBar = useCallback(
     (fromId, position) => {
-      setSequenceBars((prev) => {
-        const result = moveSequenceBarMarker({
-          bars: prev,
-          snapshots,
-          barId: fromId,
-          position,
-          nextBarId: sequenceBarIdRef.current,
-          confirmReplace: () =>
-            window.confirm("There already is a bar at the specified position. Replace?"),
-        });
-        sequenceBarIdRef.current = result.nextBarId;
-        return result.bars;
-      });
+      void changeSequenceBars((bars, confirmReplace) => moveSequenceBarMarker({
+        bars,
+        snapshots,
+        barId: fromId,
+        position,
+        nextBarId: sequenceBarIdRef.current,
+        confirmReplace,
+      }));
     },
-    [snapshots],
+    [snapshots, changeSequenceBars],
   );
 
   const onStepSequence = useCallback(
@@ -4651,10 +4653,14 @@ const App = () => {
         : orderedLibrary("tunings", cachedUserTunings());
       const index = group === activeSource ? records.findIndex(record => record.name === activePresetName) : -1;
       const target = action === "step" ? adjacentRecord(records, index, value) : records.find(record => record.name === value);
-      if (!target || (isPresetDirty && target !== records[index] && !window.confirm("Discard current unsaved tuning?"))) return;
+      if (!target) return;
       // The cached library stays read-only; the loaded tuning gets its own copy.
-      if (builtin) onLoadBuiltinPreset(target);
-      else onLoadCustomPreset(structuredClone(target));
+      const load = () => builtin ? onLoadBuiltinPreset(target) : onLoadCustomPreset(structuredClone(target));
+      if (isPresetDirty && target !== records[index]) {
+        void askConfirm("Discard current unsaved tuning?", { confirmLabel: "Discard" }).then(ok => { if (ok) load(); });
+        return;
+      }
+      load();
     },
   });
   keybindingsRef.current = keybindings;
@@ -6017,6 +6023,7 @@ const App = () => {
     >
       <BoundControlColors manager={keybindings} />
       <KeybindingDialog manager={keybindings} midi={midi} />
+      <PageDialogHost />
       {showRecoveryFirst ? recoveryAlert : <MissingSoundfontAlert
         waitingForRestore={soundfontRestoreProgress?.phase === "waiting" &&
           (startingPatchAudio || audioRecovery.restoring || audioRecovery.needsStartForBanner)}

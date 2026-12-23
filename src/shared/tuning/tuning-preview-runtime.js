@@ -248,6 +248,32 @@ export function getEffectiveFrequencyAtDegree(
   return liveFundamental * Math.pow(2, (cents - referenceCents) / 1200);
 }
 
+// The inverse of getEffectiveFrequencyAtDegree, in the same context: a
+// frequency entered for a degree, as that degree's cents above degree 0.
+// Previews of the reference degree move only that degree, so the reference
+// stays at its committed cents; a fundamental preview moves every degree.
+// The equave includes a degree-0 preview, so its cents leave it out.
+export function getDegreeCentsFromFrequency(
+  source,
+  state,
+  degree,
+  frequency,
+  { modulationTranspositionCents = 0 } = {},
+) {
+  const liveFundamental =
+    getEffectiveFundamentalHz(source, state) * Math.pow(2, modulationTranspositionCents / 1200);
+  const referenceCents = getCommittedDegreeCents(source, getSourceReferenceDegree(source));
+  let cents = referenceCents + 1200 * Math.log2(frequency / liveFundamental);
+  if (degree === getSourceDegreeCount(source)) {
+    const degree0Preview = getDegreePreview(state, 0);
+    if (degree0Preview && degree0Preview.cents !== null && degree0Preview.cents !== undefined &&
+        !degree0Preview.comparing) {
+      cents -= degree0Preview.cents;
+    }
+  }
+  return cents;
+}
+
 export function getEffectiveScaleRuntime(source, state) {
   const scale = getSourceScale(source).map((_, degree) =>
     getEffectiveDegreeCents(source, state, degree),

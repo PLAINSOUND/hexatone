@@ -4,6 +4,8 @@
 
 import { useEffect, useRef, useCallback } from "preact/hooks";
 import PropTypes from "prop-types";
+import { useTuningDrag } from "./use-tuning-drag.js";
+import TuneCellActions from "./tune-cell-actions.js";
 import {
   getFundamentalDeviationCents,
   isFundamentalComparing,
@@ -22,18 +24,18 @@ const FundamentalTuneCell = ({
   onPreviewChange,
   resetToken = 0,
 }) => {
-  const dragStart = useRef(null);
-  const dragKeysInstance = useRef(null);
+  // The delta a drag has reached; each move adds to it.
+  const dragDelta = useRef(0);
+  const dragOrigin = useRef(null);
   const previousFundamental = useRef(fundamental);
   const previousResetToken = useRef(resetToken);
   const previousDirty = useRef(false);
 
   useEffect(() => {
     const currentKeys = keysRef?.current ?? null;
+    // useTuningDrag ends a drag in progress, on the Keys instance it began with.
     return () => {
       if (currentKeys?.previewFundamental) currentKeys.previewFundamental(0, true);
-      if (dragKeysInstance.current?.setTuneDragging)
-        dragKeysInstance.current.setTuneDragging(false);
     };
   }, [keysRef]);
 
@@ -63,44 +65,40 @@ const FundamentalTuneCell = ({
       keysRef.current.previewFundamental(next ? 0 : deltaCents);
   }, [comparing, deltaCents, keysRef, onPreviewChange]);
 
-  const onPointerDown = useCallback(
-    (e) => {
-      if (keysRef?.current?.setTuneDragging) {
-        keysRef.current.setTuneDragging(true);
-        dragKeysInstance.current = keysRef.current;
-      }
+  const tuningDrag = useTuningDrag({
+    keysRef,
+    onStart: (_event, keys) => {
       // Snapshot base pitch of all sounding notes before drag begins
-      if (keysRef?.current?.snapshotForFundamentalPreview)
-        keysRef.current.snapshotForFundamentalPreview();
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      dragStart.current = { lastX: e.clientX, acc: 0 };
+      keys?.snapshotForFundamentalPreview?.();
+      // Continue from the unsaved delta, which the keyboard already applies,
+      // so a second drag does not jump back to the saved frequency.
+      dragDelta.current = delta;
+      // What a cancelled drag goes back to.
+      dragOrigin.current = { delta: deltaCents, comparing };
     },
-    [keysRef],
-  );
-
-  const onPointerMove = useCallback(
-    (e) => {
-      if (!dragStart.current) return;
-      const dx = e.clientX - dragStart.current.lastX;
-      if (dx === 0) return;
+    onCancel: () => {
+      const origin = dragOrigin.current;
+      if (!origin) return;
+      if (origin.delta === null) {
+        onPreviewChange?.(null, false);
+        keysRef?.current?.previewFundamental?.(0, true);
+      } else {
+        onPreviewChange?.(origin.delta, origin.comparing);
+        keysRef?.current?.previewFundamental?.(origin.comparing ? 0 : origin.delta);
+      }
+    },
+    onEnd: () => {
+      dragOrigin.current = null;
+    },
+    onMove: (dx) => {
       const speed = Math.abs(dx);
       const sensitivity = 0.05 * Math.pow(speed, 1.5);
-      const newDelta = dragStart.current.acc + Math.sign(dx) * sensitivity;
-      dragStart.current.lastX = e.clientX;
-      dragStart.current.acc = newDelta;
+      const newDelta = dragDelta.current + Math.sign(dx) * sensitivity;
+      dragDelta.current = newDelta;
       onPreviewChange?.(newDelta, false);
       if (keysRef?.current?.previewFundamental) keysRef.current.previewFundamental(newDelta);
     },
-    [keysRef, onPreviewChange],
-  );
-
-  const onPointerUp = useCallback(() => {
-    dragStart.current = null;
-    if (dragKeysInstance.current?.setTuneDragging) {
-      dragKeysInstance.current.setTuneDragging(false);
-      if (dragKeysInstance.current.state?.sustainKeyHeld) dragKeysInstance.current.sustainOn();
-    }
-  }, []);
+  });
 
   const onSave = useCallback(() => {
     const newFundamental = fundamental * Math.pow(2, deltaCents / 1200);
@@ -118,44 +116,12 @@ const FundamentalTuneCell = ({
 
   return (
     <div class="tune-cell--inline">
-      {isDirty && (
-        <span class={`tune-delta${comparing ? " tune-comparing" : ""}`}>
-          {comparing ? "orig" : deltaStr}
-        </span>
-      )}
-      {isDirty && (
-        <button
-          type="button"
-          class={`tune-btn${comparing ? " tune-btn--active" : ""}`}
-          onClick={onCompare}
-          title="A/B compare with original"
-        >
-          <span class="refresh-glyph tune-btn-compare" aria-hidden="true">
-            ⟳
-          </span>
-        </button>
-      )}
-      {isDirty && (
-        <button
-          type="button"
-          class="tune-btn tune-btn--save"
-          onClick={onSave}
-          title="Save new Reference Frequency"
-        >
-          ✓
-        </button>
-      )}
-      {isDirty && (
-        <button type="button" class="tune-btn tune-btn--revert" onClick={onRevert} title="Revert">
-          ✕
-        </button>
-      )}
+      <TuneCellActions isDirty={isDirty} comparing={comparing} deltaText={deltaStr}
+        onCompare={onCompare} onSave={onSave} onRevert={onRevert} saveTitle="Save new Reference Frequency" />
       <span
         class="tune-handle tune-handle--padded"
         title="Drag to adjust Reference Frequency — slow for fine, fast for coarse"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        {...tuningDrag}
       >
         ⟺
       </span>

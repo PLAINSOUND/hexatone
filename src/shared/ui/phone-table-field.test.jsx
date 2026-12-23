@@ -15,11 +15,13 @@ it.each(["sequencer-scroll-panel", "scale-table-workspace"])(
     vi.stubGlobal("innerWidth", 390);
     const { getByRole } = render(
       <div class={className}>
-        <table><tbody><tr><td><input type="text" /></td></tr></tbody></table>
+        <div class={className === "scale-table-workspace" ? "scale-table-scroll" : undefined}>
+          <table><tbody><tr><td><input type="text" /></td></tr></tbody></table>
+        </div>
       </div>,
     );
     const input = getByRole("textbox");
-    input.closest(".sequencer-scroll-panel, .scale-table-workspace table").getBoundingClientRect = () => ({ left: 10, right: 380 });
+    input.closest(".sequencer-scroll-panel, .scale-table-scroll").getBoundingClientRect = () => ({ left: 10, right: 380 });
     input.getBoundingClientRect = () => ({ left: 320, width: 50 });
     Object.defineProperty(input, "clientWidth", { value: 48 });
     Object.defineProperty(input, "scrollWidth", { value: 64, configurable: true });

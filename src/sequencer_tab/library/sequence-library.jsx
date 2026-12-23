@@ -36,6 +36,7 @@ import { normalizeSequenceLegatoMode } from "../legato.js";
 import { buildSequencePitchFrameRegistry } from "../pitch-frame.js";
 import { normalizeSnapshotExpression } from "../snapshot-expression.js";
 import { announceLibraryChange } from "../../shared/persistence/library-changes.js";
+import { askConfirm } from "../../shared/ui/page-dialog.jsx";
 
 export const USER_SEQUENCES_STORAGE_KEY = "hexatone_user_sequences";
 const STORAGE_KEY = USER_SEQUENCES_STORAGE_KEY;
@@ -331,7 +332,8 @@ const SequenceLibrary = ({
   const openSequence = async (sequence, options) => {
     try {
       if (sequence.defaultSound && hasSoundEdits?.() &&
-          !window.confirm("Discard current sound edits and load the included sound? Cancel keeps the current sound.")) {
+          !(await askConfirm("Discard current sound edits and load the sequence's included sound?",
+            { confirmLabel: "Load included sound", cancelLabel: "Keep current sound" }))) {
         options = { ...options, skipDefaultSound: true };
       }
       await onLoadSequence(sequence, options);
@@ -340,24 +342,34 @@ const SequenceLibrary = ({
     }
   };
 
-  const beginLoadSequence = (name) => {
+  // Loading over unsaved changes asks first. A menu keeps showing the choice
+  // until it is answered; Cancel puts back the sequence actually loaded.
+  const loadAfterDiscard = (select, previousValue, needsAsking, load) => {
+    if (!needsAsking) {
+      setError("");
+      void load();
+      return;
+    }
+    void askConfirm("Discard current unsaved sequence?", { confirmLabel: "Discard" }).then((ok) => {
+      if (!ok) {
+        if (select) select.value = previousValue;
+        return;
+      }
+      setError("");
+      void load();
+    });
+  };
+
+  const beginLoadSequence = (name, select = null) => {
     if (!name || name === DRAFT_SEQUENCE_VALUE) return;
     const targetSequence = savedSequences.find((entry) => entry.name === name) ?? null;
     if (!targetSequence) return;
-    if (
-      hasUnsavedChanges &&
-      name !== savedSequenceName &&
-      typeof window !== "undefined" &&
-      !window.confirm("Discard current unsaved sequence?")
-    ) {
-      return;
-    }
-    setError("");
-    void openSequence(targetSequence, { source: "user" });
+    loadAfterDiscard(select, menuValue, hasUnsavedChanges && name !== savedSequenceName,
+      () => openSequence(targetSequence, { source: "user" }));
   };
 
   const handleSelect = (e) => {
-    beginLoadSequence(e.currentTarget.value);
+    beginLoadSequence(e.currentTarget.value, e.currentTarget);
   };
 
   const handleSave = useCallback(() => {
@@ -377,20 +389,18 @@ const SequenceLibrary = ({
     const conflictingSequence = builtinName ? null
       : savedSequences.find((entry) => entry.name === sequenceName && entry.name !== attachedName) ?? null;
 
-    if (
-      conflictingSequence &&
-      typeof window !== "undefined" &&
-      !window.confirm("A user sequence with this name exists. Overwrite it?")
-    ) {
-      return;
-    }
-
-    // A rename keeps the sequence's place in a custom order.
-    const saved = saveLibraryRecord(savedSequences, record, { attachedName, nameOptions: SEQUENCE_LIBRARY });
-    commitSequences(saved.library);
-    setError("");
-    onSequenceSaved?.(saved.record.name);
-    return saved.record;
+    const commit = () => {
+      // A rename keeps the sequence's place in a custom order.
+      const saved = saveLibraryRecord(savedSequences, record, { attachedName, nameOptions: SEQUENCE_LIBRARY });
+      commitSequences(saved.library);
+      setError("");
+      onSequenceSaved?.(saved.record.name);
+      return saved.record;
+    };
+    // The record, or a promise of it (undefined if not saved) when asking.
+    if (!conflictingSequence) return commit();
+    return askConfirm("A user sequence with this name exists. Overwrite it?", { confirmLabel: "Overwrite" })
+      .then((ok) => (ok ? commit() : undefined));
   }, [
     pendingEdit,
     activeSavedSequence,
@@ -434,8 +444,9 @@ const SequenceLibrary = ({
     exportSequence(buildWorkspaceRecord(sequenceName));
   };
   const handleSaveAndExport = () => {
-    const record = handleSave();
-    if (record) exportSequence(record);
+    void Promise.resolve(handleSave()).then((record) => {
+      if (record) exportSequence(record);
+    });
   };
 
   const actions = useLibrarySave({
@@ -483,21 +494,16 @@ const SequenceLibrary = ({
     }
   };
 
-  const handleBuiltInSelect = async (e) => {
+  const handleBuiltInSelect = (e) => {
     const nextName = e.currentTarget.value;
     if (!nextName) return;
-    if (
-      hasUnsavedChanges &&
-      !(activeSource === "builtin" && nextName === activeBuiltInName) &&
-      typeof window !== "undefined" &&
-      !window.confirm("Discard current unsaved sequence?")
-    ) {
-      return;
-    }
-    setError("");
-    const targetSequence = await loadBuiltInSequence(nextName);
-    if (!targetSequence) return;
-    void openSequence(targetSequence, { source: "builtin" });
+    loadAfterDiscard(e.currentTarget, builtInMenuValue,
+      hasUnsavedChanges && !(activeSource === "builtin" && nextName === activeBuiltInName),
+      async () => {
+        const targetSequence = await loadBuiltInSequence(nextName);
+        if (!targetSequence) return;
+        void openSequence(targetSequence, { source: "builtin" });
+      });
   };
 
   const handleReloadBuiltIn = async () => {

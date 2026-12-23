@@ -6,6 +6,7 @@ import { catalogDownloadMB, needsSizeLookup, HOSTED_SOUNDFONTS, hostedSoundfontU
 import { clearPreparedSoundfonts, loadFluidSynthSoundFont, peekFluidSynthEngine } from "../../shared/audio/fluidsynth/index.js";
 import { createSoundfontSource, remoteSoundfontSize } from "../../shared/audio/fluidsynth/soundfont-source.js";
 import { markSoundfontDownload, readWorkingSoundfont, saveSoundfontFile, soundfontStorageKey, storeSoundfontCopy } from "../../shared/audio/fluidsynth/soundfont-storage.js";
+import { askConfirm } from "../../shared/ui/page-dialog.jsx";
 
 // Binary sizes, labelled MB/GB: used in MB ("1,830 MB"), the limit in GB
 // from 1 GB up ("3 GB", "1.5 GB").
@@ -203,7 +204,8 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
     setUnloadingBanks(bankNames);
   }
   async function removeAll() {
-    if (!window.confirm(`Remove ${removableNames.length === 1 ? removableNames[0] : `all ${removableNames.length} SoundFonts`} from this browser?`)) return;
+    if (!(await askConfirm(`Remove ${removableNames.length === 1 ? removableNames[0] : `all ${removableNames.length} SoundFonts`} from this browser?`,
+      { confirmLabel: "Remove" }))) return;
     beginManual();
     setBusy(true);
     const failed = [];

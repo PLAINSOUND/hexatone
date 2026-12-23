@@ -2832,6 +2832,48 @@ describe("Keys MIDI input integration", () => {
     }
   });
 
+  it("cancels a degree preview on a sustained note, back to the keyboard's committed pitch", () => {
+    vi.useFakeTimers();
+    try {
+      const synth = {
+        makeHex: vi.fn((coords, cents) => ({
+          coords,
+          cents,
+          noteOn: vi.fn(),
+          noteOff: vi.fn(),
+          retune(newCents) {
+            this.cents = newCents;
+          },
+        })),
+      };
+      const keys = createKeys({}, {}, synth);
+      const coords = new Point(1, 0);
+      const [, degree] = keys.hexCoordsToCents(coords);
+      expect(degree).toBeGreaterThan(0);
+      const hex = keys.hexOn(coords);
+      keys.state.sustainedNotes.push([hex, 0]);
+      keys.state.sustainedCoords.add(`${coords.x},${coords.y}`);
+      const committedPitch = hex.cents;
+      const retune = vi.spyOn(hex, "retune");
+
+      // Nothing to cancel: no retune.
+      keys.cancelDegreePreview(degree);
+      vi.advanceTimersByTime(800);
+      expect(retune).not.toHaveBeenCalled();
+
+      keys.updateScaleDegree(degree, keys.tuning.scale[degree] + 20);
+      vi.advanceTimersByTime(800);
+      expect(hex.cents).toBeCloseTo(committedPitch + 20, 3);
+
+      keys.cancelDegreePreview(degree);
+      vi.advanceTimersByTime(800);
+      expect(hex.cents).toBeCloseTo(committedPitch, 3);
+      expect(keys._liveCentsForHex(hex)[0]).toBeCloseTo(committedPitch, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stores cumulative rational modulation identity in new note contexts when available", () => {
     const keys = createKeys();
     const exactInterval = parseExactInterval("15/8");

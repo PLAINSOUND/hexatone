@@ -19,6 +19,7 @@ import { orderLibrary, saveLibraryRecord } from "../shared/persistence/library-o
 import LibraryOrderControls, { useLibraryOrder } from "../shared/ui/library-order-controls.jsx";
 import { settingsToTuningRecord, tuningRecordFile } from "./tuning-record.js";
 import KeepScreenAwake from "../shared/ui/keep-screen-awake.jsx";
+import { askConfirm } from "../shared/ui/page-dialog.jsx";
 import {
   clearUserTunings,
   deleteUserTuning,
@@ -97,10 +98,30 @@ const TuningLibrary = ({
           (!attachedUserTuning || existingUserTuning.name !== attachedUserTuning.name)
         ? "Save and overwrite"
         : "Save";
+  // A user tuning with no saved copy (e.g. after Divide, which names it) has
+  // nothing to be unchanged from: it is unsaved.
   const dirtyBuffer = activeSource
-    ? !!isPresetDirty || tuningName !== activePresetName
+    ? !!isPresetDirty || tuningName !== activePresetName || (activeSource === "user" && !attachedUserTuning)
     : !!(hasWorkspace || tuningName || settings.description);
   const hasUnsavedWorkspace = !!workspaceRecord && dirtyBuffer;
+
+  // Loading over unsaved changes asks first. A menu keeps showing the choice
+  // until it is answered; Cancel puts back the tuning actually loaded.
+  const loadAfterDiscard = (select, previousValue, needsAsking, load) => {
+    if (!needsAsking) {
+      setError("");
+      load();
+      return;
+    }
+    void askConfirm("Discard current unsaved tuning?", { confirmLabel: "Discard" }).then((ok) => {
+      if (!ok) {
+        select.value = previousValue;
+        return;
+      }
+      setError("");
+      load();
+    });
+  };
 
   const handleBuiltInSelect = (e) => {
     const nextName = e.currentTarget.value;
@@ -109,16 +130,9 @@ const TuningLibrary = ({
       presetGroups.flatMap((group) => group.settings).find((entry) => entry.name === nextName) ??
       null;
     if (!target) return;
-    if (
-      hasUnsavedWorkspace &&
-      !(activeSource === "builtin" && activePresetName === nextName) &&
-      typeof window !== "undefined" &&
-      !window.confirm("Discard current unsaved tuning?")
-    ) {
-      return;
-    }
-    setError("");
-    onLoadBuiltinTuning?.(target);
+    loadAfterDiscard(e.currentTarget, builtInValue,
+      hasUnsavedWorkspace && !(activeSource === "builtin" && activePresetName === nextName),
+      () => onLoadBuiltinTuning?.(target));
   };
 
   const handleUserSelect = (e) => {
@@ -126,16 +140,9 @@ const TuningLibrary = ({
     if (!nextName) return;
     const target = userTunings.find((entry) => entry.name === nextName) ?? null;
     if (!target) return;
-    if (
-      hasUnsavedWorkspace &&
-      !(activeSource === "user" && activePresetName === nextName) &&
-      typeof window !== "undefined" &&
-      !window.confirm("Discard current unsaved tuning?")
-    ) {
-      return;
-    }
-    setError("");
-    onLoadUserTuning?.(target);
+    loadAfterDiscard(e.currentTarget, userValue,
+      hasUnsavedWorkspace && !(activeSource === "user" && activePresetName === nextName),
+      () => onLoadUserTuning?.(target));
   };
 
   const handleSave = useCallback(() => {
@@ -156,21 +163,19 @@ const TuningLibrary = ({
     const conflictingTuning = builtinName ? null
       : userTunings.find((entry) => entry.name === tuningName && entry.name !== attachedName) ?? null;
 
-    if (
-      conflictingTuning &&
-      typeof window !== "undefined" &&
-      !window.confirm("A user tuning with this name exists. Overwrite it?")
-    ) {
-      return;
-    }
-
-    // A rename keeps the tuning's place in a custom order.
-    const saved = saveLibraryRecord(userTunings, record, { attachedName, nameOptions: TUNING_LIBRARY });
-    const nextLibrary = saveUserTunings(saved.library);
-    setUserTunings(nextLibrary);
-    setError("");
-    (onSaveUserTuning ?? onLoadUserTuning)?.(saved.record);
-    return saved.record;
+    const commit = () => {
+      // A rename keeps the tuning's place in a custom order.
+      const saved = saveLibraryRecord(userTunings, record, { attachedName, nameOptions: TUNING_LIBRARY });
+      const nextLibrary = saveUserTunings(saved.library);
+      setUserTunings(nextLibrary);
+      setError("");
+      (onSaveUserTuning ?? onLoadUserTuning)?.(saved.record);
+      return saved.record;
+    };
+    // The record, or a promise of it (undefined if not saved) when asking.
+    if (!conflictingTuning) return commit();
+    return askConfirm("A user tuning with this name exists. Overwrite it?", { confirmLabel: "Overwrite" })
+      .then((ok) => (ok ? commit() : undefined));
   }, [
     attachedUserTuning,
     currentModulationLibrary,
@@ -226,8 +231,9 @@ const TuningLibrary = ({
   };
   const handleExport = () => exportTuning(attachedUserTuning ?? workspaceRecord);
   const handleSaveAndExport = () => {
-    const record = handleSave();
-    if (record) exportTuning(record);
+    void Promise.resolve(handleSave()).then((record) => {
+      if (record) exportTuning(record);
+    });
   };
 
   const handleClearConfirmed = () => {

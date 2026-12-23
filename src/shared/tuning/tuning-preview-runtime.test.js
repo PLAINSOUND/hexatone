@@ -3,6 +3,7 @@ import { createScaleWorkspace } from "./workspace.js";
 import {
   clearAllTuningPreviews,
   createTuningPreviewState,
+  getDegreeCentsFromFrequency,
   getDegreeDeviationCents,
   getEffectiveDegreeCents,
   getEffectiveFrequencyAtDegree,
@@ -118,5 +119,52 @@ describe("tuning-preview-runtime", () => {
 
     const cleared = clearAllTuningPreviews(state);
     expect(cleared).toEqual(createTuningPreviewState());
+  });
+});
+
+// The frequency a degree shows, entered back, gives the cents it shows:
+// display and entry read one context, whatever is being previewed.
+describe("frequency entry is the inverse of the displayed frequency", () => {
+  const tunings = {
+    "octave, reference degree 0": { fundamental: 440, reference_degree: 0, scale: ["200.", "700.", "1200."] },
+    "non-zero reference degree": { fundamental: 440, reference_degree: 1, scale: ["200.", "700.", "1200."] },
+    "non-octave equave": { fundamental: 261.6, reference_degree: 2, scale: ["146.3", "292.6", "438.9", "1901.955"] },
+  };
+  const states = {
+    ordinary: () => createTuningPreviewState(),
+    "fundamental preview": () => setFundamentalPreview(createTuningPreviewState(), 31),
+    "fundamental comparing": () => setFundamentalComparing(setFundamentalPreview(createTuningPreviewState(), 31), true),
+    "reference degree preview": () => setDegreePreview(createTuningPreviewState(), 1, 225),
+    "degree 0 preview": () => setDegreePreview(createTuningPreviewState(), 0, 12),
+    "degree 0 comparing": () => setDegreeComparing(setDegreePreview(createTuningPreviewState(), 0, 12), 0, true),
+    "other degree preview": () => setDegreePreview(createTuningPreviewState(), 2, 690),
+    "every preview": () => setDegreePreview(setDegreePreview(setDegreePreview(
+      setFundamentalPreview(createTuningPreviewState(), -17), 0, 12), 1, 225), 2, 690),
+  };
+  for (const [tuningName, settings] of Object.entries(tunings)) {
+    const source = createScaleWorkspace(settings);
+    const degrees = settings.scale.length;
+    for (const [stateName, make] of Object.entries(states)) {
+      for (const modulationTranspositionCents of [0, 386.31]) {
+        it(`${tuningName}, ${stateName}, modulation ${modulationTranspositionCents}`, () => {
+          const state = make();
+          for (let degree = 0; degree <= degrees; degree++) {
+            const frequency = getEffectiveFrequencyAtDegree(source, state, degree, { modulationTranspositionCents });
+            const cents = getDegreeCentsFromFrequency(source, state, degree, frequency, { modulationTranspositionCents });
+            // Each degree's own cents: its preview unless comparing; for the
+            // equave, its committed size.
+            expect(cents).toBeCloseTo(getEffectiveDegreeCents(source, state, degree), 9);
+          }
+        });
+      }
+    }
+  }
+
+  it("matches the review's case: a 25 cent reference preview no longer adds 25 cents", () => {
+    const source = createScaleWorkspace({ fundamental: 440, reference_degree: 1, scale: ["200.", "700.", "1200."] });
+    const state = setDegreePreview(createTuningPreviewState(), 1, 225);
+    const frequency = getEffectiveFrequencyAtDegree(source, state, 2);
+    expect(frequency).toBeCloseTo(587.3295358, 6);
+    expect(getDegreeCentsFromFrequency(source, state, 2, frequency)).toBeCloseTo(700, 9);
   });
 });

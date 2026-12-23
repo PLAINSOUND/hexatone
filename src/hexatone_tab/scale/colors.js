@@ -16,6 +16,7 @@ import {
   PRIME_COLOR_ORDER,
 } from "./monzo-color.js";
 import { deriveKeyColorFlags, resolveKeyColorsMode } from "../../shared/tuning/key-colors-mode.js";
+import { askText } from "../../shared/ui/page-dialog.jsx";
 
 const PRIME_FAMILY_PALETTES_STORAGE_KEY = "hexatone_prime_family_palettes";
 
@@ -325,9 +326,9 @@ const Colors = (props) => {
     setColorMode(nextMode);
   };
 
-  const handleSavePrimePalette = () => {
+  const handleSavePrimePalette = async () => {
     const existingName = selectedPaletteEntry?.name ?? "";
-    const nextName = window.prompt("Save JI colour palette as:", existingName || "My Palette");
+    const nextName = await askText("Save JI colour palette as:", existingName || "My Palette", { confirmLabel: "Save" });
     if (!nextName) return;
     const trimmedName = nextName.trim();
     if (!trimmedName) return;

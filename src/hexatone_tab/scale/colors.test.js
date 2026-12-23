@@ -10,6 +10,7 @@
 
 import { render, screen, fireEvent, waitFor } from "@testing-library/preact";
 import { useState } from "preact/hooks";
+import { answerPageDialog, mountPageDialogHost } from "../../shared/test-utils/page-dialog.js";
 import Colors from "./colors.js";
 import useSettingsChange from "../../shared/workspace/use-settings-change.js";
 import { normalizeColors } from "../../shared/persistence/normalize-settings.js";
@@ -221,11 +222,8 @@ describe("Colors — interactions", () => {
     expect(onAtomicChange.mock.calls[0][0].note_colors[0]).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
-  it("saves the current prime palette as a user palette", () => {
-    vi.stubGlobal(
-      "prompt",
-      vi.fn(() => "Warm Palette"),
-    );
+  it("saves the current prime palette as a user palette", async () => {
+    mountPageDialogHost();
     render(
       <Colors
         settings={{ ...baseSettings, auto_colors: true }}
@@ -236,6 +234,7 @@ describe("Colors — interactions", () => {
     );
     openPalette();
     fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    expect(await answerPageDialog("Save", { text: "Warm Palette" })).toBe("Save JI colour palette as:");
     expect(JSON.parse(localStorage.getItem("hexatone_prime_family_palettes"))).toEqual([
       expect.objectContaining({ name: "Warm Palette" }),
     ]);

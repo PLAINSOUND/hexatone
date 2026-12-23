@@ -4,7 +4,7 @@
 
 import { Component } from "preact";
 
-import { useState, useRef, useCallback, useEffect, useMemo } from "preact/hooks";
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from "preact/hooks";
 import { parseExactInterval } from "../../../shared/tuning/interval.js";
 import { spelledHejiLabel } from "../../../shared/notation/key-label.js";
 import { createReferenceFrame } from "../../../shared/notation/reference-frame.js";
@@ -16,6 +16,8 @@ import {
   formatPrimeLimits,
 } from "./rationalise.js";
 import { parseOptionalPositiveInt } from "../../../shared/tuning/search-prefs.js";
+import { useTuningDrag } from "../use-tuning-drag.js";
+import TuneCellActions from "../tune-cell-actions.js";
 import {
   clearDegreePreview,
   getCommittedDegreeCents,
@@ -91,11 +93,10 @@ const TuneCell = ({
 }) => {
   const [previewInterval, setPreviewInterval] = useState(null);
   const [rationaliseCandidates, setRationaliseCandidates] = useState(null);
-  const dragStart = useRef(null);
+  // The cents a drag has reached; each move adds to it.
+  const dragCents = useRef(null);
+  const dragOrigin = useRef(null);
   const tuneCellRef = useRef(null);
-  // Capture the Keys instance when drag starts — keysRef.current may change
-  // during reconciliation, so we need the specific instance we set drag on
-  const dragKeysInstance = useRef(null);
   // Keep the latest onPreviewChange in a ref so effects don't re-fire when
   // the parent re-renders and creates a new function reference.
   const onPreviewChangeRef = useRef(onPreviewChange);
@@ -119,8 +120,10 @@ const TuneCell = ({
   useEffect(() => {
     if (resetVersion === undefined || resetVersion === 0) return;
     onPreviewChangeRef.current?.((prevState) => clearDegreePreview(prevState, degree));
+    keysRef?.current?.cancelDegreePreview?.(degree);
     setPreviewInterval(null);
     setRationaliseCandidates(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new reset version clears
   }, [resetVersion, degree]);
 
   useEffect(() => {
@@ -143,17 +146,31 @@ const TuneCell = ({
     };
   }, [rationaliseCandidates]);
 
-  // Clean up drag state and any in-flight glide on unmount.
+  // On portrait phones the table scrolls sideways, which also clips it
+  // vertically: make room below the table for a list that opens past it.
+  const dropdownRef = useRef(null);
+  useLayoutEffect(() => {
+    const dropdown = dropdownRef.current;
+    const scroller = dropdown?.closest(".scale-table-scroll");
+    if (!scroller || getComputedStyle(scroller).overflowX === "visible") return;
+    const below = dropdown.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+    if (below <= 0) return;
+    scroller.style.paddingBottom = `${Math.ceil(below) + 4}px`;
+    return () => scroller.style.removeProperty("padding-bottom");
+  }, [rationaliseCandidates]);
+
+  // An editor that goes away (Scale Settings collapsed, its row removed)
+  // cancels its unsaved preview in the table and on the keyboard, so held
+  // and new notes do not keep a tuning the table no longer shows.
+  // useTuningDrag ends a drag in progress, on the Keys instance it began with.
   useEffect(() => {
     return () => {
       onPreviewChangeRef.current?.((prevState) => clearDegreePreview(prevState, degree));
-      // Use the captured instance from when drag started, not keysRef.current
-      // which may now point to a new Keys instance after reconstruction
-      if (dragKeysInstance.current && dragKeysInstance.current.setTuneDragging) {
-        dragKeysInstance.current.setTuneDragging(false);
-      }
+      // The keyboard current at unmount, which may be a rebuilt one.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      keysRef?.current?.cancelDegreePreview?.(degree);
     };
-  }, [degree]);
+  }, [degree, keysRef]);
 
   const currentCents = tunedCents !== null ? tunedCents : originalCents;
   const isDirty = tunedCents !== null && Math.abs(tunedCents - originalCents) > 0.001;
@@ -199,34 +216,38 @@ const TuneCell = ({
     [degree, workspace, settings, frequencyAtDegree, searchPrefs],
   );
 
-  const onPointerDown = useCallback(
-    (e) => {
-      // Set flag BEFORE setPointerCapture — capture triggers a spurious Escape keyup
-      // which would drop sustain; the flag guards against that in keys.js.
-      // Also capture the Keys instance for cleanup in case we're unmounted mid-drag.
-      if (keysRef && keysRef.current && keysRef.current.setTuneDragging) {
-        keysRef.current.setTuneDragging(true);
-        dragKeysInstance.current = keysRef.current;
-      }
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      dragStart.current = { lastX: e.clientX, accCents: currentCents };
-      openRationaliseCandidates(currentCents);
+  const tuningDrag = useTuningDrag({
+    keysRef,
+    onStart: () => {
+      dragCents.current = currentCents;
+      // What a cancelled drag goes back to.
+      dragOrigin.current = { tunedCents, comparing, previewInterval };
     },
-    [currentCents, keysRef, openRationaliseCandidates],
-  );
-
-  const onPointerMove = useCallback(
-    (e) => {
-      if (!dragStart.current) return;
-      const dx = e.clientX - dragStart.current.lastX;
-      if (dx === 0) return;
+    onCancel: () => {
+      const origin = dragOrigin.current;
+      if (!origin) return;
+      onPreviewChangeRef.current?.((prevState) =>
+        origin.tunedCents === null
+          ? clearDegreePreview(prevState, degree)
+          : setDegreeComparing(setDegreePreview(prevState, degree, origin.tunedCents), degree, origin.comparing),
+      );
+      setPreviewInterval(origin.previewInterval);
+      glideTo(origin.tunedCents === null || origin.comparing ? originalCents : origin.tunedCents);
+    },
+    onEnd: () => {
+      dragOrigin.current = null;
+    },
+    // A tap, not a drag, opens the ratio suggestions, or closes them.
+    onTap: () => {
+      if (rationaliseCandidates) setRationaliseCandidates(null);
+      else openRationaliseCandidates(currentCents);
+    },
+    onMove: (dx) => {
       // Velocity-sensitive: slow drags (|dx| small) → fine; fast drags → coarser.
-      // sensitivity = base * speed^1.5 — superlinear so fast moves cover more ground
       const speed = Math.abs(dx);
       const sensitivity = 0.05 * Math.pow(speed, 1.125); // ~0.05¢ at 1px/event, ~1¢ at 7px/event
-      const newCents = dragStart.current.accCents + Math.sign(dx) * sensitivity;
-      dragStart.current.lastX = e.clientX;
-      dragStart.current.accCents = newCents;
+      const newCents = dragCents.current + Math.sign(dx) * sensitivity;
+      dragCents.current = newCents;
       onPreviewChangeRef.current?.((prevState) =>
         setDegreeComparing(setDegreePreview(prevState, degree, newCents), degree, false),
       );
@@ -236,19 +257,7 @@ const TuneCell = ({
       // Use glideTo so fast swipes interpolate smoothly rather than jumping.
       glideTo(newCents);
     },
-    [degree, glideTo],
-  );
-
-  const onPointerUp = useCallback(() => {
-    dragStart.current = null;
-    if (keysRef && keysRef.current && keysRef.current.setTuneDragging) {
-      keysRef.current.setTuneDragging(false);
-      // If the sustain key (Shift+Space) is still held, re-engage sustain now the drag is done
-      if (keysRef.current.state && keysRef.current.state.sustainKeyHeld) {
-        keysRef.current.sustainOn();
-      }
-    }
-  }, [keysRef]);
+  });
 
   const onCompare = useCallback(() => {
     const next = !comparing;
@@ -311,57 +320,23 @@ const TuneCell = ({
     glideTo(originalCents);
   }, [degree, glideTo, originalCents]);
 
-  const onPrimaryAction = useCallback(() => {
-    if (comparing) {
-      onRevert();
-      return;
-    }
-    onSave();
-  }, [comparing, onRevert, onSave]);
 
   const delta = isDirty ? tunedCents - originalCents : 0;
   const deltaStr = delta >= 0 ? `+${delta.toFixed(1)}c` : `${delta.toFixed(1)}c`;
 
   return (
     <div class="tune-cell" ref={tuneCellRef}>
-      {isDirty && (
-        <span class={`tune-delta${comparing ? " tune-comparing" : ""}`}>
-          {comparing ? "orig" : deltaStr}
-        </span>
-      )}
-      {isDirty && (
-        <button
-          type="button"
-          class={`tune-btn${comparing ? " tune-btn--active" : ""}`}
-          onClick={onCompare}
-          title="A/B compare with original"
-        >
-          <span class="refresh-glyph tune-btn-compare" aria-hidden="true">
-            ⟳
-          </span>
-        </button>
-      )}
-      {isDirty && (
-        <button
-          type="button"
-          class="tune-btn tune-btn--save"
-          onClick={onPrimaryAction}
-          title={comparing ? "Revert to original" : "Save tuning"}
-        >
-          {comparing ? "x" : "✓"}
-        </button>
-      )}
+      <TuneCellActions isDirty={isDirty} comparing={comparing} deltaText={deltaStr}
+        onCompare={onCompare} onSave={onSave} onRevert={onRevert} saveTitle="Save tuning" />
       <span
         class="tune-handle tune-handle--padded"
         title="Drag left/right to tune — slow for fine, fast for coarse"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        {...tuningDrag}
       >
         ⟺
       </span>
       {rationaliseCandidates && (
-        <div class="rationalise-dropdown">
+        <div class="rationalise-dropdown" ref={dropdownRef}>
           {rationaliseCandidates.map((candidate) => {
             const hejiLabel = candidateHejiLabel(
               candidate,
@@ -408,7 +383,6 @@ const TuneCell = ({
                   );
                   setPreviewInterval(parsed);
                   setRationaliseCandidates(null);
-                  dragStart.current = null;
                   glideTo(candidate.cents);
                 }}
                 aria-label={`rational candidate ${candidate.ratioText}`}

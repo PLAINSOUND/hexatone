@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/preact";
 import { useState } from "preact/hooks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { answerPageDialog, mountPageDialogHost, pageDialogShowing } from "../shared/test-utils/page-dialog.js";
 vi.mock("./preset-tunings/index.js", () => ({
   findPresetTuningByName: vi.fn((name) =>
     name === "Built A" || name === "Built B" ? { name, scale: ["100.", "1200."] } : null,
@@ -90,6 +91,16 @@ describe("TuningLibrary", () => {
     },
   );
 
+  it("shows a generated user tuning with no saved copy as Edited", () => {
+    // Divide names the tuning and selects it as a user tuning before any save.
+    const notify = vi.fn();
+    const settings = { name: "43ed2", scale: ["100.", "1200."] };
+    render(<TuningLibrary presetGroups={presetGroups} settings={settings}
+      currentModulationLibrary={[]} activeSource="user" activePresetName="43ed2"
+      isPresetDirty={false} onSaveActionStateChange={notify} />);
+    expect(notify).toHaveBeenLastCalledWith(expect.objectContaining({ visible: true, status: "Edited" }));
+  });
+
   it.each([["exquis", 17, 12], ["lumatone", 41, 2]])(
     "overwrites an existing %s preset anchor on Save without reloading the instrument",
     (id, note, channel) => {
@@ -120,7 +131,7 @@ describe("TuningLibrary", () => {
     localStorage.removeItem(USER_TUNINGS_STORAGE_KEY);
     localStorage.removeItem("hexatone_library_order");
     vi.restoreAllMocks();
-    window.confirm = vi.fn(() => true);
+    mountPageDialogHost();
   });
 
   it("orders numbered user tuning names naturally", () => {
@@ -179,11 +190,39 @@ describe("TuningLibrary", () => {
       target: { value: "Built B" },
     });
 
-    expect(window.confirm).not.toHaveBeenCalled();
+    expect(pageDialogShowing()).toBe(false);
     expect(onLoadSpy).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Built B" }),
       expect.objectContaining({ source: "builtin" }),
     );
+  });
+
+  it("asks in the page before loading a user tuning over unsaved changes", async () => {
+    saveUserTunings([{ name: "Saved", scale: ["200.", "1200."] }]);
+    const onLoadSpy = vi.fn();
+    render(
+      <TuningLibraryHarness
+        initialSettings={{ name: "Built A", scale: ["150.", "1200."] }}
+        initialDirty
+        initialSource="builtin"
+        initialPresetName="Built A"
+        onLoadSpy={onLoadSpy}
+      />,
+    );
+    const menu = screen.getByRole("combobox", { name: "User tunings" });
+    const before = menu.value;
+    const choose = () => fireEvent.change(menu, { currentTarget: { value: "Saved" }, target: { value: "Saved" } });
+
+    // Cancel: nothing loads, and the menu goes back to what is loaded.
+    choose();
+    expect(await answerPageDialog("Cancel")).toBe("Discard current unsaved tuning?");
+    expect(onLoadSpy).not.toHaveBeenCalled();
+    expect(menu.value).toBe(before);
+
+    choose();
+    await answerPageDialog("Discard");
+    expect(onLoadSpy).toHaveBeenCalledWith(expect.objectContaining({ name: "Saved" }),
+      expect.objectContaining({ source: "user" }));
   });
 
   it("saves the current workspace as a user tuning and activates it", () => {
@@ -219,7 +258,6 @@ describe("TuningLibrary", () => {
   });
 
   it("numbers a built-in's name when saving an edited built-in, without asking to overwrite", () => {
-    const confirm = vi.spyOn(window, "confirm");
     const onLoadSpy = vi.fn();
     render(
       <TuningLibraryHarness
@@ -231,12 +269,11 @@ describe("TuningLibrary", () => {
       />,
     );
     fireEvent.click(screen.getByText("Save"));
-    expect(confirm).not.toHaveBeenCalled();
+    expect(pageDialogShowing()).toBe(false);
     expect(loadUserTunings().map((entry) => entry.name)).toEqual(["Built A 2"]);
     expect(onLoadSpy).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Built A 2" }),
       expect.objectContaining({ source: "user" }));
     expect(screen.getByRole("combobox", { name: "User tunings" }).value).toBe("Built A 2");
-    confirm.mockRestore();
   });
 
   it("keeps a user tuning's own name when it is also a built-in's", () => {
@@ -433,7 +470,7 @@ describe("TuningLibrary", () => {
       target: { value: "Built B" },
     });
 
-    expect(window.confirm).not.toHaveBeenCalled();
+    expect(pageDialogShowing()).toBe(false);
     expect(onLoadSpy).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Built B" }),
       expect.objectContaining({ source: "builtin" }),

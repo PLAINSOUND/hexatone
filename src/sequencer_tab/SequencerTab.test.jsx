@@ -6194,7 +6194,6 @@ describe("Sequencer", () => {
   });
 
   it("renders imported bar signatures correctly after selecting a stored sequence from a fresh state", async () => {
-    window.confirm = vi.fn(() => true);
     localStorage.clear();
     localStorage.setItem(
       "hexatone_user_sequences",
