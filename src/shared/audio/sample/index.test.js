@@ -86,6 +86,8 @@ describe("sample_synth modwheel", () => {
   const originalNavigator = globalThis.navigator;
 
   beforeEach(() => {
+    // These tests check the node graph engine; sample-worklet.test.js checks the worklet.
+    vi.stubGlobal("localStorage", { getItem: key => key === "hexatone_sample_engine" ? "nodes" : null });
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({

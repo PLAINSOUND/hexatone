@@ -76,6 +76,13 @@ export class DsfOscillator {
     this.phase = ((-theta / 2) % TWO_PI + TWO_PI) % TWO_PI;
   }
 
+  // Before the first configure(): move the start on by whole and part
+  // cycles, as if the voice had begun that long ago (late-start.js).
+  advanceCycles(cycles) {
+    if (!Number.isFinite(cycles) || cycles <= 0) return;
+    this.phase = (this.phase + TWO_PI * (cycles % 1)) % TWO_PI;
+  }
+
   setPhaseOffset(theta, glide = true) {
     if (!Number.isFinite(theta)) return;
     if (!this.phaseRemaining && theta === this.phaseOffset) return;

@@ -11,6 +11,7 @@ import { installAudioGestureRecovery } from "./gesture-recovery.js";
 import { createRecoveryGate } from "../recovery-gate.js";
 import { recordTouchAudio, startEngineTiming } from "../runtime-diagnostics.js";
 import { smoothOutputToggle } from "../output-toggle.js";
+import { createSampleWorklet, sampleEngineUsesWorklet } from "./worklet-output.js";
 
 import { instruments } from "./instruments.js";
 import { scalaToCents } from "../../tuning/parse-scale.js";
@@ -328,6 +329,54 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
         })()
         : null;
     const sampleLayout = sampleLayoutFor(instrument);
+    // Internal Sounds play in an AudioWorklet (sample-processor.js), which
+    // starts late notes in phase; the node graph remains as a developer
+    // setting while the worklet is checked against it.
+    const useWorklet = sampleEngineUsesWorklet();
+    let worklet = null;
+    let workletStats = null;
+    let nextVoiceId = 0;
+    const voicesById = new Map();
+    const workletEngine = {
+      register(hex) {
+        const id = ++nextVoiceId;
+        voicesById.set(id, hex);
+        return id;
+      },
+    };
+    const onWorkletEnded = (ids) => {
+      for (const id of ids) {
+        const hex = voicesById.get(id);
+        voicesById.delete(id);
+        if (hex?.voiceId === id) hex._onSourceEnded?.();
+      }
+    };
+    const disposeWorklet = () => {
+      worklet?.dispose();
+      worklet = null;
+      // The old node reports no more ends: its voices are over.
+      const hexes = new Set(voicesById.values());
+      voicesById.clear();
+      for (const hex of hexes) hex._onSourceEnded?.();
+    };
+    // A worklet node renders until disconnected, so an engine that is shut
+    // down or replaced frees its node once its last voice has ended. Used
+    // again, it builds a new one in prepare().
+    let disposeTimer = null;
+    const cancelDisposal = () => {
+      clearTimeout(disposeTimer);
+      disposeTimer = null;
+    };
+    const disposeWhenSilent = () => {
+      if (!useWorklet || disposeTimer) return;
+      const check = () => {
+        if (knownHexes.size > 0) { disposeTimer = setTimeout(check, 250); return; }
+        disposeTimer = null;
+        disposeWorklet();
+      };
+      // Let a PANIC fade finish first.
+      disposeTimer = setTimeout(check, 50);
+    };
 
     let decodedBuffers = null;
     let masterGain = null;
@@ -418,6 +467,65 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
         }
         ensureKeepAliveNode();
         timing.mark("context");
+        if (useWorklet) {
+          if (!worklet || worklet.failed || worklet.context !== sharedAudioContext || worklet.destination !== masterGain) {
+            disposeWorklet();
+            const destination = masterGain;
+            const next = await createSampleWorklet(sharedAudioContext, destination, {
+              onEnded: onWorkletEnded,
+              onStats: (stats) => { workletStats = stats; },
+            });
+            next.destination = destination;
+            try { checkEpoch(); }
+            catch (error) { next.dispose(); throw error; }
+            worklet = next;
+          }
+          timing.mark("worklet");
+          const output = worklet;
+          const checkOutput = () => {
+            checkEpoch();
+            if (worklet !== output) throw new Error("Sample worklet replaced during preparation");
+          };
+          // One engine sends an instrument; others in this context wait for it.
+          let sentHere = false;
+          for (;;) {
+            const claim = output.claim(fileName);
+            if (claim.ready) {
+              const held = await claim.ready;
+              checkOutput();
+              if (held) break;
+              continue;
+            }
+            try {
+              const rawBuffers = await fetchRawSampleBuffers(fileName);
+              timing.mark("fetch");
+              checkOutput();
+              const decoded = await Promise.all(
+                rawBuffers.map((buf) => sharedAudioContext.decodeAudioData(buf.slice(0))),
+              );
+              timing.mark("decode");
+              checkOutput();
+              const zones = decoded.map((_, index) => ({
+                loop: !!sampleLoop,
+                loopStart: sampleLayout.loopPoints[index * 2] > 0 ? sampleLayout.loopPoints[index * 2] : 0,
+                loopEnd: sampleLayout.loopPoints[index * 2 + 1] > 0 ? sampleLayout.loopPoints[index * 2 + 1] : 0,
+              }));
+              const sent = await output.send(claim.entry, fileName, decoded, zones, (mobile ? 48 : 128) * MiB);
+              checkOutput();
+              if (!sent) throw new Error("Sample worklet replaced before it held the instrument");
+              sentHere = true;
+              break;
+            } catch (error) {
+              claim.entry.settle(false);
+              throw error;
+            }
+          }
+          output.use(fileName);
+          // The processor holds the data; here only which zones exist matters.
+          decodedBuffers = SAMPLE_NOMINAL_HZ.map(() => true);
+          timing.done({ instrument: fileName, engine: "worklet", decodedCacheHit: !sentHere, contextState: sharedAudioContext.state });
+          return;
+        }
         if (decodedBufferCacheContext !== sharedAudioContext) {
           decodedBufferCache.clear();
           decodedBufferCacheContext = sharedAudioContext;
@@ -454,7 +562,7 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
       // Notes are silent until prepare() has decoded the instrument and built
       // this engine's graph. Another engine can have the shared context
       // running long before that.
-      isPrepared: () => !!decodedBuffers && !!masterGain,
+      isPrepared: () => !!decodedBuffers && !!masterGain && (!useWorklet || (!!worklet && !worklet.failed)),
       getDiagnosticOutput: () => recoveryGate?.node,
       muteForRecovery: (durationMs) => { recoveryMuted = true; return recoveryGate?.mute(durationMs); },
       fadeAfterRecovery: () => {
@@ -464,12 +572,14 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
       getDiagnostics: () => ({
         sampleCache: { raw: rawSampleBufferCache.diagnostics(), decoded: decodedBufferCache.diagnostics() },
         family: "sample", retainedHexes: knownHexes.size,
+        engine: useWorklet ? "worklet" : "nodes", worklet: workletStats,
         audioContext: {
           state: sharedAudioContext?.state, sampleRate: sharedAudioContext?.sampleRate,
           currentTime: sharedAudioContext?.currentTime, baseLatency: sharedAudioContext?.baseLatency
         }
       }),
       hasVoices: () => knownHexes.size > 0,
+      disposeWhenSilent,
       // ── Call once after a user gesture (e.g. preset selection) ───────────────
       // Creates/resumes the AudioContext and decodes all samples so that noteOn
       // is fully synchronous and has no latency.
@@ -488,7 +598,8 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
       },
 
       ensureAwake: async () => {
-        if (!sharedAudioContext || sharedAudioContext.state === "closed" || !decodedBuffers) {
+        if (!sharedAudioContext || sharedAudioContext.state === "closed" || !decodedBuffers ||
+          (useWorklet && (!worklet || worklet.failed))) {
           await prepareSynth();
           return;
         }
@@ -520,6 +631,7 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
           preparePromise = null;
           iosForceRecreateOnPrepare = false;
 
+          disposeWorklet();
           masterGain?.disconnect();
           recoveryGate?.disconnect();
           masterGain = null;
@@ -588,7 +700,8 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
         _degree0toRef_ratio,
         playbackOptions = {},
       ) => {
-        const hex = new ActiveHex(
+        cancelDisposal();
+        const hex = new (useWorklet ? WorkletHex : ActiveHex)(
           coords,
           cents,
           velocity_played,
@@ -614,6 +727,8 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
             lastModWheel = v;
           },
         );
+        hex.instrumentKey = fileName;
+        hex.engine = workletEngine;
         activeHexes.add(hex);
         knownHexes.add(hex);
         let firstPatchAttack = playbackOptions.patchAttack === true;
@@ -628,6 +743,7 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
           hex.sampleBuffer = decodedBuffers;
           hex.audioContext = sharedAudioContext;
           hex.masterGain = masterGain;
+          hex.worklet = worklet;
           hex._attackAttempted = true;
           if (!decodedBuffers || recoveryMuted || !audioAttackAllowed(sharedAudioContext)) return;
           const patchAttack = firstPatchAttack;
@@ -667,7 +783,11 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
         knownHexes.clear();
       },
     };
-    synth.shutdown = ({ panic = false } = {}) => panic ? synth.allSoundOff() : synth.releaseAll();
+    synth.shutdown = ({ panic = false } = {}) => {
+      if (panic) synth.allSoundOff();
+      else synth.releaseAll();
+      disposeWhenSilent();
+    };
     return smoothOutputToggle(synth, {
       keepWarm: true,
       needsFadeIn: () => outputFadePending,
@@ -1067,6 +1187,132 @@ ActiveHex.prototype.allSoundOff = function () {
     } catch {
       // The source may already have reached the end of a scheduled release.
     }
+  }
+  this._onSourceEnded?.();
+};
+
+// ─── Worklet voice ─────────────────────────────────────────────────────────────
+// The same note lifecycle as ActiveHex, with the sound made by
+// sample-processor.js. Each method posts the change at the frame the node
+// graph would have scheduled it; the processor applies it there, and starts a
+// late note where an on-time one would be.
+
+function WorkletHex(...args) {
+  ActiveHex.apply(this, args);
+}
+WorkletHex.prototype = Object.create(ActiveHex.prototype);
+WorkletHex.prototype.constructor = WorkletHex;
+
+// A change before a scheduled onset applies from the onset: the processor has
+// no voice before then, as a source node applied it before starting.
+WorkletHex.prototype.frameFor = function (time) {
+  return Math.max(this.worklet.frameAt(time), this.startFrame ?? 0);
+};
+
+WorkletHex.prototype.frequencyFor = function (cents) {
+  return this.fundamental * Math.pow(2, (cents - this.centsToReference) / 1200);
+};
+
+WorkletHex.prototype.noteOn = function (timestamp, patchAttack) {
+  const worklet = this.worklet;
+  if (!this.sampleBuffer || !this.audioContext || !worklet || worklet.failed) return;
+  const freq = this.frequencyFor(this.cents);
+  const sourceSelectionFreq = this.frequencyFor(this.playbackSourceCents);
+  const vol = this.velocity_response
+    ? this.velocity_floor + (1 - this.velocity_floor) * (this.velocity_played / 127) ** this.velocity_exp
+    : 1.0 - this.velocity_floor;
+  this.base_vol = vol;
+  const sampleNumber = sourceSelectionFreq > 622 ? 3 : sourceSelectionFreq > 311 ? 2 : sourceSelectionFreq > 155 ? 1 : 0;
+  if (!this.sampleBuffer[sampleNumber]) return;
+  this.sampleFreq = this.sampleFrequencies[sampleNumber];
+  const position = this.initialModWheel / 127;
+  this._filterPosition = position;
+  const start = scheduledOutputTime(this.audioContext, timestamp);
+  const id = this.engine.register(this);
+  this.voiceId = id;
+  this.startFrame = worklet.frameAt(start);
+  worklet.post({
+    command: "start", id, key: this.instrumentKey, zone: sampleNumber,
+    rate: freq / this.sampleFreq,
+    gain: this.sampleGain * vol,
+    attackMs: Number.isFinite(this.sampleAttack) && this.sampleAttack > 0 ? this.sampleAttack * 1000 : 0,
+    cutoff: this.filterCoeffs ? filterCutoffForVoice(this.filterCoeffs, position, freq, this.audioContext) : null,
+    riseMs: patchAttack ? 1 : 0,
+    frame: this.startFrame,
+  });
+  this.patchRiseTime = patchAttack ? 0.001 : 0;
+  this.attackTime = start;
+  // Marks a started voice for the lifecycle checks in makeHex.
+  this.source = { id };
+  this._sourceEnded = false;
+  recordTouchAudio("samples", this.audioContext, (start - this.audioContext.currentTime) * 1000);
+};
+
+WorkletHex.prototype.retune = function (newCents) {
+  if (this.release || !Number.isFinite(newCents)) return;
+  const delta = Math.abs(newCents - this.cents);
+  this.cents = newCents;
+  if (!this.source || !this.worklet) return;
+  const freq = this.frequencyFor(newCents);
+  const frame = this.frameFor(outputAudioTime(this.audioContext));
+  // Octave shifts step; smaller moves glide (~5 ms anti-zipper), as ActiveHex.
+  this.worklet.post({ command: "rate", id: this.voiceId, rate: freq / this.sampleFreq,
+    timeConstant: delta >= 400 ? 0 : 0.005, frame });
+  if (this.filterCoeffs?.tracking > 0) {
+    const hz = filterCutoffForVoice(this.filterCoeffs, this._filterPosition ?? this.initialModWheel / 127, freq, this.audioContext);
+    this.worklet.post({ command: "cutoff", id: this.voiceId, hz, timeConstant: 0.005, frame });
+  }
+};
+
+WorkletHex.prototype.aftertouch = function (value, value14 = null) {
+  if (this.release || !this.source || !this.worklet) return;
+  const pressure = Number.isFinite(value14)
+    ? Math.max(0, Math.min(16256, value14)) / 16256
+    : Math.max(0, Math.min(127, value)) / 127;
+  const gain = this.sampleGain * this.base_vol * (1 + this.aftertouch_amount * pressure);
+  this.worklet.post({ command: "expression", id: this.voiceId, gain, timeConstant: AFTERTOUCH_TIME_CONSTANT,
+    frame: this.frameFor(outputAudioTime(this.audioContext)) });
+};
+
+WorkletHex.prototype.cc74 = function (value, value14 = null) {
+  if (this.release || !this.source || !this.worklet || !this.filterCoeffs) return;
+  const n = Number.isFinite(value14)
+    ? Math.max(0, Math.min(16256, value14)) / 16256
+    : Math.max(0, Math.min(127, value)) / 127;
+  this._filterPosition = n;
+  const hz = filterCutoffForVoice(this.filterCoeffs, n, this.frequencyFor(this.cents), this.audioContext);
+  this.worklet.post({ command: "cutoff", id: this.voiceId, hz, timeConstant: 0.04,
+    frame: this.frameFor(this.audioContext.currentTime) });
+};
+
+WorkletHex.prototype.noteOff = function (_release_velocity, timestamp, fadeMs) {
+  if (this._noteOffCalled) return;
+  this._noteOffCalled = true;
+  this.release = true;
+  if (!this.source || !this.audioContext || !this.worklet) return;
+  const now = scheduledOutputTime(this.audioContext, timestamp);
+  // Released before its onset: it never sounds.
+  if (now < this.attackTime) {
+    this.worklet.post({ command: "cancel", id: this.voiceId });
+    return;
+  }
+  const frame = this.worklet.frameAt(now);
+  if (fadeMs != null) {
+    this.worklet.post({ command: "fade", id: this.voiceId, fadeMs, frame });
+    return;
+  }
+  const releaseSeconds = Number.isFinite(this.sampleRelease) ? Math.max(0, this.sampleRelease) : 4.0;
+  this.worklet.post({ command: "stop", id: this.voiceId, releaseMs: releaseSeconds * 1000, frame });
+};
+
+// PANIC: a 5 ms fade from now, instead of the node graph's hard stop. A start
+// still queued is cancelled, as stopping a source node cancels its start.
+WorkletHex.prototype.allSoundOff = function () {
+  this._noteOffCalled = true;
+  this.release = true;
+  if (this.source && this.worklet) {
+    this.worklet.post({ command: "cancel", id: this.voiceId });
+    this.worklet.post({ command: "fade", id: this.voiceId, fadeMs: 5 });
   }
   this._onSourceEnded?.();
 };
