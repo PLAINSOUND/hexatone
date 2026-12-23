@@ -112,11 +112,18 @@ export function captureUserSound(name, settings, { id, engine, description = "",
   const useReference = referenceSoundfont && (settings.output_fluidsynth === false || !source);
   const identity = useReference ? referenceSoundfont : extractedSoundfontOrigin(source);
   const mix = useReference ? referenceSoundfont : engine;
-  const editedMix = useReference && matchesSoundfontReference(bankMix ?? {}, referenceSoundfont) ? bankMix : null;
+  const bankName = identity?.name ?? source?.name ?? "";
+  const bankPreset = identity?.preset ?? engine?.pendingSoundfont?.preferredPreset ?? (loaded && engine?.selectedPreset
+    ? `${engine.selectedPreset.bank}:${engine.selectedPreset.program}` : settings.fluidsynth_preset);
+  // The recalled sound's mix, with every edit made since (editBankMix), is
+  // the sound's mix while its own bank plays. The engine receives it only
+  // once the sound is installed; reading the engine before then would count
+  // the previous sound's mix as an edit.
+  const editedMix = matchesSoundfontReference(bankMix ?? {}, referenceSoundfont) &&
+    (useReference || matchesSoundfontReference({ name: bankName, preset: bankPreset }, referenceSoundfont)) ? bankMix : null;
   const soundfont = {
-    name: identity?.name ?? source?.name ?? "",
-    preset: identity?.preset ?? engine?.pendingSoundfont?.preferredPreset ?? (loaded && engine?.selectedPreset
-      ? `${engine.selectedPreset.bank}:${engine.selectedPreset.program}` : settings.fluidsynth_preset),
+    name: bankName,
+    preset: bankPreset,
     volume: mixer.fluidsynth_internal_volume ?? editedMix?.volume ?? mix?.volume ?? storedNumber("fluidsynth_internal_volume", 100),
     reverb: mixer.fluidsynth_internal_reverb ?? editedMix?.reverb ?? mix?.reverb ?? readFluidSynthReverb(),
     smoothing: editedMix?.smoothing ?? mix?.smoothing ?? readFluidSynthSmoothing(),

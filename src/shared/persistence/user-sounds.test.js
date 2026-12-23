@@ -191,6 +191,23 @@ it("keeps the selected disabled bank's mix and explicit edits over another warm 
     .toEqual({ ...referenceSoundfont, smoothing, reverb: 0 });
 });
 
+it("reads the recalled mix while the sound's own bank plays, not the engine's previous mix", () => {
+  const referenceSoundfont = { name: "PlainsoundSrutibox.sf2", preset: "0:1", volume: 100, reverb: 20,
+    smoothing: { pressureMs: 80, minimumMs: 20, expressionMs: 0 } };
+  // The bank is loaded, but the engine still has the previous sound's smoothing.
+  const engine = { soundfontSource: { name: "PlainsoundSrutibox.sf2" }, selectedPreset: { bank: 0, program: 1 },
+    volume: 100, reverb: 20, smoothing: { pressureMs: 0, minimumMs: 0, expressionMs: 0 } };
+  const capture = extra => captureUserSound("Reed", { output_fluidsynth: true }, { engine, referenceSoundfont, ...extra }).soundfont;
+  expect(capture({ bankMix: { ...referenceSoundfont } }).smoothing).toEqual(referenceSoundfont.smoothing);
+  // An edit made since the recall counts.
+  const edited = { pressureMs: 40, minimumMs: 20, expressionMs: 0 };
+  expect(capture({ bankMix: { ...referenceSoundfont, smoothing: edited } }).smoothing).toEqual(edited);
+  // Another bank playing is the engine's mix.
+  const other = { ...engine, soundfontSource: { name: "Organ.sf2" } };
+  expect(captureUserSound("Reed", { output_fluidsynth: true }, { engine: other, referenceSoundfont,
+    bankMix: { ...referenceSoundfont } }).soundfont.smoothing).toEqual(engine.smoothing);
+});
+
 it("converts v2 expression profiles and uses the same v3 units at both levels", () => {
   const [sound] = parseUserSounds(JSON.stringify({ format: "hexatone-user-sound", version: 2, name: "Legacy",
     settings: { dsf_expressionMode: "pressure", dsf_pressureToVolumePercent: 150,
