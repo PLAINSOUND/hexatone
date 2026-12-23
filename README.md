@@ -16,7 +16,7 @@ Design by [Siemen Terpstra](http://siementerpstra.com/) based on [Erv Wilson's m
 
 Initial development by James Fenn with additions and modifications from [Brandon Lewis](http://brandlew.com/), [Bo Constantinsen](http://whatmusicreallyis.com/), [Chengu Wang](https://sites.google.com/site/wangchengu/), [Ashton Snelgrove](https://ashton.snelgrove.science). Sampling credits to Scott Thompson, Tim Kahn, Carlos Vaquero, Dr. Ozan Yarman, Lars Palo, and Soni Musicae. Thanks to the open-source communities behind [SuperCollider](https://supercollider.github.io/), [SuperSonic](https://github.com/samaaron/supersonic), and [FluidSynth](https://www.fluidsynth.org/) for the audio engines used in Hexatone.
 
-Current version 3.3.5 (17 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
+Current version 3.4.0 (23 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
 
 The text font with embedded HEJI accidentals (Plainsound Sans) is designed by Thomas Nicholson. Unicode data for copying/pasting may be found at [w3c-cg.github.io/smufl/latest/tables](https://w3c-cg.github.io/smufl/latest/tables/extended-helmholtz-ellis-accidentals-just-intonation.html).
 
@@ -27,7 +27,7 @@ cc 2026 [PLAINSOUND MUSIC EDITION](https://www.plainsound.org)
 
 ## Current State
 
-Hexatone **3.3.4** is the stable release dated 11 December 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
+Hexatone **3.4.0** is the stable release dated 23 December 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
 
 The seven sidebar tabs, in order, are **HEXATONE** (tuning and layout), **SEQUENCER** (capture, edit, and play sequences), **SOUNDS** (instruments and sound presets), **MIDI** (controllers and external routing), **BIND** (keyboard and MIDI assignments), **CALC** (HEJI pitch calculations), and **MANUAL**. SOUNDS and MIDI also show the transport when a sequence is loaded.
 
@@ -101,27 +101,62 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 
 ## Version history
 
-### 3.3.5 _(17 December 2026, dev)_
+### 3.4.0 _(23 December 2026)_
 
-- Workspace files: `Export Workspace` and `Import Workspace`, in `Export & Reload Options` (formerly Restore on Reload), save and open all four user libraries (tunings, sequences, sounds, keybinding sets) with the item open in each. Export can first save unsaved work in each tab. Import shows a preview and lets you add to, replace or skip each library, keeps keybindings pointing at renamed tunings and sounds, and can open the file's selected items. Each tab's `Open File(s)` also reads its own library from a workspace file.
-- The four libraries now import and export the same way. Import adds and never overwrites (a taken or built-in name becomes `Name 2`), skips unreadable files and names them in a report. `Export` asks `Save first?` when there are unsaved changes, and `Export All` writes a whole library.
-- Each user library can be sorted A–Z or kept in a custom order (↑ ↓ beside the menu); Next/Previous keybindings and exports follow the menu order.
-- Scale Degree Filters, above the scale table, edit the tuning's filters and choose one active filter for all controllers. The Lumatone and Continuum panels choose from the same filters and decide whether to apply them; `All Keys Dark`, `Include Degree 0` and the raster options stay per controller. `Auto-Generate from Snapshots` and `Select with Snapshot` are global. Earlier settings carry over.
-- The HEJI Anchor appears in Scale Settings only while Key Labels are set to HEJI.
-- Scala imports take their name from the first comment line only when it names a .scl or .ascl file; otherwise from the file name.
-- Fixed a built-in sound showing as edited before a SoundFont was loaded.
-- Even row spacing in the library fieldsets and in Copy & Insert.
-- Shared tuning URLs now include the short description, modulation library, Exquis layout steps and controller-specific anchors.
-- Opening a URL with unrelated query parameters now restores saved settings normally. Editing a tuning preserves those parameters.
-- LinnStrument: the Control Port stays visible in Bypass, with the User Firmware Mode status (active or disabled) right below it. The Sequential row follows Input Mode. In Bypass, `Channel Allocation` sits in the MPE section and decides MPE: Channel Per Note (the default, 48-semitone range with a custom 1600-cent interval) turns it on, Single Channel and Channel Per Row turn it off. Its channel and bend fields appear right below. `X Spike Reduction` now also filters the ordinary pitch bend outside User Firmware (off by default).
-- LinnStrument User Firmware: a new note waits up to 15 ms for the pad's first X position, so Follow Scale and Geometry Row glides start on pitch instead of scooping.
-- MIDI In has its own MPE Manager channel (1, 16 or Off), separate from MIDI Out. LinnStrument defaults to Manager Off with channels 1–16.
-- BIND: Listen no longer learns a release, a duplicate assignment runs once, and held bindings end on disconnect, PANIC and focus loss. MIDI notes trigger commands at any velocity.
-- MIDI fader fine adjustment now uses Ctrl instead of Shift, and picks up values changed elsewhere.
-- Generic MIDI Keyboard: `Channel Pressure → Most Recent Note` sends channel pressure only to the newest note (built-in sounds and MIDI outputs), so replaying a note revoices a chord. New notes start at the held pressure; a note exposed by a release fades to it over `Pressure Fade`. It never applies to MPE input.
-- Pitch bend and wheel settings (Pitch Bending Interval, MPE Pitch Bend Range, MPE member and manager channels, Most Recent Note, handoff portamento, Pitch Wheel Range) are remembered per controller and mode. MPE Pitch Bend Range 0 now means no bend on every MPE controller. With MPE input, bends follow MPE Pitch Bend Range unless `Custom Pitch Bending Interval` is ticked; a controller with an interval saved before this change starts with it ticked. Changing wheel routing, range or LinnStrument allocation while playing no longer leaves notes bent, and the hidden legacy wheel modes are retired.
-- MIDI output: real-time MTS no longer drops notes above MIDI 119 by ten octaves, sends one attack when a note is bent before it starts, never re-attacks during a bend, a stolen voice can no longer retune its replacement, and the standard pitch wheel no longer bends MIDI Out MTS notes twice (raw bend and retuning). MPE output plays, announces and panics exactly the zone the MIDI tab shows, including after a Manager Channel change; Manager `None` sends no zone-wide messages instead of using an invalid channel, and a Haken input no longer changes the MPE output's Message Style or ranges. MPE voice stealing and carrier changes no longer release a scheduled attack before it sounds. Live MPE attacks now follow the MIDI timing offset, and a held bend reaches the channel before the attack. With `Most Recent Note`, the pitch wheel now bends MPE output notes (it was ignored when MPE was the only output), and LinnStrument User Firmware slides and MPE pre-bends reach MPE output too. MTS bulk maps: a chord sends one dynamic map instead of one per note, no map is sent after an output is turned off, and a static map carrier retuned by the sequencer PITCH is restored with its next attack. A disconnected or failing MIDI port no longer stops the other outputs from playing, releasing or panicking, and its voices are still freed. Monophonic output at PB Range 0 centres a bend left by its previous setting, and an MTS or MPE output deselected while it loads no longer sends its setup messages. MTS voice stealing and retuning respect scheduled attacks: a stolen carrier is released after its attack and the new note follows, a note stolen before it starts never sounds, and a large retune before the onset changes its tuning instead of restarting it. Rebuilding or adding an output while the wheel is moved no longer bends MTS twice (interval wheel, FluidSynth mirror) or adds a raw bend under Most Recent Note. When MPE steals a voice whose attack is still scheduled, the new note's pitch bend and attack wait for the stolen note's release, and MTS, MPE and Mono finish every release, panic and shutdown step even if one MIDI send fails. The pitch wheel now bends MPE output notes on their own member channels at the Pitch Wheel Range (or interval), like the built-in sounds, instead of a manager-channel bend that some receivers ignore. A new MPE note on a channel whose release is still scheduled waits for that release, MTS tuning for a scheduled note always arrives before its attack, a dynamic bulk map replacing a stolen carrier waits for that carrier's release, and MPE panic sends every message even if one fails. Turning MIDI off no longer leaves MTS or Mono notes hanging when their release was scheduled for later.
-- Faster sound and tuning navigation. Knob sweeps through instruments and SoundFont programs settle on the last choice without overriding a newer menu pick or sound recall, and fader displays redraw once per frame.
+Workspaces, sequence editing and live performance. The detailed development history since 3.3.4 is in the Git log.
+
+**Workspaces and libraries**
+
+- Export and import complete collections of user tunings, sequences, sounds and keybindings, including the open selections and library order.
+- Consistent opening, saving, exporting and ordering across the four user libraries.
+- Better protection of unsaved work and handling of duplicate names.
+
+**HEXATONE**
+
+- More dependable live tuning, comparison and rationalisation in the Scale Table: unsaved changes stay in step between the table, the keyboard and the saved tuning, and rationalisation suggestions appear on a tap.
+- More responsive canvas drawing and lighter feedback of sounding scale degrees, also with very large scales.
+- Shared Scale Degree Filters and improved Scala import.
+- More complete tuning files and shared tuning URLs.
+
+**SEQUENCER**
+
+- Redesigned range editing, copying, reversing, moving, transposing and inserting of snapshots.
+- Improved creation and editing of bars, repeats and tempo transitions.
+- Editable sequence reference frames and HEJI spelling.
+- More consistent manual and timed playback, legato and transport behaviour.
+- Compact sequence files with optional embedded sounds.
+- Central canvas highlighting for Snap to Current Tuning.
+- New Harmonic Series example.
+
+**SOUNDS**
+
+- Updated FluidSynth and SuperSonic engines.
+- New Reed synthesis layer, additional SoundFonts and revised built-in sounds.
+- Improved SoundFont selection, loading, recall and memory management.
+- More reliable audio startup, recovery and rapid playback.
+
+**MIDI and BIND**
+
+- Improved MPE, pitch bend, channel pressure and sustain handling.
+- More accurate scheduled MIDI output and channel allocation.
+- Improved LinnStrument support and revised Novation Launch Control XL3 mappings.
+- More dependable learning, assignment and recall of keyboard and MIDI bindings.
+- A dedicated switch for playing the canvas from the computer keyboard.
+
+**CALC**
+
+- Improved HEJI spelling, interval entry and presentation of calculated values.
+- `Normalise into one octave above the HEJI Anchor` now places the pitch in the octave above the anchor; frequency, MIDI note, ratios and spelling all follow it. Earlier versions normalised the frequency above 1/1 instead.
+
+**Interface and mobile use**
+
+- More consistent controls, keyboard navigation and editing behaviour, with confirmations shown in the page instead of browser dialogs.
+- Improved phone layouts, scrolling, touch adjustment and access to Save controls.
+- Extensive internal restructuring and expanded automated test coverage.
+
+**Compatibility**
+
+- Sequences are saved in format version 7, which needs Hexatone 3.4.0 or later. Earlier sequence files still open. The first save of the sequence library in 3.4.0 keeps a copy of the earlier library in this browser.
 
 ### 3.3.4 _(11 December 2026)_
 

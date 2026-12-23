@@ -6,6 +6,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import SequenceLibrary, {
   loadUserSequences,
   normalizeSequenceRecord,
+  saveUserSequences,
+  USER_SEQUENCES_BACKUP_KEY,
+  USER_SEQUENCES_STORAGE_KEY,
 } from "./sequence-library.jsx";
 import { loadPresetSequenceByName, presetSequenceGroups } from "./preset-sequences/index.js";
 import { answerPageDialog, mountPageDialogHost, pageDialogShowing } from "../../shared/test-utils/page-dialog.js";
@@ -972,5 +975,55 @@ describe("SequenceLibrary", () => {
       expect.objectContaining({ name: builtIn?.name }),
       expect.objectContaining({ source: "user" }),
     );
+  });
+});
+
+describe("upgrading a 3.3.x sequence library", () => {
+  const v6Library = JSON.stringify([
+    { type: "hexatone-sequence", version: 6, name: "Old", snapshots: [{ id: 1, notes: [] }] },
+  ]);
+  beforeEach(() => localStorage.clear());
+
+  it("keeps the version 6 library once, before the first version 7 save", () => {
+    localStorage.setItem(USER_SEQUENCES_STORAGE_KEY, v6Library);
+    const library = loadUserSequences();
+    expect(library.map((sequence) => sequence.name)).toEqual(["Old"]);
+
+    saveUserSequences(library);
+    expect(localStorage.getItem(USER_SEQUENCES_BACKUP_KEY)).toBe(v6Library);
+    expect(JSON.parse(localStorage.getItem(USER_SEQUENCES_STORAGE_KEY))[0].version).toBe(7);
+    expect(loadUserSequences().map((sequence) => sequence.name)).toEqual(["Old"]);
+
+    // Later saves leave the backup as it was.
+    saveUserSequences([...loadUserSequences(), { ...library[0], name: "New" }]);
+    expect(localStorage.getItem(USER_SEQUENCES_BACKUP_KEY)).toBe(v6Library);
+  });
+
+  it("keeps an unreadable library rather than replacing it unseen", () => {
+    localStorage.setItem(USER_SEQUENCES_STORAGE_KEY, "{not json");
+    saveUserSequences([]);
+    expect(localStorage.getItem(USER_SEQUENCES_BACKUP_KEY)).toBe("{not json");
+  });
+
+  it("makes no backup of an empty or already version 7 library", () => {
+    saveUserSequences(loadUserSequences());
+    expect(localStorage.getItem(USER_SEQUENCES_BACKUP_KEY)).toBeNull();
+    saveUserSequences(loadUserSequences());
+    expect(localStorage.getItem(USER_SEQUENCES_BACKUP_KEY)).toBeNull();
+  });
+
+  it("does not overwrite the library when the backup cannot be written", () => {
+    localStorage.setItem(USER_SEQUENCES_STORAGE_KEY, v6Library);
+    const setItem = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (key, value) {
+      if (key === USER_SEQUENCES_BACKUP_KEY) throw new Error("QuotaExceededError");
+      return setItem.call(this, key, value);
+    });
+    try {
+      expect(() => saveUserSequences(loadUserSequences())).toThrow("QuotaExceededError");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(localStorage.getItem(USER_SEQUENCES_STORAGE_KEY)).toBe(v6Library);
   });
 });

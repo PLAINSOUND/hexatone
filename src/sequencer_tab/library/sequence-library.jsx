@@ -40,6 +40,10 @@ import { askConfirm } from "../../shared/ui/page-dialog.jsx";
 
 export const USER_SEQUENCES_STORAGE_KEY = "hexatone_user_sequences";
 const STORAGE_KEY = USER_SEQUENCES_STORAGE_KEY;
+// Hexatone 3.4.0 stores sequences as version 7, which 3.3.x cannot read. The
+// first save keeps the library as it was, once, so going back to an older
+// build (or a failed conversion) never costs the original.
+export const USER_SEQUENCES_BACKUP_KEY = "hexatone_user_sequences_v6_backup";
 
 function cloneSnapshots(snapshots) {
   return cloneJsonValue(Array.isArray(snapshots) ? snapshots : []);
@@ -104,8 +108,28 @@ export function subscribeUserSequences(callback) {
   return () => libraryChanges.removeEventListener("change", callback);
 }
 
+// Keeps a library that is not all version 7, or that does not parse, before
+// it is first overwritten. Throws if it cannot, so the save does not happen.
+function backUpOlderLibrary() {
+  if (localStorage.getItem(USER_SEQUENCES_BACKUP_KEY) !== null) return;
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return;
+  let records = null;
+  try {
+    records = JSON.parse(raw);
+  } catch {
+    records = null;
+  }
+  const allVersion7 =
+    Array.isArray(records) && records.every((record) => record?.version === 7);
+  if (allVersion7) return;
+  localStorage.setItem(USER_SEQUENCES_BACKUP_KEY, raw);
+}
+
 export function saveUserSequences(sequences) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(sequences.map(encodeSequenceFile)));
+  const text = JSON.stringify(sequences.map(encodeSequenceFile));
+  backUpOlderLibrary();
+  localStorage.setItem(STORAGE_KEY, text);
   announceLibraryChange(libraryChanges);
 }
 

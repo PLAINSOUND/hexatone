@@ -307,9 +307,14 @@ There are two modes:
 
 The small retuning control beside scale entries and the reference frequency lets you:
 
-- drag for smooth retuning while notes sustain, and hear the change as you go
-- compare the change with the original value
-- keep or revert it
+- drag sideways for smooth retuning while notes sustain, and hear the change as you go
+- tap it to show rationalisation suggestions for that degree; tap again to close them
+- compare the change with the original value (⟳)
+- keep it (✓), or while comparing, revert to the original (x)
+
+On a phone, swiping up or down over the control scrolls the table instead of retuning.
+
+An unsaved change is dropped, on the keyboard as well, when you type a new value for that degree, collapse `Scale Settings`, sort, move or delete degrees, change the reference frequency, or load another tuning. Unsaved key colours in the scale table are dropped when you collapse `Scale Settings`, rearrange degrees or load another tuning.
 
 ## SEQUENCER tab
 
@@ -353,6 +358,8 @@ The menu shows three states:
 - saved sequence: a stored sequence, marked when it has unsaved changes
 
 Choosing another saved sequence while the workspace has unsaved changes asks once whether to discard them.
+
+Sequences are saved in format version 7, which needs Hexatone 3.4.0 or later; earlier sequence files still open. The first save of the library in 3.4.0 keeps a copy of the earlier library in this browser.
 
 ### Snapshots
 
@@ -763,7 +770,7 @@ Open the toggle for the harmonic-space parameters: `symmetric`, `overtonal`, or 
 
 ### Data
 
-Calculated values include the ratio and cents from 1/1 and from the Reference, the frequency, and the nearest MIDI note. `Deviation` is measured in the tempered lattice defined by the HEJI notation anchor, so the anchor spelling always has zero deviation; this gives a tuning-meter reading independent of the absolute A440 offset. MIDI accidentals use the same Plainsound Sans tempered symbols as the palette’s 12edo row. `Include tempered accidentals in Deviation` combines the nearest pitch class and its deviation into one copyable string, repeating the deviation for both enharmonic spellings where applicable. Values can be normalised within one octave. Clicking a nearby rational pitch makes it the new target and updates the data.
+Calculated values include the ratio and cents from 1/1 and from the Reference, the frequency, and the nearest MIDI note. `Deviation` is measured in the tempered lattice defined by the HEJI notation anchor, so the anchor spelling always has zero deviation; this gives a tuning-meter reading independent of the absolute A440 offset. MIDI accidentals use the same Plainsound Sans tempered symbols as the palette’s 12edo row. `Include tempered accidentals in Deviation` combines the nearest pitch class and its deviation into one copyable string, repeating the deviation for both enharmonic spellings where applicable. `Normalise into one octave above the HEJI Anchor` places the pitch in the octave above the anchor; the frequency, MIDI note, ratios and spelling all follow that pitch. Clicking a nearby rational pitch makes it the new target and updates the data.
 
 ## Developer Roadmap
 
