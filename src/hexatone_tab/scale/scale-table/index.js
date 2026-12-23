@@ -72,21 +72,19 @@ const ScaleTable = (props) => {
   const onPreviewChange = props.onPreviewChange ?? (() => {});
   const modulationTranspositionCents = Number(props.modulation_transposition_cents ?? 0);
   const modulationDisplayActive = !!props.modulation_display_active;
-  const liveActivityRowsByDegree = useMemo(
+  // liveScaleTableSnapshot shows live pitches in the rows; liveActiveDegrees
+  // (from keys.subscribeActiveDegrees) only lights the degrees that sound.
+  const liveRowsByDegree = useMemo(
     () => props.liveScaleTableSnapshot?.rowsByDegree ?? {},
     [props.liveScaleTableSnapshot],
-  );
-  const liveRowsByDegree = useMemo(
-    () => (props.liveScaleTableActivityOnly ? {} : liveActivityRowsByDegree),
-    [props.liveScaleTableActivityOnly, liveActivityRowsByDegree],
   );
   const liveActiveDegreeSet = useMemo(
     () =>
       new Set([
-        ...Object.keys(liveActivityRowsByDegree),
+        ...Object.keys(liveRowsByDegree),
         ...(props.liveActiveDegrees ?? []).map((degree) => String(degree)),
       ]),
-    [liveActivityRowsByDegree, props.liveActiveDegrees],
+    [liveRowsByDegree, props.liveActiveDegrees],
   );
   const { scale, equiv_interval } = useMemo(() => {
     const s = [...(props.settings.scale || [])];
@@ -1497,7 +1495,6 @@ ScaleTable.propTypes = {
     version: PropTypes.number,
     rowsByDegree: PropTypes.object,
   }),
-  liveScaleTableActivityOnly: PropTypes.bool,
   hasMusicalSurface: PropTypes.bool,
   liveActiveDegrees: PropTypes.arrayOf(PropTypes.string),
   heji_names: PropTypes.arrayOf(PropTypes.string),

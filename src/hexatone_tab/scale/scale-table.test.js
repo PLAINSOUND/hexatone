@@ -1137,19 +1137,7 @@ describe("ScaleTable — table structure", () => {
     render(
       <ScaleTable
         settings={settingsBase}
-        liveScaleTableActivityOnly
-        liveScaleTableSnapshot={{
-          version: 1,
-          rowsByDegree: {
-            4: {
-              degree: 4,
-              frequencyHz: 329.627557,
-              displayLabel: "E",
-              noteCount: 1,
-              mixed: false,
-            },
-          },
-        }}
+        liveActiveDegrees={["4"]}
         onChange={() => {}}
       />,
     );

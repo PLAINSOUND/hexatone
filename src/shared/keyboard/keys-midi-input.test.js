@@ -1205,6 +1205,38 @@ describe("Keys MIDI input integration", () => {
     expect(Object.keys(snapshots.at(-1)?.rowsByDegree ?? {})).toHaveLength(0);
   });
 
+  it("reports active degrees only when the sounding set changes", async () => {
+    const keys = createKeys({}, {}, {
+      makeHex: vi.fn((coords, cents) => ({
+        coords, cents, release: false, noteOn: vi.fn(),
+        noteOff: vi.fn(function noteOff() { this.release = true; }),
+        retune: vi.fn(function retune(newCents) { this.cents = newCents; }),
+      })),
+    });
+    const snapshot = vi.spyOn(keys, "getLiveScaleTableSnapshot");
+    const reports = [];
+    const unsubscribe = keys.subscribeActiveDegrees((degrees) => reports.push(degrees));
+    expect(reports).toEqual([[]]);
+
+    keys.midinoteOn(makeMidiEvent(60));
+    await Promise.resolve();
+    expect(reports).toHaveLength(2);
+    const [degree] = reports[1];
+    expect(Number.isFinite(degree)).toBe(true);
+
+    // Retuning the sounding degree keeps the set: no report.
+    keys.updateScaleDegree(degree, (keys.tuning.scale[degree] ?? 0) + 15);
+    await Promise.resolve();
+    expect(reports).toHaveLength(2);
+
+    keys.midinoteOff(makeMidiEvent(60));
+    await Promise.resolve();
+    expect(reports.at(-1)).toEqual([]);
+    // No detailed snapshot is built for active-degree listeners.
+    expect(snapshot).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
   it("still resizes on visualViewport width changes while a text input is focused", () => {
     let settleFrame = null;
     vi.stubGlobal(

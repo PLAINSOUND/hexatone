@@ -388,6 +388,8 @@ class Keys {
     this._liveScaleTableVersion = 0;
     this._liveScaleTableListeners = new Set();
     this._liveScaleTableNotifyQueued = false;
+    this._activeDegreeListeners = new Set();
+    this._activeDegreesKey = "";
     this._effectiveScaleRuntimeCache = new Map();
     this._modulationIdentityKey = "";
     this._modulationIdentity = {
@@ -912,7 +914,7 @@ class Keys {
   }
 
   _bumpLiveScaleTableVersion() {
-    if (this._liveScaleTableListeners.size === 0) return;
+    if (this._liveScaleTableListeners.size === 0 && this._activeDegreeListeners.size === 0) return;
     this._liveScaleTableVersion += 1;
     if (this._liveScaleTableNotifyQueued) return;
     this._liveScaleTableNotifyQueued = true;
@@ -922,12 +924,53 @@ class Keys {
         : (callback) => Promise.resolve().then(callback);
     schedule(() => {
       this._liveScaleTableNotifyQueued = false;
+      this._notifyActiveDegrees();
       if (this._liveScaleTableListeners.size === 0) return;
       const snapshot = this.getLiveScaleTableSnapshot();
       for (const listener of this._liveScaleTableListeners) {
         listener(snapshot);
       }
     });
+  }
+
+  /**
+   * The scale degrees of the sounding and sustained notes, ascending.
+   * Cheaper than getLiveScaleTableSnapshot: no frequencies or labels.
+   */
+  getActiveDegrees = () => {
+    const degrees = new Set();
+    const add = (hex) => {
+      const degree = this._degreeForHex(hex);
+      if (Number.isFinite(degree)) degrees.add(degree);
+    };
+    for (const hex of this._allActiveHexes()) add(hex);
+    for (const [hex] of this.state.sustainedNotes) add(hex);
+    return [...degrees].sort((a, b) => a - b);
+  };
+
+  _notifyActiveDegrees() {
+    if (this._activeDegreeListeners.size === 0) return;
+    const degrees = this.getActiveDegrees();
+    const key = degrees.join(",");
+    if (key === this._activeDegreesKey) return;
+    this._activeDegreesKey = key;
+    for (const listener of this._activeDegreeListeners) listener(degrees);
+  }
+
+  /**
+   * Calls listener with the active degrees now, then whenever that set
+   * changes. Bends, pressure and retunings that keep the set do not notify.
+   */
+  subscribeActiveDegrees(listener) {
+    if (typeof listener !== "function") return () => {};
+    const degrees = this.getActiveDegrees();
+    // Existing listeners keep the key they were last told about.
+    if (this._activeDegreeListeners.size === 0) this._activeDegreesKey = degrees.join(",");
+    this._activeDegreeListeners.add(listener);
+    listener(degrees);
+    return () => {
+      this._activeDegreeListeners.delete(listener);
+    };
   }
 
   getLiveScaleTableVersion = () => this._liveScaleTableVersion;

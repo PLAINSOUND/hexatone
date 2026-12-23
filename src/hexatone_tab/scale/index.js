@@ -55,7 +55,7 @@ const Scale = (props) => {
     props.hasMusicalSurface ?? (Array.isArray(settingsScale) && settingsScale.length > 0);
 
   const [previewState, setPreviewState] = useState(() => createTuningPreviewState());
-  const [liveScaleTableSnapshot, setLiveScaleTableSnapshot] = useState(null);
+  const [liveActiveDegrees, setLiveActiveDegrees] = useState(null);
   const workspace = useMemo(
     () =>
       createScaleWorkspace({
@@ -94,15 +94,16 @@ const Scale = (props) => {
 
   useEffect(() => {
     if (collapsed) {
-      setLiveScaleTableSnapshot(null);
+      setLiveActiveDegrees(null);
       return undefined;
     }
     const keys = props.keysRef?.current;
-    if (!keys?.subscribeLiveScaleTable) {
-      setLiveScaleTableSnapshot(null);
+    if (!keys?.subscribeActiveDegrees) {
+      setLiveActiveDegrees(null);
       return undefined;
     }
-    return keys.subscribeLiveScaleTable(setLiveScaleTableSnapshot);
+    // The table only lights the degrees that sound, so it needs no live pitches.
+    return keys.subscribeActiveDegrees((degrees) => setLiveActiveDegrees(degrees.map(String)));
   }, [collapsed, props.keysRef, props.keysReadyRevision]);
 
   const doImport = (scaleImportText = null, options) => {
@@ -306,8 +307,7 @@ const Scale = (props) => {
             previewState={previewState}
             onPreviewChange={setPreviewState}
             importCount={props.importCount}
-            liveScaleTableSnapshot={liveScaleTableSnapshot}
-            liveScaleTableActivityOnly
+            liveActiveDegrees={liveActiveDegrees ?? undefined}
           />
           <br />
         </>

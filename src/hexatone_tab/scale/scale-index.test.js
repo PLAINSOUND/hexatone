@@ -7,7 +7,7 @@
  * The ScalaImport confirm button is labelled "Build Layout".
  */
 
-import { render, screen, fireEvent } from "@testing-library/preact";
+import { render, screen, fireEvent, act } from "@testing-library/preact";
 import { useState } from "preact/hooks";
 import Scale from "./index.js";
 import { bindCanvasFocus } from "../../shared/keyboard/keys-browser-input.js";
@@ -215,6 +215,19 @@ describe("Scale panel — default state", () => {
       expect(container.querySelectorAll(".tune-delta").length).toBe(0);
       expect(keys.cancelDegreePreview).toHaveBeenCalledWith(1);
     });
+  });
+
+  it("lights the degrees the keyboard reports as sounding", () => {
+    let report;
+    const unsubscribe = vi.fn();
+    const keys = { subscribeActiveDegrees: vi.fn((listener) => { report = listener; listener([]); return unsubscribe; }) };
+    render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}} keysRef={{ current: keys }} />);
+    const gutter = () => screen.getByLabelText("scale degree gutter 4");
+    expect(gutter().classList.contains("degree-gutter--active")).toBe(false);
+    act(() => report([4]));
+    expect(gutter().classList.contains("degree-gutter--active")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Hide Scale Settings" }));
+    expect(unsubscribe).toHaveBeenCalled();
   });
 
   it("renders the scale table with a remembered expanded state", () => {
