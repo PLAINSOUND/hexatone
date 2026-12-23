@@ -1,6 +1,7 @@
 import { masterVolume, masterFloor } from "../audio/master-output.js";
 import { dsfEnvelopeStep } from "../audio/dsf/controls.js";
 import { ladderFor, ladderValue, usesPartialCurve } from "./control-curves.js";
+import { snapToStep } from "../ui/step-snap.js";
 
 export const sourceId = s => s.type === "Key" ? `key:${s.code}` : `midi:${s.port}:${s.channel ?? ""}:${s.type}:${s.number ?? ""}`;
 
@@ -64,8 +65,7 @@ function bindingShape({ target, low, high, mode }, source) {
 function appliedValue({ target, low, high }, raw, coarseCC) {
   if (coarseCC && target.id === masterVolume && raw > masterFloor)
     raw = Math.max(Math.min(low, high), Math.min(Math.max(low, high), Math.round(raw)));
-  const step = target.step || dsfEnvelopeStep(raw);
-  const snapped = target.min + Math.round((raw - target.min) / step) * step;
+  const snapped = snapToStep(raw, target.min, target.step || dsfEnvelopeStep(raw));
   return Math.max(target.min, Math.min(target.max, target.id === masterVolume ? Number(snapped.toFixed(1)) : snapped));
 }
 

@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { deriveStickyCenterValue, resetFaderOnDoubleClick } from "./sticky-center.js";
 import { ladderInterpolate, ladderPosition } from "../input/control-curves.js";
+import { snapToStep } from "./step-snap.js";
 
 function clamp(value, min, max) {
   const numeric = Number(value);
@@ -13,12 +14,6 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, numeric));
 }
 
-function snapToStep(value, min, step) {
-  if (typeof step === "function") step = step(value);
-  if (!Number.isFinite(step) || step <= 0) return value;
-  const steps = Math.round((value - min) / step);
-  return min + steps * step;
-}
 
 // Interpolate between touch sensitivities in CSS pixels from the initial grab.
 const touchRates = [[20, 1], [40, 0.5], [80, 0.2], [120, 0.1], [180, 0.02]];

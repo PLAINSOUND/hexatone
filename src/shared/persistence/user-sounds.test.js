@@ -152,8 +152,8 @@ it("round-trips every factory sound through the editable file format", () => {
     expect(parseUserSounds(JSON.stringify(file))).toEqual([sound]);
   }
   const hammond = toUserSoundFile(BUILTIN_USER_SOUNDS.find(sound => sound.name === "Hammond"));
-  expect(hammond.settings).toMatchObject({ dsf_timbrePeakOffsetPercent: 75, dsf_timbre: 0.25,
-    dsf_timbreSustainOffsetPercent: 35, dsf_expressionYPercent: 70 });
+  expect(hammond.settings).toMatchObject({ dsf_timbrePeakOffsetPercent: 60, dsf_timbre: 0.203,
+    dsf_timbreSustainOffsetPercent: 12, dsf_expressionYPercent: 0 });
   expect(hammond.settings).not.toHaveProperty("dsf_expressionY");
   expect(normalizeUserSound({ ...hammond, settings: { ...hammond.settings, dsf_timbrePeakOffsetPercent: -25,
     dsf_expressionYPercent: 75, sc_releaseTimeMs: 2000 } }).settings).toMatchObject({

@@ -41,21 +41,25 @@ const velocityVolumeBoostLabel = amount => {
   const { high } = velocityVolumeRange(amount);
   return `±${(20 * Math.log10(high)).toFixed(1)} dB`;
 };
-const velocityTimbreDepthLabel = amount => `±${velocityTimbreDepth(amount).toFixed(2)}`;
+const velocityTimbreDepthLabel = amount => `±${velocityTimbreDepth(amount).toFixed(3)}`;
 const velocityAttackFactorLabel = amount => `×/÷${velocityAttackFactor(amount).toFixed(2)}`;
 const velocityReleaseFactorLabel = amount => `×/÷${velocityReleaseFactor(amount).toFixed(2)}`;
 const pressureVolumeBoostLabel = amount => {
   const db = pressureVolumeBoostDb(amount);
-  return db === 0 ? "0.0 dB" : `+${db.toFixed(1)} dB`;
+  return db === 0 ? "0.00 dB" : `+${db.toFixed(2)} dB`;
 };
 const pressureTimbreDepthLabel = amount => {
   const offset = pressureTimbreDepth(amount);
   return offset < 0 ? `−${Math.abs(offset).toFixed(2)}` : offset > 0 ? `+${offset.toFixed(2)}` : "Off";
 };
+// Each readout tells every fader step apart (checked over the full range):
+// Velocity → Timbre in thousandths, the Pressure → Volume peak in hundredths of
+// a dB, its curve exponent in thousandths, Release Speed/Duration in 0.1 ms.
+const tenthMs = value => Number(value.toFixed(1));
 const degreesLabel = (value, prefix = "") => value ? `${prefix}${value.toFixed(1)}°` : "Off";
 const timbreTiltAmountLabel = amount => amount < 0 ? `−${Math.abs(amount).toFixed(2)}` : amount > 0 ? `+${amount.toFixed(2)}` : "0.00";
 const pressureVolumeCurveLabel = amount => amount <= 0 ? "Favours low" : amount >= 1 ? "Favours high"
-  : amount === .5 ? "Linear" : `Exp ${pressureVolumeCurveExponent(amount).toFixed(2)}`;
+  : amount === .5 ? "Linear" : `Exp ${pressureVolumeCurveExponent(amount).toFixed(3)}`;
 const velocityRouteValue = (control, controls) => {
   if (!controls[control]) return "Off";
   if (control === "velocityToVolume") return velocityVolumeBoostLabel(controls.velocityToVolume);
@@ -107,7 +111,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     ["sustain", "Sustain", 0.01, `${Math.round(controls.sustain * 100)}%`],
     ["release", "Release", dsfEnvelopeStep, `${controls.release} ms`],
     ["partials", "Number of Harmonic Partials", 1, controls.partials],
-    ["timbre", "Timbre", 0.001, controls.timbre.toFixed(2)],
+    ["timbre", "Timbre", 0.001, controls.timbre.toFixed(3)],
     ["timbreTiltFrequency", "Timbre Tilt Frequency", 1, `${Math.round(controls.timbreTiltFrequency)} Hz`],
     ["timbreTiltAmount", "Timbre Tilt Amount", 0.01, timbreTiltAmountLabel(controls.timbreTiltAmount)],
     ["timbrePeakOffset", "Timbre Peak Offset", 0.01, `${Math.round(controls.timbrePeakOffset * 100)}%`],
@@ -239,8 +243,8 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
         {renderFader(["timbreLag", "Timbre Lag", dsfEnvelopeStep, controls.timbreLag ? `${controls.timbreLag} ms` : "Off",
           pressureTimbreDepth(controls.pressureToTimbre) === 0])}
         {renderFader(["releaseAmount", "Release Amount", .01, controls.releaseAmount ? `${Math.round(controls.releaseAmount * 100)}%` : "Off"])}
-        {renderFader(["releaseSpeed", "Release Speed", .1, `${Math.round(controls.releaseSpeed)} ms`, !controls.releaseAmount])}
-        {renderFader(["releaseDuration", "Release Duration", .1, `${Math.round(controls.releaseDuration)} ms`, !controls.releaseAmount])}
+        {renderFader(["releaseSpeed", "Release Speed", .1, `${tenthMs(controls.releaseSpeed)} ms`, !controls.releaseAmount])}
+        {renderFader(["releaseDuration", "Release Duration", .1, `${tenthMs(controls.releaseDuration)} ms`, !controls.releaseAmount])}
         {renderFader(["expressionY", "Expression (Y/Mod/Foot)", 0.01, controls.expressionY ? `${Math.round(controls.expressionY * 100)}%` : "Off"])}
         <label class="settings-form__checkbox-row" title="Generate per-note Y and Z from attack velocity and aftertouch using the EaganMatrix output mapping.">
           <input type="checkbox" name="dsf_generateYZ" checked={controls.generateYZ}

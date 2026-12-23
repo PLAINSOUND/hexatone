@@ -47,7 +47,7 @@ import { fluidSynthDeclined, setFluidSynthDeclined, rememberSoundSession, restor
 import Keyboard from "./shared/keyboard/index.js";
 import { createExquisAppModeLifecycle, releaseExpiredExquisInput } from "./shared/controllers/exquis-app-mode-lifecycle.js";
 import { sendLumatoneBlankLayout } from "./shared/keyboard/keys-controller-leds.js";
-import { peekSharedAudioContext, resumeSharedAudioFromGesture } from "./shared/audio/shared-context.js";
+import { ensureSharedAudioContext, peekSharedAudioContext, resumeSharedAudioFromGesture } from "./shared/audio/shared-context.js";
 import { primeSharedSampleAudio } from "./shared/audio/sample/prime-shared-audio.js";
 import { bringPaletteToFront } from "./shared/ui/palette-stacking.js";
 import { retainPalettePosition, watchPaletteLayout } from "./shared/ui/palette-layout.js";
@@ -75,7 +75,7 @@ import { parseExactInterval } from "./shared/tuning/interval.js";
 
 import useSynthWiring from "./shared/audio/use-synth-wiring.js";
 import { createTransportClock } from "./sequencer_tab/transport/transport-clock.js";
-import useAudioRecovery, { audioRunsWithoutGesture } from "./shared/audio/use-audio-recovery.js";
+import useAudioRecovery, { audioRunsWithoutGesture, canJudgeAudioWithoutGesture } from "./shared/audio/use-audio-recovery.js";
 import { needsMobileBackgroundRecovery } from "./shared/audio/background-policy.js";
 import useScreenWakeLock from "./shared/ui/use-screen-wake-lock.js";
 import MissingSoundfontAlert from "./shared/audio/missing-soundfont-alert.jsx";
@@ -1369,6 +1369,11 @@ const App = () => {
     let timer;
     let checks = 0;
     const check = () => {
+      // Samples create the shared context only when prepared, after a
+      // gesture. Without DSF or FluidSynth nothing would show whether the
+      // browser lets audio run, so create it here (never on mobile or
+      // WebKit, which always need a tap). It starts suspended if not allowed.
+      if (usesSharedAudio && !peekSharedAudioContext() && canJudgeAudioWithoutGesture()) ensureSharedAudioContext();
       const contexts = [peekSharedAudioContext(),
         ...(synthRef.current?.childSynths?.() ?? [synthRef.current]).map(output => {
           try { return output?.getAudioContext?.(); } catch { return null; }
@@ -1384,7 +1389,7 @@ const App = () => {
     return () => clearTimeout(timer);
     // audioRecovery.needsStart reads current settings through a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, userHasInteracted, primeAudioFromUserInteraction]);
+  }, [ready, userHasInteracted, usesSharedAudio, primeAudioFromUserInteraction]);
   initialiseAudioRef.current = async (signal) => {
     // Begin shared-context activation on the original Restore gesture.
     await primeAudioFromUserInteraction();

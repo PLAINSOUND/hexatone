@@ -74,7 +74,7 @@ it("double-clicks Pressure to 6 dB, centers pressure timbre and resets Timbre La
   const pressure = screen.getByRole("slider", { name: "DSF Pressure → Volume (Peak)" });
   fireEvent(pressure, new MouseEvent("dblclick", { bubbles: true }));
   expect(localStorage.getItem("dsf_pressureToVolume")).toBe("1");
-  expect(pressure.getAttribute("aria-valuetext")).toBe("+6.0 dB");
+  expect(pressure.getAttribute("aria-valuetext")).toBe("+6.00 dB");
   const timbrePressure = screen.getByRole("slider", { name: "DSF Pressure → Timbre" });
   fireEvent(timbrePressure, new MouseEvent("dblclick", { bubbles: true }));
   expect(localStorage.getItem("dsf_pressureToTimbre")).toBe("0.5");
@@ -181,7 +181,7 @@ it("shows the pressure envelope controls without ADSRs or inactive velocity rout
   expect(divider.compareDocumentPosition(velocityVolume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const curve = screen.getByRole("slider", { name: "DSF Pressure → Volume (Curve)" });
   expect(curve.getAttribute("aria-valuenow")).toBe("0.75");
-  expect(curve.getAttribute("aria-valuetext")).toBe("Exp 0.71");
+  expect(curve.getAttribute("aria-valuetext")).toBe("Exp 0.707");
   expect(screen.getByRole("slider", { name: "DSF Velocity → Volume" })).toBeTruthy();
   expect(screen.getByRole("slider", { name: "DSF Velocity → Timbre" })).toBeTruthy();
   expect(screen.getByRole("slider", { name: "DSF Pressure → Timbre" })).toBeTruthy();
@@ -223,7 +223,7 @@ it("shows only the exponent for intermediate Pressure → Volume (Curve) positio
   render(<DsfSettings settings={{ output_dsf: true, dsf_expressionMode: "pressure",
     dsf_pressureToVolumeCurve: .75 }} onChange={vi.fn()} />);
   expect(screen.getByRole("slider", { name: "DSF Pressure → Volume (Curve)" })
-    .getAttribute("aria-valuetext")).toBe("Exp 0.71");
+    .getAttribute("aria-valuetext")).toBe("Exp 0.707");
 });
 it("keeps ADSR settings in Envelopes and saves only active controls to the Pressure profile", () => {
   const initial = { output_dsf: true, dsf_expressionMode: "envelopes", dsf_attack: 320,
@@ -330,7 +330,9 @@ it("persists separate 0–100% velocity amounts", () => {
 it("shows decimal base timbre and independent signed peak and sustain offsets", () => {
   const onChange = vi.fn();
   render(<DsfSettings settings={{ output_dsf: true, dsf_timbre: .25 }} onChange={onChange} />);
-  expect(screen.getAllByText("0.25")).toHaveLength(2);
+  // Volume reads 0.25; Timbre shows its 0.001 step.
+  expect(screen.getAllByText("0.25")).toHaveLength(1);
+  expect(screen.getByText("0.250")).toBeTruthy();
   for (const [label, key] of [["Timbre Peak Offset", "timbrePeakOffset"], ["Timbre Sustain Offset", "timbreSustainOffset"]]) {
     const slider = screen.getByRole("slider", { name: `DSF ${label}` });
     expect(slider.getAttribute("aria-valuemin")).toBe("-1");
@@ -460,7 +462,7 @@ it("reads Off and greys out Expression controls that have no effect", () => {
 it("keeps Pressure → Volume (Peak) live at 0 in Pressure mode, where pressure always drives volume", () => {
   render(<DsfSettings settings={{ output_dsf: true, dsf_expressionMode: "pressure", dsf_pressureToVolume: 0 }} onChange={vi.fn()} />);
   const slider = screen.getByRole("slider", { name: "DSF Pressure → Volume (Peak)" });
-  expect(slider.getAttribute("aria-valuetext")).toBe("0.0 dB");
+  expect(slider.getAttribute("aria-valuetext")).toBe("0.00 dB");
   expect(slider.closest("label").classList.contains("dsf-pressure-off")).toBe(false);
 });
 it("shows Phase as 0.0° rather than Off while Random or Pressure → Phase moves around it", () => {
@@ -475,6 +477,21 @@ it("shows Phase as 0.0° rather than Off while Random or Pressure → Phase move
   expect(phase().getAttribute("aria-valuetext")).toBe("0.0°");
   view.rerender(<DsfSettings settings={{ output_dsf: true, dsf_expressionMode: "bypass", dsf_phase: 0, dsf_pressureToPhase: 30 }} onChange={vi.fn()} />);
   expect(phase().getAttribute("aria-valuetext")).toBe("Off");
+});
+
+it("reads out the stored value at each fader's step", () => {
+  sessionStorage.setItem("hexatone_dsf_collapsed", "false");
+  render(<DsfSettings settings={{ output_dsf: true, dsf_timbre: 0.203, dsf_releaseAmount: 0.1,
+    dsf_releaseSpeed: 0.6000000000000001, dsf_releaseDuration: 1.8 }} onChange={vi.fn()} />);
+  const readout = name => screen.getByRole("slider", { name: `DSF ${name}` }).closest("label").textContent;
+  expect(readout("Timbre")).toContain("0.203");
+  expect(readout("Release Speed")).toContain("0.6 ms");
+  expect(readout("Release Duration")).toContain("1.8 ms");
+  // Converted readouts keep neighbouring steps apart.
+  cleanup();
+  render(<DsfSettings settings={{ output_dsf: true, dsf_velocityToTimbre: 0.01, dsf_pressureToVolume: 0.33 }} onChange={vi.fn()} />);
+  expect(screen.getByRole("slider", { name: "DSF Velocity → Timbre" }).getAttribute("aria-valuetext")).toBe("±0.003");
+  expect(screen.getByRole("slider", { name: "DSF Pressure → Volume (Peak)" }).getAttribute("aria-valuetext")).toBe("+1.98 dB");
 });
 
 it("shows smoothing like FluidSynth: minimum first, times off at 0 or floored at the minimum", () => {

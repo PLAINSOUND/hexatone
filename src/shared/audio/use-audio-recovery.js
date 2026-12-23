@@ -22,6 +22,10 @@ export function needsInitialAudioStart(synth, settings = {}, soundfontLookupComp
     if ((output.audioBackend ?? (output.family === "sample" ? "samples" : null)) !== backend) return false;
     try {
       if (output.transportClosed?.()) return false;
+      // A running shared context is not enough: an unprepared sample engine
+      // has no decoded instrument and plays nothing (after a reload, DSF can
+      // run the shared context before any gesture).
+      if (output.isPrepared?.() === false) return false;
       const state = output.getAudioContext?.()?.state ?? output.getDiagnostics?.()?.audioContext?.state;
       return state === "running";
     } catch { return false; }
@@ -48,13 +52,18 @@ export function canWakeAudioWithoutGesture(device = globalThis.navigator) {
   return !needsMobileBackgroundRecovery() && !isWebKitAudio(device) &&
     device?.userActivation?.hasBeenActive !== false;
 }
+// Only desktop browsers other than WebKit may run audio after a reload
+// without a gesture; elsewhere a tap is always needed.
+export function canJudgeAudioWithoutGesture(device = globalThis.navigator) {
+  return !needsMobileBackgroundRecovery() && !isWebKitAudio(device);
+}
 // After a reload the page has not been clicked, but the browser may still let
 // audio run: Chromium keeps a click across a reload of the same site, and a
 // site may be allowed to autoplay. Audio contexts that already run show it.
 // On desktop browsers other than WebKit, true means audio can start now;
 // false means it needs a gesture (or nothing to judge by yet).
 export function audioRunsWithoutGesture(contexts, device = globalThis.navigator) {
-  if (needsMobileBackgroundRecovery() || isWebKitAudio(device)) return false;
+  if (!canJudgeAudioWithoutGesture(device)) return false;
   return contexts.length > 0 && contexts.every(context => context?.state === "running");
 }
 // The banner while a targeted recovery waits for notes to end before it

@@ -127,6 +127,24 @@ it("does not show a page spinner while fresh local audio waits for its first ges
   expect(current.enginesLoading).toBe(0);
 });
 
+it("prepares a sample engine built before the first gesture once the user interacts", async () => {
+  let prepared = false;
+  const sample = { ...engine(), prepare: vi.fn(), isPrepared: () => prepared,
+    ensureAwake: vi.fn(async () => { prepared = true; }) };
+  factories.sample.mockResolvedValue(sample);
+  const view = render(<Harness userHasInteracted={false} />);
+  await waitFor(() => expect(current.synth?.children).toEqual([sample]));
+  expect(sample.prepare).not.toHaveBeenCalled();
+  expect(sample.ensureAwake).not.toHaveBeenCalled();
+  // The same instrument is retained, so no new candidate prepares it.
+  view.rerender(<Harness userHasInteracted={true} />);
+  await waitFor(() => expect(sample.ensureAwake).toHaveBeenCalledOnce());
+  expect(factories.sample).toHaveBeenCalledOnce();
+  view.rerender(<Harness userHasInteracted={true} settings={{ ...base, midi_velocity: 80 }} />);
+  await act(async () => {});
+  expect(sample.ensureAwake).toHaveBeenCalledOnce();
+});
+
 it("broadcasts brightness only to scsynth and mirrors controller input without resending it", async () => {
   const sample = { ...engine(), applyZoneModwheel: vi.fn() };
   const local = { ...engine(), local: true, applyZoneModwheel: vi.fn() };

@@ -451,6 +451,10 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
       family: "sample",
       usesSharedAudioContext: true,
       getAudioContext: () => sharedAudioContext,
+      // Notes are silent until prepare() has decoded the instrument and built
+      // this engine's graph. Another engine can have the shared context
+      // running long before that.
+      isPrepared: () => !!decodedBuffers && !!masterGain,
       getDiagnosticOutput: () => recoveryGate?.node,
       muteForRecovery: (durationMs) => { recoveryMuted = true; return recoveryGate?.mute(durationMs); },
       fadeAfterRecovery: () => {

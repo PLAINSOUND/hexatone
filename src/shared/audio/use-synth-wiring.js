@@ -1261,7 +1261,11 @@ const useSynthWiring = (
       if (sampleSynthRef.current.key === sampleKey && sampleSynthRef.current.synth) {
         const retained = sampleSynthRef.current.synth;
         retained.setEnvelope?.(sampleConfig.controls);
-        promises.push(Promise.resolve(retained.resumeOutput?.()).then(() => retained));
+        // An engine built before the first gesture was never prepared; wake
+        // (and so prepare) it once the user has interacted.
+        promises.push(Promise.resolve(retained.resumeOutput?.())
+          .then(() => userHasInteracted && retained.isPrepared?.() === false ? retained.ensureAwake?.() : undefined)
+          .then(() => retained));
       } else {
         promises.push(
           sampleRequestsRef.current(

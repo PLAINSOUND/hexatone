@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, expect, it, vi } from "vitest";
-import useAudioRecovery, { audioRunsWithoutGesture, needsInitialAudioStart } from "./use-audio-recovery.js";
+import useAudioRecovery, { audioRunsWithoutGesture, canJudgeAudioWithoutGesture, needsInitialAudioStart } from "./use-audio-recovery.js";
 import { setAudioSuspensionPolicy, withAudioSuspended } from "./audio-suspension.js";
 import { audioAttackAllowed } from "./attack-gate.js";
 import { setLatencyMeasurementEnabled } from "./runtime-diagnostics.js";
@@ -20,6 +20,20 @@ it("checks enabled engine readiness rather than whether a gesture occurred", () 
 });
 
 afterEach(() => { cleanup(); setLatencyMeasurementEnabled(false); vi.useRealTimers(); });
+
+it("does not count an unprepared sample engine as ready while DSF runs the shared context", () => {
+  // After a reload with Hammond (samples + DSF, FluidSynth off), DSF runs the
+  // shared context before any gesture; the samples have decoded nothing yet.
+  const context = { state: "running" };
+  let prepared = false;
+  const sample = { family: "sample", getAudioContext: () => context, isPrepared: () => prepared };
+  const dsf = { audioBackend: "dsf", getAudioContext: () => context };
+  const synth = { childSynths: () => [dsf, sample] };
+  const settings = { output_dsf: true, output_sample: true, instrument: "hammond" };
+  expect(needsInitialAudioStart(synth, settings)).toBe(true);
+  prepared = true;
+  expect(needsInitialAudioStart(synth, settings)).toBe(false);
+});
 
 it("does not count a SuperSonic engine with a closed transport as ready", () => {
   const sonic = { audioBackend: "supersonic", getAudioContext: () => ({ state: "running" }), transportClosed: () => true };
@@ -829,4 +843,6 @@ it("starts audio after a reload only where its contexts already run, on desktop 
   const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
   try { expect(audioRunsWithoutGesture([running], { userAgent: "iPhone" })).toBe(false); }
   finally { ua.mockRestore(); }
+  expect(canJudgeAudioWithoutGesture(chrome)).toBe(true);
+  expect(canJudgeAudioWithoutGesture({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", maxTouchPoints: 0 })).toBe(false);
 });
