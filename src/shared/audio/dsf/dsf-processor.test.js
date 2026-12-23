@@ -1187,3 +1187,33 @@ it("ends Expression Y glides when Timbre Smoothing is turned off", () => {
   expect(voice.yRemaining).toBe(0);
   expect(voice.timbre).toBe(1);
 });
+it("starts a late note in phase with an on-time one, after a short fade", () => {
+  const controls = { expressionMode: "bypass", partials: 9, timbre: .4 };
+  const onTime = new Processor();
+  send(onTime, { command: "controls", controls });
+  send(onTime, { command: "start", id: 1, frequency: 261.63, velocity: 100, timbre: 0, frame: 0 });
+  const reference = render(onTime, 1024);
+  const late = new Processor();
+  send(late, { command: "controls", controls });
+  render(late, 256);
+  // Due at frame 156, applied at 256: 100 frames late.
+  send(late, { command: "start", id: 1, frequency: 261.63, velocity: 100, timbre: 0, frame: 156 });
+  const output = render(late, 512);
+  expect(Math.abs(output[0])).toBeLessThan(Math.abs(reference[100]) / 10);
+  for (let i = 48; i < 512; i++) expect(output[i]).toBeCloseTo(reference[100 + i], 6);
+  expect(late.compensatedStarts).toBe(1);
+});
+it("starts a note fresh when it is later than the catch-up limit", () => {
+  const controls = { expressionMode: "bypass", partials: 9, timbre: .4 };
+  const onTime = new Processor();
+  send(onTime, { command: "controls", controls });
+  send(onTime, { command: "start", id: 1, frequency: 261.63, velocity: 100, timbre: 0, frame: 0 });
+  const reference = render(onTime, 256);
+  const late = new Processor();
+  send(late, { command: "controls", controls });
+  for (let n = 0; n < 24; n++) render(late);
+  send(late, { command: "start", id: 1, frequency: 261.63, velocity: 100, timbre: 0, frame: 0 });
+  expect(Array.from(render(late, 256))).toEqual(Array.from(reference));
+  expect(late.compensatedStarts).toBe(0);
+  expect(late.lateBeyondCompensation).toBe(1);
+});

@@ -60,13 +60,14 @@ describe("output lifecycle", () => {
   });
 
   it("retains sounding sample tails on replacement but forgets them when disabled", () => {
-    const old = { shutdown: vi.fn(), hasVoices: () => true };
+    const old = { shutdown: vi.fn(), hasVoices: () => true, disposeWhenSilent: vi.fn() };
     const next = { shutdown: vi.fn() };
     const finished = { hasVoices: () => false };
     const ref = { current: { key: "old", synth: old } };
     const retired = { current: new Set([finished]) };
     adoptSampleOutput(ref, retired, "new", next);
     expect(old.shutdown).not.toHaveBeenCalled();
+    expect(old.disposeWhenSilent).toHaveBeenCalledOnce();
     expect([...retired.current]).toEqual([old]);
     expect(ref.current).toEqual({ key: "new", synth: next });
     clearSampleOutputs(ref, retired);

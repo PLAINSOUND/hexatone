@@ -3,6 +3,7 @@ import { DsfOscillator } from "./dsf-oscillator.js";
 import { dsfLoudnessGain } from "./equal-loudness.js";
 import { normalizeDsfControls } from "./controls.js";
 import { slewMs } from "../smoothing-law.js";
+import { LATE_START_FADE_MS, lateStartFrames } from "../late-start.js";
 import {
   compileDsfModulation, tangentVelocityCurve, velocityVolumeMultiplier,
   velocityAttackMultiplier, velocityReleaseMultiplier, relativeTimbreOffset,
@@ -93,6 +94,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
     this.epoch = 0;
     this.blocks = 0;
     this.lateEvents = 0;
+    this.compensatedStarts = 0;
+    this.lateBeyondCompensation = 0;
     this.droppedEvents = 0;
     this.stolenVoices = 0;
     this.peak = 0;
@@ -758,14 +761,19 @@ export class DsfProcessor extends AudioWorkletProcessor {
       voice.phaseSpread = Math.random() * 2 - 1;
       osc.compensatePhaseLevel = this.controls.phaseCompensation;
       osc.setInitialPhaseOffset(this.phaseOffsetFor(voice));
+      // A late start sounds in phase with an on-time one (late-start.js).
+      const skip = lateStartFrames(event.frame, this.frame);
+      if (skip) { osc.advanceCycles(skip * event.frequency / sampleRate); this.compensatedStarts++; }
+      else if (event.frame < this.frame) this.lateBeyondCompensation++;
       osc.configure(event.frequency, this.timbreFor(voice, voice.mappedPressureTimbre), this.controls.partials);
       if (!isBypassMode(this.controls.expressionMode) && this.controls.timbreLag) this.transition(voice, event.frequency);
       voice.expressionGain = this.pressureLevel(voice);
       voice.expressionTarget = voice.expressionGain;
       voice.compensation = this.compensationFor(event.frequency);
       voice.compensationTarget = voice.compensation;
-      this.envelope(voice, this.attackLevel(voice), this.controls.volumeEnvelope === false
-        ? (isBypassMode(this.controls.expressionMode) ? 0 : 1) : this.envelopeTime(this.controls.attack, voice.velocity));
+      const attackMs = this.controls.volumeEnvelope === false
+        ? (isBypassMode(this.controls.expressionMode) ? 0 : 1) : this.envelopeTime(this.controls.attack, voice.velocity);
+      this.envelope(voice, this.attackLevel(voice), skip ? Math.max(attackMs, LATE_START_FADE_MS) : attackMs);
       this.advanceEnvelopeStage(voice);
       if (this.controls.expressionMode === "handoff") this.initializeHandoffState(voice);
       this.voices.set(event.id, voice);
@@ -927,6 +935,7 @@ export class DsfProcessor extends AudioWorkletProcessor {
     this.port.postMessage({ type: "stats", blocks: this.blocks, frame: this.frame,
       voices: this.voices.size, releaseTails: this.stolenTails.length,
       queued: this.queue.length, lateEvents: this.lateEvents,
+      compensatedStarts: this.compensatedStarts, lateBeyondCompensation: this.lateBeyondCompensation,
       droppedEvents: this.droppedEvents, stolenVoices: this.stolenVoices, peak: this.peak });
   }
 

@@ -64,7 +64,11 @@ export function pruneOutputMap(ref, retainedKeys = new Set(), options) {
 
 export function adoptSampleOutput(ref, retiredRef, key, synth) {
   const previous = ref.current.synth;
-  if (previous && previous !== synth) retiredRef.current.add(previous);
+  if (previous && previous !== synth) {
+    retiredRef.current.add(previous);
+    // Its release tails keep sounding; a worklet engine then frees its node.
+    previous.disposeWhenSilent?.();
+  }
   retiredRef.current.delete(synth);
   for (const retired of retiredRef.current) {
     if (retired.hasVoices?.() === false) retiredRef.current.delete(retired);

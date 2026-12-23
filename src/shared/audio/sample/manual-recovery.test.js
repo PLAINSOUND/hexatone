@@ -30,6 +30,7 @@ it.each(["iPhone", "Desktop"])("creates and resumes a replacement on %s despite 
   vi.stubGlobal("window", { AudioContext: Context, addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal("document", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal("fetch", vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) })));
+  vi.stubGlobal("localStorage", { getItem: key => key === "hexatone_sample_engine" ? "nodes" : null });
   const { create_sample_synth } = await import("./index.js");
   const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
   await synth.prepare();
