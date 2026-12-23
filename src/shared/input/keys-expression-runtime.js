@@ -774,8 +774,7 @@ export function refreshSoundingHexNeighbors() {
     hex.cents_prev = centsPrev;
     hex.cents_next = centsNext;
   };
-  for (const hex of this._allActiveHexes()) refresh(hex);
-  for (const [hex] of this.state.sustainedNotes) refresh(hex);
+  for (const hex of this._allSoundingHexes()) refresh(hex);
 }
 
 export function updateWheelTarget(smoothReturn = false) {

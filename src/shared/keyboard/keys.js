@@ -23,6 +23,7 @@ import {
   hasSoundingNotes,
   isCoordActive,
   iterActiveHexes,
+  iterSoundingHexes,
 } from "./sounding-note-runtime.js";
 import {
   modulatedControllerCoords,
@@ -496,24 +497,15 @@ class Keys {
   } // end of constructor
 
   /**
-   * Live-retune a single scale degree while notes are held.
-   * Updates this.tuning.scale[degree] and redraws that degree's hexes.
-   * Also calls hex.retune(newCents) on any currently-sounding or sustained notes
-   * at that degree — including notes held under the Shift sustain pedal.
-   * @param {number} degree   - reducedSteps index (1..equivSteps-1; 0 = tonic, fixed)
+   * Previews a scale degree at newCents without committing it, or clears the
+   * preview when newCents is the committed value. Sounding and sustained notes
+   * on that degree glide to the new pitch, and its keys are redrawn.
+   * @param {number} degree   - 0..scale.length-1. The equave (scale.length, as
+   *   TuneCell numbers it) is stored as equivInterval and is ignored here.
    * @param {number} newCents - new value in cents
    */
-
   updateScaleDegree = (degree, newCents) => {
-    if (!this.tuning.scale || degree < 0) return;
-
-    // The equave is stored as equivInterval, not in the scale array.
-    // TuneCell passes degree === scale.length for the equave row.
-    if (degree === this.tuning.scale.length) {
-      return;
-    }
-
-    if (degree >= this.tuning.scale.length) return;
+    if (!this.tuning.scale || degree < 0 || degree >= this.tuning.scale.length) return;
     const committedCents = this.tuning.scale[degree];
     const bendOnly = !!this.inputRuntime.mpeInput;
     this._tuningPreviewState =
@@ -527,12 +519,14 @@ class Keys {
       const [baseCents, liveDegree] = this._liveCentsForHex(hex);
       if (liveDegree === degree) this._queueRetuneGlide(hex, baseCents, bendOnly);
     };
-    for (const hex of this._allActiveHexes()) retuneIfOnDegree(hex);
-    for (const [hex] of this.state.sustainedNotes) retuneIfOnDegree(hex);
+    for (const hex of this._allSoundingHexes()) retuneIfOnDegree(hex);
     if (this._hasSoundingNotes()) this._bumpLiveScaleTableVersion();
     this._refreshSoundingHexNeighbors();
     this._kickRetuneGlides();
-    this.scheduleGridRedraw();
+    // Only this degree's keys show its pitch, so patch them now, even while
+    // notes sound. Degree 0 moves the others' cents labels: full redraw.
+    if (degree === 0) this.scheduleGridRedraw();
+    else this.scheduleColorPreviewRedraw(degree);
   };
 
   setModulationArmed = (armed) => {
@@ -943,8 +937,7 @@ class Keys {
       const degree = this._degreeForHex(hex);
       if (Number.isFinite(degree)) degrees.add(degree);
     };
-    for (const hex of this._allActiveHexes()) add(hex);
-    for (const [hex] of this.state.sustainedNotes) add(hex);
+    for (const hex of this._allSoundingHexes()) add(hex);
     return [...degrees].sort((a, b) => a - b);
   };
 
@@ -1887,7 +1880,7 @@ class Keys {
     // Update fundamental on all sounding/sustained hex objects, then retune.
     // Both MidiHex and ActiveHex store this.fundamental at construction;
     // we patch it directly so retune() uses the new value.
-    const allHexes = [...this._allActiveHexes(), ...[...this.state.sustainedNotes].map(([h]) => h)];
+    const allHexes = [...this._allSoundingHexes()];
     for (const hex of allHexes) {
       if ("fundamental" in hex) hex.fundamental = newFundamental;
       const [trueCents] = this._liveCentsForHex(hex, false);
@@ -1930,8 +1923,7 @@ class Keys {
       const [baseCents] = this._liveCentsForHex(hex, true);
       this._queueRetuneGlide(hex, baseCents, bendOnly);
     };
-    for (const hex of this._allActiveHexes()) applyTo(hex);
-    for (const [hex] of this.state.sustainedNotes) applyTo(hex);
+    for (const hex of this._allSoundingHexes()) applyTo(hex);
     if (this._hasSoundingNotes()) this._bumpLiveScaleTableVersion();
     this._refreshSoundingHexNeighbors();
     this._kickRetuneGlides();
@@ -1954,6 +1946,8 @@ class Keys {
    * Picker previews use the RAF-batched display-only path; committed updates also
    * flow through the normal controller-colour synchronization path.
    */
+  cancelColorPreview = (degree) => KeysControllerLeds.cancelColorPreview.call(this, degree);
+
   updateColors = (colors, options = {}) => {
     return KeysControllerLeds.updateColors.call(this, colors, options);
   };
@@ -2505,6 +2499,11 @@ class Keys {
     yield* iterActiveHexes(this.state);
   }
 
+  // Held and sustained voices, each once.
+  *_allSoundingHexes() {
+    yield* iterSoundingHexes(this.state);
+  }
+
   // Returns true if any input source currently has a hex active at these coords.
   // Used by hexOff() to decide whether to draw the hex as unlit: if another source
   // still holds the coord, the hex must remain visually lit.
@@ -2520,6 +2519,7 @@ class Keys {
 
   _markSoundActivity() {
     this._lastSoundActivityTime = performance.now();
+    KeysRenderer.recheckDeferredGridRedraw.call(this);
   }
 
   _isSoundInteractionIdle(quietMs = 175) {

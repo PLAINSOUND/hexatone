@@ -43,6 +43,22 @@ export function* iterActiveHexes(state) {
   yield* state.activeMidi.values();
 }
 
+// Every sounding voice once: held, then sustained. A Shift-latched voice is
+// in both lists.
+export function* iterSoundingHexes(state) {
+  const seen = new Set();
+  for (const hex of iterActiveHexes(state)) {
+    if (seen.has(hex)) continue;
+    seen.add(hex);
+    yield hex;
+  }
+  for (const [hex] of state.sustainedNotes) {
+    if (seen.has(hex)) continue;
+    seen.add(hex);
+    yield hex;
+  }
+}
+
 export function isCoordActive(state, coords) {
   for (const hex of iterActiveHexes(state)) {
     if (hex?.release) continue;

@@ -3,6 +3,8 @@ import {
   drawColorPreviewDegrees,
   fitHexLabelScale,
   scheduleColorPreviewRedraw,
+  scheduleGridRedraw,
+  recheckDeferredGridRedraw,
 } from "./keys-renderer.js";
 
 describe("fitHexLabelScale", () => {
@@ -36,6 +38,68 @@ describe("fitHexLabelScale", () => {
 
     expect(scale).toBeLessThan(1);
     expect(scale).toBeCloseTo((46 * 1.12) / 60, 5);
+  });
+});
+
+describe("scheduleGridRedraw", () => {
+  it("waits for silence without polling, then redraws after the last release", () => {
+    vi.useFakeTimers();
+    try {
+      let sounding = true;
+      const ctx = {
+        _gridRedrawRaf: null,
+        _gridRedrawTimer: null,
+        _lastSoundActivityTime: performance.now(),
+        drawGrid: vi.fn(),
+        _hasSoundingNotes: () => sounding,
+        _isSoundInteractionIdle(quietMs) {
+          return !sounding && performance.now() - this._lastSoundActivityTime >= quietMs;
+        },
+      };
+      const timers = vi.spyOn(globalThis, "setTimeout");
+      scheduleGridRedraw.call(ctx);
+      vi.advanceTimersByTime(900);
+      expect(ctx.drawGrid).not.toHaveBeenCalled();
+      // The start and one slow fallback timer, not a 25 ms poll.
+      expect(timers.mock.calls.length).toBeLessThanOrEqual(2);
+      timers.mockRestore();
+
+      // The last note is released: redraw once the quiet period has passed.
+      sounding = false;
+      ctx._lastSoundActivityTime = performance.now();
+      recheckDeferredGridRedraw.call(ctx);
+      vi.advanceTimersByTime(170);
+      expect(ctx.drawGrid).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(10);
+      expect(ctx.drawGrid).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("redraws on the fallback timer when voices end without a note-off", () => {
+    vi.useFakeTimers();
+    try {
+      let sounding = true;
+      const ctx = {
+        _gridRedrawRaf: null,
+        _gridRedrawTimer: null,
+        _lastSoundActivityTime: performance.now(),
+        drawGrid: vi.fn(),
+        _hasSoundingNotes: () => sounding,
+        _isSoundInteractionIdle(quietMs) {
+          return !sounding && performance.now() - this._lastSoundActivityTime >= quietMs;
+        },
+      };
+      scheduleGridRedraw.call(ctx);
+      vi.advanceTimersByTime(10);
+      sounding = false;
+      vi.advanceTimersByTime(1000);
+      expect(ctx.drawGrid).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

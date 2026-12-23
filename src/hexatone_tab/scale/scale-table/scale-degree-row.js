@@ -179,6 +179,7 @@ const ScaleDegreeRowContent = ({
           suggestedColor={suggestedColor}
           suggestedLabel={suggestedLabel}
           onPreviewColor={(previewHex) => actions.previewColor(degree, previewHex)}
+          onCancelPreview={() => actions.cancelColorPreview(degree)}
         />
       </td>
     </tr>

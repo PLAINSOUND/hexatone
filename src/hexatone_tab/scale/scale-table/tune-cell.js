@@ -190,13 +190,6 @@ const TuneCell = ({
     [keysRef, degree],
   );
 
-  const glideTo = useCallback(
-    (targetCents) => {
-      pushToKeys(targetCents);
-    },
-    [pushToKeys],
-  );
-
   const openRationaliseCandidates = useCallback(
     (targetCents) => {
       // TuneCell owns transient preview state only. Candidate search reads the
@@ -232,7 +225,7 @@ const TuneCell = ({
           : setDegreeComparing(setDegreePreview(prevState, degree, origin.tunedCents), degree, origin.comparing),
       );
       setPreviewInterval(origin.previewInterval);
-      glideTo(origin.tunedCents === null || origin.comparing ? originalCents : origin.tunedCents);
+      pushToKeys(origin.tunedCents === null || origin.comparing ? originalCents : origin.tunedCents);
     },
     onEnd: () => {
       dragOrigin.current = null;
@@ -254,16 +247,16 @@ const TuneCell = ({
       // Free dragging invalidates any previously snapped exact candidate.
       setPreviewInterval(null);
       setRationaliseCandidates(null);
-      // Use glideTo so fast swipes interpolate smoothly rather than jumping.
-      glideTo(newCents);
+      // The keyboard glides sounding notes, so fast swipes do not jump.
+      pushToKeys(newCents);
     },
   });
 
   const onCompare = useCallback(() => {
     const next = !comparing;
     onPreviewChangeRef.current?.((prevState) => setDegreeComparing(prevState, degree, next));
-    glideTo(next ? originalCents : tunedCents);
-  }, [comparing, degree, glideTo, originalCents, tunedCents]);
+    pushToKeys(next ? originalCents : tunedCents);
+  }, [comparing, degree, originalCents, pushToKeys, tunedCents]);
 
   const onSave = useCallback(() => {
     const saveVal = tunedCents !== null ? tunedCents : originalCents;
@@ -317,8 +310,8 @@ const TuneCell = ({
     onPreviewChangeRef.current?.((prevState) => clearDegreePreview(prevState, degree));
     setPreviewInterval(null);
     setRationaliseCandidates(null);
-    glideTo(originalCents);
-  }, [degree, glideTo, originalCents]);
+    pushToKeys(originalCents);
+  }, [degree, originalCents, pushToKeys]);
 
 
   const delta = isDirty ? tunedCents - originalCents : 0;
@@ -383,7 +376,7 @@ const TuneCell = ({
                   );
                   setPreviewInterval(parsed);
                   setRationaliseCandidates(null);
-                  glideTo(candidate.cents);
+                  pushToKeys(candidate.cents);
                 }}
                 aria-label={`rational candidate ${candidate.ratioText}`}
               >
@@ -465,8 +458,6 @@ export default function StableTuneCell(props) {
     [degree, preview],
   );
   const editorProps = { ...props, settings, previewState };
-  // This legacy prop is not consumed by TuneCell.
-  delete editorProps.colorSuggestionOptions;
   for (const name of EVENT_PROPS) editorProps[name] = props[name] ? handlers[name] : undefined;
   return <MemoTuneCell {...editorProps} />;
 }

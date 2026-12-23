@@ -152,7 +152,6 @@ const ScaleTable = (props) => {
     );
   }, [autoColorSettings, workspace, props.heji_names_table, props.heji_names]);
 
-  const degrees = [...Array(scale.length).keys()];
   const note_names = useMemo(() => props.settings.note_names || [], [props.settings.note_names]);
   const [draftNoteNames, setDraftNoteNames] = useState({});
   const isHeji = props.settings.key_labels === "heji";
@@ -181,7 +180,6 @@ const ScaleTable = (props) => {
     colors = props.settings.note_colors || [];
   }
 
-  const rows = scale.map((x, i) => [x, degrees[i], note_names[i] || "", colors[i] || "#ffffff"]);
   const referenceDegree = props.settings.reference_degree || 0;
 
   const scaleChangeAt = (i, str) => {
@@ -862,6 +860,12 @@ const ScaleTable = (props) => {
     commitName: (inputName, value) => commitNameChange(inputName, value),
     colorChange: (e) => colorChange(e),
     previewColor: (degree, hex) => previewColorAt(degree, hex),
+    cancelColorPreview: (degree) => {
+      if (pendingColorPreviewRef.current?.degreeIndex === degree) {
+        pendingColorPreviewRef.current = null;
+      }
+      props.keysRef?.current?.cancelColorPreview?.(degree);
+    },
   };
   const rowActions = useMemo(
     () =>
@@ -1194,7 +1198,7 @@ const ScaleTable = (props) => {
                 <div class="scale-degree-cell">
                   <span class={degreeGutterClass(0)} aria-label="scale degree gutter 0">
                     {liveDegreeLed(0)}
-                    <span class="degree-gutter__number">{degrees[0]}</span>
+                    <span class="degree-gutter__number">0</span>
                   </span>
                   <div class="freq-cell">
                     <input
@@ -1221,7 +1225,6 @@ const ScaleTable = (props) => {
                       onPreviewChange={onPreviewChange}
                       hejiAnchorLabelEff={props.heji_anchor_label_eff}
                       hejiAnchorRatioEff={props.heji_anchor_ratio_eff}
-                      colorSuggestionOptions={autoColorOptions}
                       onDegree0Save={(delta) => {
                         // delta: cents degree 0 moved up.
                         // The equave is never touched — it is a period ratio, not a pitch.
@@ -1295,11 +1298,13 @@ const ScaleTable = (props) => {
                   suggestedLabel={rootSuggestedColor?.explanation ?? ""}
                   onApplySuggestion={(hex) => previewColorAt(0, hex)}
                   onPreviewColor={(hex) => previewColorAt(0, hex)}
+                  onCancelPreview={() => rowActions.cancelColorPreview(0)}
                 />
               </td>
             </tr>
-            {rows.slice(1).map(([freq, , name], i) => {
+            {scale.slice(1).map((freq, i) => {
               const degree = i + 1;
+              const name = note_names[degree] || "";
               const liveRow = liveRowAtDegree(degree);
               const suggestion = getSuggestedColorAtDegree(degree);
               const color = getDisplayedColorAtDegree(degree);

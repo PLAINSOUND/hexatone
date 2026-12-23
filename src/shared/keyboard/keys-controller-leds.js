@@ -83,6 +83,22 @@ export function canAutoSendLinnstrumentColors() {
 }
 
 export function updateColors(colors, options = {}) {
+  // A preview is a temporary override: remember the committed colours of each
+  // previewed degree so cancelColorPreview can put them back.
+  if (options.preview && Number.isInteger(options.degreeIndex)) {
+    if (!this._colorPreviewCommitted) {
+      this._colorPreviewCommitted = {
+        note_colors: this.settings.note_colors,
+        spectrum_colors: this.settings.spectrum_colors,
+        fundamental_color: this.settings.fundamental_color,
+        degrees: new Set(),
+      };
+    }
+    this._colorPreviewCommitted.degrees.add(options.degreeIndex);
+  } else if (!options.preview) {
+    this._colorPreviewCommitted = null;
+  }
+
   this.settings.note_colors = colors.note_colors;
   this.settings.spectrum_colors = colors.spectrum_colors;
   this.settings.fundamental_color = colors.fundamental_color;
@@ -114,6 +130,23 @@ export function updateColors(colors, options = {}) {
   ) {
     this.linnstrumentLEDs.updatePaletteValues(this._buildLinnstrumentColorArray());
   }
+}
+
+// Drops a degree's colour preview, as when its editor goes away. A keyboard
+// rebuilt since the preview has nothing to restore.
+export function cancelColorPreview(degree) {
+  const committed = this._colorPreviewCommitted;
+  if (!committed?.degrees.has(degree)) return;
+  committed.degrees.delete(degree);
+  const next = [...(this.settings.note_colors || [])];
+  next[degree] = committed.note_colors?.[degree];
+  this.settings.note_colors = next;
+  if (committed.degrees.size === 0) {
+    this.settings.spectrum_colors = committed.spectrum_colors;
+    this.settings.fundamental_color = committed.fundamental_color;
+    this._colorPreviewCommitted = null;
+  }
+  this.scheduleColorPreviewRedraw(degree);
 }
 
 export function syncLumatoneLEDs() {

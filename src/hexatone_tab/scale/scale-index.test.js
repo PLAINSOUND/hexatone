@@ -230,6 +230,14 @@ describe("Scale panel — default state", () => {
     expect(unsubscribe).toHaveBeenCalled();
   });
 
+  it("drops unsaved colour previews from the keyboard when Scale Settings is collapsed", () => {
+    const keys = { cancelColorPreview: vi.fn(), cancelDegreePreview: vi.fn() };
+    render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}} keysRef={{ current: keys }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hide Scale Settings" }));
+    expect(keys.cancelColorPreview).toHaveBeenCalledWith(0);
+    expect(keys.cancelColorPreview).toHaveBeenCalledWith(3);
+  });
+
   it("renders the scale table with a remembered expanded state", () => {
     render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}} />);
     expect(document.querySelector("table")).not.toBeNull();

@@ -9,6 +9,7 @@ import {
   sendLumatoneLayout,
   sendLumatoneLayoutAndColours,
   updateColors,
+  cancelColorPreview,
 } from "./keys-controller-leds.js";
 
 describe("updateColors", () => {
@@ -41,6 +42,44 @@ describe("updateColors", () => {
     expect(ctx.scheduleColorPreviewRedraw).toHaveBeenCalledWith(3);
     expect(ctx.scheduleGridRedraw).not.toHaveBeenCalled();
     expect(ctx.lumatoneLEDs.sendAll).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelColorPreview", () => {
+  const makeCtx = () => ({
+    settings: { note_colors: ["aaaaaa", "bbbbbb", "cccccc"], spectrum_colors: false, fundamental_color: "ffffff" },
+    inputRuntime: {},
+    scheduleGridRedraw: vi.fn(),
+    scheduleColorPreviewRedraw: vi.fn(),
+  });
+  const preview = (ctx, degree, hex) => {
+    const note_colors = [...ctx.settings.note_colors];
+    note_colors[degree] = hex;
+    updateColors.call(ctx, { note_colors, spectrum_colors: false, fundamental_color: "ffffff" },
+      { preview: true, degreeIndex: degree });
+  };
+
+  it("puts back the committed colour of one previewed degree and keeps the others", () => {
+    const ctx = makeCtx();
+    preview(ctx, 1, "111111");
+    preview(ctx, 2, "222222");
+    cancelColorPreview.call(ctx, 1);
+    expect(ctx.settings.note_colors).toEqual(["aaaaaa", "bbbbbb", "222222"]);
+    expect(ctx.scheduleColorPreviewRedraw).toHaveBeenLastCalledWith(1);
+    cancelColorPreview.call(ctx, 2);
+    expect(ctx.settings.note_colors).toEqual(["aaaaaa", "bbbbbb", "cccccc"]);
+  });
+
+  it("does nothing for a degree without a preview, or after the colours were committed", () => {
+    const ctx = makeCtx();
+    cancelColorPreview.call(ctx, 1);
+    expect(ctx.scheduleColorPreviewRedraw).not.toHaveBeenCalled();
+    preview(ctx, 1, "111111");
+    updateColors.call(ctx, { note_colors: ["aaaaaa", "111111", "cccccc"], spectrum_colors: false, fundamental_color: "ffffff" });
+    ctx.scheduleColorPreviewRedraw.mockClear();
+    cancelColorPreview.call(ctx, 1);
+    expect(ctx.settings.note_colors).toEqual(["aaaaaa", "111111", "cccccc"]);
+    expect(ctx.scheduleColorPreviewRedraw).not.toHaveBeenCalled();
   });
 });
 

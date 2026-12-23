@@ -2948,6 +2948,23 @@ describe("Keys MIDI input integration", () => {
     }
   });
 
+  it("redraws only a previewed degree's keys right away, even while notes sound", () => {
+    const keys = createKeys({}, {}, {
+      makeHex: vi.fn((coords, cents) => ({
+        coords, cents, noteOn: vi.fn(), noteOff: vi.fn(), retune(c) { this.cents = c; },
+      })),
+    });
+    keys.hexOn(new Point(1, 0));
+    const partial = vi.spyOn(keys, "scheduleColorPreviewRedraw").mockImplementation(() => {});
+    const full = vi.spyOn(keys, "scheduleGridRedraw").mockImplementation(() => {});
+    keys.updateScaleDegree(2, keys.tuning.scale[2] + 10);
+    expect(partial).toHaveBeenCalledWith(2);
+    expect(full).not.toHaveBeenCalled();
+    // Degree 0 moves every other degree's cents label.
+    keys.updateScaleDegree(0, 5);
+    expect(full).toHaveBeenCalled();
+  });
+
   it("lets a wheel handoff finish its curve when a tuning glide starts on the same note", () => {
     const keys = createKeys({}, { wheelToRecent: true, wheelPortamento: true, wheelPortamentoTime: 80 });
     const makeHex = (x, cents) => ({

@@ -32,6 +32,7 @@ const ColorCell = ({
   suggestedLabel = "",
   onApplySuggestion = null,
   onPreviewColor = null,
+  onCancelPreview = null,
 }) => {
   const safe = normaliseHex(value || "#ffffff") || "#ffffff";
   const suggested = normaliseHex(suggestedColor);
@@ -54,6 +55,11 @@ const ColorCell = ({
     draftRef.current = safe;
     comparingRef.current = false;
   }, [safe]);
+
+  // An unsaved colour must not stay on the keyboard once its editor is gone.
+  const onCancelPreviewRef = useRef(onCancelPreview);
+  onCancelPreviewRef.current = onCancelPreview;
+  useEffect(() => () => onCancelPreviewRef.current?.(), []);
 
   useEffect(() => {
     if (textRef.current) textRef.current.value = visibleColor;

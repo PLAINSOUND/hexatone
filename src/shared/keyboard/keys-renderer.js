@@ -60,21 +60,42 @@ export function fitHexLabelScale(context, name, hexSize) {
   return result;
 }
 
+const GRID_REDRAW_QUIET_MS = 175;
+// Catches voices that end without a note-off passing through _markSoundActivity.
+const GRID_REDRAW_FALLBACK_MS = 1000;
+
+// A full redraw waits until nothing sounds and sound activity has been quiet
+// for GRID_REDRAW_QUIET_MS. While waiting it does not poll: every note on or off
+// re-arms the check for the end of the quiet period, so the redraw follows the
+// last release; a slow fallback timer covers anything else.
+function runDeferredGridRedraw(keys) {
+  keys._gridRedrawTimer = null;
+  if (keys._isSoundInteractionIdle(GRID_REDRAW_QUIET_MS)) {
+    keys._gridRedrawWaiting = false;
+    keys.drawGrid();
+    return;
+  }
+  keys._gridRedrawWaiting = true;
+  const sinceActivity = performance.now() - (keys._lastSoundActivityTime ?? 0);
+  const wait = keys._hasSoundingNotes()
+    ? GRID_REDRAW_FALLBACK_MS
+    : Math.max(1, GRID_REDRAW_QUIET_MS - sinceActivity + 1);
+  keys._gridRedrawTimer = setTimeout(() => runDeferredGridRedraw(keys), wait);
+}
+
 export function scheduleGridRedraw() {
   this._staticGridValid = false;
   if (this._gridRedrawRaf != null || this._gridRedrawTimer != null) return;
-  const scheduleWhenSafe = () => {
-    this._gridRedrawTimer = null;
-    if (!this._isSoundInteractionIdle()) {
-      this._gridRedrawTimer = setTimeout(scheduleWhenSafe, 25);
-      return;
-    }
-    this._gridRedrawTimer = setTimeout(() => {
-      this._gridRedrawTimer = null;
-      this.drawGrid();
-    }, 0);
-  };
-  this._gridRedrawTimer = setTimeout(scheduleWhenSafe, 0);
+  this._gridRedrawTimer = setTimeout(() => runDeferredGridRedraw(this), 0);
+}
+
+export function recheckDeferredGridRedraw() {
+  if (!this._gridRedrawWaiting || this._gridRedrawTimer == null) return;
+  clearTimeout(this._gridRedrawTimer);
+  this._gridRedrawTimer = setTimeout(
+    () => runDeferredGridRedraw(this),
+    GRID_REDRAW_QUIET_MS + 1,
+  );
 }
 
 // Colour-picker previews are display-only and need to track the pointer even
@@ -106,6 +127,7 @@ export function scheduleColorPreviewRedraw(degreeIndex = null) {
 
 export function scheduleImmediateGridRedraw() {
   this._staticGridValid = false;
+  this._gridRedrawWaiting = false;
   if (this._gridRedrawTimer != null) {
     clearTimeout(this._gridRedrawTimer);
     this._gridRedrawTimer = null;
