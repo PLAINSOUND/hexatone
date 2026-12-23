@@ -384,6 +384,48 @@ describe("calculator runtime", () => {
     ).toBe("9/8");
   });
 
+  describe("normalising above a HEJI Anchor that is not 1/1", () => {
+    const base = {
+      referenceFrequency: 440,
+      referenceInterval: "1/1",
+      anchorInterval: "3/2",
+      anchorLabel: "*nE",
+      offsetFromAnchorInterval: "1/1",
+      normalizeResults: true,
+    };
+
+    it("puts a fifth above the anchor a fifth above it in frequency too", () => {
+      const result = calculatePitchLookup({ ...base, pitchFromOffsetInterval: "3/2", targetInterval: "9/4" });
+      expect(result.anchorFrequency).toBeCloseTo(660, 6);
+      expect(result.ratioFromAnchorText).toBe("3/2");
+      expect(result.ratioText).toBe("9/4");
+      expect(result.frequencyHz).toBeCloseTo(990, 6);
+      expect(result.centsFromAnchor).toBeCloseTo(701.955, 3);
+      expect(result.midi.midiFloat).toBeCloseTo(69 + 12 * Math.log2(990 / 440), 6);
+    });
+
+    it("raises a pitch below the anchor into the octave above it", () => {
+      const result = calculatePitchLookup({ ...base, pitchFromOffsetInterval: "2/3", targetInterval: "1/1" });
+      expect(result.ratioFromAnchorText).toBe("4/3");
+      expect(result.ratioText).toBe("2/1");
+      expect(result.frequencyHz).toBeCloseTo(880, 6);
+    });
+
+    it("normalises a bare target against the anchor as well", () => {
+      const { offsetFromAnchorInterval, ...withoutOffset } = base;
+      const result = calculatePitchLookup({ ...withoutOffset, targetInterval: "9/8" });
+      expect(offsetFromAnchorInterval).toBe("1/1");
+      expect(result.ratioFromAnchorText).toBe("3/2");
+      expect(result.frequencyHz).toBeCloseTo(990, 6);
+    });
+
+    it("leaves the pitch alone with normalisation off", () => {
+      const result = calculatePitchLookup({ ...base, normalizeResults: false,
+        pitchFromOffsetInterval: "2/3", targetInterval: "1/1" });
+      expect(result.frequencyHz).toBeCloseTo(440, 6);
+    });
+  });
+
   it("always writes integer ratios with an explicit denominator", () => {
     expect(parseCalculatorInterval("1").normalized).toBe("1/1");
     expect(parseCalculatorInterval("2/1").normalized).toBe("2/1");

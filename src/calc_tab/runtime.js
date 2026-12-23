@@ -473,7 +473,6 @@ export function calculatePitchLookup(input = {}) {
   const parsedTarget = parseCalculatorInterval(
     input.targetInterval || DEFAULT_CALCULATOR_REFERENCE.targetInterval,
   );
-  const target = input.normalizeResults ? normalizeCalculatorInterval(parsedTarget) : parsedTarget;
   const anchorLabel =
     canonicalHejiAnchorLabelInput(input.anchorLabel || DEFAULT_CALCULATOR_REFERENCE.anchorLabel) ??
     DEFAULT_CALCULATOR_REFERENCE.anchorLabel;
@@ -483,7 +482,7 @@ export function calculatePitchLookup(input = {}) {
     !anchor.valid ||
     !offsetFromAnchor.valid ||
     !pitchFromOffset.valid ||
-    !target.valid
+    !parsedTarget.valid
   ) {
     return {
       valid: false,
@@ -498,6 +497,29 @@ export function calculatePitchLookup(input = {}) {
               : "Invalid lookup ratio/cents value",
     };
   }
+
+  // The pitch above the HEJI Anchor: offset plus pitch, or, without them,
+  // the target measured from the anchor.
+  const rawAnchorRelative =
+    input.pitchFromOffsetInterval == null && input.offsetFromAnchorInterval == null
+      ? parseCalculatorInterval(relativeCalculatorInterval(parsedTarget.normalized, anchor.normalized))
+      : parseCalculatorInterval(
+          combineCalculatorIntervals(offsetFromAnchor.normalized, pitchFromOffset.normalized),
+        );
+  // "Normalise into one octave above the HEJI Anchor": normalise the interval
+  // from the anchor, then derive the pitch, and so its frequency, MIDI pitch
+  // and spelling, from anchor plus that interval.
+  const anchorRelative =
+    input.normalizeResults && rawAnchorRelative.valid
+      ? normalizeCalculatorInterval(rawAnchorRelative)
+      : rawAnchorRelative;
+  const target =
+    input.normalizeResults && anchorRelative.valid
+      ? parseCalculatorInterval(
+          combineCalculatorIntervals(anchor.normalized, anchorRelative.normalized),
+        )
+      : parsedTarget;
+  if (!target.valid) return { valid: false, error: "Invalid lookup ratio/cents value" };
 
   const degree0Frequency = frequencyFromCents(referenceFrequency, -reference.cents);
   const anchorFrequency = frequencyFromCents(degree0Frequency, anchor.cents);
@@ -516,15 +538,10 @@ export function calculatePitchLookup(input = {}) {
   const ratioFromReferenceText = displayedReferenceRelative?.exact
     ? displayedReferenceRelative.normalized
     : null;
-  const anchorRelative = parseCalculatorInterval(
-    combineCalculatorIntervals(offsetFromAnchor.normalized, pitchFromOffset.normalized),
-  );
   const displayedOffsetRelative = input.normalizeResults
     ? normalizeCalculatorInterval(pitchFromOffset)
     : pitchFromOffset;
-  const displayedAnchorRelative = input.normalizeResults
-    ? normalizeCalculatorInterval(anchorRelative)
-    : anchorRelative;
+  const displayedAnchorRelative = anchorRelative;
   const displayedCentsFromReference = input.normalizeResults
     ? normalizeCentsToOctave(centsFromReference)
     : centsFromReference;
