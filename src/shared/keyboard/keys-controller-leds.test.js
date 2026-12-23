@@ -70,6 +70,17 @@ describe("cancelColorPreview", () => {
     expect(ctx.settings.note_colors).toEqual(["aaaaaa", "bbbbbb", "cccccc"]);
   });
 
+  it("keeps another degree's unsaved preview when a second degree is previewed", () => {
+    const ctx = makeCtx();
+    preview(ctx, 1, "111111");
+    // The editor builds each preview from the saved palette.
+    updateColors.call(ctx, { note_colors: ["aaaaaa", "bbbbbb", "222222"], spectrum_colors: false,
+      fundamental_color: "ffffff" }, { preview: true, degreeIndex: 2 });
+    expect(ctx.settings.note_colors).toEqual(["aaaaaa", "111111", "222222"]);
+    cancelColorPreview.call(ctx, 2);
+    expect(ctx.settings.note_colors).toEqual(["aaaaaa", "111111", "cccccc"]);
+  });
+
   it("does nothing for a degree without a preview, or after the colours were committed", () => {
     const ctx = makeCtx();
     cancelColorPreview.call(ctx, 1);

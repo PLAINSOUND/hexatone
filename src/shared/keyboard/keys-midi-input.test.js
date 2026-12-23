@@ -1,3 +1,4 @@
+import { getDegreePreview } from "../tuning/tuning-preview-runtime.js";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import Keys from "./keys.js";
 import * as KeysBrowserInput from "./keys-browser-input.js";
@@ -1171,40 +1172,6 @@ describe("Keys MIDI input integration", () => {
     );
   });
 
-  it("publishes live scale table activity after MIDI note state mutates", async () => {
-    const keys = createKeys(
-      {},
-      {},
-      {
-        makeHex: vi.fn((coords, cents) => ({
-          coords,
-          cents,
-          release: false,
-          noteOn: vi.fn(),
-          noteOff: vi.fn(function noteOff() {
-            this.release = true;
-          }),
-          retune: vi.fn(function retune(newCents) {
-            this.cents = newCents;
-          }),
-        })),
-      },
-    );
-    const snapshots = [];
-    keys.subscribeLiveScaleTable((snapshot) => snapshots.push(snapshot));
-    snapshots.length = 0;
-
-    keys.midinoteOn(makeMidiEvent(60));
-    await Promise.resolve();
-
-    expect(Object.keys(snapshots.at(-1)?.rowsByDegree ?? {})).not.toHaveLength(0);
-
-    keys.midinoteOff(makeMidiEvent(60));
-    await Promise.resolve();
-
-    expect(Object.keys(snapshots.at(-1)?.rowsByDegree ?? {})).toHaveLength(0);
-  });
-
   it("reports active degrees only when the sounding set changes", async () => {
     const keys = createKeys({}, {}, {
       makeHex: vi.fn((coords, cents) => ({
@@ -1213,7 +1180,6 @@ describe("Keys MIDI input integration", () => {
         retune: vi.fn(function retune(newCents) { this.cents = newCents; }),
       })),
     });
-    const snapshot = vi.spyOn(keys, "getLiveScaleTableSnapshot");
     const reports = [];
     const unsubscribe = keys.subscribeActiveDegrees((degrees) => reports.push(degrees));
     expect(reports).toEqual([[]]);
@@ -1232,8 +1198,6 @@ describe("Keys MIDI input integration", () => {
     keys.midinoteOff(makeMidiEvent(60));
     await Promise.resolve();
     expect(reports.at(-1)).toEqual([]);
-    // No detailed snapshot is built for active-degree listeners.
-    expect(snapshot).not.toHaveBeenCalled();
     unsubscribe();
   });
 
@@ -2906,6 +2870,33 @@ describe("Keys MIDI input integration", () => {
     }
   });
 
+  it("drops degree previews when the fundamental changes, retuning held notes once", () => {
+    vi.useFakeTimers();
+    try {
+      const keys = createKeys({}, {}, {
+        makeHex: vi.fn((coords, cents) => ({
+          coords, cents, noteOn: vi.fn(), noteOff: vi.fn(), retune(c) { this.cents = c; },
+        })),
+      });
+      const coords = new Point(1, 0);
+      const [, degree] = keys.hexCoordsToCents(coords);
+      const hex = keys.hexOn(coords);
+      keys.state.sustainedNotes.push([hex, 0]);
+      keys.state.sustainedCoords.add(`${coords.x},${coords.y}`);
+      const committedPitch = hex.cents;
+      keys.updateScaleDegree(degree, keys.tuning.scale[degree] + 15);
+      vi.advanceTimersByTime(800);
+      expect(hex.cents).toBeCloseTo(committedPitch + 15, 3);
+
+      keys.updateFundamental(keys.settings.fundamental * 1.01);
+      vi.advanceTimersByTime(800);
+      expect(getDegreePreview(keys._tuningPreviewState, degree)).toBeNull();
+      expect(keys._liveCentsForHex(hex)[0]).toBeCloseTo(committedPitch, 5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("retunes a note held across a modulation by the degree of its own frame", () => {
     vi.useFakeTimers();
     try {
@@ -2955,11 +2946,16 @@ describe("Keys MIDI input integration", () => {
       })),
     });
     keys.hexOn(new Point(1, 0));
+    keys._snapshotHighlights = { invalidate: vi.fn() };
     const partial = vi.spyOn(keys, "scheduleColorPreviewRedraw").mockImplementation(() => {});
     const full = vi.spyOn(keys, "scheduleGridRedraw").mockImplementation(() => {});
     keys.updateScaleDegree(2, keys.tuning.scale[2] + 10);
     expect(partial).toHaveBeenCalledWith(2);
     expect(full).not.toHaveBeenCalled();
+    // Snap's pitch index is rebuilt, here and after a fundamental change.
+    expect(keys._snapshotHighlights.invalidate).toHaveBeenCalledTimes(1);
+    keys.updateFundamental(keys.settings.fundamental * 1.01);
+    expect(keys._snapshotHighlights.invalidate).toHaveBeenCalledTimes(2);
     // Degree 0 moves every other degree's cents label.
     keys.updateScaleDegree(0, 5);
     expect(full).toHaveBeenCalled();

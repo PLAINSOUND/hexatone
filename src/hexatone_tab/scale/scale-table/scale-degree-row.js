@@ -27,10 +27,8 @@ const ScaleDegreeRowContent = ({
   deviationCents,
   comparing,
   liveModulated,
-  liveMixed,
   isHeji,
   hejiName,
-  hejiTitle,
   name,
   draftName,
   color,
@@ -152,9 +150,8 @@ const ScaleDegreeRowContent = ({
           <input
             key={`heji-name-${degree}-${hejiName}`}
             type="text"
-            class={`heji-name-cell heji-name-input${liveModulated ? " heji-name-cell--modulated" : ""}${liveMixed ? " heji-name-cell--mixed" : ""}`}
+            class={`heji-name-cell heji-name-input${liveModulated ? " heji-name-cell--modulated" : ""}`}
             defaultValue={hejiName}
-            title={hejiTitle}
             aria-label={`heji pitch name ${degree}`}
             onBlur={(e) => actions.commitHejiName(degree, e.currentTarget.value)}
           />

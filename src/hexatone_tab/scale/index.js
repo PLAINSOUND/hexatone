@@ -17,7 +17,7 @@ import FrequencyInput from "../../shared/tuning/frequency-input.js";
 import { buildAutoSelectInputProps } from "../../shared/ui/input-selection.js";
 import {
   clearAllTuningPreviews,
-  getEffectiveDegreeCents,
+  getCommittedDegreeCents,
   createTuningPreviewState,
   getEffectiveFundamentalHz,
   getEffectiveFrequencyAtDegree,
@@ -147,12 +147,14 @@ const Scale = (props) => {
   }, []);
   const handleDegree0FrequencyCommit = useCallback(
     (degree0Frequency) => {
-      const referenceCents = getEffectiveDegreeCents(workspace, previewState, referenceDegree);
+      // Previews are cleared with this commit, so the typed 1/1 must hold for
+      // the committed reference interval, not a previewed one.
+      const referenceCents = getCommittedDegreeCents(workspace, referenceDegree);
       const nextFundamental = degree0Frequency * Math.pow(2, referenceCents / 1200);
       setPreviewState((prev) => clearAllTuningPreviews(prev));
       onChange("fundamental", nextFundamental);
     },
-    [workspace, previewState, referenceDegree, onChange],
+    [workspace, referenceDegree, onChange],
   );
 
   // Divide Equave / Octave keeps one degree's frequency and spelling (or the

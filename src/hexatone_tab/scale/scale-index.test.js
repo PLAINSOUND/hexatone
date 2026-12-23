@@ -238,6 +238,53 @@ describe("Scale panel — default state", () => {
     expect(keys.cancelColorPreview).toHaveBeenCalledWith(3);
   });
 
+  describe("several previews at once", () => {
+    const touch = (x) => ({ pointerId: 1, pointerType: "touch", clientX: x, clientY: 0 });
+    const rowOf = (degree) => screen.getByLabelText(`scale degree gutter ${degree}`).closest("tr");
+    const dragDegree = (container, degree, distance = 30) => {
+      const handle = rowOf(degree).querySelector(".tune-handle");
+      fireEvent.pointerDown(handle, touch(100));
+      fireEvent.pointerMove(handle, touch(110));
+      fireEvent.pointerMove(handle, touch(100 + distance));
+      fireEvent.pointerUp(handle, touch(100 + distance));
+    };
+    const keysStub = () => ({ setTuneDragging: vi.fn(), updateScaleDegree: vi.fn(),
+      previewDegree0: vi.fn(), cancelDegreePreview: vi.fn(), previewFundamental: vi.fn() });
+
+    it("sets Frequency of 1/1 against the committed reference degree, not its preview", () => {
+      const onChange = vi.fn();
+      const settings = { ...minimalSettings, reference_degree: 2 };
+      const { container } = render(<Scale settings={settings} onChange={onChange}
+        onImport={() => {}} keysRef={{ current: keysStub() }} />);
+      dragDegree(container, 2);
+      expect(container.querySelectorAll(".tune-delta").length).toBe(1);
+      const input = screen.getByLabelText("degree 0 frequency");
+      fireEvent.input(input, { target: { value: "400" } });
+      fireEvent.blur(input);
+      const [key, fundamental] = onChange.mock.lastCall;
+      expect(key).toBe("fundamental");
+      expect(fundamental).toBeCloseTo(400 * Math.pow(2, 200 / 1200), 6);
+    });
+
+    it("saving a degree-0 drag drops the other degrees' previews", () => {
+      const keysRef = { current: keysStub() };
+      const StatefulScale = () => {
+        const [settings, setSettings] = useState({ ...minimalSettings, reference_degree: 3 });
+        return (
+          <Scale settings={settings} onImport={() => {}} keysRef={keysRef}
+            onChange={(key, value) => setSettings((s) => ({ ...s, [key]: value }))}
+            onAtomicChange={(updates) => setSettings((s) => ({ ...s, ...updates }))} />
+        );
+      };
+      const { container } = render(<StatefulScale />);
+      dragDegree(container, 5);
+      dragDegree(container, 0);
+      expect(container.querySelectorAll(".tune-delta").length).toBe(2);
+      fireEvent.click(rowOf(0).querySelector('[title="Save tuning"]'));
+      expect(container.querySelectorAll(".tune-delta").length).toBe(0);
+    });
+  });
+
   it("renders the scale table with a remembered expanded state", () => {
     render(<Scale settings={minimalSettings} onChange={() => {}} onImport={() => {}} />);
     expect(document.querySelector("table")).not.toBeNull();

@@ -6,7 +6,6 @@ import { onCancelEdit } from "../../../shared/ui/text-entry.js";
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "preact/hooks";
 import PropTypes from "prop-types";
-import { scalaToCents } from "../../../shared/tuning/parse-scale.js";
 import { normalizeColors } from "../../../shared/persistence/normalize-settings.js";
 import ScalaInput from "../scala-input.js";
 import { createScaleWorkspace } from "../../../shared/tuning/workspace.js";
@@ -74,19 +73,12 @@ const ScaleTable = (props) => {
   const onPreviewChange = props.onPreviewChange ?? (() => {});
   const modulationTranspositionCents = Number(props.modulation_transposition_cents ?? 0);
   const modulationDisplayActive = !!props.modulation_display_active;
-  // liveScaleTableSnapshot shows live pitches in the rows; liveActiveDegrees
-  // (from keys.subscribeActiveDegrees) only lights the degrees that sound.
-  const liveRowsByDegree = useMemo(
-    () => props.liveScaleTableSnapshot?.rowsByDegree ?? {},
-    [props.liveScaleTableSnapshot],
-  );
+  // The degrees that sound (from keys.subscribeActiveDegrees) light their
+  // gutter. Live pitches are not shown: across hundreds of rows that needs a
+  // virtualised table.
   const liveActiveDegreeSet = useMemo(
-    () =>
-      new Set([
-        ...Object.keys(liveRowsByDegree),
-        ...(props.liveActiveDegrees ?? []).map((degree) => String(degree)),
-      ]),
-    [liveRowsByDegree, props.liveActiveDegrees],
+    () => new Set((props.liveActiveDegrees ?? []).map((degree) => String(degree))),
+    [props.liveActiveDegrees],
   );
   const { scale, equiv_interval } = useMemo(() => {
     const s = [...(props.settings.scale || [])];
@@ -486,11 +478,6 @@ const ScaleTable = (props) => {
     [workspace, previewState, modulationTranspositionCents],
   );
 
-  const liveRowAtDegree = useCallback(
-    (degreeIndex) => liveRowsByDegree[String(degreeIndex)] ?? null,
-    [liveRowsByDegree],
-  );
-
   const isDegreeActive = useCallback(
     (degreeIndex) => liveActiveDegreeSet.has(String(degreeIndex)),
     [liveActiveDegreeSet],
@@ -512,57 +499,6 @@ const ScaleTable = (props) => {
     [isDegreeActive],
   );
 
-  const displayedFrequencyAtDegree = useCallback(
-    (degreeIndex) => {
-      const liveRow = liveRowAtDegree(degreeIndex);
-      if (liveRow && !liveRow.mixed && Number.isFinite(liveRow.frequencyHz))
-        return liveRow.frequencyHz;
-      return frequencyAtDegree(degreeIndex);
-    },
-    [frequencyAtDegree, liveRowAtDegree],
-  );
-
-  const displayedHejiNameAtDegree = useCallback(
-    (degreeIndex) => {
-      const liveRow = liveRowAtDegree(degreeIndex);
-      if (liveRow && !liveRow.mixed && liveRow.displayLabel) return liveRow.displayLabel;
-      return heji_names[degreeIndex] ?? "";
-    },
-    [heji_names, liveRowAtDegree],
-  );
-
-  const liveHejiTitleAtDegree = useCallback(
-    (degreeIndex) => {
-      const liveRow = liveRowAtDegree(degreeIndex);
-      if (!liveRow) return undefined;
-      if (liveRow.mixed) return `Mixed live notes (${liveRow.noteCount}) on this degree`;
-      const parts = [];
-      if (liveRow.ratioText) parts.push(`Live ratio ${liveRow.ratioText}`);
-      if (Array.isArray(liveRow.monzo)) parts.push(`monzo [${liveRow.monzo.join(", ")}]`);
-      if (liveRow.noteCount > 1) parts.push(`${liveRow.noteCount} live notes`);
-      return parts.length ? parts.join(" · ") : undefined;
-    },
-    [liveRowAtDegree],
-  );
-
-  const liveAutoColorLabelAtDegree = useCallback(
-    (degreeIndex) => {
-      const liveRow = liveRowAtDegree(degreeIndex);
-      if (!liveRow || liveRow.mixed || !liveRow.displayLabel) return null;
-      return liveRow.displayLabel;
-    },
-    [liveRowAtDegree],
-  );
-
-  const liveAutoColorMonzoAtDegree = useCallback(
-    (degreeIndex) => {
-      const liveRow = liveRowAtDegree(degreeIndex);
-      if (!liveRow || liveRow.mixed || !Array.isArray(liveRow.monzo)) return null;
-      return liveRow.monzo;
-    },
-    [liveRowAtDegree],
-  );
-
   const getSuggestedColorAtDegree = useCallback(
     (degreeIndex) => {
       if (degreeIndex === 0) {
@@ -578,15 +514,9 @@ const ScaleTable = (props) => {
           fifthsFrame: null,
         };
       }
-      const interval = getRowRuntimeAtDegree(degreeIndex).committedInterval;
-      const liveMonzo = liveAutoColorMonzoAtDegree(degreeIndex);
-      const monzo = liveMonzo ?? interval?.monzo;
+      const monzo = getRowRuntimeAtDegree(degreeIndex).committedInterval?.monzo;
       if (!Array.isArray(monzo)) return null;
-      const label =
-        liveAutoColorLabelAtDegree(degreeIndex) ??
-        (isHeji ? heji_names[degreeIndex] : note_names[degreeIndex]) ??
-        "";
-      const usingLiveRow = !!liveMonzo;
+      const label = (isHeji ? heji_names[degreeIndex] : note_names[degreeIndex]) ?? "";
       const rawDegreeMetadata = autoColorOptions.degreeMetadata?.[degreeIndex] ?? null;
       const degreeMetadata =
         isHeji || rawDegreeMetadata?.source === "note_names" ? rawDegreeMetadata : null;
@@ -610,9 +540,7 @@ const ScaleTable = (props) => {
         ...autoColorOptions,
         notationSide: degreeMetadata?.notationSide ?? inferredNotationSide,
         notationRole: degreeMetadata?.notationRole ?? inferredNotationRole,
-        chainRole: usingLiveRow
-          ? null
-          : inferPrimeChainRole(workspace, degreeIndex, autoColorOptions),
+        chainRole: inferPrimeChainRole(workspace, degreeIndex, autoColorOptions),
       });
     },
     [
@@ -621,8 +549,6 @@ const ScaleTable = (props) => {
       getRowRuntimeAtDegree,
       heji_names,
       isHeji,
-      liveAutoColorLabelAtDegree,
-      liveAutoColorMonzoAtDegree,
       note_names,
       props.settings.key_labels,
       props.settings.prime_family_colors,
@@ -748,27 +674,33 @@ const ScaleTable = (props) => {
     return getDegreeDeviationCents(workspace, previewState, degreeIndex);
   };
   const isComparingAtDegree = (degreeIndex) => isDegreeComparing(previewState, degreeIndex);
+  // Moves degree 0 up by delta cents, from a typed frequency or a saved drag.
+  // Every other degree moves down by delta so it keeps its pitch; the equave is
+  // a period, not a pitch, and stays. With degree 0 as the reference the
+  // fundamental follows it; otherwise the fundamental stays.
+  const commitDegree0Shift = (delta) => {
+    const oldScale = [...(props.settings.scale || [])];
+    const newScale = oldScale.map((str, idx) => {
+      if (idx === oldScale.length - 1) return str;
+      return (getCommittedCentsAtDegree(idx + 1) - delta).toFixed(6);
+    });
+    if (referenceDegree === 0) {
+      props.onAtomicChange({
+        scale: newScale,
+        fundamental: props.settings.fundamental * Math.pow(2, delta / 1200.0),
+      });
+    } else {
+      props.onChange("scale", newScale);
+    }
+    // Every degree moved, so no unsaved preview still fits.
+    bumpStructureRevision();
+  };
+
   const commitFrequencyAtDegree = (degreeIndex, frequency) => {
     const targetCents = centsFromFrequency(degreeIndex, frequency);
 
     if (degreeIndex === 0) {
-      const delta = targetCents;
-      const oldScale = [...(props.settings.scale || [])];
-      const newScale = oldScale.map((str, idx) => {
-        if (idx === oldScale.length - 1) return str;
-        const cents = getCommittedCentsAtDegree(idx + 1);
-        return (cents - delta).toFixed(6);
-      });
-      if (referenceDegree === 0) {
-        props.onAtomicChange({
-          scale: newScale,
-          fundamental: props.settings.fundamental * Math.pow(2, delta / 1200.0),
-        });
-      } else {
-        props.onChange("scale", newScale);
-      }
-      // Every degree moved, so no unsaved preview still fits.
-      bumpStructureRevision();
+      commitDegree0Shift(targetCents);
       return;
     }
 
@@ -1225,32 +1157,7 @@ const ScaleTable = (props) => {
                       onPreviewChange={onPreviewChange}
                       hejiAnchorLabelEff={props.heji_anchor_label_eff}
                       hejiAnchorRatioEff={props.heji_anchor_ratio_eff}
-                      onDegree0Save={(delta) => {
-                        // delta: cents degree 0 moved up.
-                        // The equave is never touched — it is a period ratio, not a pitch.
-                        const oldScale = [...(props.settings.scale || [])];
-                        // Subtract delta from every degree except the equave so all
-                        // other notes stay at the same absolute Hz.
-                        const newScale = oldScale.map((str, idx) => {
-                          if (idx === oldScale.length - 1) return str; // equave unchanged
-                          const cents = scalaToCents(String(str));
-                          return (cents - delta).toFixed(6);
-                        });
-                        const ref = props.settings.reference_degree;
-                        if (ref === 0) {
-                          // Degree 0 is the reference: fundamental shifts up by delta.
-                          // Scale degrees (excl. equave) shift down by delta to keep
-                          // all other notes at the same Hz.
-                          const newFundamental =
-                            props.settings.fundamental * Math.pow(2, delta / 1200.0);
-                          props.onAtomicChange({ scale: newScale, fundamental: newFundamental });
-                        } else {
-                          // Another degree is the reference: fundamental stays.
-                          // Subtracting delta from all non-equave scale degrees keeps
-                          // every other note at the same Hz and shifts degree 0 up.
-                          props.onChange("scale", newScale);
-                        }
-                      }}
+                      onDegree0Save={(delta) => commitDegree0Shift(delta)}
                     />
                   </div>
                 </div>
@@ -1258,21 +1165,20 @@ const ScaleTable = (props) => {
               <td class="scale-frequency-col">
                 <FrequencyInput
                   ariaLabel="pitch frequency 0"
-                  value={displayedFrequencyAtDegree(0)}
+                  value={frequencyAtDegree(0)}
                   onCommit={(frequency) => commitFrequencyAtDegree(0, frequency)}
                   disabled
                   deviationCents={deviationCentsAtDegree(0)}
                   comparing={isComparingAtDegree(0)}
-                  liveModulated={modulationDisplayActive || !!liveRowAtDegree(0)}
+                  liveModulated={modulationDisplayActive}
                 />
               </td>
               <td class="scale-name-col">
                 {isHeji ? (
                   <span
-                    class={`heji-name-cell${modulationDisplayActive || liveRowAtDegree(0) ? " heji-name-cell--modulated" : ""}${liveRowAtDegree(0)?.mixed ? " heji-name-cell--mixed" : ""}`}
-                    title={liveHejiTitleAtDegree(0)}
+                    class={`heji-name-cell${modulationDisplayActive ? " heji-name-cell--modulated" : ""}`}
                   >
-                    {displayedHejiNameAtDegree(0)}
+                    {heji_names[0] ?? ""}
                   </span>
                 ) : (
                   <input
@@ -1305,7 +1211,6 @@ const ScaleTable = (props) => {
             {scale.slice(1).map((freq, i) => {
               const degree = i + 1;
               const name = note_names[degree] || "";
-              const liveRow = liveRowAtDegree(degree);
               const suggestion = getSuggestedColorAtDegree(degree);
               const color = getDisplayedColorAtDegree(degree);
               const showSuggestion =
@@ -1337,14 +1242,12 @@ const ScaleTable = (props) => {
                   selected={selectedDegree === degree}
                   committedInterval={runtime.committedInterval}
                   committedCents={runtime.committedCents}
-                  frequency={displayedFrequencyAtDegree(degree)}
+                  frequency={frequencyAtDegree(degree)}
                   deviationCents={deviationCentsAtDegree(degree)}
                   comparing={isComparingAtDegree(degree)}
-                  liveModulated={modulationDisplayActive || !!liveRow}
-                  liveMixed={!!liveRow?.mixed}
+                  liveModulated={modulationDisplayActive}
                   isHeji={isHeji}
-                  hejiName={isHeji ? displayedHejiNameAtDegree(degree) : ""}
-                  hejiTitle={isHeji ? liveHejiTitleAtDegree(degree) : undefined}
+                  hejiName={isHeji ? (heji_names[degree] ?? "") : ""}
                   name={name}
                   draftName={draftNoteNames[`name${degree}`]}
                   color={color}
@@ -1444,10 +1347,6 @@ ScaleTable.propTypes = {
   onAtomicChange: PropTypes.func,
   onPreviewChange: PropTypes.func,
   importCount: PropTypes.number,
-  liveScaleTableSnapshot: PropTypes.shape({
-    version: PropTypes.number,
-    rowsByDegree: PropTypes.object,
-  }),
   hasMusicalSurface: PropTypes.bool,
   liveActiveDegrees: PropTypes.arrayOf(PropTypes.string),
   workspace: PropTypes.object,

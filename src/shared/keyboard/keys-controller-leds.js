@@ -95,6 +95,18 @@ export function updateColors(colors, options = {}) {
       };
     }
     this._colorPreviewCommitted.degrees.add(options.degreeIndex);
+    // The editor builds the palette from the saved colours; take only this
+    // degree from it, so other degrees' unsaved previews stay on the keyboard.
+    const current = this.settings.note_colors;
+    if (Array.isArray(current) && current.length === colors.note_colors?.length) {
+      const next = [...current];
+      next[options.degreeIndex] = colors.note_colors[options.degreeIndex];
+      this.settings.note_colors = next;
+      this.settings.spectrum_colors = colors.spectrum_colors;
+      this.settings.fundamental_color = colors.fundamental_color;
+      this.scheduleColorPreviewRedraw(options.degreeIndex);
+      return;
+    }
   } else if (!options.preview) {
     this._colorPreviewCommitted = null;
   }

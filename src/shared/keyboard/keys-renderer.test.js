@@ -181,6 +181,34 @@ describe("drawColorPreviewDegrees", () => {
     expect(ctx._redrawSoundingHexes).toHaveBeenCalledTimes(1);
     expect(ctx.drawGrid).not.toHaveBeenCalled();
   });
+
+  it("finds a degree's keys without rescanning the grid, until the frame changes", () => {
+    let frame = { id: "a", transpositionSteps: 0 };
+    const hexCoordsToCents = vi.fn(({ x }) => [0, (x + (frame.transpositionSteps ?? 0)) % 3]);
+    const ctx = {
+      _staticGridValid: true,
+      _staticGridContext: {},
+      _staticGridCanvas: {},
+      _visibleGridCoords: [{ x: 0 }, { x: 1 }, { x: 2 }, { x: 3 }],
+      tuning: { scale: [0, 100, 200] },
+      _activeFrame: () => frame,
+      hexCoordsToCents,
+      _drawStaticHex: vi.fn(),
+      _copyStaticGridToMain: () => true,
+      _redrawSoundingHexes: () => {},
+      drawGrid: vi.fn(),
+    };
+    drawColorPreviewDegrees.call(ctx, [0]);
+    drawColorPreviewDegrees.call(ctx, [1]);
+    expect(hexCoordsToCents).toHaveBeenCalledTimes(4);
+    expect(ctx._drawStaticHex.mock.calls.map(([c]) => c.x)).toEqual([0, 3, 1]);
+
+    frame = { id: "b", transpositionSteps: 1 };
+    ctx._drawStaticHex.mockClear();
+    drawColorPreviewDegrees.call(ctx, [1]);
+    expect(hexCoordsToCents).toHaveBeenCalledTimes(8);
+    expect(ctx._drawStaticHex.mock.calls.map(([c]) => c.x)).toEqual([0, 3]);
+  });
 });
 
 it("reuses label measurements but invalidates them for font or hex-size changes", () => {

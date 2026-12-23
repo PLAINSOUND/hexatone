@@ -76,6 +76,7 @@ import * as MtsOutputRuntime from "../audio/mts/mts-output-runtime.js";
 import { deriveLiveHexPitch } from "./keys-geometry-runtime.js";
 import { collectVoices } from "./keyboard-note-lifecycle.js";
 import {
+  clearAllTuningPreviews,
   clearFundamentalPreview,
   createTuningPreviewState,
   getEffectiveScaleRuntime,
@@ -386,9 +387,7 @@ class Keys {
     }
     this._channelPressureValue = 0;
     this._frameGeneration = 0;
-    this._liveScaleTableVersion = 0;
-    this._liveScaleTableListeners = new Set();
-    this._liveScaleTableNotifyQueued = false;
+    this._liveNotesNotifyQueued = false;
     this._activeDegreeListeners = new Set();
     this._activeDegreesKey = "";
     this._effectiveScaleRuntimeCache = new Map();
@@ -520,13 +519,15 @@ class Keys {
       if (liveDegree === degree) this._queueRetuneGlide(hex, baseCents, bendOnly);
     };
     for (const hex of this._allSoundingHexes()) retuneIfOnDegree(hex);
-    if (this._hasSoundingNotes()) this._bumpLiveScaleTableVersion();
     this._refreshSoundingHexNeighbors();
     this._kickRetuneGlides();
     // Only this degree's keys show its pitch, so patch them now, even while
     // notes sound. Degree 0 moves the others' cents labels: full redraw.
     if (degree === 0) this.scheduleGridRedraw();
     else this.scheduleColorPreviewRedraw(degree);
+    // Snap matches sequence pitches to keys; this key's pitch has moved.
+    // (Rebuilt at most once per frame.)
+    this._snapshotHighlights?.invalidate();
   };
 
   setModulationArmed = (armed) => {
@@ -907,29 +908,23 @@ class Keys {
     return this._labelSettingsForNoteContext(hex?._noteContext);
   }
 
-  _bumpLiveScaleTableVersion() {
-    if (this._liveScaleTableListeners.size === 0 && this._activeDegreeListeners.size === 0) return;
-    this._liveScaleTableVersion += 1;
-    if (this._liveScaleTableNotifyQueued) return;
-    this._liveScaleTableNotifyQueued = true;
+  // Sounding notes or their tuning changed: tell active-degree listeners once,
+  // after the current burst of changes.
+  _notifyLiveNotesChanged() {
+    if (this._activeDegreeListeners.size === 0 || this._liveNotesNotifyQueued) return;
+    this._liveNotesNotifyQueued = true;
     const schedule =
       typeof queueMicrotask === "function"
         ? queueMicrotask
         : (callback) => Promise.resolve().then(callback);
     schedule(() => {
-      this._liveScaleTableNotifyQueued = false;
+      this._liveNotesNotifyQueued = false;
       this._notifyActiveDegrees();
-      if (this._liveScaleTableListeners.size === 0) return;
-      const snapshot = this.getLiveScaleTableSnapshot();
-      for (const listener of this._liveScaleTableListeners) {
-        listener(snapshot);
-      }
     });
   }
 
   /**
    * The scale degrees of the sounding and sustained notes, ascending.
-   * Cheaper than getLiveScaleTableSnapshot: no frequencies or labels.
    */
   getActiveDegrees = () => {
     const degrees = new Set();
@@ -966,17 +961,6 @@ class Keys {
     };
   }
 
-  getLiveScaleTableVersion = () => this._liveScaleTableVersion;
-
-  subscribeLiveScaleTable(listener) {
-    if (typeof listener !== "function") return () => {};
-    this._liveScaleTableListeners.add(listener);
-    listener(this.getLiveScaleTableSnapshot());
-    return () => {
-      this._liveScaleTableListeners.delete(listener);
-    };
-  }
-
   _frequencyForHex(hex) {
     if (!hex) return null;
     const fundamental =
@@ -985,69 +969,6 @@ class Keys {
     if (!Number.isFinite(fundamental) || !Number.isFinite(hex.cents)) return null;
     return fundamental * Math.pow(2, (hex.cents - degree0ToReferenceCents) / 1200);
   }
-
-  _liveScaleTableRowForHex(hex) {
-    const degree = this._degreeForHex(hex);
-    if (!Number.isFinite(degree)) return null;
-    const displayLabel = this.getDisplayLabelAtCoords(hex.coords, {
-      frame: this._frameForSoundingHex(hex),
-      geometryMode: this._geometryModeForSoundingHex(hex),
-      settings: this._labelSettingsForSoundingHex(hex),
-    });
-    return {
-      degree,
-      frequencyHz: this._frequencyForHex(hex),
-      displayLabel: hex?._noteContext?.displayLabel ?? displayLabel,
-      ratioText: hex?._noteContext?.ratioText ?? null,
-      monzo: Array.isArray(hex?._noteContext?.monzo) ? [...hex._noteContext.monzo] : null,
-    };
-  }
-
-  getLiveScaleTableSnapshot = () => {
-    const seen = new Set();
-    const rowsByDegree = {};
-    const sameMonzo = (a, b) => {
-      if (a === b) return true;
-      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-      return a.every((value, index) => value === b[index]);
-    };
-    const pushHex = (hex) => {
-      if (!hex?.coords || seen.has(hex)) return;
-      seen.add(hex);
-      const row = this._liveScaleTableRowForHex(hex);
-      if (!row) return;
-      const key = String(row.degree);
-      const current = rowsByDegree[key];
-      if (!current) {
-        rowsByDegree[key] = {
-          degree: row.degree,
-          frequencyHz: row.frequencyHz,
-          displayLabel: row.displayLabel,
-          ratioText: row.ratioText,
-          monzo: row.monzo,
-          noteCount: 1,
-          mixed: false,
-        };
-        return;
-      }
-      current.noteCount += 1;
-      const sameLabel = current.displayLabel === row.displayLabel;
-      const sameRatio = current.ratioText === row.ratioText;
-      const sameFrequency =
-        Number.isFinite(current.frequencyHz) &&
-        Number.isFinite(row.frequencyHz) &&
-        Math.abs(current.frequencyHz - row.frequencyHz) < 0.0005;
-      if (!sameLabel || !sameRatio || !sameFrequency || !sameMonzo(current.monzo, row.monzo)) {
-        current.mixed = true;
-      }
-    };
-    for (const hex of this._allActiveHexes()) pushHex(hex);
-    for (const [hex] of this.state.sustainedNotes) pushHex(hex);
-    return {
-      version: this._liveScaleTableVersion,
-      rowsByDegree,
-    };
-  };
 
   getEffectiveFundamental = () => {
     return this._activeFrame()?.effectiveFundamental ?? this.settings.fundamental;
@@ -1101,7 +1022,7 @@ class Keys {
   };
 
   _emitLiveNoteDisplayState() {
-    this._bumpLiveScaleTableVersion();
+    this._notifyLiveNotesChanged();
     if (!this.onLiveNoteStateChange) return;
     this.onLiveNoteStateChange(this.getLiveNoteDisplayState());
   }
@@ -1855,7 +1776,10 @@ class Keys {
 
   updateFundamental = (newFundamental) => {
     this.settings.fundamental = newFundamental;
-    this._tuningPreviewState = clearFundamentalPreview(this._tuningPreviewState);
+    // The Scale panel drops every unsaved preview when the fundamental changes;
+    // drop them here too, so the retune below is the only one held notes get.
+    this._tuningPreviewState = clearAllTuningPreviews(this._tuningPreviewState);
+    this._snapshotHighlights?.invalidate();
     this._rebaseModulationFrameFundamentals();
     const bendOnly = !!this.inputRuntime.mpeInput;
     // Rebuild MTS tuning map with new fundamental
@@ -1886,7 +1810,6 @@ class Keys {
       const [trueCents] = this._liveCentsForHex(hex, false);
       this._queueRetuneGlide(hex, trueCents, bendOnly);
     }
-    if (allHexes.length > 0) this._bumpLiveScaleTableVersion();
     this._refreshSoundingHexNeighbors();
     this._kickRetuneGlides();
     // Re-send tuning map if auto-send is enabled for the relevant output
@@ -1924,7 +1847,6 @@ class Keys {
       this._queueRetuneGlide(hex, baseCents, bendOnly);
     };
     for (const hex of this._allSoundingHexes()) applyTo(hex);
-    if (this._hasSoundingNotes()) this._bumpLiveScaleTableVersion();
     this._refreshSoundingHexNeighbors();
     this._kickRetuneGlides();
     if (clearSnapshot) {

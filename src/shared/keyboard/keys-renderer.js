@@ -442,15 +442,45 @@ export function drawGrid() {
 // hexes that resolve to that degree into the cached static canvas, then use the
 // existing single drawImage copy for presentation. Geometry, unaffected hexes,
 // and their labels remain cached.
+// The visible keys of each degree, so a partial redraw visits only those keys
+// instead of every visible hex. A key's degree depends on the visible grid,
+// the scale size and the active modulation frame and geometry.
+function visibleCoordsByDegree(keys) {
+  const coordsList = keys._visibleGridCoords;
+  const frame = keys._activeFrame?.() ?? null;
+  const signature = [
+    frame?.id ?? null,
+    frame?.transpositionSteps ?? 0,
+    frame?.strategy ?? null,
+    keys._modulationState?.geometryMode ?? null,
+    keys.tuning?.scale?.length ?? 0,
+  ];
+  const cached = keys._coordsByDegreeCache;
+  if (
+    cached?.coordsList === coordsList &&
+    cached.signature.every((value, index) => value === signature[index])
+  ) {
+    return cached.byDegree;
+  }
+  const byDegree = new Map();
+  for (const coords of coordsList) {
+    const [, degreeIndex] = keys.hexCoordsToCents(coords);
+    const list = byDegree.get(degreeIndex);
+    if (list) list.push(coords);
+    else byDegree.set(degreeIndex, [coords]);
+  }
+  keys._coordsByDegreeCache = { coordsList, signature, byDegree };
+  return byDegree;
+}
+
 export function drawColorPreviewDegrees(degreeIndexes) {
   if (!this._staticGridValid || !this._staticGridContext || !this._staticGridCanvas) {
     this.drawGrid();
     return;
   }
-  const changedDegrees = new Set(degreeIndexes);
-  for (const coords of this._visibleGridCoords) {
-    const [, degreeIndex] = this.hexCoordsToCents(coords);
-    if (changedDegrees.has(degreeIndex)) {
+  const byDegree = visibleCoordsByDegree(this);
+  for (const degreeIndex of new Set(degreeIndexes)) {
+    for (const coords of byDegree.get(degreeIndex) ?? []) {
       this._drawStaticHex(coords, this._staticGridContext);
     }
   }
