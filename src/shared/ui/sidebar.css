@@ -811,10 +811,6 @@ td.scale-color-col .color-input {
   }
 }
 
-.fluidsynth-settings__mts-hint {
-  margin-bottom: 0;
-}
-
 /* Library rows are as tall as their buttons, so every gap between rows is
    the margin alone. A taller row would add space around centred buttons. */
 .preset-actions--library,
@@ -1348,10 +1344,6 @@ td.scale-color-col .color-input {
   flex: 1;
 }
 
-.settings-form__fixed-label {
-  min-width: 7em;
-}
-
 #sidebar label.settings-form__inline-label-row {
   justify-content: flex-start;
   gap: 0.5em;
@@ -1426,59 +1418,6 @@ td.scale-color-col .color-input {
   align-items: center;
   gap: 0.5em;
   cursor: pointer;
-}
-
-.settings-form__range-input {
-  flex: 1;
-  width: 100%;
-}
-
-.settings-range-slider {
-  position: relative;
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-  height: 1.15rem;
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-  outline: none;
-}
-
-.settings-range-slider--disabled {
-  opacity: var(--opacity-disabled);
-  cursor: default;
-}
-
-.settings-range-slider__track {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  height: 0.22rem;
-  border-radius: 999px;
-  background: rgba(176, 130, 120, 0.28);
-  transform: translateY(-50%);
-}
-
-.settings-range-slider__thumb {
-  position: absolute;
-  top: 50%;
-  width: 0.78rem;
-  height: 0.78rem;
-  border-radius: 50%;
-  border: none;
-  background: var(--bound-control-color, var(--color-accent));
-  box-shadow: none;
-  transform: translate(-50%, -50%);
-  transition: background 0.15s ease;
-  pointer-events: none;
-}
-
-.settings-range-slider:hover .settings-range-slider__thumb,
-.settings-range-slider:focus .settings-range-slider__thumb,
-.settings-range-slider--active .settings-range-slider__thumb {
-  background: var(--bound-control-hover, var(--color-accent-hot));
 }
 
 .settings-form__range-value {
@@ -1631,18 +1570,4 @@ td.scale-color-col .color-input {
     background-color: var(--color-bg);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
   }
-}
-
-:is(.settings-range-slider, .sequencer-playback-slider)[data-precision]::after {
-  content: attr(data-precision);
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  z-index: 3;
-  pointer-events: none;
-  background: var(--color-bg);
-  color: var(--color-accent);
-  padding: 0 0.25em;
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
 }

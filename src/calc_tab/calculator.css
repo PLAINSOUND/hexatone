@@ -1,9 +1,5 @@
 /* ── Calculator workspace ─────────────────────────────────── */
 
-.calculator-tab__intro {
-  margin-bottom: 0.9em;
-}
-
 .calculator-tab fieldset + fieldset {
   margin-top: 0.85em;
 }

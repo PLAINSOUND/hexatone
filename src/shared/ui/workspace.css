@@ -1,10 +1,8 @@
 /* ── 1. Global element overrides for sidebar context ──────── */
 /* → settings/index.jsx and all sub-panels                     */
 
+/* Overflow and the scrollbar gutter are set with the sidebar in hex-style.css. */
 #sidebar {
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
   overscroll-behavior-x: none;
 }
 

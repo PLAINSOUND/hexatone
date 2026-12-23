@@ -1,6 +1,7 @@
 @import url("./workspace.css");
 @import url("../../calc_tab/calculator.css");
 @import url("./sidebar.css");
+@import url("./range-slider.css");
 @import url("../../sequencer_tab/sequencer.css");
 @import url("./library-save.css");
 @import url("./preset-actions.css");

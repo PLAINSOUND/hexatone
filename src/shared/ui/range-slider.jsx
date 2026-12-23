@@ -265,7 +265,7 @@ export default function CustomRangeSlider({
 
   const position = positionFor(clampedValue);
   const percent = position * 100;
-  const base = bipolar ? "sequencer-playback-slider" : "settings-range-slider";
+  const base = "settings-range-slider";
 
   return (
     <div
@@ -282,7 +282,7 @@ export default function CustomRangeSlider({
       aria-valuemax={safeMax}
       aria-valuenow={clampedValue}
       aria-valuetext={formatAriaValue ? formatAriaValue(clampedValue) : ariaValueText}
-      class={`${base}${isActive ? ` ${base}--active` : ""}${disabled ? " settings-range-slider--disabled" : ""}`}
+      class={`${base}${bipolar ? ` ${base}--bipolar` : ""}${isActive ? ` ${base}--active` : ""}${disabled ? ` ${base}--disabled` : ""}`}
       onClick={event => event.preventDefault()}
       ondblclick={disabled ? undefined : resetFaderOnDoubleClick(defaultValue, next => commitNumericValue(next, true))}
       onPointerDown={beginDrag}

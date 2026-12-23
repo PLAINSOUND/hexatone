@@ -515,26 +515,6 @@ input.equiv-cell:disabled,
   white-space: nowrap;
 }
 
-.rationalise-candidate__score {
-  margin-left: auto;
-  font-weight: 600;
-  color: #336633;
-}
-
-.rationalise-candidate__suggested-color {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-}
-
-.rationalise-candidate__suggested-swatch {
-  display: inline-block;
-  width: 0.85em;
-  height: 0.85em;
-  border: 1px solid rgba(0, 0, 0, 0.18);
-  border-radius: 2px;
-}
-
 /* ── 4f. Scale table toolbar ──────────────────────────────── */
 
 .scale-table-toolbar {
@@ -896,13 +876,6 @@ input.equiv-cell:disabled,
   width: 100% !important;
 }
 
-.heji-palette-builder__actions,
-.heji-palette-builder__symbols {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4em;
-}
-
 .heji-palette-builder__group-row {
   display: flex;
   align-items: center;
@@ -987,6 +960,8 @@ input.equiv-cell:disabled,
 }
 
 .heji-palette-builder__symbols {
+  display: flex;
+  gap: 0.4em;
   flex: 0 0 auto;
   min-width: 0;
   flex-wrap: nowrap;
