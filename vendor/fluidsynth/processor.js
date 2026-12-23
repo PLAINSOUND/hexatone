@@ -367,9 +367,11 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       // another unloaded (possible only in silence) waits for this worklet's
       // silence instead of failing: it stays staged and is offered again
       // with "soundfont-commit-ready".
-      if (message.waitForSilence && !message.prepareOnly && message.bytes &&
-          (this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR + message.bytes.byteLength * LOADING_FACTOR >
-            (this.soundfontCacheBudget ?? SOUNDFONT_CACHE_BUDGET) &&
+      // A bank too large even alone fails at once instead.
+      const budget = this.soundfontCacheBudget ?? SOUNDFONT_CACHE_BUDGET;
+      const loading = (message.bytes?.byteLength ?? 0) * LOADING_FACTOR;
+      if (message.waitForSilence && !message.prepareOnly && message.bytes && loading <= budget &&
+          (this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR + loading > budget &&
           (this.lastOutputSounding || this.module._ps_active_voice_count(this.synth) !== 0)) {
         // Load Now was pressed already: no second wait notice.
         message.commitRequested = false;
@@ -382,12 +384,15 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       this.loadSoundfont({ ...message, deferredCommit: true });
       this.collectRetiredSoundfonts(true);
     } catch (error) {
-      this.port.postMessage({ type: "soundfont-switch-error", requestId: message.requestId, message: String(error) });
+      this.port.postMessage({ type: "soundfont-switch-error", requestId: message.requestId, message: String(error),
+        ...(error?.blockedBy ? { blockedBy: error.blockedBy } : {}) });
     }
   }
 
   loadSoundfont(message) {
-    if (this.soundfontId != null && message.type !== "replace-soundfont")
+    // A prepared bank never becomes current, so it may be sent as a first
+    // load and commit after another bank has become current.
+    if (this.soundfontId != null && message.type !== "replace-soundfont" && !message.prepareOnly)
       throw new Error("Use replace-soundfont to change the loaded SoundFont");
     const allowEvictPrepared = message.waitForSilence && !message.prepareOnly;
     if (message.prepareOnly || allowEvictPrepared) {
@@ -397,16 +402,18 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
       const required = extra + (message.prepareOnly ? (this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR : 0);
       if (required > budget) {
         const mib = 1024 * 1024;
-        throw new Error(`SoundFont memory budget exceeded (${Math.ceil(required / mib)} MiB estimated, ` +
-          `${Math.floor(budget / mib)} MiB allowed). Unload banks or choose a smaller bank.`);
+        throw Object.assign(new Error(`SoundFont memory budget exceeded (${Math.ceil(required / mib)} MiB estimated, ` +
+          `${Math.floor(budget / mib)} MiB allowed). Unload banks or choose a smaller bank.`),
+        { blockedBy: extra > budget ? "too-large" : "in-use" });
       }
       if (allowEvictPrepared) {
         this.evictionBlockedBy = null;
         this.collectRetiredSoundfonts(true, extra, true);
         if ((this.soundfontFileBytes ?? 0) * RESIDENT_FACTOR + extra > budget)
-          throw new Error(this.evictionBlockedBy === "sounding"
+          throw Object.assign(new Error(this.evictionBlockedBy === "sounding"
             ? "SoundFont memory budget exceeded: notes still sounding."
-            : "SoundFont memory budget exceeded: banks still in use.");
+            : "SoundFont memory budget exceeded: banks still in use."),
+          { blockedBy: this.evictionBlockedBy === "sounding" ? "sounding" : "in-use" });
       }
     }
     const previousId = this.soundfontId;

@@ -1,7 +1,7 @@
 import { LAST_SOUNDFONT_KEY } from "./fluidsynth/soundfont-catalog.js";
 import { soundfontAdmission } from "./fluidsynth/cache-budget.js";
 import { soundfontErrorDetail } from "./fluidsynth/load-error.js";
-import { holdSilenceOverride } from "./audio-suspension.js";
+import { silenceOverrideHoldOnWait } from "./audio-suspension.js";
 import { ensureFluidSynthEngineAwake, isFluidSynthEngineRunning, loadFluidSynthSoundFont, peekFluidSynthEngine, waitForColdBankGap } from "./fluidsynth/index.js";
 import { readySoundfontRecall, resolveSoundfontRecall } from "./fluidsynth/soundfont-source.js";
 import { fluidSynthDeclined, MANUAL_SOUNDFONT_KEY, PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
@@ -146,9 +146,9 @@ export function createSoundRecall(getBindings) {
       const bankReady = needsBank ? new Promise(resolve => { resolveReady = resolve; }) : null;
       // Load Now pressed while this recall waits covers all its waits; the
       // hold ends with the recall, however it ends.
-      const releaseOverride = needsBank ? holdSilenceOverride() : () => {};
+      const overrideHold = silenceOverrideHoldOnWait();
       const finish = value => {
-        releaseOverride();
+        overrideHold.end();
         resolveReady?.(value);
       };
       const request = { controller, finish, transition: null };
@@ -206,8 +206,10 @@ export function createSoundRecall(getBindings) {
         if (!current()) return;
         if (deferPatch) {
           if (target) {
-            await waitForColdBankGap(bindings.canLoadColdBank, signal, () =>
-              publish({ reference, phase: "waiting", name: reference.name }));
+            await waitForColdBankGap(bindings.canLoadColdBank, signal, () => {
+              overrideHold.wait();
+              publish({ reference, phase: "waiting", name: reference.name });
+            });
             if (!current()) return;
             target = readyTarget(peekFluidSynthEngine()) ?? target;
           }
@@ -230,6 +232,7 @@ export function createSoundRecall(getBindings) {
         const admission = soundfontAdmission(target.fileBytes, cache);
         if (!admission.fitsAlone) return manualLoad("too-large");
         const progress = phase => {
+          if (phase === "waiting" && current()) overrideHold.wait();
           if (current() && state?.phase !== phase) publish({ reference, phase, name: candidate.name });
         };
         if (!admission.fitsAlongside) {

@@ -343,7 +343,8 @@ it("says notes still sounding kept a bank out, and ends Load Now when the recall
   const name = "PlainsoundHarpsichordLute.sf2";
   readBank.mockImplementation(async key => key.endsWith(name) ? { blob: { size: 30, arrayBuffer: vi.fn() } } : null);
   fluid.engine = { soundfontCache: { keys: [], estimatedBytes: 60, budgetBytes: 100 } };
-  fluid.load.mockImplementation(async () => {
+  fluid.load.mockImplementation(async (_source, options) => {
+    options.onWaitingForSilence();
     overrideSilenceWait();
     throw new Error("SoundFont memory budget exceeded: notes still sounding.");
   });
@@ -359,7 +360,8 @@ it("keeps Load Now while another load holds it, and tells a too-large bank apart
   const name = "PlainsoundHarpsichordLute.sf2";
   readBank.mockImplementation(async key => key.endsWith(name) ? { blob: { size: 30, arrayBuffer: vi.fn() } } : null);
   fluid.engine = { soundfontCache: { keys: [], estimatedBytes: 60, budgetBytes: 100 } };
-  fluid.load.mockImplementation(async () => {
+  fluid.load.mockImplementation(async (_source, options) => {
+    options.onWaitingForSilence();
     overrideSilenceWait();
     throw Object.assign(new Error("SoundFont memory budget exceeded: too large for this device."), { blockedBy: "too-large" });
   });

@@ -47,15 +47,27 @@ export function otherAudioSilent() {
 // The app first pauses playback and releases every note (see
 // setLoadNowPreparation), so room can be made for the bank. The override
 // covers every wait of the loads in progress: for silence, for room, and for
-// the switch. Each load, recall or restore holds it (holdSilenceOverride)
-// until it ends, however it ends; the override ends with the last hold, so
-// one load finishing does not end it for another still waiting.
+// the switch. Each load, recall or restore that has waited holds it
+// (silenceOverrideHoldOnWait) until it ends, however it ends; the override
+// ends with the last hold, so one load finishing does not end it for another
+// still waiting.
 // SILENCE_OVERRIDE_MS is only a backstop against a hold never released.
 // Pressed with nothing holding it, it lasts SILENCE_OVERRIDE_IDLE_MS.
 export const SILENCE_OVERRIDE_MS = 60000;
 export const SILENCE_OVERRIDE_IDLE_MS = 3000;
 let silenceOverrideUntil = 0;
 const overrideHolds = new Set();
+// Holds from a load's first wait for silence until the load ends: a load
+// that never waited (a download, a bank that fits) does not keep Load Now on.
+// wait() takes the hold (once); end() releases it for good.
+export function silenceOverrideHoldOnWait() {
+  let release = null;
+  let ended = false;
+  return {
+    wait() { if (!release && !ended) release = holdSilenceOverride(); },
+    end() { ended = true; release?.(); },
+  };
+}
 // Returns the release function; calling it more than once does nothing.
 export function holdSilenceOverride() {
   const hold = {};

@@ -224,6 +224,7 @@ it("Load Now commits a staged bank at once, while notes still sound, and only on
     const [request] = nodes[0].port.postMessage.mock.lastCall;
     const sent = type => nodes[0].port.postMessage.mock.calls.map(([message]) => message).filter(message => message.type === type);
     // The worklet has not reported its own silence, and other engines sound.
+    nodes[0].emit({ type: "soundfont-waiting", requestId: request.requestId });
     overrideSilenceWait();
     await vi.waitFor(() => expect(sent("commit-pending-soundfont")).toEqual([
       expect.objectContaining({ requestId: request.requestId })]));
@@ -277,6 +278,8 @@ it("one Load Now makes room and then loads the bank while other engines still re
     const load = fluid.loadFluidSynthSoundFont(source, { onWaitingForSilence });
     await vi.waitFor(() => expect(sent("make-soundfont-room")).toHaveLength(1));
     const { requestId } = sent("make-soundfont-room")[0];
+    nodes[0].emit({ type: "soundfont-waiting", requestId });
+    expect(onWaitingForSilence).toHaveBeenCalled();
     overrideSilenceWait();
     // Room needs the worklet's own silence, which the released notes bring.
     expect(sent("commit-pending-soundfont")).toEqual([]);
@@ -397,4 +400,48 @@ it("a too-large room result says so", async () => {
   const error = soundfontMemoryError("too-large");
   expect(error.message).toBe("SoundFont memory budget exceeded: too large for this device.");
   expect(error.blockedBy).toBe("too-large");
+});
+
+it("a loaded bank does not overtake a chosen bank queued behind a background preload", async () => {
+  const { fluid, bank, resident, sent } = await residentSetup();
+  fluid.loadFluidSynthSoundFont(bank("Background.sf2"), { prepareOnly: true, canLoadColdBank: () => false }).catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  fluid.loadFluidSynthSoundFont(bank("Chosen.sf2"), { canLoadColdBank: () => false }).catch(() => {});
+  let switched = false;
+  void fluid.loadFluidSynthSoundFont(resident, { canLoadColdBank: () => false }).then(() => { switched = true; }, () => {});
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(switched).toBe(false);
+  expect(sent("select-cached-soundfont")).toEqual([]);
+});
+
+it("a cancelled choice does not hold back a loaded bank", async () => {
+  const { engine, fluid, bank, resident } = await residentSetup();
+  fluid.loadFluidSynthSoundFont(bank("Background.sf2"), { prepareOnly: true, canLoadColdBank: () => false }).catch(() => {});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const controller = new AbortController();
+  fluid.loadFluidSynthSoundFont(bank("Chosen.sf2"), { signal: controller.signal, canLoadColdBank: () => false }).catch(() => {});
+  controller.abort();
+  await fluid.loadFluidSynthSoundFont(resident, { canLoadColdBank: () => false });
+  expect(engine.soundfontSource).toBe(resident);
+});
+
+it("Load Now is not kept on by a background load that only downloads", async () => {
+  const { fluid } = await setup();
+  const { overrideSilenceWait, silenceWaitOverridden } = await import("../audio-suspension.js");
+  await fluid.getFluidSynthEngine();
+  let finishDownload;
+  const downloading = { name: "Download.sf2", url: "https://example.com/Download.sf2",
+    arrayBuffer: () => new Promise(resolve => { finishDownload = () => resolve(new ArrayBuffer(8)); }) };
+  fluid.loadFluidSynthSoundFont(downloading, { prepareOnly: true }).catch(() => {});
+  await vi.waitFor(() => expect(finishDownload).toBeTypeOf("function"));
+  // Another wait for silence, ended by Load Now.
+  let sounding = true;
+  const onWaiting = vi.fn();
+  const gap = fluid.waitForColdBankGap(() => !sounding, undefined, onWaiting);
+  await vi.waitFor(() => expect(onWaiting).toHaveBeenCalled());
+  overrideSilenceWait();
+  await gap;
+  expect(silenceWaitOverridden()).toBe(false);
+  sounding = false;
+  finishDownload();
 });

@@ -392,3 +392,30 @@ it("switches to a resident bank without dropping a bank prepared in the backgrou
   expect(p.soundfontId).toBe(1);
   expect(p.pendingSoundfont).toBeNull();
 });
+
+it("prepares a bank sent before any bank was current, after one became current", () => {
+  const { p, load, render, setVoices } = setup();
+  load("A", { requestId: 1, prepareOnly: true });
+  expect(p.soundfontId).toBeUndefined();
+  setVoices(1);
+  load("B", { requestId: 2, prepareOnly: true, waitForSilence: true, commitOnRequest: true });
+  expect(p.pendingSoundfont?.type).toBe("load-soundfont");
+  p.handleMessage({ type: "select-cached-soundfont", cacheKey: "A", requestId: 3 });
+  expect(p.soundfontId).toBe(1);
+  setVoices(0); render();
+  p.handleMessage({ type: "commit-pending-soundfont", requestId: 2 });
+  expect(p.port.postMessage.mock.calls.filter(([m]) => m.type === "soundfont-switch-error")).toEqual([]);
+  expect(p.soundfontCache.has("B")).toBe(true);
+  expect(p.soundfontId).toBe(1);
+});
+
+it("fails a bank too large even alone at once, saying so, while notes sound", () => {
+  const { p, load, setVoices } = setup(300);
+  load("Srutibox", { bytes: new ArrayBuffer(100) });
+  setVoices(1);
+  load("Huge", { waitForSilence: true, commitOnRequest: true, requestId: 9, bytes: new ArrayBuffer(200) });
+  p.handleMessage({ type: "commit-pending-soundfont", requestId: 9 });
+  expect(p.port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "soundfont-switch-error", requestId: 9,
+    blockedBy: "too-large" }));
+  expect(p.pendingSoundfont).toBeNull();
+});
