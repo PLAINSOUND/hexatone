@@ -116,6 +116,13 @@ it.each([
     engine.setReverb(17);
     expect(nodes[0].port.postMessage).toHaveBeenCalledWith({ type: "set-reverb", value: 17 });
     expect(engine.output.reverbSend).toBe(17);
+    // A recalled mix is announced even when it repeats the current one.
+    const { subscribeFluidSynthEngine } = await import("./index.js");
+    const listener = vi.fn();
+    const unsubscribe = subscribeFluidSynthEngine(listener);
+    engine.setPatchMix({ volume: engine.volume, reverb: 17 });
+    expect(listener).toHaveBeenCalledWith(engine, "mix");
+    unsubscribe();
     const diagnostics = await import("../runtime-diagnostics.js");
     diagnostics.setLatencyMeasurementEnabled(true);
     await loadFluidSynthSoundFont(source, { preferredPreset: "2:7" });

@@ -822,6 +822,10 @@ async function openFluidSynthEngine() {
         engine.reverb = Math.round(reverb);
         engine.output.volume = engine.volume;
         engine.output.reverbSend = engine.reverb;
+        // A recalled sound's mix (with its smoothing, set next) may equal the
+        // last one's volume and reverb; announce it anyway, so views that
+        // compare the sound with its saved copy check again.
+        notifyEngineListeners("mix");
       };
       engine.setVolume = (value) => {
         engine.volume = Math.max(0, Math.min(127, Math.round(Number(value) || 0)));
