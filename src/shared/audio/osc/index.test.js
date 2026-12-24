@@ -179,7 +179,7 @@ describe("osc_synth pooled slot allocation", () => {
     expect(parameter("bend")).toBe(1.1);
     expect(parameter("pressure")).toBe(1);
     expect(parameter("expressionY")).toBeCloseTo(64 / 127);
-    expect(parameter("vol")).toBe(0.4);
+    expect(parameter("vol")).toBeCloseTo(0.32); // 2 × 0.4²
     const nodeId = attacks[0][1][1].value;
     synth.setLayerVolume(0, 0.6);
     expect(transport.send.mock.calls.filter(([address]) => address === "/s_new")).toHaveLength(1);
@@ -507,7 +507,7 @@ describe("osc_synth pooled slot allocation", () => {
 
     const hex = synth.makeHex({ x: 0, y: 0 }, 0, 0, 0, 1, 0, 0, undefined, 72, 1, 1);
     hex.noteOn();
-    synth.setLayerVolume(0, 0.73);
+    synth.setLayerVolume(0, 0.75);
 
     const ws = MockWebSocket.instances[0];
     const sNew = ws.sent.filter((msg) => msg.address === "/s_new" && msg.port === 57101);
@@ -524,14 +524,14 @@ describe("osc_synth pooled slot allocation", () => {
           args: [
             { type: "i", value: activeNodeId },
             { type: "s", value: "vol" },
-            { type: "f", value: 0.73 },
+            { type: "f", value: 1.125 }, // 2 × 0.75²
           ],
         }),
         expect.objectContaining({
           args: [
             { type: "i", value: 1 },
             { type: "s", value: "vol" },
-            { type: "f", value: 0.73 },
+            { type: "f", value: 1.125 }, // 2 × 0.75²
           ],
         }),
       ]),

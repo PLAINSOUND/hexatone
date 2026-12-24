@@ -3,6 +3,7 @@ import { SC_LAYERS } from "../audio/supercollider-layers.js";
 import { pressureTimbreDepth, pressureVolumeBoostDb, pressureVolumeCurveExponent,
   velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, DSF_RESPONSE_PROFILE } from "../audio/dsf/modulation.js";
 import { instruments } from "../audio/sample/instruments.js";
+import { dsfVolumeFromLevel, dsfVolumeGain } from "../audio/dsf/controls.js";
 
 const samples = instruments.flatMap(group => group.instruments);
 const sampleNames = new Map(samples.map(sample => [sample.fileName, sample.name]));
@@ -33,8 +34,12 @@ const fields = [
   ["timingOffsetInternalMs", "timing_offset_samples"], ["timingOffsetDsfMs", "timing_offset_dsf"],
   ["timingOffsetFluidSynthMs", "timing_offset_fluidsynth"], ["timingOffsetSuperColliderMs", "timing_offset_supercollider"],
 ];
-const legacyFields = new Map(fields.map(([name, key, scale]) => [name, { key, scale }]));
 const rounded = value => Number(value.toPrecision(15));
+// Files store DSF Volume as the output level it had with the old linear
+// fader, so files read and written by every version agree.
+const dsfVolumeField = { key: "dsf_volume", scale: value => rounded(dsfVolumeGain(value)), inverse: dsfVolumeFromLevel };
+const legacyFields = new Map(fields.map(([name, key, scale]) => [name, { key, scale }]));
+legacyFields.set("dsf_volume", dsfVolumeField);
 
 // v3 uses the same units for the visible controls and each mode's profile.
 // Nonlinear readouts retain more precision in a file than on the display.
@@ -58,6 +63,7 @@ for (const [legacyName, key, legacyScale] of fields) {
   const name = ui ? "dsf_" + ui[0] : legacyName;
   currentFields.set(name, { key, scale: ui ? ui[1] : legacyScale, inverse: ui?.[2] });
 }
+currentFields.set("dsf_volume", dsfVolumeField);
 
 function encodeValue(value, field) {
   if (typeof field.scale === "function") return field.scale(value);
@@ -113,5 +119,7 @@ export function toUserSoundFile(record) {
     else if (field.key === "instrument") settings[name] = sampleNames.get(value) ?? value;
     else settings[name] = encodeValue(value, field);
   }
-  return { ...record, version: 3, settings };
+  // dsfVolume marks stored records only: a file always holds the level.
+  const { dsfVolume: _marker, ...file } = record;
+  return { ...file, version: 3, settings };
 }

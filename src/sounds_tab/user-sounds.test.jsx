@@ -194,7 +194,8 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
   expect(onApply.mock.calls[0][0].settings).toMatchObject({
     output_dsf: true, output_sample: false, output_fluidsynth: false, output_osc: false,
     dsf_expressionMode: "bypass",
-    dsf_volume: 0.35, dsf_timbre: 0, dsf_volumeEnvelope: false, dsf_timbreEnvelope: false,
+    // The Test Tone's level (0.35) is the top of the DSF Volume fader.
+    dsf_volume: 1, dsf_timbre: 0, dsf_volumeEnvelope: false, dsf_timbreEnvelope: false,
     dsf_velocityToVolume: 0, dsf_velocityToTimbre: 0, dsf_pressureToVolume: 0, dsf_pressureToTimbre: .5, dsf_expressionY: 0,
   });
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
@@ -208,7 +209,7 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
   });
   fireEvent.change(menu, { target: { value: builtinValue("Reed Organ") } });
   expect(onApply.mock.calls[2][0]).toMatchObject({
-    sampleVolume: 0.25,
+    sampleVolume: 0.35,
     settings: {
       output_dsf: true,
       output_sample: true,
@@ -218,7 +219,8 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
       sample_attack_ms: 490,
       sample_release_ms: 100,
       dsf_expressionMode: "envelopes",
-      dsf_volume: 0.05,
+      // Level 0.05 as a fader position.
+      dsf_volume: expect.closeTo(Math.sqrt(0.05 / 0.35), 12),
       dsf_iso226: 0.25,
       dsf_volumeEnvelope: true,
       dsf_attack: 180,
@@ -269,7 +271,7 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
       sample_attack_ms: 0,
       sample_release_ms: 3,
       dsf_expressionMode: "envelopes",
-      dsf_volume: 0.15,
+      dsf_volume: expect.closeTo(Math.sqrt(0.15 / 0.35), 12),
       dsf_iso226: 0.4,
       dsf_volumeEnvelope: true,
       dsf_attack: 4,
@@ -308,7 +310,7 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
     output_fluidsynth: true,
     output_osc: true,
     dsf_expressionMode: "envelopes",
-    dsf_volume: 0.15,
+    dsf_volume: expect.closeTo(Math.sqrt(0.15 / 0.35), 12),
     dsf_iso226: 0.5,
     dsf_volumeEnvelope: true,
     dsf_attack: 60,
@@ -346,7 +348,7 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
     output_fluidsynth: true,
     output_osc: true,
     dsf_expressionMode: "envelopes",
-    dsf_volume: 0.14,
+    dsf_volume: expect.closeTo(Math.sqrt(0.14 / 0.35), 12),
     dsf_iso226: 0,
     dsf_volumeEnvelope: true,
     dsf_attack: 10,

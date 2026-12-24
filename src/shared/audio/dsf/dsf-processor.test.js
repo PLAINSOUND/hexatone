@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pressureVolumeMultiplier, tangentVelocityCurve } from "./modulation.js";
+import { dsfVolumeFromLevel, dsfVolumeGain } from "./controls.js";
 let Processor;
 const neutral = { partials: 1024, timbre: 0, timbreTiltFrequency: 1000, timbreTiltAmount: 0,
-  attack: 0, decay: 0, sustain: 1, release: 80, volume: 0.2,
+  attack: 0, decay: 0, sustain: 1, release: 80, volume: dsfVolumeFromLevel(0.2), // level 0.2
   timbrePeakOffset: 0, timbreSustainOffset: 0, velocity: false, releaseVelocity: false, pressureToVolume: false, pressureToTimbre: false, expressionY: false, iso226: false,
   volumeSmoothing: 0, timbreSmoothing: 0, minimumSmoothing: 0 };
 beforeEach(async () => {
@@ -933,13 +934,15 @@ it("sums DSF voices linearly across the boosted fader range", () => {
     p.process([], [[output]]);
     return output[0];
   }
-  expect(peak(1, .5)).toBe(.125);
-  expect(peak(1, 1)).toBe(.25);
-  expect(peak(2, 1)).toBe(.5);
-  expect(peak(3, 1)).toBe(.75);
-  expect(peak(8, 1)).toBe(2);
+  // The fader position follows the squared law: half the fader is a quarter of the level.
+  const top = .25 * dsfVolumeGain(1);
+  expect(peak(1, .5)).toBeCloseTo(top / 4, 7);
+  expect(peak(1, 1)).toBeCloseTo(top, 7);
+  expect(peak(2, 1)).toBeCloseTo(2 * top, 7);
+  expect(peak(3, 1)).toBeCloseTo(3 * top, 7);
+  expect(peak(8, 1)).toBeCloseTo(8 * top, 7);
   sample = -1;
-  expect(peak(8, 1)).toBe(-2);
+  expect(peak(8, 1)).toBeCloseTo(-8 * top, 7);
 });
 it("reports voices that finish in the same block in one message", () => {
   const p = new Processor();

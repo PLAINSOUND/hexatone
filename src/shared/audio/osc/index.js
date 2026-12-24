@@ -17,7 +17,7 @@
  * Requires the osc-bridge Node.js process to be running locally:
  *   node osc-bridge/index.js
  */
-import { SC_DEFAULT_VOLUMES, SC_LAYER_PORTS, SC_LAYERS, SC_SYNTH_DEFS, followsReleaseControls } from "../supercollider-layers.js";
+import { SC_DEFAULT_VOLUMES, SC_LAYER_PORTS, SC_LAYERS, SC_SYNTH_DEFS, followsReleaseControls, scLayerGain } from "../supercollider-layers.js";
 import { DEFAULT_BRIDGE_URL, bridgeProtocols, subscribeBridgeToken } from "./bridge-auth.js";
 
 import { outputTimestamp } from "../../midi/output-transaction.js";
@@ -355,7 +355,7 @@ const buildSNewArgs = (
     { type: "s", value: "expressionY" },
     { type: "f", value: mod - 1 },
     { type: "s", value: "vol" },
-    { type: "f", value: vol },
+    { type: "f", value: scLayerGain(vol) },
     { type: "s", value: "quick_release" },
     { type: "f", value: followsReleaseControls(synthName) ? releaseEnvelope : 0 },
     { type: "s", value: "quick_release_time" },
@@ -463,7 +463,7 @@ export const create_osc_synth = async (
         [
           { type: "i", value: slot.nodeId },
           { type: "s", value: "vol" },
-          { type: "f", value: next },
+          { type: "f", value: scLayerGain(next) },
         ],
         OSC_LAYER_PORTS[index],
       );
@@ -475,7 +475,7 @@ export const create_osc_synth = async (
       [
         { type: "i", value: 1 },
         { type: "s", value: "vol" },
-        { type: "f", value: next },
+        { type: "f", value: scLayerGain(next) },
       ],
       OSC_LAYER_PORTS[index],
     );

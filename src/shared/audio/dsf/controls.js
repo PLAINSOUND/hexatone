@@ -6,10 +6,21 @@ export const DSF_EXPRESSION_MODES = Object.freeze(["bypass", "envelopes", "press
 export const DSF_DEFAULTS = Object.freeze({ partials: 1024, timbre: 0.25, timbreTiltFrequency: 1000, timbreTiltAmount: 0, timbreLag: 0, releaseAmount: 0, releaseSpeed: 8, releaseDuration: 180, attack: 12, decay: 1500, sustain: 1.5, release: 120,
   volumeEnvelope: true, timbreEnvelope: true,
   timbrePeakOffset: -0.5, timbreAttack: 750, timbreDecay: 5000, timbreSustainOffset: -0.75, timbreRelease: 2,
-  volume: 0.25, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureToVolume: 0.5, pressureToVolumeCurve: 0.5, pressureToTimbre: 0.5, expressionY: 0.5, iso226: 0, expressionMode: "envelopes", generateYZ: false,
+  volume: 0.5, velocity: true, velocityToVolume: 0.5, velocityToTimbre: 0.5, velocityToAttack: 0.5, releaseVelocity: true, releaseVelocityToRelease: 0.5, pressureToVolume: 0.5, pressureToVolumeCurve: 0.5, pressureToTimbre: 0.5, expressionY: 0.5, iso226: 0, expressionMode: "envelopes", generateYZ: false,
   phase: 0, phaseRandom: 0, phaseCompensation: true, pressureToPhase: 0,
   // Smoothing of continuous changes (see smoothing-law.js); 0 is off.
   volumeSmoothing: 80, timbreSmoothing: 80, minimumSmoothing: 20 });
+// The Volume fader uses a squared law, like the SuperCollider layer faders
+// and FluidSynth's CC7: halving it lowers the level by 12 dB. Its top is
+// 0.35 of the old linear maximum (the Test Tone's level), within 0.3 dB of
+// the Saw layer at every fader position. Sound files keep storing the level
+// (dsfVolumeGain), so saved sounds sound as before.
+export const DSF_FADER_TOP_GAIN = 0.35;
+/** The output level (old linear volume) for a Volume fader position (0-1). */
+export const dsfVolumeGain = position => DSF_FADER_TOP_GAIN * position * position;
+/** The Volume fader position for an old linear volume, at most 1. */
+export const dsfVolumeFromLevel = level => Number.isFinite(level)
+  ? Math.min(1, Math.sqrt(Math.max(0, level) / DSF_FADER_TOP_GAIN)) : level;
 // The editor and the engine accept the same runtime ranges. Percent scaling
 // belongs to presentation and the User Sound file format.
 const DSF_RANGES = {

@@ -6,7 +6,7 @@ import { releaseControls } from "../audio/supercollider-release-controls.js";
 /** Versioned sound-only snapshots. No tuning, MIDI ports, bridge credentials or sample bytes. */
 import { ACTIVE_SOUND_KEY, rememberSoundSession } from "./io-reload-policy.js";
 import { SETTINGS_REGISTRY } from "./settings-registry.js";
-import { DSF_DEFAULTS, dsfControlsFromSettings } from "../audio/dsf/controls.js";
+import { DSF_DEFAULTS, dsfControlsFromSettings, dsfVolumeFromLevel } from "../audio/dsf/controls.js";
 import { alignDsfExpressionProfiles, readDsfExpressionProfiles, writeDsfExpressionProfiles } from "../audio/dsf/expression-profiles.js";
 import { readSampleVolume } from "../audio/sample-volume.js";
 import { builtinSoundDefinitions, DEFAULT_BUILTIN_SOUND_ID } from "../../sounds_tab/library/index.js";
@@ -39,11 +39,18 @@ function matchesSoundfontReference(current, reference) {
   return !!bank && current.preset === bank.preset;
 }
 
+// Marks a version 1 record whose dsf_volume is a fader position (squared law).
+export const DSF_VOLUME_FADER = "fader";
+
 export function normalizeUserSound(record) {
   if (record?.format !== "hexatone-user-sound" || ![1, 2, 3].includes(record.version) ||
       typeof record.name !== "string" || !record.name.trim() || !record.settings ||
       typeof record.settings !== "object") throw new Error("Not a supported Hexatone User Sound.");
-  const input = record.version >= 2 ? readSoundFileSettings(record.settings, record.version) : record.settings;
+  let input = record.version >= 2 ? readSoundFileSettings(record.settings, record.version) : record.settings;
+  // Version 1 records (the stored library, and the oldest files) without this
+  // marker hold DSF Volume as the old linear level: read it as a fader position.
+  if (record.version === 1 && record.dsfVolume !== DSF_VOLUME_FADER && input.dsf_volume != null)
+    input = { ...input, dsf_volume: dsfVolumeFromLevel(Number(input.dsf_volume)) };
   const settings = {};
   for (const entry of entries) {
     if (["sample_attack_ms", "sample_release_ms"].includes(entry.key) && input[entry.key] == null) {
@@ -75,7 +82,7 @@ export function normalizeUserSound(record) {
   const fluid = record.soundfont ?? {};
   const id = normalizeSoundId(record.id);
   return {
-    format: "hexatone-user-sound", version: 1, ...(id ? { id } : {}), name: normalizeSoundName(record.name), settings,
+    format: "hexatone-user-sound", version: 1, dsfVolume: DSF_VOLUME_FADER, ...(id ? { id } : {}), name: normalizeSoundName(record.name), settings,
     description: typeof record.description === "string" ? record.description : "",
     sampleVolume: bounded(record.sampleVolume, 0.5, 0, 1),
     soundfont: {
@@ -134,7 +141,7 @@ export function captureUserSound(name, settings, { id, engine, description = "",
     soundfont.fallback = referenceSoundfont.fallback;
   }
   return normalizeUserSound({
-    format: "hexatone-user-sound", version: 1, id, name, description, settings: values,
+    format: "hexatone-user-sound", version: 1, dsfVolume: DSF_VOLUME_FADER, id, name, description, settings: values,
     sampleVolume: mixer.synth_volume ?? readSampleVolume(), soundfont,
   });
 }

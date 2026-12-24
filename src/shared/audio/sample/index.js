@@ -14,6 +14,7 @@ import { smoothOutputToggle } from "../output-toggle.js";
 import { createSampleWorklet, sampleEngineUsesWorklet } from "./worklet-output.js";
 
 import { instruments } from "./instruments.js";
+import { sampleVolumeGain } from "../sample-volume.js";
 import { scalaToCents } from "../../tuning/parse-scale.js";
 import { debugLog, errorLog, warnLog } from "../../../debug/logging.js";
 
@@ -586,7 +587,8 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
       prepare: prepareSynth,
 
       setVolume: (value) => {
-        masterVolume = Math.max(0, Math.min(1, value));
+        // masterVolume is the output gain: the fader position through its law.
+        masterVolume = sampleVolumeGain(Math.max(0, Math.min(1, value)));
         if (masterGain) {
           masterGain.gain.setTargetAtTime(masterVolume, sharedAudioContext.currentTime, 0.02);
         }

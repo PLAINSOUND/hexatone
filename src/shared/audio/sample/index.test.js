@@ -119,6 +119,16 @@ describe("sample_synth modwheel", () => {
     }
   });
 
+  it("sets the output gain from the Volume fader's squared law", async () => {
+    const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
+    await synth.prepare();
+    const master = synth.makeHex(null, 0, 0, 0, 12, null, null, 60, 96, 0, 1).masterGain;
+    for (const [position, gain] of [[0.5, 0.5], [0.25, 0.125], [1, 2], [0, 0]]) {
+      synth.setVolume(position);
+      expect(master.gain.setTargetAtTime.mock.lastCall[0]).toBe(gain);
+    }
+  });
+
   it("opens the gate before starting both samples of a fresh chord", async () => {
     const synth = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);
     await synth.prepare();

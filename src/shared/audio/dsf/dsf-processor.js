@@ -1,7 +1,7 @@
 import { createDsfYzEnvelope } from "./generated-yz.js";
 import { DsfOscillator } from "./dsf-oscillator.js";
 import { dsfLoudnessGain } from "./equal-loudness.js";
-import { normalizeDsfControls } from "./controls.js";
+import { dsfVolumeGain, normalizeDsfControls } from "./controls.js";
 import { slewMs } from "../smoothing-law.js";
 import { LATE_START_FADE_MS, lateStartFrames } from "../late-start.js";
 import {
@@ -981,7 +981,8 @@ export class DsfProcessor extends AudioWorkletProcessor {
         value += this.voiceSample(voice);
         if (voice.remaining === 0) this.stolenTails.splice(tail, 1);
       }
-      value *= NOTE_GAIN * this.volume;
+      // Volume Smoothing glides the fader position; the level follows its law.
+      value *= NOTE_GAIN * dsfVolumeGain(this.volume);
       if (!Number.isFinite(value)) value = 0;
       peak = Math.max(peak, Math.abs(value));
       for (const channel of channels) channel[i] = value;

@@ -295,3 +295,22 @@ it("stores DSF smoothing in every built-in sound and in exported and imported fi
   for (const key of ["dsf_minimumSmoothingMs", "dsf_volumeSmoothingMs", "dsf_timbreSmoothingMs"]) delete older.settings[key];
   expect(smoothing(normalizeUserSound(older).settings)).toEqual([20, 80, 80]);
 });
+
+it("keeps a sound's DSF level through the squared Volume fader law", () => {
+  const level = 0.15, position = Math.sqrt(level / 0.35);
+  // A stored record saved before the change holds the level.
+  const legacy = normalizeUserSound({ format: "hexatone-user-sound", version: 1, name: "Old", settings: { dsf_volume: level } });
+  expect(legacy.settings.dsf_volume).toBeCloseTo(position, 12);
+  expect(legacy.dsfVolume).toBe("fader");
+  // Normalizing again (every load and save) must not convert twice.
+  expect(normalizeUserSound(JSON.parse(JSON.stringify(legacy))).settings.dsf_volume).toBe(legacy.settings.dsf_volume);
+  // Files keep the level, without the stored-record marker, and read back as the position.
+  const file = toUserSoundFile(legacy);
+  expect(file.settings.dsf_volume).toBeCloseTo(level, 14);
+  expect(file).not.toHaveProperty("dsfVolume");
+  expect(normalizeUserSound(file).settings.dsf_volume).toBeCloseTo(position, 12);
+  expect(normalizeUserSound({ format: "hexatone-user-sound", version: 2, name: "V2", settings: { dsf_volume: level } }).settings.dsf_volume)
+    .toBeCloseTo(position, 12);
+  // A captured sound already holds the position.
+  expect(captureUserSound("New", { ...legacy.settings, dsf_volume: 0.5 }).settings.dsf_volume).toBe(0.5);
+});

@@ -4,7 +4,7 @@
   "format": "hexatone-user-sound",
   "id": "hexatone.reed-organ",
   "name": "Reed Organ",
-  "sampleVolume": 0.25,
+  "sampleVolume": 0.35,
   "settings": {
     "useDsfOscillator": true,
     "useInternalSounds": true,

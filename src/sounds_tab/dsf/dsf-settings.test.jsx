@@ -330,8 +330,8 @@ it("persists separate 0–100% velocity amounts", () => {
 it("shows decimal base timbre and independent signed peak and sustain offsets", () => {
   const onChange = vi.fn();
   render(<DsfSettings settings={{ output_dsf: true, dsf_timbre: .25 }} onChange={onChange} />);
-  // Volume reads 0.25; Timbre shows its 0.001 step.
-  expect(screen.getAllByText("0.25")).toHaveLength(1);
+  // Volume reads 0.50 (the fader position); Timbre shows its 0.001 step.
+  expect(screen.getAllByText("0.50")).toHaveLength(1);
   expect(screen.getByText("0.250")).toBeTruthy();
   for (const [label, key] of [["Timbre Peak Offset", "timbrePeakOffset"], ["Timbre Sustain Offset", "timbreSustainOffset"]]) {
     const slider = screen.getByRole("slider", { name: `DSF ${label}` });
@@ -350,7 +350,7 @@ it("shows the requested default sound and decimal volume range", () => {
   const volume = screen.getByRole("slider", { name: "DSF Volume" });
   expect(volume.getAttribute("aria-valuemin")).toBe("0");
   expect(volume.getAttribute("aria-valuemax")).toBe("1");
-  const expected = { Volume: .25, "ISO-226 Compensation Amount": 0,
+  const expected = { Volume: .5, "ISO-226 Compensation Amount": 0,
     Attack: 12, Decay: 1500, Sustain: 1.5, Release: 120,
     "Number of Harmonic Partials": 1024, Timbre: .25,
     "Timbre Tilt Frequency": 1000, "Timbre Tilt Amount": 0,

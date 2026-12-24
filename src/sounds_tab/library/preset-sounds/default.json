@@ -9,7 +9,7 @@
     "internalInstrument": "MKII",
     "useDsfOscillator": true,
     "dsf_expressionMode": "envelopes",
-    "dsf_volume": 0.1,
+    "dsf_volume": 0.0875,
     "dsf_minimumSmoothingMs": 20,
     "dsf_volumeSmoothingMs": 80,
     "dsf_timbreSmoothingMs": 80,

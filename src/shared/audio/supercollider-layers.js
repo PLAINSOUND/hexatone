@@ -24,6 +24,13 @@ export const SC_LAYERS = Object.freeze([
   soundKey: "sc_" + layer.id,
 })));
 
+// Layer faders use a squared law, like FluidSynth's CC7 (40·log10): halving
+// the fader lowers the level by 12 dB. 0.5 keeps the level the linear fader
+// gave (0.5); full is 6 dB above the old maximum.
+export const SC_FADER_TOP_GAIN = 2;
+/** The SynthDef `vol` for a layer fader position (0-1). */
+export const scLayerGain = position => SC_FADER_TOP_GAIN * position * position;
+
 /** Engine indices in display order (sidebar faders, controller faders and buttons). */
 export const SC_DISPLAY_ORDER = Object.freeze(
   [...SC_LAYERS].sort((a, b) => a.displayOrder - b.displayOrder).map(layer => layer.index));

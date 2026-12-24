@@ -20,12 +20,14 @@ import { SETTINGS_REGISTRY, CROSS_CONTROLLER_ENTRIES } from "./settings-registry
 import { applyIOReloadPolicy, dropRetiredUrlSoundSettings, restoreSoundSession } from "./io-reload-policy.js";
 import { initializeSoundfontStorage } from "../audio/fluidsynth/soundfont-storage.js";
 import { migrateDegreeFilterSettings } from "../controllers/active-degree-filter.js";
+import { migrateDsfVolumeSetting } from "./dsf-volume-migration.js";
 
 // Run before reading any persisted defaults, not after App imports this module.
 dropRetiredUrlSoundSettings();
 applyIOReloadPolicy();
 restoreSoundSession();
 migrateDegreeFilterSettings();
+migrateDsfVolumeSetting();
 // Copy disposal is best effort. A later storage operation retries the cleanup.
 void initializeSoundfontStorage().catch(() => {});
 import {
