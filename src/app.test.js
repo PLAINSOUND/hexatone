@@ -862,6 +862,91 @@ describe("autoSyncLumatoneSurface", () => {
 });
 
 describe("App input runtime", () => {
+  it("retries the Lumatone layout when Keys binds the Lumatone after the first attempt", async () => {
+    const { LumatoneLEDs } = await import("./shared/controllers/lumatone-leds.js");
+    LumatoneLEDs.prototype.destroy = vi.fn();
+    const previous = settings;
+    Object.assign(synthWiringState, {
+      lumatoneRawPorts: { input: { id: "lum-in" }, output: { id: "lum-out" } },
+      midi: { inputs: new Map([["lum-in", { id: "lum-in", name: "Lumatone" }]]), outputs: new Map() },
+    });
+    mockDetectedController = { id: "lumatone" };
+    settings = { ...settings, midiin_device: "lum-in", lumatone_led_sync: true };
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const view = render(<App />);
+    onTestFinished(() => {
+      view.unmount();
+      settings = previous;
+      synthWiringState.lumatoneRawPorts = null;
+      synthWiringState.midi = null;
+      mockDetectedController = null;
+    });
+    let bound = false;
+    const keys = {
+      _canAutoSendLumatoneColors: () => bound,
+      sendLumatoneLayoutAndColours: vi.fn(() => true),
+      autoSyncLumatoneLEDs: vi.fn(),
+    };
+    act(() => lastKeyboardProps.onKeysReady(keys));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(keys.sendLumatoneLayoutAndColours).not.toHaveBeenCalled();
+    bound = true;
+    keys.requestLumatoneAutoSync(keys);
+    expect(keys.sendLumatoneLayoutAndColours).toHaveBeenCalledOnce();
+    keys.requestLumatoneAutoSync(keys);
+    expect(keys.sendLumatoneLayoutAndColours).toHaveBeenCalledOnce();
+    expect(keys.autoSyncLumatoneLEDs).toHaveBeenCalledOnce();
+  });
+
+  it("sends the current tuning to the Lumatone when MIDI In returns to it", async () => {
+    const { LumatoneLEDs } = await import("./shared/controllers/lumatone-leds.js");
+    LumatoneLEDs.prototype.destroy = vi.fn();
+    const previous = settings;
+    const lumatonePorts = { input: { id: "lum-in" }, output: { id: "lum-out" } };
+    Object.assign(synthWiringState, {
+      lumatoneRawPorts: lumatonePorts,
+      midi: { inputs: new Map([["lum-in", { id: "lum-in", name: "Lumatone" }],
+        ["other", { id: "other", name: "Other" }]]), outputs: new Map() },
+    });
+    mockDetectedController = { id: "lumatone" };
+    settings = { ...settings, midiin_device: "lum-in", lumatone_led_sync: true };
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const makeKeys = () => ({
+      _canAutoSendLumatoneColors: () => true,
+      sendLumatoneLayoutAndColours: vi.fn(() => true),
+      autoSyncLumatoneLEDs: vi.fn(),
+    });
+    const view = render(<App />);
+    onTestFinished(() => {
+      view.unmount();
+      settings = previous;
+      synthWiringState.lumatoneRawPorts = null;
+      synthWiringState.midi = null;
+      mockDetectedController = null;
+    });
+    const keys1 = makeKeys();
+    act(() => lastKeyboardProps.onKeysReady(keys1));
+    await waitFor(() => expect(keys1.sendLumatoneLayoutAndColours).toHaveBeenCalledOnce());
+
+    // Away from the Lumatone.
+    synthWiringState.lumatoneRawPorts = null;
+    mockDetectedController = { id: "generic" };
+    settings = { ...settings, midiin_device: "other" };
+    view.rerender(<App />);
+    // New tuning: Keys is rebuilt.
+    settings = { ...settings, scale: ["150.", "1200."], equivSteps: 2, note_colors: ["#111111", "#222222"] };
+    view.rerender(<App />);
+    const keys2 = makeKeys();
+    act(() => lastKeyboardProps.onKeysReady(keys2));
+
+    // Back to the Lumatone.
+    synthWiringState.lumatoneRawPorts = { input: { id: "lum-in" }, output: { id: "lum-out" } };
+    mockDetectedController = { id: "lumatone" };
+    settings = { ...settings, midiin_device: "lum-in" };
+    view.rerender(<App />);
+    await waitFor(() => expect(keys2.sendLumatoneLayoutAndColours).toHaveBeenCalledOnce());
+  });
+
   it("applies Exquis layout preferences to the runtime and restores saved tuning geometry", async () => {
     const previous = settings;
     settings = { ...settings, midiin_controller_override: "exquis", rSteps: 9, drSteps: 4,

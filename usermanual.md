@@ -469,9 +469,11 @@ Choose Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, or Test Tone fr
 - When a sound uses a SoundFont it is not playing, a line below the buttons names it: FluidSynth is off, or the bank is not in this browser.
 - `Open File(s)` imports sound JSON; `Export .json` saves the current named sound.
 
-Sound JSON version 3 uses the slider readouts for DSF settings and their expression profiles. For example, `dsf_pressureToVolumePeakDb` accepts 0 to 12 dB, `dsf_pressureToVolumeCurveExponent` uses 1 for Linear, and `dsf_pressureToTimbreOffset` accepts −0.5 to +0.5 with 0 for Off. Velocity to volume uses the positive magnitude of the ±dB range, velocity to timbre uses the offset magnitude, and velocity to attack and release use the ×/÷ factor (1 for Off). Timbre tilt frequency is in Hz, phase in degrees, and envelope times in ms. Percentage fields use displayed percentages, including volume sustain up to 200% and timbre peak/sustain offsets from −100% to 100%. Nested mode profiles use the same names without the `dsf_` prefix. Shared controls follow the active expression mode on import. Versions 1 and 2 still import. An extracted SoundFont preset is saved by its original bank and program so the sound can be opened on another device with that bank.
+Sound JSON version 3 uses the slider readouts for DSF settings and their expression profiles. For example, `dsf_pressureToVolumePeakDb` accepts 0 to 12 dB, `dsf_pressureToVolumeCurveExponent` uses 1 for Linear, and `dsf_pressureToTimbreOffset` accepts −0.5 to +0.5 with 0 for Off. Velocity to volume uses the positive magnitude of the ±dB range, velocity to timbre uses the offset magnitude, and velocity to attack and release use the ×/÷ factor (1 for Off). Timbre tilt frequency is in Hz, phase in degrees, and envelope times in ms. Percentage fields use displayed percentages, including volume sustain up to 200% and timbre peak/sustain offsets from −100% to 100%. Nested mode profiles use the same names without the `dsf_` prefix. Shared controls follow the active expression mode on import. Versions 1 and 2 still import. `dsf_volume` holds the output level, not the fader position: 0.35 is the top of the `Volume` fader and 0.0875 its midpoint, so sound files read the same in earlier versions. An extracted SoundFont preset is saved by its original bank and program so the sound can be opened on another device with that bank.
 
 Each enabled engine has a `Timing` fader below its switch (in the SoundFont Player, below `Preset`; in SuperCollider, below `Server` and above `Pluck`; −50 to +50 ms, in 0.1 ms steps; it reads Off while all four engines are at 0) for lining up attacks when engines are layered, for example a sharp sample attack against a SuperCollider pluck. Positive values make that engine sound later, negative values earlier. The engine with the lowest setting sounds at once and the others wait for the difference, so live playing gains latency equal to the spread between the highest and lowest settings. Releases move with their attacks, so note lengths are unchanged; pitch bend, pressure and timbre are not shifted. With a single engine, Timing has no effect. Timing is saved with the sound (`timingOffset…Ms` in sound JSON).
+
+The engines' volume faders share one response: halving a fader lowers the level by 12 dB, so the low end of its travel stays fine-grained (0.01 is about 80 dB below full). The DSF, Internal Sounds and SuperCollider faders run from 0 to 1, and the SoundFont Player's `Volume` from 0 to 127. At the same position, the DSF and the SuperCollider Saw layer play at about the same level. How loud an engine plays at a given position still depends on the instrument, preset or layer.
 
 SoundFont files are stored separately: recall uses a browser copy if there is one, or asks you for the bank. Default and Baroque Organ use the full Organ bank on desktop, for its larger set of presets, and the smaller Gedackt and Principal banks on phones and tablets; each uses the other bank when its preferred one is not in the browser. Recalling a sound doesn’t change the tuning or MIDI connections.
 
@@ -513,7 +515,7 @@ Below the Timbre ADSR, between two dividers, the three smoothing faders `Minimum
 
 Controls shared by several modes keep their values when you switch, for example `Pressure → Volume (Peak)` and Velocity → Volume. ADSR settings are kept while Pressure mode hides them.
 
-- `Volume` sets the level; `ISO-226 compensation` balances loudness across registers (0% is off).
+- `Volume` sets the level (0.5 by default, at the level of the Saw layer at 0.5); `ISO-226 compensation` balances loudness across registers (0% is off).
 - `Partials` sets the number of harmonics; `Timbre` moves from a sine wave towards a brighter spectrum.
 - `Timbre Tilt Frequency` (20 Hz to 20 kHz) is the neutral point of a smooth, logarithmic timbre curve, and `Timbre Tilt Amount` sets its maximum change, up to ±0.5 Timbre units. Positive amounts darken notes below the frequency and brighten notes above it; negative amounts reverse this; the centre is neutral. Both stay visible when the section is collapsed.
 - `Volume Envelope` enables the volume ADSR; Sustain can reach 200%. Turning it off keeps its settings.
@@ -530,7 +532,7 @@ Times are in milliseconds. `Timbre Lag` is linear from 0 to 1000 ms; its midpoin
 
 ### Built-in Samples
 
-Enable the sample engine, choose an `Instrument`, and set its `Volume`. The library includes simple harmonic timbres and sampled instruments for testing and sketching. When you change instruments, held notes keep their sound and new attacks use the new instrument once it has loaded.
+Enable the sample engine, choose an `Instrument`, and set its `Volume` (0.5 by default, 12 dB below full). The library includes simple harmonic timbres and sampled instruments for testing and sketching. When you change instruments, held notes keep their sound and new attacks use the new instrument once it has loaded.
 
 ### Built-in SoundFont Player
 
@@ -550,11 +552,11 @@ Selecting a sound chooses its bank automatically when available. With `Change pa
 
 Turning off `Use FluidSynth Sounds` mutes the engine; `Shut Down FluidSynth`, left of the checkbox, frees its memory and hides the rest of the player until FluidSynth is turned on again. While FluidSynth is off and its section is collapsed, the bank library is hidden too; expand the section to reach it. On restart, the player reloads the previously resident banks from browser copies. Enable `Keep downloaded SoundFonts` to retain browser copies across reloads. When it is off, keep a file on your device if you need it later.
 
-`Volume` and `Reverb` set the mix. Expand the fieldset for `Minimum Smoothing` (0–100 ms), `Pressure Smoothing` and `Expression Y Smoothing` (0–500 ms, off at 0). As for DSF, an enabled time is never below the minimum, and the minimum is greyed out while both times are off. Each SoundFont determines how its instruments respond to expression.
+`Volume` (MIDI CC7, 0–127, 100 by default) and `Reverb` set the mix. Expand the fieldset for `Minimum Smoothing` (0–100 ms), `Pressure Smoothing` and `Expression Y Smoothing` (0–500 ms, off at 0). As for DSF, an enabled time is never below the minimum, and the minimum is greyed out while both times are off. Each SoundFont determines how its instruments respond to expression.
 
 ### Built-in scsynth
 
-Enable `Use SuperCollider Sounds` and select SuperSonic 0.106 under `scsynth Server` to run the Pluck, Saw, Reed, Buzz, and Formant layers in the browser, with the DFM1 filter. Each layer has its own level; 0 turns it off. Reed starts at 0. `Brightness` also responds to the assigned wheel or pedal.
+Enable `Use SuperCollider Sounds` and select SuperSonic 0.106 under `scsynth Server` to run the Pluck, Saw, Reed, Buzz, and Formant layers in the browser, with the DFM1 filter. Each layer has its own level (0.5 by default, 12 dB below full); 0 turns it off. Reed starts at 0. `Brightness` also responds to the assigned wheel or pedal.
 
 The fieldset toggle reveals `Release Envelope`, `Release Time`, and `Apply release envelope to Rastered Glissando only`, which shorten or blend the release of Pluck, Reed, Buzz, and Formant. Turn off the raster-only option to apply them to ordinarily played notes. `Retrigger Buzz + Formant while held` repeats the swells of held notes.
 

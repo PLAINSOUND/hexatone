@@ -5720,10 +5720,33 @@ const App = () => {
   const onKeysBendBypassChange = useCallback((enabled) => {
     onChange("midiin_bend_bypass", enabled);
   }, [onChange]);
+  // An automatic send that did not happen must not count as done: a later
+  // render, a rebuilt Keys or Keys binding the Lumatone input retries it.
+  const releaseLumatoneAutoSyncKey = useCallback((syncKey) => {
+    if (lumatoneAutoSyncKeyRef.current === syncKey) lumatoneAutoSyncKeyRef.current = "";
+  }, []);
+  const lumatoneAutoSyncStateRef = useRef({ enabled: false, eligible: false, scale: null });
+  lumatoneAutoSyncStateRef.current = {
+    enabled: !!settings.lumatone_led_sync,
+    eligible: lumatoneAutoSyncEligible,
+    scale: settings.scale,
+  };
+  // Keys calls this when it can send to the Lumatone (input bound, map
+  // rebuilt). A driver that has not had its layout yet gets layout and colours.
+  const requestLumatoneAutoSync = useCallback((keys) => {
+    const leds = lumatoneLedsRef.current;
+    const state = lumatoneAutoSyncStateRef.current;
+    if (!leds || keysRef.current !== keys || !state.enabled) {
+      keys.autoSyncLumatoneLEDs?.();
+      return;
+    }
+    autoSyncLumatoneSurface({ keys, leds, scale: state.scale, eligible: state.eligible });
+  }, []);
   const onKeysReady = useCallback(
     (keys) => {
       keysRef.current = keys;
       keys.onBendBypassChange = onKeysBendBypassChange;
+      keys.requestLumatoneAutoSync = requestLumatoneAutoSync;
       setKeysReadyRevision((revision) => revision + 1);
       bindControllerLedRefs(
         keys,
@@ -5753,15 +5776,20 @@ const App = () => {
         });
         lumatoneAutoSyncKeyRef.current = syncKey;
         setTimeout(() => {
-          if (keysRef.current !== keys) return;
-          if (lumatoneLedsRef.current == null) return;
-          autoSyncLumatoneSurface({ keys, leds: lumatoneLedsRef.current,
+          if (keysRef.current !== keys || lumatoneLedsRef.current == null) {
+            releaseLumatoneAutoSyncKey(syncKey);
+            return;
+          }
+          const sent = autoSyncLumatoneSurface({ keys, leds: lumatoneLedsRef.current,
             scale: settings.scale, eligible: lumatoneAutoSyncEligible });
+          if (!sent) releaseLumatoneAutoSyncKey(syncKey);
         }, 0);
       }
     },
     [
       onKeysBendBypassChange,
+      requestLumatoneAutoSync,
+      releaseLumatoneAutoSyncKey,
       lumatoneAutoSyncEligible,
       lumatoneInId,
       lumatoneOutId,
@@ -5890,19 +5918,28 @@ const App = () => {
     });
     if (syncKey === lumatoneAutoSyncKeyRef.current) return;
     lumatoneAutoSyncKeyRef.current = syncKey;
+    let ran = false;
     const timer = setTimeout(() => {
-      if (lumatoneLedsRef.current !== leds) return;
-      if (!blankLayout && keysRef.current !== keys) return;
-      autoSyncLumatoneSurface({
+      ran = true;
+      if (lumatoneLedsRef.current !== leds || (!blankLayout && keysRef.current !== keys)) {
+        releaseLumatoneAutoSyncKey(syncKey);
+        return;
+      }
+      const sent = autoSyncLumatoneSurface({
         keys,
         leds,
         scale: settings.scale,
         eligible: lumatoneAutoSyncEligible,
       });
+      if (!sent) releaseLumatoneAutoSyncKey(syncKey);
     }, 0);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (!ran) releaseLumatoneAutoSyncKey(syncKey);
+    };
   }, [
     keysReadyRevision,
+    releaseLumatoneAutoSyncKey,
     lumatoneInId,
     lumatoneOutId,
     lumatoneAutoSyncEligible,

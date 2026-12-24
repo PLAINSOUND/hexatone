@@ -136,6 +136,7 @@ Workspaces, sequence editing and live performance. The detailed development hist
 - A loaded SoundFont now uses about half the memory, so PlainsoundOrgan16, PlainsoundHarpsichord and PlainsoundSrutibox stay loaded together on iPhone and iPad.
 - While a sequence plays, Load Now becomes Stop Playback & Load: one tap pauses playback where it is, releases the notes and loads the bank.
 - More reliable audio startup, recovery and rapid playback.
+- The DSF, Internal Sounds and SuperCollider volume faders now follow the same response as the SoundFont Player's: halving a fader lowers the level by 12 dB, so the low end gives fine control. DSF and the Saw layer match at every fader position, and the DSF default is now 0.5.
 
 **MIDI and BIND**
 
@@ -158,6 +159,7 @@ Workspaces, sequence editing and live performance. The detailed development hist
 
 **Compatibility**
 
+- Saved DSF volumes keep their level and show at a new fader position. Saved Internal Sounds and SuperCollider levels other than 0.5 now sound different: lower values are quieter and higher values louder (up to 6 dB at 1).
 - Sequences are saved in format version 7, which needs Hexatone 3.4.0 or later. Earlier sequence files still open. The first save of the sequence library in 3.4.0 keeps a copy of the earlier library in this browser.
 
 ### 3.3.4 _(11 December 2026)_

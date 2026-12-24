@@ -677,7 +677,9 @@ export function syncControllerAutoColors() {
     this.settings.lumatone_led_sync &&
     this._canAutoSendLumatoneColors?.()
   ) {
-    this.autoSyncLumatoneLEDs?.();
+    // App decides whether the driver still needs its layout before colours.
+    if (typeof this.requestLumatoneAutoSync === "function") this.requestLumatoneAutoSync(this);
+    else this.autoSyncLumatoneLEDs?.();
   }
   if (
     this.controller?.id === "exquis" &&

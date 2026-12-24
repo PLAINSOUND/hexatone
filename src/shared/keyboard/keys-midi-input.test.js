@@ -8,7 +8,11 @@ import { createMonoSynth } from "../audio/mono/index.js";
 import { create_composite_synth } from "../audio/composite/index.js";
 import { releaseExpiredExquisInput } from "../controllers/exquis-app-mode-lifecycle.js";
 import { createExquisModeGate } from "../input/exquis-mode-gate.js";
-import { ensureMidiInputBinding, rebuildControllerMap } from "../input/keys-midi-listeners.js";
+import {
+  ensureMidiInputBinding,
+  rebuildControllerMap,
+  syncControllerAutoColors,
+} from "../input/keys-midi-listeners.js";
 import { parseExactInterval } from "../tuning/interval.js";
 import { settingsImpactSnapshot } from "../persistence/settings-impact-registry.js";
 import { buildLumatoneBypassLayoutEntries } from "./keys-controller-leds.js";
@@ -11096,5 +11100,29 @@ describe("MIDI In MPE manager channel", () => {
     const { keys } = setup({ midiin_mpe_input_manager_ch: "16", midiin_mpe_manager_ch: "1", midiin_mpe_lo_ch: 2, midiin_mpe_hi_ch: 15 });
     expect(keys._acceptsMpeInputChannel(16, { includeManager: true })).toBe(true);
     expect(keys._acceptsMpeInputChannel(1, { includeManager: true })).toBe(false);
+  });
+});
+
+describe("syncControllerAutoColors", () => {
+  const lumatoneKeys = (extra = {}) => ({
+    controller: { id: "lumatone" },
+    settings: { lumatone_led_sync: true },
+    _canAutoSendLumatoneColors: () => true,
+    autoSyncLumatoneLEDs: vi.fn(),
+    ...extra,
+  });
+
+  it("lets App choose layout or colours for the Lumatone", () => {
+    const requestLumatoneAutoSync = vi.fn();
+    const keys = lumatoneKeys({ requestLumatoneAutoSync });
+    syncControllerAutoColors.call(keys);
+    expect(requestLumatoneAutoSync).toHaveBeenCalledWith(keys);
+    expect(keys.autoSyncLumatoneLEDs).not.toHaveBeenCalled();
+  });
+
+  it("sends colours without an App hook", () => {
+    const keys = lumatoneKeys();
+    syncControllerAutoColors.call(keys);
+    expect(keys.autoSyncLumatoneLEDs).toHaveBeenCalledOnce();
   });
 });
