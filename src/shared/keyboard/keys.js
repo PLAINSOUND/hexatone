@@ -1,3 +1,5 @@
+import { followIncomingSnapChange } from "./incoming-tuning-runtime.js";
+import { PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { controllerDegreeFilter } from "../controllers/active-degree-filter.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
 // Keys is the long-lived keyboard runtime coordinator.
@@ -137,6 +139,9 @@ const channelBendMappingKey = runtime => JSON.stringify([
 ]);
 
 // Everything that makes MIDI input a different route: a change ends held notes.
+const readPatchRearticulation = () => {
+  try { return localStorage.getItem(PATCH_REARTICULATION_KEY) === "true"; } catch { return false; }
+};
 const midiInputRouteKey = (setting, runtime) => JSON.stringify({
   device: setting("midiin_device"),
   override: setting("midiin_controller_override"),
@@ -2015,8 +2020,10 @@ class Keys {
       // A held glide-flip pedal stays down across setting changes, not across
       // a new input route (its release may never arrive).
       nextRuntime.hakenPedalGlideFlip = sameRoute && !!this.inputRuntime?.hakenPedalGlideFlip;
+      const previousRuntime = this.inputRuntime;
       this.inputRuntime = nextRuntime;
       if (this.coordResolver) this.coordResolver.inputRuntime = nextRuntime;
+      if (sameRoute) followIncomingSnapChange(this, previousRuntime, readPatchRearticulation());
     }
     if (wheelHeld !== 8192) {
       this._applyWheelInputNow(wheelHeld);

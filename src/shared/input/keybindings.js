@@ -42,7 +42,7 @@ export function builtinKeyConflict(source, keyboardPlays = true) {
   return `This key plays ${role} while Computer Keyboard Plays Canvas is on. Your binding will override it.`;
 }
 const keyboardField = plays => (plays === false ? { keyboardPlays: false } : {});
-export const isSwitchBinding = id => id === computerKeyboard || isEngineBinding(id) || id === "midiin_bend_bypass" || id === "sequencer:snap" || id === masterMute || layerSwitches.includes(id);
+export const isSwitchBinding = id => id === computerKeyboard || isEngineBinding(id) || id === "midiin_bend_bypass" || id === "midiin_incoming_snap" || id === "sequencer:snap" || id === masterMute || layerSwitches.includes(id);
 const supported = id => typeof id === "string" && (isSoundSelector(id) || id === masterVolume || Object.hasOwn(midiSettingBindings, id) || isSwitchBinding(id) || id.startsWith("recall:") || id === "transport:speed" || id === "transport:pitch" || isSoundParameter(id));
 
 export function midiBindingInput(port, data) {

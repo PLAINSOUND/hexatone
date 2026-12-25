@@ -54,6 +54,7 @@ export const SETTINGS_IMPACT_FIELDS = {
     "midiin_channel_legacy",
     "midiin_controller_override",
     "midiin_mapping_target",
+    "midiin_incoming_snap",
     "midiin_mpe_input",
     "midiin_mpe_lo_ch",
     "midiin_mpe_input_manager_ch",

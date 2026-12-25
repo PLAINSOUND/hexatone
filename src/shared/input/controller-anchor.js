@@ -90,6 +90,12 @@ export function clearControllerProfiles(storage) {
   }
 }
 
+function hasStoredControllerPref(controller, modeKey, key) {
+  if (isModeAwareController(controller) &&
+      localStorage.getItem(getModeScopedStorageKey(controller, modeKey, key)) !== null) return true;
+  return localStorage.getItem(getLegacyStorageKey(controller, key)) !== null;
+}
+
 function getModeDefault(controller, modeKey, key) {
   return controller?.modes?.[modeKey]?.defaultPrefs?.[key];
 }
@@ -428,11 +434,16 @@ export function loadAnchorSettingsUpdate(controller, settings = null) {
     ...loadControllerPrefs(controller, settings, { preferStored }),
   };
 
-  const mappingTargetDefault = getModeDefault(controller, modeKey, "midiin_mapping_target");
-  if (mappingTargetDefault !== undefined) {
-    update.midiin_mapping_target = mappingTargetDefault;
-  } else if (controller.id === "hakenaudio") {
-    update.midiin_mapping_target = "scale";
+  // An Input Mode chosen for this controller (and mode) is kept; its default
+  // applies only until one is chosen. Turning off Restore MIDI Settings on
+  // Reload clears the choice.
+  if (!hasStoredControllerPref(controller, modeKey, "midiin_mapping_target")) {
+    const mappingTargetDefault = getModeDefault(controller, modeKey, "midiin_mapping_target");
+    if (mappingTargetDefault !== undefined) {
+      update.midiin_mapping_target = mappingTargetDefault;
+    } else if (controller.id === "hakenaudio") {
+      update.midiin_mapping_target = "scale";
+    }
   }
 
   // MPE Output settings (mpe_mode, mpe_pitchbend_range, …) belong to the

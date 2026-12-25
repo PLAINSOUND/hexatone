@@ -915,3 +915,29 @@ describe("LinnStrument MPE input zone", () => {
     expect(loadAnchorSettingsUpdate(linn, { midi_passthrough: true })).not.toHaveProperty("midiin_mpe_manager_ch");
   });
 });
+
+describe("Input Mode across reconnects and reloads", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("keeps the Input Mode chosen for a controller and uses its default until one is chosen", async () => {
+    const { clearControllerProfiles } = await import("./controller-anchor.js");
+    const haken = getControllerById("hakenaudio");
+    const lumatone = getControllerById("lumatone");
+    expect(loadAnchorSettingsUpdate(haken).midiin_mapping_target).toBe("scale");
+    expect(loadAnchorSettingsUpdate(lumatone).midiin_mapping_target).toBe("hex_layout");
+
+    saveControllerPref(haken, "midiin_mapping_target", "hex_layout", {}, { midiin_mapping_target: "hex_layout" });
+    saveControllerPref(lumatone, "midiin_mapping_target", "incoming_tuning", { midi_passthrough: false },
+      { midiin_mapping_target: "incoming_tuning" });
+    // A page reload connects each controller again, without live settings.
+    expect(loadAnchorSettingsUpdate(haken).midiin_mapping_target).toBe("hex_layout");
+    expect(loadAnchorSettingsUpdate(lumatone).midiin_mapping_target).toBe("incoming_tuning");
+    // Switching to a controller with no choice of its own gives its default.
+    expect(loadAnchorSettingsUpdate(getControllerById("generic_mpe")).midiin_mapping_target).toBe("scale");
+
+    // Restore MIDI Settings on Reload off clears the profiles: defaults again.
+    clearControllerProfiles(localStorage);
+    expect(loadAnchorSettingsUpdate(haken).midiin_mapping_target).toBe("scale");
+    expect(loadAnchorSettingsUpdate(lumatone).midiin_mapping_target).toBe("hex_layout");
+  });
+});

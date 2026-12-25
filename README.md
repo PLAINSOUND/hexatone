@@ -146,7 +146,7 @@ Workspaces, sequence editing and live performance. The detailed development hist
 - Improved LinnStrument support and revised Novation Launch Control XL3 mappings.
 - More dependable learning, assignment and recall of keyboard and MIDI bindings.
 - A dedicated switch for playing the canvas from the computer keyboard.
-- New Input Mode `MIDI with Incoming Tuning` plays incoming notes at their own pitch, bypassing the scale and the layout: tuned by MTS (notes without MTS tuning play in 12-EDO) or, with MPE input, by each note's pitch bend. No key lights up and MOD stays with the canvas, computer keyboard and touch. MIDI Output stays available, for example to translate MTS to MPE.
+- New Input Mode `MIDI with Incoming Tuning` plays incoming notes at their own pitch, bypassing the scale and the layout: tuned by MTS (notes without MTS tuning play in 12-EDO) or, with MPE input, by each note's pitch bend. No key lights up and MOD stays with the canvas, computer keyboard and touch. MIDI Output stays available, for example to translate MTS to MPE. A bindable `Snap to Current Hexatone Tuning` switch plays the incoming notes on the nearest keys instead, and lights them.
 - Binding labels name the engines `Built-in Samples` and `SuperCollider`; bindings saved earlier keep their labels.
 
 **CALC**

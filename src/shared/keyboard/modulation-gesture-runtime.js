@@ -23,10 +23,12 @@ export function setAwaitingModulationSource(
 
 // The most recent note played on the canvas. Notes from MIDI with Incoming
 // Tuning sound like Sequencer voices and do not play the canvas.
+// Incoming MIDI notes, snapped or not, never act as a modulation source.
+const fromIncomingMidi = hex => !!(hex?._incomingTuning || hex?._incomingSnap);
 export function modulationSourceHex(keys) {
   const front = keys.recencyStack.front ?? null;
-  if (!front?._incomingTuning) return front;
-  return keys.recencyStack.all.find((hex) => !hex?._incomingTuning) ?? null;
+  if (!fromIncomingMidi(front)) return front;
+  return keys.recencyStack.all.find((hex) => !fromIncomingMidi(hex)) ?? null;
 }
 
 export function syncAwaitingModulationSource(keys) {

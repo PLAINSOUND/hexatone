@@ -11236,6 +11236,44 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); }
   });
 
+  it("snaps to the nearest key and lights it with Snap to Current Hexatone Tuning, still outside MOD", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, { incomingTuning: false, incomingSnap: true });
+    keys.drawHex = vi.fn();
+    try {
+      listeners.sysex(mtsNote(60, 60.31));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      expect(voices[0].cents).toBeCloseTo(centsOf(60), 6);
+      expect(voices[0].coords.x).toBeGreaterThan(-9000);
+      expect(keys.drawHex).toHaveBeenCalled();
+      expect(keys.armModulation()).toBe(true);
+      expect(keys.getModulationState().sourceHex ?? null).toBeNull();
+      const commit = vi.spyOn(keys, "_commitPendingModulationTarget");
+      keys.midinoteOn(makeMidiEvent(67, 1));
+      expect(commit).not.toHaveBeenCalled();
+    } finally { keys.deconstruct(); }
+  });
+
+  it.each([[true, 2], [false, 1]])("switching Snap with rearticulation %s restarts held notes or leaves them", (rearticulate, count) => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices);
+    localStorage.setItem("hexatone_rearticulate_patch_changes", String(rearticulate));
+    try {
+      listeners.sysex(mtsNote(60, 60.31));
+      keys.midinoteOn(makeMidiEvent(60, 1, 90));
+      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: false, incomingSnap: true });
+      expect(voices).toHaveLength(count);
+      expect(voices.at(-1).cents).toBeCloseTo(rearticulate ? centsOf(60) : centsOf(60.31), 2);
+      expect(keys.state.activeMidi.size).toBe(1);
+      // New notes follow the switch either way.
+      keys.midinoteOn(makeMidiEvent(62, 1));
+      expect(voices.at(-1).coords.x).toBeGreaterThan(-9000);
+    } finally {
+      keys.deconstruct();
+      localStorage.removeItem("hexatone_rearticulate_patch_changes");
+    }
+  });
+
   it("leaves MIDI to Nearest Scale Degree on the key's pitch", () => {
     const voices = [];
     const { keys, listeners } = incomingKeys(voices, { incomingTuning: false });

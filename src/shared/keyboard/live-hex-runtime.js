@@ -160,7 +160,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   // pitch it arrived with on a placeholder key, which is never drawn. It does
   // not play the canvas, so it neither completes nor starts a modulation.
   const incoming = Number.isFinite(options?.incomingCents);
-  const modulationCommit = incoming
+  const modulationCommit = incoming || options?.incomingSnap
     ? null
     : keys._commitPendingModulationTarget(coords, options ?? {});
   if (modulationCommit?.suppressNoteOn) {
@@ -234,6 +234,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   hex._baseCents = cents;
   hex._noteContext = noteContext;
   if (incoming) hex._incomingTuning = true;
+  if (options?.incomingSnap) hex._incomingSnap = true;
   if (options?.liveInputAddress) hex._liveInputAddress = { ...options.liveInputAddress };
   if (options?.rasterGenerated === true) hex._rasterGenerated = true;
 

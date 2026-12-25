@@ -4907,6 +4907,8 @@ const App = () => {
   // MIDI with Incoming Tuning runs as the scale target with exact pitches.
   const incomingTuningInput = !forceScaleTarget &&
     settings.midiin_mapping_target === INCOMING_TUNING_TARGET;
+  // Snapped, incoming notes take the nearest scale degree and light its key.
+  const incomingSnapInput = incomingTuningInput && !!settings.midiin_incoming_snap;
   const inputTarget = forceScaleTarget || incomingTuningInput
     ? "scale" : settings.midiin_mapping_target || "hex_layout";
   const lumatoneSequentialInput = inputController?.id === "lumatone" && settings.midi_passthrough;
@@ -4948,7 +4950,8 @@ const App = () => {
   const inputRuntime = useMemo(
     () => ({
       target: inputTarget,
-      incomingTuning: incomingTuningInput,
+      incomingTuning: incomingTuningInput && !incomingSnapInput,
+      incomingSnap: incomingSnapInput,
       layoutMode:
         inputController?.id === "hakenaudio"
           ? "controller_geometry"
@@ -5006,6 +5009,7 @@ const App = () => {
       inputController,
       inputTarget,
       incomingTuningInput,
+      incomingSnapInput,
       lumatoneSequentialInput,
       normalizedSeqAnchor,
       settings.midi_passthrough,

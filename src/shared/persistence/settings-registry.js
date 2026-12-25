@@ -252,6 +252,13 @@ export const SETTINGS_REGISTRY = [
     description: "Input mode: MIDI to Hex Layout, MIDI to Nearest Scale Degree or MIDI with Incoming Tuning",
   },
   {
+    key: "midiin_incoming_snap",
+    tier: "stored",
+    type: "bool",
+    default: false,
+    description: "MIDI with Incoming Tuning: play each note on the nearest key of the current tuning",
+  },
+  {
     key: "hakenaudio_x_glide_shaping",
     tier: "local",
     type: "int",

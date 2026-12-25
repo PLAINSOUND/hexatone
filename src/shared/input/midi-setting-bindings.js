@@ -7,8 +7,11 @@ export const midiSettingBindings = {
   wheel_portamento_time: { label: "Pitch Wheel Portamento Time", fallback: 60 },
   pressure_fade_time: { label: "Pressure Fade", fallback: 100 },
   midiin_bend_bypass: { label: "Bypass Bend", fallback: false },
+  midiin_incoming_snap: { label: "Snap Incoming MIDI to Current Hexatone Tuning", fallback: false },
   mono_portamento_time: { label: "Monophonic MIDI Portamento Time", fallback: 80 },
 };
+
+export const midiSettingSwitches = new Set(["midiin_bend_bypass", "midiin_incoming_snap"]);
 
 export function readMidiBindingSetting(key, settings) {
   const { fallback, factor = 1 } = midiSettingBindings[key];
@@ -16,7 +19,7 @@ export function readMidiBindingSetting(key, settings) {
 }
 
 export function applyMidiBindingSetting(key, value, onChange, exquis) {
-  const next = key === "midiin_bend_bypass" ? Boolean(value) : value / (midiSettingBindings[key].factor ?? 1);
+  const next = midiSettingSwitches.has(key) ? Boolean(value) : value / (midiSettingBindings[key].factor ?? 1);
   onChange(key, next);
   if (key.startsWith("lumatone_led_") || key.startsWith("exquis_led_")) localStorage.setItem(key, String(next));
   if (key === "exquis_led_luminosity") exquis?.setLuminosity(next);

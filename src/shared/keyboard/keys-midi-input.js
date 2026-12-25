@@ -634,6 +634,8 @@ export function midinoteOn(event) {
     resolveHakenXGlideMode(this.inputRuntime) === "raster_to_notes";
   const hexOptions = rasterAttack ? { liveInputAddress, rasterAttack } : { liveInputAddress };
   if (Number.isFinite(incomingCents)) hexOptions.incomingCents = incomingCents;
+  // Snapped incoming notes light their key but still do not play the canvas.
+  if (this.inputRuntime.incomingSnap) hexOptions.incomingSnap = true;
   const hex = this.hexOn(coords, notePlayed, velocityPlayed, bend, hexOptions);
   if (!hex) {
     if (this._lastHexOnSuppressed) this._suppressedMidiNotes?.add(notePlayed);

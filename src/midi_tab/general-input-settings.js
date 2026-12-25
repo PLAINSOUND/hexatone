@@ -122,6 +122,15 @@ const GeneralInputSettings = ({
         </span>
       </label>
     )}
+    {mappingTarget === INCOMING_TUNING_TARGET && (
+      <label title="Plays each note on the nearest key of the current tuning, which lights up.">
+        Snap to Current Hexatone Tuning
+        <input type="checkbox" data-binding-target="midiin_incoming_snap"
+          data-binding-label="Snap Incoming MIDI to Current Hexatone Tuning"
+          checked={!!settings.midiin_incoming_snap} disabled={!hasBasicMidi}
+          onChange={(e) => onChange("midiin_incoming_snap", e.target.checked)} />
+      </label>
+    )}
   </>
   );
 };
