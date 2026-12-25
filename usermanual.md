@@ -4,16 +4,14 @@ Updated: 2026-12-24
 
 ## About
 
-Plainsound Hexatone is an open-source microtonal keyboard and sequencer that runs in your browser. Play and retune a hexagonal keyboard with touch, computer keys, or MIDI. Shape sounds with custom built-in synthesis engines, or play your own SoundFonts. The Helmholtz-Ellis JI Pitch Notation calculator shows how a just-intonation spelling relates to a frequency, ratio, or cents value.
-
-HEXATONE is a microtonal workspace based on a two-dimensional hexagonal pitch layout invented by Erv Wilson. SEQUENCER edits and plays chord progressions captured in HEXATONE. SOUNDS and MIDI hold the settings for built-in sounds and for MIDI input and output. BIND stores keyboard and MIDI controller assignments. CALC makes JI calculations: HEJI spelling, frequency, cents deviation, and rationalisation.
+Plainsound Hexatone is an open-source microtonal keyboard and sequencer. Play and retune sounds with touch, computer keys, or MIDI. Use built-in synths or route tuning to external programs. The HEXATONE tab is a microtonal workspace based on a two-dimensional hexagonal pitch layout invented by Erv Wilson. SEQUENCER edits and plays chord progressions captured in HEXATONE. SOUNDS and MIDI hold settings for built-in sounds and connect MIDI input and output devices. BIND stores keyboard and MIDI controller assignments. CALC makes JI calculations: HEJI spelling, frequency, cents deviation, and rationalisation.
 
 ## Features
 
 - customisable keyboard layouts and tunings
 - play with touch, mouse, computer keyboard, and MIDI
-- polyphonic built-in sounds with tuning and expression: DSF synthesis, samples, a SoundFont player, and five SuperCollider/SuperSonic layers
-- a scale table for editing tunings: use any degree as the reference note, tune any pitch to any frequency, and use scales of any size across the full frequency range
+- built-in sounds: DSF synthesis, samples, a SoundFont player, and five SuperCollider/SuperSonic layers
+- a scale table for editing tunings: use any degree as reference note, tune any pitch to any frequency, use scales of any size across the full frequency range
 - JI tools: rationalisation of cents-based intervals, modulation to any scale degree, automatic HEJI notation, and key colours derived from each ratio’s prime exponents
 - MIDI input from standard keyboards, MPE devices, and multichannel controllers such as Haken Continuum, Exquis, LinnStrument, and Lumatone; known controller geometries are matched to the on-screen layout and get specialised controls
 - tuning of external synths and DAWs:

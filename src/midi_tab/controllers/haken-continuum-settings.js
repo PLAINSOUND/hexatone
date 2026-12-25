@@ -98,14 +98,14 @@ const HakenContinuumSettings = ({
           <span class="settings-form__action-group">
             <button
               type="button"
-              class="learn-btn"
+              class="preset-action-btn settings-form__inline-button--nowrap"
               onClick={() => onChange("midiLearnHakenPedal", !hakenPedalLearnActive)}
             >
               {hakenPedalLearnActive ? "● Listening…" : "Learn"}
             </button>
             <button
               type="button"
-              class="learn-btn"
+              class="preset-action-btn settings-form__inline-button--nowrap"
               onClick={() => {
                 updateHakenPref("hakenaudio_glide_flip_cc", 67, {
                   hakenaudio_glide_flip_cc: 67,

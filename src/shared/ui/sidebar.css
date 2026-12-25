@@ -235,6 +235,18 @@
   pointer-events: auto;
 }
 
+/* A label row with a button (Send Pitch Bend Range, Test Connection, Learn):
+   a click or hover anywhere on a label goes to its first control, often the
+   button, so only the controls themselves take the pointer. */
+#sidebar label:has(button) {
+  pointer-events: none;
+}
+
+#sidebar label:has(button) :is(button, input, select, textarea, a, [role="button"], [tabindex],
+  [contenteditable="true"], .color-cell) {
+  pointer-events: auto;
+}
+
 /* An engine's on/off row: label left; Shut Down button, then checkbox, right.
    Not a <label>: a button inside one would become the label's control. */
 .settings-form__engine-row {

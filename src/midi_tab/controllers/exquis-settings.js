@@ -50,7 +50,7 @@ const ExquisSettings = ({
             <span class="settings-form__action-group">
               <button
                 type="button"
-                class="learn-btn"
+                class="preset-action-btn settings-form__inline-button--nowrap"
                 aria-label={`Listen for ${label} CC`}
                 onClick={() => {
                   const wasListening = listening === key;
@@ -72,7 +72,7 @@ const ExquisSettings = ({
               </button>
               <button
                 type="button"
-                class="learn-btn"
+                class="preset-action-btn settings-form__inline-button--nowrap"
                 aria-label={`Reset ${label} CC`}
                 onClick={() => {
                   cancelListen();
