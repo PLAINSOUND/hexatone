@@ -441,7 +441,7 @@ const Colors = (props) => {
 
   return (
     <div class="scale-colors-group">
-      <label>
+      <label title="Manual colours, colours suggested from JI primes (Auto), or a spectrum around one hue.">
         Key Colours
         <select
           class="sidebar-input"
@@ -469,7 +469,7 @@ const Colors = (props) => {
               />
               Palette
             </label>
-            <button
+            <button title="Writes the suggested colours into the scale table."
               type="button"
               class="preset-action-btn"
               disabled={!hasCommitableAutoColors}
@@ -617,7 +617,7 @@ const Colors = (props) => {
                   tabIndex={0}
                   onKeyDown={activateButtonByKey}
                   onClick={handleSwatchClick}
-                  title="Click to open colour picker"
+                  title="Choose colour"
                   role="button"
                   aria-label="open colour picker for central hue"
                 />

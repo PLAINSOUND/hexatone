@@ -340,7 +340,7 @@ const EventRow = ({
         class="sequencer-event__cue-cell sequencer-event__cue-cell--draggable"
         draggable="true"
         aria-label={`drag snapshot ${snapshotIndex + 1} ${event.kind} event`}
-        title="Drag to move this event; Option-drag to duplicate"
+        title="Drag to move; Option-drag to duplicate"
         onDragStart={(e) => {
           drag.eventDragRef.current = {
             snapshotId: snapshot.id,
@@ -799,7 +799,7 @@ const EventRow = ({
               inputMode="decimal"
               class="sequencer-event__input"
               defaultValue={readSnapshotExpression(event).timbre.toFixed(3)}
-              title="exprY: 0–1"
+              title="Expression Y: 0–1"
               aria-label={`snapshot ${snapshotIndex + 1} ${event.kind} exprY`}
               {...stopProps}
               onFocus={buildSelectOnFocus({ stop: true, clearCommitted: true,
@@ -824,7 +824,7 @@ const EventRow = ({
               type="button"
               class="sequencer-event__draft-btn"
               aria-label={`commit snapshot ${snapshotIndex + 1} ${event.kind} sequence placement`}
-              title="Commit snapshot and offset edit"
+              title="Commit edit"
               onClick={(e) => {
                 e.stopPropagation();
                 editing.applyEventSequenceDraft(drafts.eventSequenceDrafts[eventSequenceKey]);
@@ -836,7 +836,7 @@ const EventRow = ({
               type="button"
               class="sequencer-event__draft-btn"
               aria-label={`cancel snapshot ${snapshotIndex + 1} ${event.kind} sequence placement`}
-              title="Cancel snapshot and offset edit"
+              title="Cancel edit"
               onClick={(e) => {
                 e.stopPropagation();
                 cancelPlacement();
@@ -851,7 +851,7 @@ const EventRow = ({
               type="button"
               class="sequencer-event__draft-btn"
               aria-label={`commit snapshot ${snapshotIndex + 1} ${event.kind} bar-relative timing`}
-              title="Commit timing edit"
+              title="Commit edit"
               onClick={(e) => {
                 e.stopPropagation();
                 editing.commitEventBarRelativeDraft(snapshot, noteRef, event.kind, draftKey);
@@ -863,7 +863,7 @@ const EventRow = ({
               type="button"
               class="sequencer-event__draft-btn"
               aria-label={`cancel snapshot ${snapshotIndex + 1} ${event.kind} bar-relative timing`}
-              title="Cancel timing edit"
+              title="Cancel edit"
               onClick={(e) => {
                 e.stopPropagation();
                 editing.cancelEventBarRelativeDraft(draftKey);

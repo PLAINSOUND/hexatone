@@ -281,7 +281,7 @@ export function SequenceMarkerControls({
       </div>
       <div class="sequencer-option-row sequencer-option-row--tempo-position-inline">
         <span>
-          <label class="settings-form__checkbox-row">
+          <label title="Ramps from this tempo to a second one." class="settings-form__checkbox-row">
             <input type="checkbox" checked={!!target} onChange={event => setTarget(event.currentTarget.checked ? {} : null)} />
             <span>Gradual Transition to</span>
           </label>
@@ -398,7 +398,7 @@ const SequenceControls = ({
         </select>
       </label>
 
-      <label class="sequencer-option-row">
+      <label title="Arpeggiates snapshots when stepping: off, chosen per snapshot, or all." class="sequencer-option-row">
         <span>Snapshot Arpeggiation</span>
         <select
           class="sidebar-input"
@@ -533,7 +533,7 @@ const SequenceControls = ({
         </div>
       ) : null}
 
-      <label class="sequencer-option-row">
+      <label title="Keeps held notes from rearticulating when stepping: per note, or all common tones." class="sequencer-option-row">
         <span>Legato</span>
         <select
           class="sidebar-input"
@@ -571,7 +571,7 @@ const SequenceControls = ({
         />
       </label>
 
-      <label class="sequencer-option-row sequencer-option-row--mobile-inline">
+      <label title="Plays stored pitches on the nearest notes of the current tuning; the sequence is unchanged." class="sequencer-option-row sequencer-option-row--mobile-inline">
         <span>Snap Sequence to Current Hexatone Tuning</span>
         <input
           type="checkbox"

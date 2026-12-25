@@ -12,7 +12,9 @@ import { MINIMUM_SMOOTHING_MAX_MS, SMOOTHING_MAX_MS } from "../shared/audio/smoo
 export default function SmoothingFaders({ times, minimumKey, values, defaults = {}, disabled = false, ariaPrefix = "", onInput, onCommit }) {
   const active = times.some(([key]) => values[key] > 0);
   const fader = (key, label, max, value, off, offText, inactive) => (
-    <label key={key}>
+    <label key={key} title={key === minimumKey
+      ? "Shortest glide for any change; the other times cannot go below it."
+      : "Glide time for a full-range change; 0 is off."}>
       <span class={off ? "smoothing-off" : undefined}>{label}</span>
       <span class="sidebar-input settings-form__range-row">
         <CustomRangeSlider ariaLabel={ariaPrefix + label} min={0} max={max} step={1}

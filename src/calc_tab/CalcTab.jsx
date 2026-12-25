@@ -812,7 +812,7 @@ const CalculatorTab = ({
             aria-expanded={showRationalOptions}
             aria-controls="calculator-rationalisation-options"
             aria-label={`${showRationalOptions ? "Hide" : "Show"} Rationalisation Search options`}
-            title={`${showRationalOptions ? "Toggle to hide" : "Toggle to show"} Rationalisation Search options`}
+            title={`${showRationalOptions ? "Hide" : "Show"} Rationalisation Search options`}
             onClick={() => setShowRationalOptions((current) => !current)}
           >
             <span
@@ -842,7 +842,7 @@ const CalculatorTab = ({
         {showRationalOptions ? (
           <div id="calculator-rationalisation-options" class="calculator-rationalisation__options">
             <div class="scale-search-prefs__row">
-              <label class="scale-search-prefs__field">
+              <label title="Symmetric: ratios above and below 1/1. Overtonal: from the harmonic series. Custom: steps per prime." class="scale-search-prefs__field">
                 Region
                 <select
                   aria-label="Calculator rationalisation region"
@@ -854,7 +854,7 @@ const CalculatorTab = ({
                   <option value="custom">Custom</option>
                 </select>
               </label>
-              <label class="scale-search-prefs__field">
+              <label title="How far from the pitch to search, in cents." class="scale-search-prefs__field">
                 Search (¢)
                 <input
                   type="text"
@@ -874,7 +874,7 @@ const CalculatorTab = ({
                   onInput={(event) => updateSearchPreference("primeLimit", event.target.value)}
                 />
               </label>
-              <label class="scale-search-prefs__field">
+              <label title="Largest odd number allowed in a ratio." class="scale-search-prefs__field">
                 Odd Limit
                 <input
                   type="text"

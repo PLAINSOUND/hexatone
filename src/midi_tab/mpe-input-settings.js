@@ -17,7 +17,7 @@ const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16
 
   return (
     <>
-      <label title="MIDI In's MPE manager channel, for zone-wide messages. Off treats every channel as a member channel, for devices that send notes on any channel. MPE output has its own manager channel.">
+      <label title="MPE manager channel for zone-wide messages; Off treats every channel as a member channel.">
         Manager Channel
         <select
           class="sidebar-input"
@@ -36,7 +36,7 @@ const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16
         </select>
       </label>
 
-      <label title="Lowest member channel accepted from this controller's MPE zone.">
+      <label title="Lowest MPE member channel accepted.">
         Lowest Member Channel
         <select
           class="sidebar-input"
@@ -58,7 +58,7 @@ const MpeInputSettings = ({ settings, memberChannels, managerChoices = ["1", "16
         </select>
       </label>
 
-      <label title="Highest member channel accepted from this controller's MPE zone.">
+      <label title="Highest MPE member channel accepted.">
         Highest Member Channel
         <select
           class="sidebar-input"
@@ -98,7 +98,7 @@ export function MpeBendSettings({ settings, onChange, continuum }) {
   const visibleBendRange = settings.midiin_scale_bend_range ?? (continuum ? 96 : 48);
   return (
     <>
-      <label title="Match the controller’s range in semitones. This sets the default glide range. Zero disables bending even with a custom interval.">
+      <label title="The controller's bend range in semitones; 0 turns bending off.">
         MPE Pitch Bend Range
         <input
           type="text"
@@ -119,7 +119,7 @@ export function MpeBendSettings({ settings, onChange, continuum }) {
         />
       </label>
       {!continuum && (
-        <label title="Scale full bend to a ratio or cents interval. Nearest Scale Degree still uses the hardware range to identify the starting note.">
+        <label title="Scales full bend to a ratio or cents interval instead.">
           Custom Pitch Bending Interval
           <input
             type="checkbox"

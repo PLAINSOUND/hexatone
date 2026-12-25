@@ -6296,10 +6296,10 @@ const App = () => {
               .join(" ")}
             title={
               modulationMode === "pending_settlement"
-                ? `Modulation pending settlement${modulationSummary ? `: ${modulationSummary}` : ""}`
+                ? `Modulating; finishes when held notes are released${modulationSummary ? `: ${modulationSummary}` : ""}`
                 : modulationSummary
-                  ? `Arm modulation target selection (Backquote): ${modulationSummary}`
-                  : "Arm modulation target selection (Backquote)"
+                  ? `Start a modulation (Backquote): ${modulationSummary}`
+                  : "Start a modulation (Backquote)"
             }
             {...canvasControlProps("mod")}
           >
@@ -6310,7 +6310,7 @@ const App = () => {
           </button>
           <button
             id="panic-button"
-            title="Panic - kill all stuck notes"
+            title="Stop all notes (Backspace)"
             {...canvasControlProps("panic")}
           >
             <b>PANIC</b>
@@ -6318,14 +6318,14 @@ const App = () => {
         </div>
         <button
           id="snapshot-button"
-          title="Capture current notes as a snapshot"
+          title="Capture sounding notes as a snapshot (Enter)"
           {...canvasControlProps("snapshot")}
         >
           ◉
         </button>
         <button
           id="redraw-button"
-          title="Redraw keyboard / Resume audio"
+          title="Redraw the canvas and resume audio"
           onPointerDown={(e) => {
             runTouchControlAction(e, () => {
               void refreshKeyboardAndAudio();
@@ -6395,13 +6395,13 @@ const App = () => {
               };
             }}
           >
-            <span className="modulation-palette-handle" title="Drag snapshots">
+            <span className="modulation-palette-handle" title="Drag to move">
               ⠿
             </span>
             <strong>SNAPSHOTS</strong>
             <button
               className="modulation-palette-toggle"
-              title={snapshotPaletteCollapsed ? "Expand snapshots" : "Collapse snapshots"}
+              title={snapshotPaletteCollapsed ? "Show snapshots" : "Hide snapshots"}
               onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -6574,7 +6574,7 @@ const App = () => {
               };
             }}
           >
-            <span className="modulation-palette-handle" title="Drag modulation history">
+            <span className="modulation-palette-handle" title="Drag to move">
               ⠿
             </span>
             <strong>MODULATION HISTORY</strong>
@@ -6582,8 +6582,8 @@ const App = () => {
               className="modulation-palette-toggle"
               title={
                 modulationPaletteCollapsed
-                  ? "Expand modulation history"
-                  : "Collapse modulation history"
+                  ? "Show modulation history"
+                  : "Hide modulation history"
               }
               onPointerDown={(e) => {
                 e.preventDefault();
@@ -6699,7 +6699,7 @@ const App = () => {
                     {canClearRoute ? (
                       <button
                         className="modulation-palette-close"
-                        title="Remove modulation history row"
+                        title="Delete modulation history row"
                         onPointerDown={(e) => {
                           e.preventDefault();
                           e.stopPropagation();

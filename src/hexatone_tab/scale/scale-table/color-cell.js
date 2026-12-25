@@ -142,7 +142,7 @@ const ColorCell = ({
           tabIndex={disabled ? -1 : 0}
           onKeyDown={activateButtonByKey}
           onClick={handleSwatchClick}
-          title={disabled ? undefined : "Click to open colour picker"}
+          title={disabled ? undefined : "Choose colour"}
           role={disabled ? undefined : "button"}
           aria-label={disabled ? undefined : `open colour picker for ${name}`}
         />
@@ -188,7 +188,7 @@ const ColorCell = ({
             })
           }
           aria-pressed={comparing}
-          title="Compare with original colour"
+          title="Compare with original"
           aria-label={`compare original colour for ${name}`}
         >
           <span class="refresh-glyph" aria-hidden="true">

@@ -144,7 +144,7 @@ const LumatoneSettings = ({
               type="button"
               class="preset-action-btn"
               disabled={!hasSysexMidi}
-              title="Send a best-effort sequential Lumatone layout matching the current 2D geometry"
+              title="Sends a sequential layout matching the current 2D geometry."
               onClick={handleSendBypassLayout}
             >
               Send Layout and Colours
@@ -162,7 +162,7 @@ const LumatoneSettings = ({
                   type="button"
                   class="preset-action-btn"
                   disabled={!hasSysexMidi}
-                  title="Send notes + blank layout to Lumatone via sysex (~10-15 s, one-time setup)"
+                  title="Sends note numbers and a blank layout; takes about 15 s and is needed once."
                   onClick={() => keysRef?.current?.sendLumatoneLayout?.()}
                 >
                   Send Blank Layout
@@ -178,7 +178,7 @@ const LumatoneSettings = ({
                   name="lumatone_led_sync"
                   type="checkbox"
                   checked={!!settings.lumatone_led_sync}
-                  title="Send the full 2D layout and colours when enabled or returning to 2D mode; subsequent updates send colours only. Bypass layouts remain manual."
+                  title="Sends layout and colours when switched on or back in 2D, then colours after each change."
                   disabled={!hasSysexMidi}
                   onChange={(e) => {
                     onChange("lumatone_led_sync", e.target.checked);
@@ -192,7 +192,7 @@ const LumatoneSettings = ({
                   type="button"
                   class="preset-action-btn"
                   disabled={!hasSysexMidi || !driverReady}
-                  title="Send the current 2D MIDI note/channel layout and colours to the Lumatone"
+                  title="Sends the current 2D layout and colours."
                   onClick={() => keysRef?.current?.sendLumatoneLayoutAndColours?.()}
                 >
                   Send Layout and Colours

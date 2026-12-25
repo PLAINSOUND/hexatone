@@ -33,7 +33,7 @@ export default function RestoreOnReload() {
         <button type="button" class="section-collapse-toggle"
           aria-label={collapsed ? "Show Export & Reload Options" : "Hide Export & Reload Options"}
           aria-expanded={!collapsed}
-          title={collapsed ? "Toggle to show Export & Reload Options" : "Toggle to hide Export & Reload Options"}
+          title={collapsed ? "Show Export & Reload Options" : "Hide Export & Reload Options"}
           onClick={toggle}>
           <span aria-hidden="true" class={`disclosure-toggle-glyph disclosure-toggle-glyph--${collapsed ? "collapsed" : "expanded"}`} />
         </button>

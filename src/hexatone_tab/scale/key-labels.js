@@ -617,7 +617,7 @@ const KeyLabels = (props) => {
               }}
             />
           </label>
-          <label>
+          <label title="Frequency of the HEJI Anchor's spelling.">
             Spelling Frequency
             <span class="heji-anchor-frequency-right">
               <input
@@ -722,7 +722,7 @@ const KeyLabels = (props) => {
             </span>
           </label>
           {/* Settings: label left, checkbox right, like Show Equave Numbers. */}
-          <label>
+          <label title="Spells with tempered accidentals and cents instead of HEJI accidentals.">
             Tempered Accidentals Only
             <input
               type="checkbox"
@@ -894,7 +894,7 @@ const KeyLabels = (props) => {
                       role="group"
                       aria-label="12edo accidentals"
                     >
-                      <button
+                      <button title="12-EDO flat"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -907,7 +907,7 @@ const KeyLabels = (props) => {
                       >
                         {TEMPERED_12EDO_GLYPHS.flat}
                       </button>
-                      <button
+                      <button title="12-EDO natural"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -920,7 +920,7 @@ const KeyLabels = (props) => {
                       >
                         {TEMPERED_12EDO_GLYPHS.natural}
                       </button>
-                      <button
+                      <button title="12-EDO sharp"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -938,14 +938,14 @@ const KeyLabels = (props) => {
                   <span class="heji-palette-builder__group-chunk heji-palette-builder__group-chunk--after-symbols">
                     <div class="heji-palette-builder__group-label">cents</div>
                     <div class="heji-palette-builder__symbols" role="group" aria-label="cents sign">
-                      <button
+                      <button title="Cents above"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => setDeviationSign("+")}
                       >
                         +
                       </button>
-                      <button
+                      <button title="Cents below"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => setDeviationSign("−")}
@@ -959,7 +959,7 @@ const KeyLabels = (props) => {
                   <span class="heji-palette-builder__group-chunk" key="3lim">
                     <div class="heji-palette-builder__group-label">3-Lim</div>
                     <div class="heji-palette-builder__symbols" role="group" aria-label="3-Limit">
-                      <button
+                      <button title="3-limit flat"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -974,7 +974,7 @@ const KeyLabels = (props) => {
                       >
                         {HEJI_3_LIMIT_GLYPHS.flat}
                       </button>
-                      <button
+                      <button title="3-limit natural"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -989,7 +989,7 @@ const KeyLabels = (props) => {
                       >
                         {HEJI_3_LIMIT_GLYPHS.natural}
                       </button>
-                      <button
+                      <button title="3-limit sharp"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -1009,7 +1009,7 @@ const KeyLabels = (props) => {
                   <span class="heji-palette-builder__group-chunk" key="5lim">
                     <div class="heji-palette-builder__group-label">5-Lim</div>
                     <div class="heji-palette-builder__symbols" role="group" aria-label="5-Limit">
-                      <button
+                      <button title="5-limit lower"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn heji-palette-builder__symbol-btn--down"
                         onClick={() => {
@@ -1027,7 +1027,7 @@ const KeyLabels = (props) => {
                       >
                         <span class="heji-palette-builder__word-label">down</span>
                       </button>
-                      <button
+                      <button title="5-limit upper"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -1108,7 +1108,7 @@ const KeyLabels = (props) => {
           )}
         </fieldset>
       }
-      <label>
+      <label title="Adds the equave number to each key label.">
         Show Equave Numbers
         <input
           type="checkbox"
@@ -1116,7 +1116,7 @@ const KeyLabels = (props) => {
           onChange={(e) => props.onChange("show_equaves", e.target.checked)}
         />
       </label>
-      <label>
+      <label title="How MOD responds: shift the scale and keep the layout, or keep the note and re-anchor the layout.">
         Modulation Style
         <select
           class="sidebar-input"

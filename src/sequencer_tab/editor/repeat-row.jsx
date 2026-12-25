@@ -228,7 +228,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
               type="button"
               class="sequencer-event__draft-btn"
               aria-label="commit repeat bar-relative timing"
-              title="Commit timing edit"
+              title="Commit edit"
               onClick={(e) => {
                 e.stopPropagation();
                 editing.commitRepeatBarRelativeDraft(repeatId, draftKey);
@@ -240,7 +240,7 @@ const RepeatRow = ({ repeat, timing, editing }) => {
               type="button"
               class="sequencer-event__draft-btn"
               aria-label="cancel repeat bar-relative timing"
-              title="Cancel timing edit"
+              title="Cancel edit"
               onClick={(e) => {
                 e.stopPropagation();
                 editing.cancelRepeatBarRelativeDraft(draftKey);

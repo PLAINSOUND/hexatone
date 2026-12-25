@@ -22,7 +22,7 @@ export default function TimingOffsetFader({ session, parameter, engineLabel, dis
   const value = session?.readParameter(parameter) ?? 0;
   const off = offsets.every(offset => offset === 0);
   const { min, max, step } = TIMING_OFFSET_LIMITS;
-  return <label title="Moves this engine's attacks later (+) or earlier (−) relative to the other engines. Live playing waits for the latest engine.">
+  return <label title="Moves this engine's attacks later (+) or earlier (−) than the other engines.">
     Timing
     <span class="sidebar-input settings-form__range-row">
       <CustomRangeSlider bindingTarget={parameter} bindingLabel={`${engineLabel} Timing`}

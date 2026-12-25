@@ -5,29 +5,34 @@ import { useState } from "preact/hooks";
 import PropTypes from "prop-types";
 import { useWorkingSoundSettings } from "../../shared/audio/use-sound-session.js";
 import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
-import { DSF_AMOUNT_ROUTES, modulationRouteDescription, pressureTimbreDepth, pressureVolumeBoostDb, pressureVolumeCurveExponent, velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
+import { DSF_AMOUNT_ROUTES, pressureTimbreDepth, pressureVolumeBoostDb, pressureVolumeCurveExponent, velocityAttackFactor, velocityReleaseFactor, velocityTimbreDepth, velocityVolumeFaderStep, velocityVolumeRange } from "../../shared/audio/dsf/modulation.js";
 import { DSF_DEFAULTS, dsfControlsFromSettings, dsfEnvelopeStep, dsfRange, normalizeDsfControls } from "../../shared/audio/dsf/controls.js";
 import { prepareDsfExpressionModeChange, writeDsfExpressionProfiles } from "../../shared/audio/dsf/expression-profiles.js";
 
 const FADER_HELP = Object.freeze({
-  ...Object.fromEntries(DSF_AMOUNT_ROUTES.map(route => [route.control, modulationRouteDescription(route.control)])),
-  releaseAmount: "Brightness added as falling pressure reaches MIDI 24 or below. Zero turns the release accent off. Release Velocity → Release increases this amount at high release velocity.",
-  releaseSpeed: "Time for the release brightness to rise. Release Velocity → Release shortens this time at high release velocity.",
-  releaseDuration: "Duration of the pressure lift. Release Velocity → Release shortens this duration at high release velocity. On note-off, an enabled volume ADSR uses its own Release time.",
-  timbreLag: "Time for pressure-driven timbre to travel its full range. Smaller changes take proportionally less time.",
-  timbreTiltFrequency: "Frequency where the smooth logarithmic timbre tilt is neutral.",
-  timbreTiltAmount: "Maximum frequency-dependent Timbre offset, up to 0.5. Positive values brighten higher notes and darken lower notes; negative values do the reverse.",
-  pressureToVolume: modulationRouteDescription("pressureToVolume"),
-  pressureToVolumeCurve: modulationRouteDescription("pressureToVolumeCurve"),
-  pressureToTimbre: modulationRouteDescription("pressureToTimbre"),
-  expressionY: modulationRouteDescription("expressionY"),
-  timbrePeakOffset: "Attack peak offset relative to the Timbre setting. −100% reaches 0, +100% reaches 1, and 0% stays at the base setting. Sustain is independent; release returns to base.",
-  timbreSustainOffset: "Independent sustain offset relative to the Timbre setting: −100% reaches 0, +100% reaches 1, and 0% stays at base. Can lie above or below the peak.",
-  phase: "Mixes in a second copy of the waveform shifted by this phase. Harmonic n is scaled by |cos(n·phase/2)|: small values thin the sound gently, 90° removes the 2nd, 6th, 10th… harmonics, and 180° removes the fundamental and every odd harmonic. Changes glide smoothly on sounding notes.",
-  pressureToPhase: "Adds pressure × this amount to each note's Phase: at full pressure the phase moves this far from the Phase setting, in either direction. Uses the same pressure as Pressure → Timbre, and glides smoothly.",
-  phaseRandom: "Gives each new note its own phase, up to this far either side of the Phase setting. Moving either fader moves every sounding note by its own share.",
-  iso226: "Relative level compensation by note fundamental, based on the ISO 226:2023 60-phon contour with a gentle 80–200 Hz reduction. 0% is off; 100% applies the full contour and level trim. Intermediate amounts scale the adjustment in decibels. Not calibrated SPL or a per-harmonic EQ.",
+  velocityToVolume: "Harder attacks play louder and gentler ones softer, by up to the dB shown.",
+  velocityToTimbre: "Harder attacks play brighter and gentler ones darker.",
+  velocityToAttack: "Harder attacks shorten both attack times and gentler ones lengthen them, by the factor shown.",
+  releaseVelocityToRelease: "Fast note-offs shorten the releases and strengthen Release Amount; slow ones do the reverse.",
+  releaseAmount: "Brightness accent as pressure is lifted; 0 is off.",
+  releaseSpeed: "Rise time of the release accent.",
+  releaseDuration: "Length of the pressure lift that sets off the release accent.",
+  sustain: "Level held after the decay; above 100% the note swells past its attack peak.",
+  timbreLag: "Time for pressure to move Timbre across its full range.",
+  timbreTiltFrequency: "Frequency where Timbre Tilt has no effect.",
+  timbreTiltAmount: "Positive brightens higher notes and darkens lower ones; negative does the reverse.",
+  pressureToVolume: "Volume added at full pressure, up to the peak shown.",
+  pressureToVolumeCurve: "How volume follows pressure: left needs deeper pressure, right reaches the peak sooner.",
+  pressureToTimbre: "Pressure raises Timbre right of centre and lowers it left of centre; centre is off.",
+  expressionY: "How far Expression Y brightens Timbre; MIDI 64 is neutral.",
+  timbrePeakOffset: "Timbre at the attack peak, relative to Timbre: −100% reaches 0, +100% reaches 1.",
+  timbreSustainOffset: "Timbre while sustaining, relative to Timbre: −100% reaches 0, +100% reaches 1.",
+  phase: "Mixes in a copy shifted by this phase, which thins the sound; 180° removes the odd harmonics.",
+  pressureToPhase: "Pressure moves each note's Phase by up to this amount.",
+  phaseRandom: "Gives each new note its own phase, up to this far from Phase.",
+  iso226: "Balances loudness across the range by the ISO 226 equal-loudness contour; 0% is off.",
 });
+const FINE_HINT = "Hold Shift for fine control.";
 const COMPACT_CONTROLS = new Set(["volume", "iso226", "partials", "timbre", "timbreTiltFrequency", "timbreTiltAmount"]);
 const VOLUME_ENVELOPE_CONTROLS = new Set(["attack", "decay", "sustain", "release"]);
 const TIMBRE_ENVELOPE_CONTROLS = new Set(["timbrePeakOffset", "timbreAttack", "timbreDecay", "timbreSustainOffset", "timbreRelease"]);
@@ -137,7 +142,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
     const ariaValueText = VALUE_TEXT_CONTROLS.has(key) || display === "Off" ? display : undefined;
     return <label
       class={display === "Off" || inactive ? "dsf-pressure-off" : undefined}
-      title={FADER_HELP[key] ?? (timeControl ? "Hold Shift while dragging for fine adjustment." : undefined)}>
+      title={[FADER_HELP[key], FINE_DRAG_CONTROLS.has(key) && FINE_HINT].filter(Boolean).join(" ") || undefined}>
       {label}<span class="sidebar-input settings-form__range-row">
         <CustomRangeSlider bindingTarget={`dsf_${key}`} ariaLabel={`DSF ${label}`} ariaValueText={ariaValueText}
           min={dsfRange(key)[0]} max={dsfRange(key)[1]} step={step}
@@ -163,7 +168,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
       <button type="button" class="section-collapse-toggle"
         aria-label={collapsed ? "Show DSF settings" : "Hide DSF settings"}
         aria-expanded={!collapsed}
-        title={collapsed ? "Toggle to show DSF settings" : "Toggle to hide DSF settings"}
+        title={collapsed ? "Show DSF settings" : "Hide DSF settings"}
         onClick={() => {
           sessionStorage.setItem("hexatone_dsf_collapsed", String(!collapsed));
           setCollapsed(!collapsed);
@@ -187,7 +192,7 @@ export default function DsfSettings({ settings, onChange, soundSession }) {
             onChange={event => save("dsf_phaseCompensation", event.currentTarget.checked)} />
           Phase Level Compensation
         </label>}
-      <label>Expression
+      <label title="Bypass: fixed level and timbre. Envelopes: the ADSRs. Pressure: pressure sets the level. Handoff: envelopes, then pressure.">Expression
         <select class="sidebar-input" name="dsf_expressionMode" aria-label="Expression"
           value={controls.expressionMode}
           onChange={changeExpressionMode}>

@@ -189,7 +189,7 @@ const MidiOutputs = (props) => {
           class="section-collapse-toggle"
           aria-label={collapsed ? "Show MIDI Output settings" : "Hide MIDI Output settings"}
           aria-expanded={!collapsed}
-          title={collapsed ? "Toggle to show MIDI Output settings" : "Toggle to hide MIDI Output settings"}
+          title={collapsed ? "Show MIDI Output settings" : "Hide MIDI Output settings"}
           onClick={() => {
             sessionStorage.setItem("hexatone_midi_output_collapsed", !collapsed);
             setCollapsed(!collapsed);
@@ -214,7 +214,7 @@ const MidiOutputs = (props) => {
 
       {/* ── MTS ────────────────────────────────────────────────────────── */}
 
-      <label class="midi-output-toggle-row">
+      <label title="Retunes each note as it plays, in scales of any size." class="midi-output-toggle-row">
         <b>MTS Real-Time Tuning</b>
         <input
           name="output_mts"
@@ -465,7 +465,7 @@ const MidiOutputs = (props) => {
       {/* ── MTS BULK DUMP ──────────────────────────────────────────────── */}
       </>
 
-      <label class="midi-output-toggle-row">
+      <label title="Sends a 128-note tuning map, for synths without real-time MTS." class="midi-output-toggle-row">
         <b>MTS Bulk Dump Tuning Maps</b>
         <input
           name="output_mts_bulk"
@@ -761,7 +761,7 @@ const MidiOutputs = (props) => {
                 </>
               )}
               {!collapsed && <>
-              <label title="When enabled, Hexatone adds MPE+ CC87 low-bit messages to outgoing pitch bend, producing 21-bit PB for compatible synths. CC74 and channel pressure retain their high-resolution CC87 data when available.">
+              <label title="Adds MPE+ high-resolution pitch bend, for synths that support it.">
                 MPE+ 21-bit PB (LSB on CC87)
                 <input
                   name="mpe_plus_output"
@@ -798,7 +798,7 @@ const MidiOutputs = (props) => {
                 <legend>Eagan Matrix</legend>
                 <label
                   class="eagan-matrix-fieldset__toggle-row"
-                  title="Generate per-voice MPE Y (CC74) and Z (channel pressure) envelopes from attack velocity and subsequent polyphonic pressure. Applies to live input and stored sequences."
+                  title="Generates per-note Y and Z from velocity and pressure, live and in sequences."
                 >
                   <input
                     name="mpe_auto_generate_yz"
@@ -818,7 +818,7 @@ const MidiOutputs = (props) => {
                 </label>
                 <label
                   class="eagan-matrix-fieldset__toggle-row"
-                  title="Map the selected timbre controller to Eagan Matrix Brightness CC13 and Tilt EQ CC83. Lumatone follows its enabled wheel/pedal options and soft pickup."
+                  title="Sends the timbre controller to Eagan Matrix Brightness (CC13) and Tilt EQ (CC83)."
                 >
                   <input
                     name="mpe_eagan_modwheel_brightness"
@@ -859,7 +859,7 @@ const MidiOutputs = (props) => {
       )}
       </>
       {(settings.output_mts || settings.output_mpe || settings.output_mono) && (
-        <label title="Moves attacks sent to external MIDI outputs later (+) or earlier (−) relative to the built-in sounds, to line up with an external synth or DAW. Live playing waits for the latest engine.">
+        <label title="Moves attacks sent to MIDI outputs later (+) or earlier (−), to line up with an external synth.">
           Timing
           <span class="sidebar-input settings-form__range-row">
             <CustomRangeSlider bindingTarget="timing_offset_midi" bindingLabel="MIDI Output Timing"

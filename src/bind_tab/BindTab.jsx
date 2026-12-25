@@ -100,7 +100,7 @@ function UserKeybindings({ manager }) {
     </div>
     <LibraryMessage message={message} />
     <label class="settings-form__checkbox-row settings-form__checkbox-row--md"
-      title="On: note keys, Space and the built-in commands play the canvas. Off: the computer keyboard is left to your own keybindings and the page. F8 switches it at any time.">
+      title="On, note keys and the built-in commands play the canvas; off, the keyboard is free for your own keybindings. F8 switches.">
       <input type="checkbox" data-binding-target={computerKeyboard} data-binding-label="Computer Keyboard Plays Canvas"
         checked={manager.keyboardPlays} onChange={e => attempt(() => manager.setKeyboardPlays(e.currentTarget.checked))} />
       Computer Keyboard Plays Canvas
@@ -130,12 +130,12 @@ export default function BindTab({ manager, midi }) {
       const edit = () => manager.open(target, "edit", undefined, binding);
       // The whole row opens Edit; × removes. Keeps width for the names.
       return <div class="keybinding-list-row" key={JSON.stringify([target.id, source])} role="button" tabIndex={0}
-        aria-label={`Edit ${label}`} title="Edit this keybinding" onClick={edit}
+        aria-label={`Edit ${label}`} title="Edit keybinding" onClick={edit}
         onKeyDown={activateButtonByKey}>
       <span>{label}</span>
       <div>{describeSource(source)}{source.port && !midi?.inputs?.has(source.port) ? " (disconnected)" : ""}</div>
       <div>{mode === "recall" ? "Trigger" : isSwitchBinding(target.id) ? "Off ↔ On" : `${mode} · ${low} → ${high}`}</div>
-      <button type="button" class="keybinding-list-remove" aria-label={`Remove ${label}`} title="Remove this keybinding"
+      <button type="button" class="keybinding-list-remove" aria-label={`Remove ${label}`} title="Delete keybinding"
         onClick={e => { e.stopPropagation(); manager.remove(binding); }}>×</button>
     </div>; })}</Fragment>; })}
   </fieldset></>;

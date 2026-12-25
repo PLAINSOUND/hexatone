@@ -197,7 +197,7 @@ const MIDIio = (props) => {
   const showPressureToRecent = ctrl?.id === "generic" && !mpeInputEnabled;
   const pressureToRecentCheckbox = (
     <>
-      <label title="Send channel pressure only to the most recently played note. A new note starts at the pressure being held; earlier notes keep theirs, so replaying a note lets you revoice a chord. Off: every note, and MIDI outputs, follow channel pressure.">
+      <label title="Channel pressure goes only to the newest note; earlier notes keep their pressure.">
         Channel Pressure → Most Recent Note
         <input
           name="pressure_to_recent"
@@ -207,7 +207,7 @@ const MIDIio = (props) => {
         />
       </label>
       {!!props.settings.pressure_to_recent && (
-        <label title="When releasing the newest note exposes an older one, that note fades from its own pressure to the pressure being held over this time. 0 jumps at once.">
+        <label title="When the newest note is released, the previous one fades to the held pressure over this time; 0 jumps.">
           Pressure Fade
           <span class="sidebar-input settings-form__range-row">
             <CustomRangeSlider
@@ -364,7 +364,7 @@ const MIDIio = (props) => {
           class="section-collapse-toggle"
           aria-label={collapsed ? "Show MIDI Input settings" : "Hide MIDI Input settings"}
           aria-expanded={!collapsed}
-          title={collapsed ? "Toggle to show MIDI Input settings" : "Toggle to hide MIDI Input settings"}
+          title={collapsed ? "Show MIDI Input settings" : "Hide MIDI Input settings"}
           onClick={() => {
             sessionStorage.setItem("hexatone_midi_input_collapsed", !collapsed);
             setCollapsed(!collapsed);
@@ -509,7 +509,7 @@ const MIDIio = (props) => {
               {mpeInputEnabled &&
                 !ctrl?.mpeVoiceChannels &&
                 !configurableMpeMemberChannelBounds && (
-                  <label title="Hexatone currently accepts MPE voice data on all channels.">
+                  <label title="MPE voices are accepted on every channel.">
                     Voice channels
                     <span class="sidebar-input settings-form__feedback">
                       all channels
@@ -517,7 +517,7 @@ const MIDIio = (props) => {
                   </label>
                 )}
               {mpeInputEnabled && ctrl?.mpeVoiceChannels && (
-                <label title="This controller always sends MPE voices on these channels; Hexatone listens on them only.">
+                <label title="Hexatone listens only on these channels.">
                   Voice channels
                   <span class="sidebar-input settings-form__feedback">
                     {ctrl.mpeVoiceChannels.lo}–{ctrl.mpeVoiceChannels.hi}, set by the device
@@ -747,7 +747,7 @@ const MIDIio = (props) => {
                         name="midiin_anchor_channel"
                         type="text"
                         inputMode="numeric"
-                        title="MIDI channel of anchor note (other channels shift by stepsPerChannel)"
+                        title="MIDI channel of the anchor note; other channels transpose from it."
                         class="settings-form__compact-input settings-form__compact-input--channel"
                         key={`seq-anchor-channel-${seqAnchorChannel}`}
                         defaultValue={seqAnchorChannel}
@@ -846,7 +846,7 @@ const MIDIio = (props) => {
                 </label>
               )}
               {showLegacyChannelWrap && (
-                <label title="Wrap channels 9–16 to 1–8 before computing transposition offset. Enable for Lumatone mappings that use channels 9–13.">
+                <label title="Reads channels 9–16 as 1–8, for Lumatone mappings on channels 9–13.">
                   Channels mod 8 (legacy)
                   <input
                     name="midiin_channel_legacy"
@@ -940,7 +940,7 @@ const MIDIio = (props) => {
             ) : props.settings.wheel_to_recent ? (
               <PitchBendingInterval settings={props.settings} onChange={props.onChange} />
             ) : (
-              <label title="Standard wheel range in 12-edo semitones. Raw pitch bend passes through to all MIDI outputs; user adjusts range to match in their synth.">
+              <label title="Pitch wheel range in 12-EDO semitones; set external synths to the same range.">
                 Pitch Bending Interval (12edo semitones)
                 <input
                   type="number"
@@ -963,7 +963,7 @@ const MIDIio = (props) => {
             showWheelToRecent &&
             props.settings.wheel_to_recent && (
               <>
-                <label title="Glide when releasing a note returns the pitch wheel to an older held note. Wheel movement updates the glide destination without extending its time. Fresh attacks remain immediate.">
+                <label title="Glides the pitch wheel back to an older held note when the newest is released; new attacks stay immediate.">
                   Pitch Wheel Handoff Portamento
                   <input
                     type="checkbox"
@@ -1000,7 +1000,7 @@ const MIDIio = (props) => {
             )}
 
           {showPitchBendControls && (
-            <label title="Keep tracking incoming bend while bypassing its application. Switching glides between neutral and the latest bend using the portamento time.">
+            <label title="Ignores incoming bend but keeps tracking it; switching glides over the portamento time.">
               Bypass Bend
               <input type="checkbox" data-binding-target="midiin_bend_bypass" data-binding-label="Bypass Bend" checked={!!props.settings.midiin_bend_bypass}
                 onChange={e => props.onChange("midiin_bend_bypass", e.target.checked)} />
@@ -1014,7 +1014,7 @@ const MIDIio = (props) => {
             ].map(([label, key, fallback]) => (
               <label
                 key={key}
-                title="When both are enabled, move the incoming control to the current timbre value to take over without a jump."
+                title="With both on, move the control to the current timbre to take over without a jump."
               >
                 {label}
                 <input

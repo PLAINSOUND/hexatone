@@ -24,7 +24,7 @@ const Sample = (props) => {
   ];
   const renderEnvelopeFader = ([key, label, value]) => {
     const { min, max, step, fineStep } = SAMPLE_ENVELOPE_LIMITS[key];
-    return <label title="Hold Shift while dragging or using arrow keys for 1 ms fine control.">
+    return <label title="Hold Shift for fine control.">
       {label}<span class="sidebar-input settings-form__range-row">
         <CustomRangeSlider bindingTarget={key} bindingLabel={`Internal Sound ${label}`}
           ariaLabel={`Internal Sound ${label}`} ariaValueText={`${Math.round(value)} ms`}

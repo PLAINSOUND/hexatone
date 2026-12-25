@@ -197,7 +197,7 @@ const Scale = (props) => {
           class="section-collapse-toggle"
           aria-label={collapsed ? "Show Scale Settings" : "Hide Scale Settings"}
           aria-expanded={!collapsed}
-          title={collapsed ? "Toggle to show Scale Settings" : "Toggle to hide Scale Settings"}
+          title={collapsed ? "Show Scale Settings" : "Hide Scale Settings"}
           onClick={() => handleToggle(!collapsed)}
         >
           <span
@@ -233,7 +233,7 @@ const Scale = (props) => {
           ) : null}
         </span>
       </label>
-      <label
+      <label title="The scale degree that sounds at the Reference Frequency."
         class={`reference-degree-row reference-degree-label${
           hasMusicalSurface ? "" : " settings-form__inactive-until-surface"
         }`}

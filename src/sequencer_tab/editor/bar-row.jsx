@@ -52,7 +52,7 @@ const BarRow = ({ bar, barNumberById, dnd, editing }) => {
       <span
         class={`sequencer-bar-gutter${dnd.draggedBarId === (bar.barId ?? bar.id) ? " sequencer-bar-gutter--dragging" : ""}`}
         draggable={isDraggable}
-        title={`Drag bar ${barNumber}`}
+        title="Drag to move"
         onDragStart={(e) => {
           dnd.barDragIdRef.current = barId;
           dnd.setDraggedBarId(barId);

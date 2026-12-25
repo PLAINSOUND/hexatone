@@ -58,7 +58,7 @@ function OutputPortPicker({
     return (
       <span
         class="settings-form__picker-inline settings-form__picker-row"
-        title="Click to choose a different output port"
+        title="Choose another output port"
         onClick={() => setPicking(true)}
       >
         <span>{label}</span>
@@ -78,7 +78,7 @@ function OutputPortPicker({
   return (
     <label
       class="controller-inline-row controller-output-row settings-form__picker-row"
-      title="Click to choose a different output port"
+      title="Choose another output port"
       onClick={() => setPicking(true)}
     >
       {label}

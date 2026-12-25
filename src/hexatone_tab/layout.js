@@ -38,7 +38,7 @@ const Layout = (props) => {
           class="section-collapse-toggle"
           aria-label={collapsed ? "Show Hexatone Layout settings" : "Hide Hexatone Layout settings"}
           aria-expanded={!collapsed}
-          title={collapsed ? "Toggle to show Hexatone Layout settings" : "Toggle to hide Hexatone Layout settings"}
+          title={collapsed ? "Show Hexatone Layout settings" : "Hide Hexatone Layout settings"}
           onClick={() => handleToggle(!collapsed)}
         >
           <span
@@ -47,7 +47,7 @@ const Layout = (props) => {
           />
         </button>
       </legend>
-      <label
+      <label title="The scale degree at the centre of the canvas."
         class={`center-degree-row center-degree-label${
           hasMusicalSurface ? "" : " settings-form__inactive-until-surface"
         }`}
@@ -100,7 +100,7 @@ const Layout = (props) => {
       </label>
       {collapsed ? null : (
         <>
-          <label class={hasMusicalSurface ? undefined : "settings-form__inactive-until-surface"}>
+          <label title="Scale steps from a key to its neighbour on the right." class={hasMusicalSurface ? undefined : "settings-form__inactive-until-surface"}>
             Right-Facing Steps
             <input
               name="rSteps"
@@ -123,7 +123,7 @@ const Layout = (props) => {
               }}
             />
           </label>
-          <label class={hasMusicalSurface ? undefined : "settings-form__inactive-until-surface"}>
+          <label title="Scale steps from a key to its neighbour below right." class={hasMusicalSurface ? undefined : "settings-form__inactive-until-surface"}>
             Right-Downward Steps
             <input
               name="drSteps"

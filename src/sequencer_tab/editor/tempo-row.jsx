@@ -287,7 +287,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
               type="button"
               class="sequencer-event__draft-btn"
               aria-label="commit tempo bar-relative timing"
-              title="Commit timing edit"
+              title="Commit edit"
               onPointerDown={(event) => {
                 event.preventDefault();
                 commitTempoTimingDraft(event);
@@ -300,7 +300,7 @@ const TempoRow = ({ tempo, timing, editing }) => {
               type="button"
               class="sequencer-event__draft-btn"
               aria-label="cancel tempo bar-relative timing"
-              title="Cancel timing edit"
+              title="Cancel edit"
               onClick={(e) => {
                 e.stopPropagation();
                 editing.cancelTempoBarRelativeDraft(draftKey);

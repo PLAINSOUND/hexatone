@@ -65,14 +65,14 @@ const HakenContinuumSettings = ({
   );
   return (
     <>
-      <label title="Reverse incoming MPE+ Y/timbre values only. This applies to 7-bit and 14-bit CC74 and does not change X glide or pitch bend.">
+      <label title="Inverts incoming Y (CC74); X and pitch bend are unchanged.">
         Reverse Y Response
         <input type="checkbox" checked={!!settings.hakenaudio_reverse_y}
           onChange={event => updateHakenPref("hakenaudio_reverse_y", event.currentTarget.checked,
             { hakenaudio_reverse_y: event.currentTarget.checked })} />
       </label>
 
-      <label title="Controls how Continuum X-axis finger movement is translated. Rastered Attack + Pitch Bend snaps the attack and then applies continuous bend that follows the Hexatone scale. Rastered Notes turns the glide into a cascade of discrete note retriggering: each time the bend crosses a new note boundary a note-off and a fresh note-on are emitted.">
+      <label title="Rastered Attack + Pitch Bend snaps the attack, then bends along the scale. Rastered Notes retriggers at each degree.">
         Continuum X Glide
         <select
           class="sidebar-input"
@@ -89,7 +89,7 @@ const HakenContinuumSettings = ({
         </select>
       </label>
 
-      <label title="Learns a foot pedal or other CC to momentarily flip between Rastered Attack + Pitch Bend and Rastered Notes, matching the current space-bar behavior. CC value 64 or above engages the flip; lower values release it.">
+      <label title="A pedal or CC that switches to the other X mode while held (value 64 or above), like Space.">
         Raster/Bend Pedal
         <span class="sidebar-input settings-form__inline-fields settings-form__inline-fields--spread">
           <span class="settings-form__tabular-value settings-form__tabular-value--muted">
@@ -118,7 +118,7 @@ const HakenContinuumSettings = ({
         </span>
       </label>
 
-      <label title="Restricts Rastered Notes attacks and subsequent X-driven retriggers to the selected scale degrees. It can optionally restrict attacks in Rastered Attack + Pitch Bend mode as well.">
+      <label title="Limits rastered attacks and retriggers to the selected scale degrees.">
         Continuum Raster Filters
         <span class="sidebar-input lumatone-filter-selector">
           <DegreeFilterMenu
@@ -173,7 +173,7 @@ const HakenContinuumSettings = ({
       </label>
       <label
         class="settings-form__checkbox-row settings-form__checkbox-row--tight"
-        title="Uses the selected Raster Filter degrees as the stability centres for X Glide Shaping. This does not change attack rounding."
+        title="Centres X Glide Shaping on the Raster Filter degrees; attacks are unchanged."
       >
         <input
           type="checkbox"
@@ -187,7 +187,7 @@ const HakenContinuumSettings = ({
         <span class="settings-form__checkbox-label">Shape X Glide to Raster</span>
       </label>
 
-      <label title="Shapes Continuum X bending around the current note. 0 is linear. Higher values create stronger pockets of stability around note centres and faster movement between them.">
+      <label title="0 bends linearly; higher values hold each note near its centre and move faster between notes.">
         X Glide Shaping
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
@@ -208,7 +208,7 @@ const HakenContinuumSettings = ({
         </span>
       </label>
 
-      <label title="Varies Continuum Rastered Notes retrigger velocity around the original attack using current Z pressure. 0 keeps the original attack for each retrigger. 127 applies the full pressure-based deviation range to both note-on and auto-generated note-off velocities.">
+      <label title="How far pressure varies the velocity of retriggered notes; 0 keeps the original attack velocity.">
         Pressure → Velocity
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
@@ -229,7 +229,7 @@ const HakenContinuumSettings = ({
         </span>
       </label>
 
-      <label title="Hold each new rastered attack on its tuned degree before allowing the next raster crossing. Pressure and timbre remain continuous. Set to 0 ms to disable.">
+      <label title="Holds each rastered attack on its degree for this long before the next crossing; 0 is off.">
         Raster Attack Suppression
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
@@ -249,7 +249,7 @@ const HakenContinuumSettings = ({
         </span>
       </label>
 
-      <label title="Enforces a minimum lifetime for auto-generated Rastered Notes. Real Continuum note-off messages still release all sounding notes immediately. Uses a timer rather than requestAnimationFrame so it also works while the app is in the background.">
+      <label title="Shortest length of a retriggered note; lifting the finger still releases at once.">
         Minimum Note Duration
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
@@ -270,7 +270,7 @@ const HakenContinuumSettings = ({
         </span>
       </label>
 
-      <label title="Sets a minimum interval between Continuum Rastered Notes retriggers. Higher values reduce event density and output overload at the cost of skipping some very fast crossings.">
+      <label title="Shortest time between retriggers; higher values skip very fast crossings.">
         Minimum Retrigger Interval
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider
@@ -291,7 +291,7 @@ const HakenContinuumSettings = ({
         </span>
       </label>
 
-      <label title="Adds hysteresis around the current Rastered Notes pitch so small back-and-forth movements near note boundaries do not immediately retrigger neighbouring notes.">
+      <label title="Movement needed past a note boundary before retriggering, so small wobbles do not retrigger.">
         Raster Stability
         <span class="sidebar-input settings-form__range-row">
           <CustomRangeSlider

@@ -47,7 +47,7 @@ const WebMIDISettings = ({
           }}
         />
       </label>
-      <label>
+      <label title="Needed for MTS and for Lumatone and Exquis colours and layouts.">
         Enable Sysex
         <input
           type="checkbox"

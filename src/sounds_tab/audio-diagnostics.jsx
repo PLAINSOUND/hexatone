@@ -44,7 +44,7 @@ export default function AudioDiagnostics({ keysRef, onSaveReport }) {
       <button type="button" class="section-collapse-toggle"
         aria-label={collapsed ? "Show Diagnostics settings" : "Hide Diagnostics settings"}
         aria-expanded={!collapsed}
-        title={collapsed ? "Toggle to show Diagnostics settings" : "Toggle to hide Diagnostics settings"}
+        title={collapsed ? "Show Diagnostics settings" : "Hide Diagnostics settings"}
         onClick={() => setCollapsed(!collapsed)}>
         <span aria-hidden="true" class={`disclosure-toggle-glyph disclosure-toggle-glyph--${collapsed ? "collapsed" : "expanded"}`} />
       </button>

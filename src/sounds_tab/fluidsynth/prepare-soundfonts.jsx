@@ -272,7 +272,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
               } catch (error) { setStatus(`Couldn't remove ${name}: ${soundfontErrorDetail(error)}`); }
               finally { setBusy(false); }
             }}>Remove</button>}
-        {directDownload && <button type="button" class="preset-action-btn" onClick={() => {
+        {directDownload && <button title="Saves the bank file to this device." type="button" class="preset-action-btn" onClick={() => {
           const link = document.createElement("a");
           link.href = hostedSoundfontUrl(name);
           link.download = name;
@@ -284,6 +284,7 @@ export default function PrepareSoundfonts({ onBusyChange, onLoadStart, onRemove,
         {/* Shown only when it can act: cancel a load, or load/download the chosen bank. */}
         {!deviceDownloadOnly && (busy || (name && state !== "loaded" && (state || HOSTED_SOUNDFONTS.includes(name)))) &&
           <button type="button" class="preset-action-btn" disabled={!busy && disabled}
+          title={busy || state === "available" ? undefined : "Adds the bank to this browser."}
           onClick={() => busy ? request.current?.abort() : void prepare([name])}>
           {busy ? (download ? "Cancel Download" : "Cancel Load") : state === "available" ? "Load" : "Download to Hexatone"}
         </button>}

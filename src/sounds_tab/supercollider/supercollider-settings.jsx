@@ -89,7 +89,7 @@ const SuperColliderSettings = ({
         <button type="button" class="section-collapse-toggle"
           aria-label={collapsed ? "Show scsynth settings" : "Hide scsynth settings"}
           aria-expanded={!collapsed}
-          title={collapsed ? "Toggle to show scsynth settings" : "Toggle to hide scsynth settings"}
+          title={collapsed ? "Show scsynth settings" : "Hide scsynth settings"}
           onClick={() => {
             sessionStorage.setItem("hexatone_scsynth_collapsed", String(!collapsed));
             setCollapsed(!collapsed);
@@ -116,7 +116,7 @@ const SuperColliderSettings = ({
           />
         </span>
       </div>
-      <label>
+      <label title="Where the layers run: in the browser (SuperSonic) or in a local scsynth through the OSC bridge.">
         Server
         <select class="sidebar-input" aria-label="scsynth Server"
           value={settings.osc_server_off ? "OFF" : settings.osc_local ? "supersonic" : "bridge"}
@@ -196,7 +196,7 @@ const SuperColliderSettings = ({
           {!collapsed && <>
           <ReleaseFader parameter="osc_releaseEnvelope" session={soundSession} />
 
-          <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+          <label title="Off, Release Envelope and Release Time also shape ordinary notes." class="settings-form__checkbox-row settings-form__checkbox-row--tight">
             <input
               type="checkbox"
               checked={!!settings.osc_releaseRasterOnly}

@@ -4,7 +4,7 @@ import { readMixerValue } from "../shared/audio/sound-mixer.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 
 export default function MixerFader({ session, parameter, label, ariaLabel = label, max = 1,
-  defaultValue = 0.5, disabled, layerIndex, switches }) {
+  defaultValue = 0.5, disabled, layerIndex, switches, title }) {
   const layer = layerIndex !== undefined;
   const [muted, setMuted] = useState(() => switches?.read(layerIndex) === false);
   useLayoutEffect(() => {
@@ -15,7 +15,7 @@ export default function MixerFader({ session, parameter, label, ariaLabel = labe
   const value = useSoundParameter(session, parameter) ?? readMixerValue(parameter);
   const layerOff = layer && (muted || value === 0);
   const layerClass = layerOff ? "scsynth-layer-label scsynth-layer-label--muted" : "scsynth-layer-label";
-  return <label>
+  return <label title={title}>
     <span class={layer ? layerClass : undefined}>{label}{muted && " (muted)"}</span>
     <span class="sidebar-input settings-form__range-row">
       <CustomRangeSlider bindingTarget={parameter} bindingLabel={layer ? `SuperCollider ${ariaLabel}` : parameter === "synth_volume" ? "Built-in Samples volume" : ariaLabel}

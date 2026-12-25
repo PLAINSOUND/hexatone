@@ -157,29 +157,3 @@ export function expressionYTimbre(compiled, value) {
   if (value <= compiled.yCenter || !compiled.yHighSlope) return 0;
   return (value - compiled.yCenter) * compiled.yHighSlope;
 }
-export function modulationRouteDescription(control, profile = DSF_RESPONSE_PROFILE) {
-  if (control === "pressureToVolume") return `The readout shows the peak boost in decibels: 0–200% maps to 0–${profile.pressureToVolume.maximumDb} dB. Pressure 0 adds no gain; deeper pressure adds more, reaching the selected boost at MIDI 127 through a cubic curve. In Pressure mode it boosts the top end of the pressure-controlled Volume curve; in Handoff it sets the upper endpoint after pressure picks up the live envelope level, with Sustain above 100% kept within reach; in Envelopes it multiplies the current Volume envelope level. The 100% midpoint is +6 dB.`;
-  if (control === "pressureToVolumeCurve") return "In Pressure mode, Z maps Volume from silence to its velocity-adjusted maximum. In Handoff, the Volume ADSR owns first; rising pressure takes over when this curve reaches the live envelope level, then maps down to silence and up to the configured peak without a jump. The center is linear (exponent 1). Toward the left, the exponent rises to 2 and pressure needs to rise further before volume gets loud; toward the right, the exponent falls to 0.5, so intermediate pressure gives more volume and reaches the peak sooner. Intermediate positions show the curve exponent.";
-  if (control === "pressureToTimbre") return `The fader is bipolar: its center value (50%, the default) does nothing, the left end lowers Timbre, and the right end raises it. Pressure 0 has no effect; the selected signed offset is reached at MIDI 127 with a smoothstep curve, which reaches half the offset at 50% pressure and rises more quickly toward deeper pressure. The endpoints are −${profile.pressureToTimbre.depth} at the left and +${profile.pressureToTimbre.depth} at the right. This route is inactive in Bypass, controls Timbre in Pressure, and continuously modifies the Timbre envelope in Envelopes and Handoff.`;
-  if (control === "expressionY") {
-    const range = profile.expressionYTimbre;
-    return `High Y brightens the Timbre setting before pressure and envelopes are applied. At full Expression Y, MIDI ${Math.round(range.center * 127)} is neutral and MIDI 127 moves it ${range.high * 100}% of the way toward 1.`;
-  }
-  if (control === "velocityToTimbre") {
-    const depth = profile.velocityToTimbre.depth * 100;
-    return `The readout shows the maximum offset in Timbre units. At 100%, velocity shifts Timbre by −${depth}% at MIDI 1 and +${depth}% at MIDI 127; MIDI 64 is unchanged. The tangent-shaped response is gentler around MIDI 64 and steeper toward both ends. Timbre remains clipped to 0–1. At 0%, velocity does not change timbre.`;
-  }
-  if (control === "velocityToVolume")
-    return `The readout shows the symmetric dB offset at MIDI 1 and 127. The fader scales that offset linearly in 0.1 dB steps, so its midpoint is ±6.0 dB and its endpoint is ±12.0 dB. At 100%, velocity maps from ×${profile.velocityToVolume.low.toFixed(2)} at MIDI 1 to ×${profile.velocityToVolume.high.toFixed(2)} at MIDI 127, with MIDI 64 unchanged. The tangent-shaped response is gentler around MIDI 64 and steeper toward both ends. At 0%, velocity does not change volume.`;
-  if (control === "velocityToAttack") {
-    const factor = profile.velocityToAttack.low;
-    return `The readout shows the attack-time factor for both Volume and Timbre ADSRs. At 100%, MIDI 1 multiplies attack time by ×${factor} and MIDI 127 divides it by ÷${factor}; MIDI 64 uses the specified time exactly. The same tangent curve is used, with a shallower middle and steeper ends. At 0%, velocity does not change attack time.`;
-  }
-  if (control === "releaseVelocityToRelease") {
-    const factor = profile.releaseVelocityToRelease.low;
-    return `The readout shows the release-time factor for Volume and Timbre ADSRs and the Release Speed and Duration controls. At 100%, minimum release velocity multiplies those times by ×${factor} and divides Release Amount by ${factor}; maximum release velocity divides those times by ${factor} and multiplies Release Amount by ×${factor}. MIDI 64 uses each specified value exactly. The same tangent curve is used, with a shallower middle and steeper ends. Release Amount remains within 0–100%. At 0%, release velocity does not change these controls.`;
-  }
-  const range = profile[control];
-  const destination = control === "velocityToVolume" ? "volume" : control === "velocityToAttack" ? "both ADSR attack times" : "both ADSR release times";
-  return `At 100%, velocity scales ${destination} from ×${range.low} at minimum to ×${range.high} at maximum, with MIDI 64 unchanged. At 0%, this route has no effect.${control === "velocityToVolume" ? "" : " Zero-time stages stay immediate; changes apply to new stages."}`;
-}

@@ -418,6 +418,7 @@ const HejiPalette = ({
               type="button"
               class="preset-action-btn heji-palette-builder__symbol-btn"
               aria-label="Lower calculator palette octave"
+              title="Octave down"
               onClick={() => setOctave((current) => current - 1)}
             >
               −
@@ -432,6 +433,7 @@ const HejiPalette = ({
               type="button"
               class="preset-action-btn heji-palette-builder__symbol-btn"
               aria-label="Raise calculator palette octave"
+              title="Octave up"
               onClick={() => setOctave((current) => current + 1)}
             >
               +
@@ -456,6 +458,7 @@ const HejiPalette = ({
                   key={name}
                   type="button"
                   class="preset-action-btn heji-palette-builder__symbol-btn"
+                  title={`12-EDO ${name}`}
                   onClick={() => {
                     setDeviation("+0");
                     update((current) => toTempered(current, count));
@@ -478,6 +481,7 @@ const HejiPalette = ({
                   key={sign}
                   type="button"
                   class="preset-action-btn heji-palette-builder__symbol-btn"
+                  title={sign === "+" ? "Cents above" : "Cents below"}
                   onClick={() => setDeviation(applyDeviationSign(sign, deviation))}
                 >
                   {sign}
@@ -500,6 +504,7 @@ const HejiPalette = ({
                   key={name}
                   type="button"
                   class="preset-action-btn heji-palette-builder__symbol-btn"
+                  title={`3-limit ${name}`}
                   onClick={() =>
                     update(
                       (current) => {
@@ -527,6 +532,7 @@ const HejiPalette = ({
                 <button
                   key={label}
                   type="button"
+                  title={`5-limit ${label === "down" ? "lower" : "upper"}`}
                   class={`preset-action-btn heji-palette-builder__symbol-btn${
                     label === "down" ? " heji-palette-builder__symbol-btn--down" : ""
                   }`}

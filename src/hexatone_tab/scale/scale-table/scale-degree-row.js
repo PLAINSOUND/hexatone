@@ -77,7 +77,7 @@ const ScaleDegreeRowContent = ({
             class={gutterClass}
             aria-label={`scale degree gutter ${degree}`}
             draggable="true"
-            title="Drag to reorder this scale degree"
+            title="Drag to reorder"
             onClick={() => actions.gutterClick(degree)}
             onDragStart={(e) => actions.gutterDragStart(e, degree)}
             onDragEnd={() => actions.gutterDragEnd()}

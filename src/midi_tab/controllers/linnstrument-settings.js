@@ -12,7 +12,7 @@ import CustomRangeSlider from "../../shared/ui/range-slider.jsx";
 export function LinnChannelAllocation({ value, onChange }) {
   return (
     <>
-      <label title="How the LinnStrument allocates MIDI channels in bypass mode. Single Channel uses one channel for all notes. Channel Per Row uses one channel per row with Hexatone's sequential channel arithmetic. Channel Per Note uses MPE input.">
+      <label title="How the LinnStrument uses channels in bypass: one for all notes, one per row, or one per note (MPE).">
         Channel Allocation
         <select
           class="sidebar-input"
@@ -26,7 +26,7 @@ export function LinnChannelAllocation({ value, onChange }) {
       </label>
 
       {value === "single_channel" && (
-        <label title="Single Channel mode keeps all notes on one MIDI channel. Pitch bend here is mainly useful for monophonic playing, and the user can configure the device bend behaviour as preferred.">
+        <label title="All notes share one channel, so pitch bend suits monophonic playing.">
           Pitch Bend
           <span class="sidebar-input settings-form__feedback">
             Monophonic response
@@ -65,7 +65,7 @@ LinnUserFirmwareStatus.propTypes = {
 // Channel allocation follows Enable MPE Input: Channel Per Note means MPE.
 const spikeControl = ({ userFirmwareActiveUi, pitchBendMode, xSpikeReduction, onChange, saveControllerPref, ctrl, settings }) => (
     <label
-      title={userFirmwareActiveUi ? "Rejects isolated X-position jumps while preserving full 14-bit resolution. Higher values reject smaller jumps. Set to 0 to disable spike rejection." : "Rejects isolated pitch-wheel jumps. Higher values catch smaller jumps. Set to 0 for unfiltered bends."}
+      title={userFirmwareActiveUi ? "Ignores isolated X jumps; higher values catch smaller jumps, 0 is off." : "Ignores isolated pitch bend jumps; higher values catch smaller jumps, 0 is off."}
       class={!userFirmwareActiveUi || pitchBendMode === "follow_scale_geometry" ? "" : "settings-form__dimmed"}
     >
       X Spike Reduction
@@ -149,7 +149,7 @@ const LinnstrumentSettings = ({
 
     {showUserFirmwareBlock && userFirmwareActiveUi && (
       <>
-        <label title="LinnStrument User Firmware pitch bend mode. Off ignores UF X-position bend data. Follow Scale/Geometry uses the current row-wise glide path.">
+        <label title="User Firmware X bend: Off ignores it; Follow Scale/Geometry glides along the row.">
           LinnStrument Row Glide
           <select
             class="sidebar-input"
@@ -167,7 +167,7 @@ const LinnstrumentSettings = ({
         </label>
 
         <label
-          title="Controls how continuous LinnStrument row glide feels. 0 is linear glide across the pad. 100 keeps most of the pad on the current note, with fast near-stepped transitions and a small shared seam pitch near pad boundaries."
+          title="0 glides evenly across each pad; 100 stays on the note for most of the pad and steps quickly between pads."
           class={pitchBendMode === "follow_scale_geometry" ? "" : "settings-form__dimmed"}
         >
           Row Glide Shaping
@@ -197,7 +197,7 @@ const LinnstrumentSettings = ({
         {spikeControl({ userFirmwareActiveUi, pitchBendMode, xSpikeReduction, onChange, saveControllerPref, ctrl, settings })}
 
         <label
-          title="Applies event-driven smoothing to accepted LinnStrument User Firmware X input after spike rejection. 0 is raw accepted X. Higher values average successive accepted X samples more heavily without relying on timers or animation frames."
+          title="Smooths User Firmware X movement after spike rejection; 0 is off."
           class={pitchBendMode === "follow_scale_geometry" ? "" : "settings-form__dimmed"}
         >
           X Input Smoothing

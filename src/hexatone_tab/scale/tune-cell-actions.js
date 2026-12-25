@@ -16,7 +16,7 @@ const TuneCellActions = ({ isDirty, comparing, deltaText, onCompare, onSave, onR
         type="button"
         class={`tune-btn${comparing ? " tune-btn--active" : ""}`}
         onClick={onCompare}
-        title="A/B compare with original"
+        title="Compare with original"
       >
         <span class="refresh-glyph tune-btn-compare" aria-hidden="true">
           ⟳

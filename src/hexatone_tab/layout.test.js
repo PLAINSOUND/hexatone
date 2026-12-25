@@ -35,7 +35,7 @@ describe("Layout panel", () => {
     expect(screen.queryByText("Right-Facing Steps")).toBeNull();
     expect(screen.getByLabelText("Central Scale Degree").disabled).toBe(false);
     expect(screen.getByLabelText("Hex Size").disabled).toBe(false);
-    fireEvent.click(screen.getByTitle("Toggle to show Hexatone Layout settings"));
+    fireEvent.click(screen.getByTitle("Show Hexatone Layout settings"));
     expect(screen.getByText("Right-Facing Steps")).not.toBeNull();
     expect(screen.getAllByLabelText("Hex Size")).toHaveLength(1);
   });

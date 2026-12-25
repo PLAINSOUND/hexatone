@@ -50,7 +50,7 @@ const GeneralInputSettings = ({
       </select>
     </label>
 
-    <label>
+    <label title="The controller's key layout; Auto Detect recognises supported controllers.">
       Controller Geometry
       <select
         class="sidebar-input"
@@ -88,7 +88,7 @@ const GeneralInputSettings = ({
     )}
     {controlPort}
 
-    <label>
+    <label title="Hex Layout: keys follow their positions. Nearest Scale Degree: pitches snap to the scale. Incoming Tuning: notes keep their own pitch.">
       Input Mode
       <select
         class="sidebar-input"
@@ -113,15 +113,12 @@ const GeneralInputSettings = ({
       </select>
     </label>
     {mappingTarget === INCOMING_TUNING_TARGET && (
-      <label
-        class="settings-form__feedback"
-        title="Each note sounds at the pitch it arrives with, as in the Sequencer; no key lights up. MIDI to Nearest Scale Degree snaps notes to keys instead."
-      >
+      <label class="settings-form__feedback">
         Incoming Tuning
         <span class="sidebar-input settings-form__description-value">
           {mpeInputEnabled
             ? `MPE note and pitch bend (±${settings.midiin_scale_bend_range ?? (controller?.id === "hakenaudio" ? 96 : 48)} semitones)`
-            : "MTS; notes without SysEx tuning play in 12edo"}
+            : "MTS; notes without SysEx tuning play in 12-EDO"}
         </span>
       </label>
     )}

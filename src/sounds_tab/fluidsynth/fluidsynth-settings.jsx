@@ -666,7 +666,7 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
         <button type="button" class="section-collapse-toggle"
           aria-label={collapsed ? "Show SoundFont Player settings" : "Hide SoundFont Player settings"}
           aria-expanded={!collapsed}
-          title={collapsed ? "Toggle to show SoundFont Player settings" : "Toggle to hide SoundFont Player settings"}
+          title={collapsed ? "Show SoundFont Player settings" : "Hide SoundFont Player settings"}
           onClick={() => {
             sessionStorage.setItem("hexatone_fluidsynth_collapsed", String(!collapsed));
             setCollapsed(!collapsed);
@@ -770,9 +770,11 @@ const FluidSynthSettings = ({ onBusyChange, settings, onChange, soundSession, so
           <TimingOffsetFader session={soundSession}
             parameter="timing_offset_fluidsynth" engineLabel="FluidSynth" />
           <MixerFader session={soundSession} parameter={FLUID_VOLUME_KEY} label="Volume"
-            ariaLabel="FluidSynth volume" max={127} defaultValue={100} disabled={!loaded} />
+            ariaLabel="FluidSynth volume" max={127} defaultValue={100} disabled={!loaded}
+            title="SoundFont volume, sent as MIDI CC7." />
           <MixerFader session={soundSession} parameter={REVERB_KEY} label="Reverb"
-            ariaLabel="FluidSynth reverb" max={127} defaultValue={20} disabled={!loaded} />
+            ariaLabel="FluidSynth reverb" max={127} defaultValue={20} disabled={!loaded}
+            title="Reverb send, MIDI CC91." />
 
           {!collapsed && <>
           <SmoothingFaders times={[["pressureMs", "Pressure Smoothing"], ["expressionMs", "Expression Y Smoothing"]]}

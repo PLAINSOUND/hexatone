@@ -838,7 +838,7 @@ const ScaleTable = (props) => {
             class="scale-table-toolbar__rationalise"
             onClick={rationaliseScale}
             disabled={rationalisingScale}
-            title="Find best rational candidate for every scale degree and commit all at once"
+            title="Rationalises every scale degree at once."
           >
             {rationalisingScale
               ? `Rationalising… ${rationalisationProgress}%`
@@ -886,7 +886,7 @@ const ScaleTable = (props) => {
             </button>
           </div>
           <div class="scale-search-prefs__row">
-            <label class="scale-search-prefs__field">
+            <label title="Symmetric: ratios above and below 1/1. Overtonal: from the harmonic series. Custom: steps per prime." class="scale-search-prefs__field">
               Region
               <select
                 value={searchPrefs.region}
@@ -915,7 +915,7 @@ const ScaleTable = (props) => {
                 <option value="custom">Custom</option>
               </select>
             </label>
-            <label class="scale-search-prefs__field">
+            <label title="How far from the pitch to search, in cents." class="scale-search-prefs__field">
               Search (¢)
               <input
                 type="text"
@@ -995,7 +995,7 @@ const ScaleTable = (props) => {
                 aria-label="rationalisation prime limit"
               />
             </label>
-            <label class="scale-search-prefs__field">
+            <label title="Largest odd number allowed in a ratio." class="scale-search-prefs__field">
               Odd Limit
               <input
                 type="text"

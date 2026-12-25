@@ -8,7 +8,7 @@ export default function IOPreferences() {
   return (
     <>
       <div class="settings-form__reload-row settings-form__checkbox-row--sm settings-form__reload-row--compact">
-        <label class="settings-form__checkbox-row settings-form__reload-checkbox">
+        <label title="Retriggers held notes with the new sound once it is ready; off, held notes keep the old one." class="settings-form__checkbox-row settings-form__reload-checkbox">
           <input type="checkbox" checked={rearticulate} onChange={event => {
             const enabled = event.currentTarget.checked;
             setRearticulate(enabled);

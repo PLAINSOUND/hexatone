@@ -338,7 +338,7 @@ const SnapshotSequenceItem = ({
           <span
             class={`sequencer-gutter${isSelected ? " sequencer-gutter--selected" : ""}${dragState.draggedId === snapshot.id ? " sequencer-gutter--dragging" : ""}`}
             draggable="true"
-            title="Drag to reorder this chord"
+            title="Drag to reorder"
             onDragStart={(e) => {
               dragState.dragIdRef.current = snapshot.id;
               dragState.setDraggedId(snapshot.id);

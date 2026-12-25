@@ -3383,7 +3383,7 @@ const Sequencer = ({
             class="section-collapse-toggle"
             aria-label={copyInsertCollapsed ? "Show Copy & Insert settings" : "Hide Copy & Insert settings"}
             aria-expanded={!copyInsertCollapsed}
-            title={copyInsertCollapsed ? "Toggle to show Copy & Insert settings" : "Toggle to hide Copy & Insert settings"}
+            title={copyInsertCollapsed ? "Show Copy & Insert settings" : "Hide Copy & Insert settings"}
             onClick={() => {
               sessionStorage.setItem("hexatone_sequencer_copy_insert_collapsed", !copyInsertCollapsed);
               setCopyInsertCollapsed(!copyInsertCollapsed);
@@ -3483,12 +3483,12 @@ const Sequencer = ({
         </div>}
         <div class="sequencer-copy-block__transforms">
           {!copyInsertCollapsed && <>
-            <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+            <label title="Sets note starts to 0 and ends to 1." class="settings-form__checkbox-row settings-form__checkbox-row--tight">
               <input type="checkbox" checked={resetNoteOffsets} disabled={!rangeActive}
                 onInput={e => setResetNoteOffsets(e.currentTarget.checked)} />
               <span>Reset Note Offsets</span>
             </label>
-            <label class="settings-form__checkbox-row settings-form__checkbox-row--tight">
+            <label title="Writes the snapped pitches into the copy or edited range." class="settings-form__checkbox-row settings-form__checkbox-row--tight">
               <input type="checkbox" checked={snapSelected} disabled={!rangeActive || (!snapRange && !snapSelected)}
                 onInput={e => setSnapSelected(e.currentTarget.checked)} />
               <span>Snap to Current Tuning</span>
@@ -3541,7 +3541,7 @@ const Sequencer = ({
           <button type="button" class="preset-action-btn"
             disabled={!validSelection || copyUpToDate} onClick={handleCopySnapshotBlock}>Copy</button>
           {!copyInsertCollapsed &&
-            <button type="button" class="preset-action-btn"
+            <button title="Applies the chosen changes to the selected range." type="button" class="preset-action-btn"
               disabled={!validSelection || !hasChanges}
               onClick={() => applySelection(resolvedCopyRange.startPosition)}>Apply Changes in Place</button>}
           {!copyInsertCollapsed && (
@@ -3617,7 +3617,7 @@ const Sequencer = ({
             {copyStatus?.location === "insertion" && copyStatusMessage}
           </span>
           <div class="preset-actions preset-actions--library">
-            <button
+            <button title="Inserts the stored copy; it stays available for reuse."
               type="button"
               class="preset-action-btn"
               onClick={handleInsertSnapshotBlock}
@@ -3627,7 +3627,7 @@ const Sequencer = ({
             >
               Insert Copy
             </button>
-            <button
+            <button title="Moves the selected range to the insert position."
               type="button"
               class="preset-action-btn"
               onClick={() => applySelection(Number(copyInsertPosition))}
