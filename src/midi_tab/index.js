@@ -33,6 +33,7 @@ import ExquisSettings from "./controllers/exquis-settings.js";
 import ExquisArpeggiator from "./controllers/exquis-arpeggiator.jsx";
 import HakenContinuumSettings from "./controllers/haken-continuum-settings.js";
 import { buildAutoSelectInputProps } from "../shared/ui/input-selection.js";
+import { usesScaleMapping } from "../shared/input/input-mode.js";
 
 const MANUAL_CONTROLLER_OPTIONS = [
   { id: "axis49", label: "AXIS-49" },
@@ -142,7 +143,8 @@ const MIDIio = (props) => {
   //   - not in active 2D geometry mode
   //   - AND not a multichannel controller (Lumatone, LinnStrument, TonalPlexus —
   //     their channels encode layout geometry, not keyboard splits)
-  const scaleMode = (props.settings.midiin_mapping_target || "hex_layout") === "scale";
+  // MIDI with Incoming Tuning also places notes on their nearest degree.
+  const scaleMode = usesScaleMapping(props.settings.midiin_mapping_target);
   const using2DMap =
     ctrl &&
     !tonalPlexus41Mode &&
@@ -389,6 +391,7 @@ const MIDIio = (props) => {
         resolveControllerSelection={resolveControllerSelection}
         isLinnstrumentUserFirmwareEligible={isLinnstrumentUserFirmwareEligible}
         scaleMode={scaleMode}
+        mpeInputEnabled={mpeInputEnabled}
         saveControllerPref={saveControllerPref}
         onChange={props.onChange}
         controlPort={controlPort}

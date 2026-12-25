@@ -1,16 +1,13 @@
 {
   "type": "hexatone-user-sound",
-  "version": 3,
+  "version": 4,
   "format": "hexatone-user-sound",
   "id": "hexatone.baroque-organ",
   "name": "Baroque Organ",
   "settings": {
-    "useDsfOscillator": true,
-    "useInternalSounds": false,
-    "useFluidSynth": true,
-    "useSuperCollider": true,
+    "dsf_enabled": true,
     "dsf_expressionMode": "envelopes",
-    "dsf_volume": 0.15,
+    "dsf_volume": 0.654653670707977,
     "dsf_minimumSmoothingMs": 20,
     "dsf_volumeSmoothingMs": 80,
     "dsf_timbreSmoothingMs": 80,
@@ -43,10 +40,13 @@
     "dsf_releaseDurationMs": 0,
     "dsf_expressionYPercent": 0,
     "dsf_generateYZ": true,
-    "sc_pluck": 0,
-    "sc_buzz": 0,
-    "sc_formant": 0.5,
-    "sc_saw": 0.2
+    "samples_enabled": false,
+    "fluidsynth_enabled": true,
+    "sc_enabled": true,
+    "sc_pluckVolume": 0,
+    "sc_buzzVolume": 0,
+    "sc_formantVolume": 0.5,
+    "sc_sawVolume": 0.2
   },
   "soundfont": {
     "name": "PlainsoundOrgan.sf2",

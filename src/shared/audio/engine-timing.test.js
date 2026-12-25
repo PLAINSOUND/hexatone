@@ -10,7 +10,7 @@ import {
 } from "./engine-timing.js";
 import { create_composite_synth } from "./composite/index.js";
 import { normalizeUserSound } from "../persistence/user-sounds.js";
-import { readSoundFileSettings, toUserSoundFile } from "../persistence/user-sound-format.js";
+import { readUserSoundFile, toUserSoundFile } from "../persistence/user-sound-format.js";
 
 afterEach(() => {
   resetEngineTimingOffsetsForTests();
@@ -106,7 +106,7 @@ describe("User Sound timing", () => {
     expect(sound.settings.timing_offset_dsf).toBe(0);
     expect(sound.settings).not.toHaveProperty("timing_offset_midi");
     const file = toUserSoundFile(sound);
-    expect(file.settings.timingOffsetInternalMs).toBe(3.5);
-    expect(readSoundFileSettings(file.settings).timing_offset_fluidsynth).toBe(-50);
+    expect(file.settings.samples_timingOffsetMs).toBe(3.5);
+    expect(readUserSoundFile(file).settings.timing_offset_fluidsynth).toBe(-50);
   });
 });

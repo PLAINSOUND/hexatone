@@ -11,7 +11,7 @@ export const TUNING_FILE = Object.freeze({ type: "hexatone-tuning", version: 1, 
 export const BINDINGS_FILE = Object.freeze({ type: "hexatone-bindings", version: 1, label: "keybindings" });
 export const SEQUENCE_FILE = Object.freeze({ type: "hexatone-sequence", version: 7, label: "sequence" });
 // Sound files predate this module and name their type in `format`.
-export const SOUND_FILE = Object.freeze({ type: "hexatone-user-sound", version: 3, label: "sound" });
+export const SOUND_FILE = Object.freeze({ type: "hexatone-user-sound", version: 4, label: "sound" });
 
 // A workspace holds one section per library, each with that library's typed
 // records (see shared/workspace/workspace-file.js).

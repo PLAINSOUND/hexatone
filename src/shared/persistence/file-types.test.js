@@ -103,8 +103,8 @@ describe("sound files", () => {
       .toThrow("This is a Hexatone tuning file, not a sound file.");
     expect(() => parseUserSounds(JSON.stringify({ ...fileTypeTag(BINDINGS_FILE), name: "K", bindings: [] })))
       .toThrow("This is a Hexatone keybindings file, not a sound file.");
-    expect(() => parseUserSounds(JSON.stringify({ format: "hexatone-user-sound", version: 4, name: "Next", settings: {} })))
-      .toThrow("newer Hexatone (version 4)");
+    expect(() => parseUserSounds(JSON.stringify({ format: "hexatone-user-sound", version: 5, name: "Next", settings: {} })))
+      .toThrow("newer Hexatone (version 5)");
     expect(() => parseUserSounds(JSON.stringify(tuning))).toThrow("Not a supported Hexatone User Sound.");
   });
 });

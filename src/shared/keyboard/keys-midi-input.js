@@ -8,6 +8,7 @@ import { releaseMidiPedals } from "./sustain-runtime.js";
 import { notes } from "../input/played-notes.js";
 import { usesPerChannelPitchBend } from "../input/expression-routing.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
+import { incomingNoteHz, incomingTuningCents, nextIncomingCoords } from "./incoming-tuning-runtime.js";
 import { debugLog } from "../../debug/logging.js";
 import {
   applyContinuumPitchShape,
@@ -527,8 +528,21 @@ export function midinoteOn(event) {
   let coords;
   let liveInputAddress = null;
   let rasterOnsetStepsOverride = null;
+  let incomingCents = null;
+  let incomingHz = null;
 
-  if (this.inputRuntime.target === "scale") {
+  if (this.inputRuntime.incomingTuning) {
+    // MIDI with Incoming Tuning: like a Sequencer voice, the note sounds at
+    // the pitch it arrives with, on a placeholder key off the canvas, so no
+    // key lights up.
+    incomingCents = incomingTuningCents(this, pitchHzForScaleInput.call(this, event));
+    if (incomingCents == null) return;
+    incomingHz = incomingNoteHz(this, event.note.number);
+    coords = nextIncomingCoords(this);
+    if (usesPerChannelExpression(this.inputRuntime)) {
+      liveInputAddress = { channel: event.message.channel, note: event.note.number };
+    }
+  } else if (this.inputRuntime.target === "scale") {
     const pitchCents = this._resolveScaleInputPitchCents(
       event.message.channel,
       event.note.number,
@@ -616,15 +630,18 @@ export function midinoteOn(event) {
     return;
   }
   const rasterAttack = this.controller?.id === "hakenaudio" && this.inputRuntime.mpeInput &&
+    !this.inputRuntime.incomingTuning &&
     resolveHakenXGlideMode(this.inputRuntime) === "raster_to_notes";
-  const hex = this.hexOn(coords, notePlayed, velocityPlayed, bend,
-    rasterAttack ? { liveInputAddress, rasterAttack } : { liveInputAddress });
+  const hexOptions = rasterAttack ? { liveInputAddress, rasterAttack } : { liveInputAddress };
+  if (Number.isFinite(incomingCents)) hexOptions.incomingCents = incomingCents;
+  const hex = this.hexOn(coords, notePlayed, velocityPlayed, bend, hexOptions);
   if (!hex) {
     if (this._lastHexOnSuppressed) this._suppressedMidiNotes?.add(notePlayed);
     return;
   }
   if (usesPerChannelExpression(this.inputRuntime)) hex._inputChannel = event.message.channel;
   hex._notePlayed = notePlayed;
+  if (Number.isFinite(incomingCents)) hex._incomingNoteHz = incomingHz;
   // Store the original attack velocity so raster retriggers can scale by Z pressure.
   hex._velocityPlayed = velocityPlayed;
   // Real note-ons always start from their raw attack. Raster-generated
@@ -663,7 +680,8 @@ export function midinoteOn(event) {
   // Raster mode initialisation: store the onset step so hakenRasterBend can
   // compute offsets from it, and seed _rasterSteps (the last-triggered position)
   // to semitone offset 0 so the first bend event doesn't cause a spurious retrigger.
-  if (this.controller?.id === "hakenaudio" && this.inputRuntime.mpeInput) {
+  if (this.controller?.id === "hakenaudio" && this.inputRuntime.mpeInput &&
+      !this.inputRuntime.incomingTuning) {
     hex._rasterStartedAt = Date.now();
     // Physical touches only: generated raster notes never restart suppression.
     hex._rasterAttackSuppressionUntil =
@@ -713,6 +731,7 @@ export function midinoteOn(event) {
       }
     }
   }
+  if (Number.isFinite(incomingCents)) return;
   this.coordResolver.lastMidiCoords = this.hexCoordsToScreen(coords);
   if (liveInputAddress) this.coordResolver.rememberCoordsForInputAddress(liveInputAddress, coords);
 }

@@ -88,7 +88,7 @@ it("starts a voice at the frame the node graph would, with its pitch, level and 
   const hex = hexAt(synth, 700);
   hex.noteOn();
   const [start] = sent(nodes[0], "start");
-  expect(start).toMatchObject({ key: "WMRIByzantineST", zone: 3, riseMs: 0, attackMs: 100, epoch: 0 });
+  expect(start).toMatchObject({ key: "WMRIByzantineST", zone: 3, riseMs: 0, attackMs: 60, epoch: 0 });
   expect(start.frame).toBe(Math.round(hex.attackTime * 48000));
   const freq = 440 * 2 ** (700 / 1200);
   expect(start.rate).toBeCloseTo(freq / 880, 9);
@@ -118,7 +118,7 @@ it("releases with the instrument's release, and cancels a note released before i
   hex.noteOn();
   contexts[0].currentTime = 2;
   hex.noteOff(0);
-  expect(sent(nodes[0], "stop")[0]).toMatchObject({ releaseMs: 100, frame: 96000 });
+  expect(sent(nodes[0], "stop")[0]).toMatchObject({ releaseMs: 10, frame: 96000 });
   const early = hexAt(synth);
   early.noteOn(performance.now() + 500);
   early.noteOff(0);

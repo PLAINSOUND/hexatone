@@ -249,7 +249,7 @@ export const SETTINGS_REGISTRY = [
     tier: "stored",
     type: "string",
     default: "hex_layout",
-    description: "Input mode: MIDI to Hex Layout or MIDI to Nearest Scale Degree",
+    description: "Input mode: MIDI to Hex Layout, MIDI to Nearest Scale Degree or MIDI with Incoming Tuning",
   },
   {
     key: "hakenaudio_x_glide_shaping",

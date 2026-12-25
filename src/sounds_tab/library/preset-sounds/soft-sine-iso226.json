@@ -1,14 +1,10 @@
 {
   "type": "hexatone-user-sound",
-  "version": 3,
+  "version": 4,
   "format": "hexatone-user-sound",
   "name": "Soft Sine ISO226",
   "settings": {
-    "useDsfOscillator": true,
-    "useInternalSounds": false,
-    "useFluidSynth": false,
-    "useSuperCollider": false,
-    "internalInstrument": "Reed (9 Harmonics)",
+    "dsf_enabled": true,
     "dsf_expressionProfiles": {
       "envelopes": {
         "volumeAdsr": true,
@@ -79,7 +75,7 @@
         "pressureToPhaseDegrees": 0
       }
     },
-    "dsf_volume": 0.25,
+    "dsf_volume": 0.845154254728517,
     "dsf_minimumSmoothingMs": 20,
     "dsf_volumeSmoothingMs": 80,
     "dsf_timbreSmoothingMs": 80,
@@ -113,36 +109,38 @@
     "dsf_pressureToTimbreOffset": 0,
     "dsf_releaseAmountPercent": 0,
     "dsf_expressionYPercent": 0,
+    "dsf_phaseDegrees": 0,
+    "dsf_phaseRandomDegrees": 0,
+    "dsf_phaseLevelCompensation": true,
+    "dsf_pressureToPhaseDegrees": 0,
+    "dsf_timingOffsetMs": 0,
+    "samples_enabled": false,
+    "samples_instrument": "Reed (9 Harmonics)",
+    "samples_timingOffsetMs": 0,
+    "samples_volume": 0.5,
+    "fluidsynth_enabled": false,
+    "fluidsynth_timingOffsetMs": 0,
+    "fluidsynth_volume": 100,
+    "fluidsynth_reverb": 20,
+    "fluidsynth_minimumSmoothingMs": 0,
+    "fluidsynth_pressureSmoothingMs": 0,
+    "fluidsynth_expressionSmoothingMs": 0,
+    "sc_enabled": false,
     "sc_brightnessPercent": 20,
     "sc_releaseEnvelopePercent": 50,
     "sc_releaseTimeMs": 250,
     "sc_releaseRasterOnly": false,
     "sc_retriggerBuzzFormant": true,
-    "sc_pluck": 0.5,
-    "sc_buzz": 0.5,
-    "sc_formant": 0.5,
-    "sc_saw": 0.5,
-    "dsf_phaseDegrees": 0,
-    "dsf_phaseRandomDegrees": 0,
-    "dsf_phaseLevelCompensation": true,
-    "dsf_pressureToPhaseDegrees": 0,
-    "timingOffsetInternalMs": 0,
-    "timingOffsetDsfMs": 0,
-    "timingOffsetFluidSynthMs": 0,
-    "timingOffsetSuperColliderMs": 0
+    "sc_pluckVolume": 0.5,
+    "sc_buzzVolume": 0.5,
+    "sc_formantVolume": 0.5,
+    "sc_sawVolume": 0.5,
+    "sc_timingOffsetMs": 0
   },
   "description": "A test tone with a softer attack and release using full ISO226 correction to maintain consistent loudness across different frequencies.",
-  "sampleVolume": 0.5,
   "soundfont": {
     "name": "",
-    "preset": "0:0",
-    "volume": 100,
-    "reverb": 20,
-    "smoothing": {
-      "pressureMs": 0,
-      "expressionMs": 0,
-      "minimumMs": 0
-    }
+    "preset": "0:0"
   },
   "id": "hexatone.soft-sine-iso226"
 }

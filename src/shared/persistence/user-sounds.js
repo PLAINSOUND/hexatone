@@ -1,5 +1,5 @@
 import { extractedSoundfontOrigin } from "../audio/fluidsynth/performance-banks.js";
-import { readSoundFileSettings, toUserSoundFile } from "./user-sound-format.js";
+import { readUserSoundFile, toUserSoundFile } from "./user-sound-format.js";
 import { checkFileType, fileTypeTag, SOUND_FILE } from "./file-types.js";
 import { uniqueLibraryName } from "./library-io.js";
 import { releaseControls } from "../audio/supercollider-release-controls.js";
@@ -42,11 +42,12 @@ function matchesSoundfontReference(current, reference) {
 // Marks a version 1 record whose dsf_volume is a fader position (squared law).
 export const DSF_VOLUME_FADER = "fader";
 
-export function normalizeUserSound(record) {
-  if (record?.format !== "hexatone-user-sound" || ![1, 2, 3].includes(record.version) ||
-      typeof record.name !== "string" || !record.name.trim() || !record.settings ||
-      typeof record.settings !== "object") throw new Error("Not a supported Hexatone User Sound.");
-  let input = record.version >= 2 ? readSoundFileSettings(record.settings, record.version) : record.settings;
+export function normalizeUserSound(file) {
+  if (file?.format !== "hexatone-user-sound" || ![1, 2, 3, 4].includes(file.version) ||
+      typeof file.name !== "string" || !file.name.trim() || !file.settings ||
+      typeof file.settings !== "object" || Array.isArray(file.settings)) throw new Error("Not a supported Hexatone User Sound.");
+  const record = file.version >= 2 ? readUserSoundFile(file) : file;
+  let input = record.settings;
   // Version 1 records (the stored library, and the oldest files) without this
   // marker hold DSF Volume as the old linear level: read it as a fader position.
   if (record.version === 1 && record.dsfVolume !== DSF_VOLUME_FADER && input.dsf_volume != null)

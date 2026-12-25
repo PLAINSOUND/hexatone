@@ -58,7 +58,7 @@ it("captures a factory reference only for an unedited patch", () => {
   expect(captureDefaultSound(source)).toEqual(SOUND_LIBRARY.toFile(sound));
   source.sound.mixer.synth_volume = 0.317;
   expect(captureDefaultSound(source).id).toBeUndefined();
-  expect(captureDefaultSound(source).sampleVolume).toBe(0.317);
+  expect(captureDefaultSound(source).settings.samples_volume).toBe(0.317);
 });
 
 it.each([[false, false], [true, false], [false, true]])("recalls volume ADSR %s and timbre ADSR %s with their hidden parameters", async (volume, timbre) => {

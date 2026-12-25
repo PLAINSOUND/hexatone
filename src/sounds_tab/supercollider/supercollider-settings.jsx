@@ -50,7 +50,7 @@ function BrightnessControl({ brightness, onInputValue }) {
     Brightness
     <span class="sidebar-input settings-form__range-row">
       <CustomRangeSlider
-        bindingTarget="osc_brightness" bindingLabel="SuperSonic brightness" ariaLabel="Brightness"
+        bindingTarget="osc_brightness" bindingLabel="SuperCollider brightness" ariaLabel="Brightness"
         defaultValue={0.2}
         min={0}
         max={1}

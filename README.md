@@ -16,7 +16,7 @@ Design by [Siemen Terpstra](http://siementerpstra.com/) based on [Erv Wilson's m
 
 Initial development by James Fenn with additions and modifications from [Brandon Lewis](http://brandlew.com/), [Bo Constantinsen](http://whatmusicreallyis.com/), [Chengu Wang](https://sites.google.com/site/wangchengu/), [Ashton Snelgrove](https://ashton.snelgrove.science). Sampling credits to Scott Thompson, Tim Kahn, Carlos Vaquero, Dr. Ozan Yarman, Lars Palo, and Soni Musicae. Thanks to the open-source communities behind [SuperCollider](https://supercollider.github.io/), [SuperSonic](https://github.com/samaaron/supersonic), and [FluidSynth](https://www.fluidsynth.org/) for the audio engines used in Hexatone.
 
-Current version 3.4.0 (24 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
+Current version 3.4.0 (25 December 2026) made by [Marc Sabat](https://www.plainsound.org), released under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.en.html). Open source code at [github.com/PLAINSOUND/hexatone](https://github.com/PLAINSOUND/hexatone). Join the community on [discord](https://discord.gg/NGVTmDFPtf).
 
 The text font with embedded HEJI accidentals (Plainsound Sans) is designed by Thomas Nicholson. Unicode data for copying/pasting may be found at [w3c-cg.github.io/smufl/latest/tables](https://w3c-cg.github.io/smufl/latest/tables/extended-helmholtz-ellis-accidentals-just-intonation.html).
 
@@ -27,7 +27,7 @@ cc 2026 [PLAINSOUND MUSIC EDITION](https://www.plainsound.org)
 
 ## Current State
 
-Hexatone **3.4.0** is the stable release dated 24 December 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
+Hexatone **3.4.0** is the stable release dated 25 December 2026. The [dev build](https://plainsound.github.io/hexatone) provides the latest development version.
 
 The seven sidebar tabs, in order, are **HEXATONE** (tuning and layout), **SEQUENCER** (capture, edit, and play sequences), **SOUNDS** (instruments and sound presets), **MIDI** (controllers and external routing), **BIND** (keyboard and MIDI assignments), **CALC** (HEJI pitch calculations), and **MANUAL**. SOUNDS and MIDI also show the transport when a sequence is loaded.
 
@@ -101,7 +101,7 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 
 ## Version history
 
-### 3.4.0 _(24 December 2026)_
+### 3.4.0 _(25 December 2026)_
 
 Workspaces, sequence editing and live performance. The detailed development history since 3.3.4 is in the Git log.
 
@@ -136,7 +136,8 @@ Workspaces, sequence editing and live performance. The detailed development hist
 - A loaded SoundFont now uses about half the memory, so PlainsoundOrgan16, PlainsoundHarpsichord and PlainsoundSrutibox stay loaded together on iPhone and iPad.
 - While a sequence plays, Load Now becomes Stop Playback & Load: one tap pauses playback where it is, releases the notes and loads the bank.
 - More reliable audio startup, recovery and rapid playback.
-- The DSF, Internal Sounds and SuperCollider volume faders now follow the same response as the SoundFont Player's: halving a fader lowers the level by 12 dB, so the low end gives fine control. DSF and the Saw layer match at every fader position, and the DSF default is now 0.5.
+- New built-in sounds at the top of the menu: `Off` turns all four built-in engines off (they stay ready), for MIDI output only; `Built-in Samples` plays only the Built-in Samples engine with the Reed instrument.
+- The DSF, Built-in Samples and SuperCollider volume faders now follow the same response as the SoundFont Player's: halving a fader lowers the level by 12 dB, so the low end gives fine control. DSF and the Saw layer match at every fader position, and the DSF default is now 0.5.
 
 **MIDI and BIND**
 
@@ -145,6 +146,8 @@ Workspaces, sequence editing and live performance. The detailed development hist
 - Improved LinnStrument support and revised Novation Launch Control XL3 mappings.
 - More dependable learning, assignment and recall of keyboard and MIDI bindings.
 - A dedicated switch for playing the canvas from the computer keyboard.
+- New Input Mode `MIDI with Incoming Tuning` plays incoming notes at their own pitch, bypassing the scale and the layout: tuned by MTS (notes without MTS tuning play in 12-EDO) or, with MPE input, by each note's pitch bend. No key lights up and MOD stays with the canvas, computer keyboard and touch. MIDI Output stays available, for example to translate MTS to MPE.
+- Binding labels name the engines `Built-in Samples` and `SuperCollider`; bindings saved earlier keep their labels.
 
 **CALC**
 
@@ -159,7 +162,8 @@ Workspaces, sequence editing and live performance. The detailed development hist
 
 **Compatibility**
 
-- Saved DSF volumes keep their level and show at a new fader position. Saved Internal Sounds and SuperCollider levels other than 0.5 now sound different: lower values are quieter and higher values louder (up to 6 dB at 1).
+- Saved DSF volumes keep their level and show at a new fader position. Saved Built-in Samples and SuperCollider levels other than 0.5 now sound different: lower values are quieter and higher values louder (up to 6 dB at 1).
+- Sounds are saved in format version 4, which needs Hexatone 3.4.0 or later: every setting is named after its engine (`dsf_`, `samples_`, `fluidsynth_`, `sc_`), all engine settings, volumes included, are in `settings`, and DSF volume is stored as its fader position. Earlier sound files still open.
 - Sequences are saved in format version 7, which needs Hexatone 3.4.0 or later. Earlier sequence files still open. The first save of the sequence library in 3.4.0 keeps a copy of the earlier library in this browser.
 
 ### 3.3.4 _(11 December 2026)_

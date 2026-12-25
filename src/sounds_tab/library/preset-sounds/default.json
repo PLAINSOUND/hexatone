@@ -1,15 +1,13 @@
 {
   "type": "hexatone-user-sound",
-  "version": 3,
+  "version": 4,
   "format": "hexatone-user-sound",
   "id": "hexatone.default",
   "name": "Default",
   "settings": {
-    "useInternalSounds": false,
-    "internalInstrument": "MKII",
-    "useDsfOscillator": true,
+    "dsf_enabled": true,
     "dsf_expressionMode": "envelopes",
-    "dsf_volume": 0.0875,
+    "dsf_volume": 0.5,
     "dsf_minimumSmoothingMs": 20,
     "dsf_volumeSmoothingMs": 80,
     "dsf_timbreSmoothingMs": 80,
@@ -41,6 +39,8 @@
     "dsf_releaseDurationMs": 100,
     "dsf_expressionYPercent": 50,
     "dsf_generateYZ": false,
+    "samples_enabled": false,
+    "samples_instrument": "MKII",
     "sc_releaseTimeMs": 500
   },
   "soundfont": {

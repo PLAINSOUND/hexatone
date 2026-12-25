@@ -1,0 +1,16 @@
+{
+  "type": "hexatone-user-sound",
+  "version": 4,
+  "format": "hexatone-user-sound",
+  "id": "hexatone.off",
+  "name": "Off",
+  "settings": {
+    "dsf_enabled": false,
+    "dsf_minimumSmoothingMs": 20,
+    "dsf_volumeSmoothingMs": 80,
+    "dsf_timbreSmoothingMs": 80,
+    "samples_enabled": false,
+    "fluidsynth_enabled": false,
+    "sc_enabled": false
+  }
+}

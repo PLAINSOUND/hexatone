@@ -40,7 +40,7 @@ import { createSoundRecall } from "../../shared/audio/sound-recall.js";
 import UserSounds from "../user-sounds.jsx";
 import FluidSynthSettingsView from "./fluidsynth-settings.jsx";
 import { fluidSynthDeclined, setFluidSynthDeclined, ACTIVE_SOUND_KEY, SOUND_RESTORE_KEY } from "../../shared/persistence/io-reload-policy.js";
-import { captureUserSound, BUILTIN_USER_SOUNDS, saveUserSounds } from "../../shared/persistence/user-sounds.js";
+import { captureUserSound, BUILTIN_USER_SOUNDS, defaultSound, saveUserSounds } from "../../shared/persistence/user-sounds.js";
 import { readPerformanceBanks, rememberPerformanceBanks } from "../../shared/audio/fluidsynth/performance-banks.js";
 
 // Drive the same runtime used by App without mounting the whole workspace.
@@ -772,7 +772,7 @@ describe("FluidSynth settings", () => {
       return { presets: [] };
     });
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
-      soundRecall={BUILTIN_USER_SOUNDS[0].soundfont} />);
+      soundRecall={defaultSound.soundfont} />);
     await vi.waitFor(() => expect(fluidsynthMock.load).toHaveResolved());
     expect(storageMock.store).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
@@ -800,7 +800,7 @@ describe("FluidSynth settings", () => {
     const selectPreset = vi.fn();
     fluidsynthMock.engine = { soundfontId: 1, soundfontSource: { name: "PlainsoundOrganGedackt.sf2" }, selectPreset };
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
-      soundRecall={BUILTIN_USER_SOUNDS[0].soundfont} />);
+      soundRecall={defaultSound.soundfont} />);
     await vi.waitFor(() => expect(selectPreset).toHaveBeenCalledWith({ bank: 0, program: 1 }, { deferAttackProgram: true }));
     expect(fluidsynthMock.load).not.toHaveBeenCalled();
   });
@@ -846,7 +846,7 @@ describe("FluidSynth settings", () => {
       ? { blob: new Blob([new Uint8Array([1])]) } : undefined);
     fluidsynthMock.load.mockResolvedValue({ presets: [{ bank: 0, program: 1 }] });
     render(<FluidSynthSettings settings={{ output_fluidsynth: true }} onChange={vi.fn()}
-      soundRecall={BUILTIN_USER_SOUNDS[0].soundfont} />);
+      soundRecall={defaultSound.soundfont} />);
     await vi.waitFor(() => expect(fluidsynthMock.load).toHaveBeenCalled());
     await vi.waitFor(() => expect(screen.getByLabelText("Load SoundFonts").value).toBe("PlainsoundOrgan.sf2"));
     expect(fluidsynthMock.load.mock.calls[0][0].name).toBe("PlainsoundOrgan.sf2");

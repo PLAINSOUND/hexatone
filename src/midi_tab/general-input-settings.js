@@ -4,6 +4,7 @@
 // specific controls or scale-mode behavior beyond the input-mode selector.
 
 import PropTypes from "prop-types";
+import { INCOMING_TUNING_TARGET } from "../shared/input/input-mode.js";
 const GeneralInputSettings = ({
   hasBasicMidi,
   midi,
@@ -19,10 +20,14 @@ const GeneralInputSettings = ({
   resolveControllerSelection,
   isLinnstrumentUserFirmwareEligible,
   scaleMode,
+  mpeInputEnabled = false,
   saveControllerPref,
   onChange,
   controlPort = null,
-}) => (
+}) => {
+  const mappingTarget =
+    exquisPendingSettings?.midiin_mapping_target ?? settings.midiin_mapping_target ?? "hex_layout";
+  return (
   <>
     <label>
       Input Port
@@ -87,7 +92,7 @@ const GeneralInputSettings = ({
       Input Mode
       <select
         class="sidebar-input"
-        value={exquisPendingSettings?.midiin_mapping_target ?? settings.midiin_mapping_target ?? "hex_layout"}
+        value={mappingTarget}
         disabled={!hasBasicMidi}
         onChange={(e) => {
           const value = e.target.value;
@@ -104,10 +109,25 @@ const GeneralInputSettings = ({
       >
         <option value="hex_layout">MIDI to Hex Layout</option>
         <option value="scale">MIDI to Nearest Scale Degree</option>
+        <option value={INCOMING_TUNING_TARGET}>MIDI with Incoming Tuning</option>
       </select>
     </label>
+    {mappingTarget === INCOMING_TUNING_TARGET && (
+      <label
+        class="settings-form__feedback"
+        title="Each note sounds at the pitch it arrives with, as in the Sequencer; no key lights up. MIDI to Nearest Scale Degree snaps notes to keys instead."
+      >
+        Incoming Tuning
+        <span class="sidebar-input settings-form__description-value">
+          {mpeInputEnabled
+            ? `MPE note and pitch bend (±${settings.midiin_scale_bend_range ?? (controller?.id === "hakenaudio" ? 96 : 48)} semitones)`
+            : "MTS; notes without SysEx tuning play in 12edo"}
+        </span>
+      </label>
+    )}
   </>
-);
+  );
+};
 
 GeneralInputSettings.propTypes = {
   controlPort: PropTypes.node,
@@ -123,6 +143,7 @@ GeneralInputSettings.propTypes = {
     description: PropTypes.string,
   }),
   manualControllerOptions: PropTypes.array.isRequired,
+  mpeInputEnabled: PropTypes.bool,
   linnstrumentUserFirmwareEligible: PropTypes.bool.isRequired,
   deactivateLinnstrumentUserFirmwareNow: PropTypes.func.isRequired,
   resolveControllerSelection: PropTypes.func.isRequired,

@@ -156,7 +156,13 @@ export function maybeTakeOverModulationTarget(keys, coords, cents, cents_prev, c
 export function hexOn(keys, coords, note_played, velocity_played, bend, options = null) {
   keys._markSoundActivity();
   keys._lastHexOnSuppressed = false;
-  const modulationCommit = keys._commitPendingModulationTarget(coords, options ?? {});
+  // MIDI with Incoming Tuning: like a Sequencer voice, the note sounds at the
+  // pitch it arrived with on a placeholder key, which is never drawn. It does
+  // not play the canvas, so it neither completes nor starts a modulation.
+  const incoming = Number.isFinite(options?.incomingCents);
+  const modulationCommit = incoming
+    ? null
+    : keys._commitPendingModulationTarget(coords, options ?? {});
   if (modulationCommit?.suppressNoteOn) {
     keys._lastHexOnSuppressed = true;
     return null;
@@ -171,16 +177,20 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   if (!velocity_played) velocity_played = keys.settings.midi_velocity;
   if (!velocity_played) velocity_played = 72;
 
-  const pitchAtCoords =
-    typeof keys.hexCoordsToLiveCents === "function"
+  const pitchAtCoords = incoming
+    ? [options.incomingCents, null, 0, 0, keys.tuning.equivSteps,
+      options.incomingCents, options.incomingCents]
+    : typeof keys.hexCoordsToLiveCents === "function"
       ? keys.hexCoordsToLiveCents(coords)
       : keys.hexCoordsToCents(coords);
   const [cents, pressed_interval, steps, equaves, equivSteps, cents_prev, cents_next] =
     pitchAtCoords;
   keys._lastPlayedDegree = pressed_interval ?? keys._lastPlayedDegree;
-  const [color, text_color] = keys.centsToColor(cents, true, pressed_interval);
+  const [color, text_color] = incoming ? [null, null] : keys.centsToColor(cents, true, pressed_interval);
 
-  const transferredHex = maybeTakeOverModulationTarget(keys, coords, cents, cents_prev, cents_next);
+  const transferredHex = incoming
+    ? null
+    : maybeTakeOverModulationTarget(keys, coords, cents, cents_prev, cents_next);
   if (transferredHex) {
     keys.drawHex(coords, color, text_color);
     return transferredHex;
@@ -188,7 +198,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
 
   const degree0toRef_ratio = keys.tuning.degree0toRef_asArray[1];
   const noteContext = keys._createNoteContext(frameForNewNotes(keys._modulationState));
-  if (noteContext) {
+  if (noteContext && !incoming) {
     noteContext.displayLabel = keys.getDisplayLabelAtCoords(coords, {
       frame: noteContext.frame,
       geometryMode: noteContext.geometryMode,
@@ -223,6 +233,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   });
   hex._baseCents = cents;
   hex._noteContext = noteContext;
+  if (incoming) hex._incomingTuning = true;
   if (options?.liveInputAddress) hex._liveInputAddress = { ...options.liveInputAddress };
   if (options?.rasterGenerated === true) hex._rasterGenerated = true;
 
@@ -234,7 +245,16 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   ) {
     const bend14 = keys._mpeInputBendByChannel.get(inputChannel);
     const bend21 = keys._hakenMpeBend21ByChannel.get(inputChannel);
-    if (keys.inputRuntime.mpeInput && keys.inputRuntime.target === "scale" && bend14 != null) {
+    if (incoming && bend14 != null) {
+      // The incoming pitch already includes the bend held before the note.
+      hex._mpePrimedBeforeNoteOn = {
+        channel: inputChannel,
+        bend14,
+        bend21: bend21 ?? null,
+        bentCents: cents,
+      };
+      mpePrimedBeforeNoteOn = true;
+    } else if (keys.inputRuntime.mpeInput && keys.inputRuntime.target === "scale" && bend14 != null) {
       hex._scaleModeBendAnchor14 = keys._normalizePitchBend14(bend14);
       hex._scaleModeBendAnchor21 = bend21 ?? null;
       hex._mpePrimedBeforeNoteOn = {
@@ -286,7 +306,7 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
   if (wheelPrimedBeforeNoteOn) hex._wheelPrimedBeforeNoteOn = true;
   hex.noteOn();
   // Paint after starting audio: the canvas draw is not on the sound's path.
-  timeTouchDraw(() => keys.drawHex(coords, color, text_color));
+  if (!incoming) timeTouchDraw(() => keys.drawHex(coords, color, text_color));
   hex._onsetFrameId =
     noteContext?.frameId ??
     frameForNewNotes(keys._modulationState)?.id ??

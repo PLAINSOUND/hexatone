@@ -18,7 +18,7 @@ export default function MixerFader({ session, parameter, label, ariaLabel = labe
   return <label>
     <span class={layer ? layerClass : undefined}>{label}{muted && " (muted)"}</span>
     <span class="sidebar-input settings-form__range-row">
-      <CustomRangeSlider bindingTarget={parameter} bindingLabel={layer ? `SuperSonic ${ariaLabel}` : parameter === "synth_volume" ? "Internal Sounds volume" : ariaLabel}
+      <CustomRangeSlider bindingTarget={parameter} bindingLabel={layer ? `SuperCollider ${ariaLabel}` : parameter === "synth_volume" ? "Built-in Samples volume" : ariaLabel}
         ariaLabel={ariaLabel} ariaValueText={muted ? value.toFixed(2) + ", muted" : layerOff ? "Off" : undefined} min={0} max={max} step={max === 1 ? 0.01 : 1}
         value={value} defaultValue={defaultValue} disabled={disabled}
         onInputValue={next => session.setParameter(parameter, next)} />

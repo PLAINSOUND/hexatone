@@ -80,7 +80,7 @@ it("migrates the release switch and bounds the independent release amount", () =
 
 it("bounds Phase controls and saves them in User Sound files", async () => {
   const { normalizeUserSound } = await import("../../persistence/user-sounds.js");
-  const { readSoundFileSettings, toUserSoundFile } = await import("../../persistence/user-sound-format.js");
+  const { readUserSoundFile, toUserSoundFile } = await import("../../persistence/user-sound-format.js");
   expect(normalizeDsfControls({ phase: 270, phaseRandom: -5, phaseCompensation: "false", pressureToPhase: -400 }))
     .toMatchObject({ phase: 180, phaseRandom: 0, phaseCompensation: false, pressureToPhase: -180 });
   const sound = normalizeUserSound({
@@ -90,7 +90,7 @@ it("bounds Phase controls and saves them in User Sound files", async () => {
   const file = toUserSoundFile(sound);
   expect(file.settings).toMatchObject({ dsf_phaseDegrees: 120, dsf_phaseRandomDegrees: 15.5, dsf_phaseLevelCompensation: false,
     dsf_pressureToPhaseDegrees: -45 });
-  expect(readSoundFileSettings(file.settings)).toMatchObject({ dsf_phase: 120, dsf_phaseRandom: 15.5, dsf_phaseCompensation: false });
+  expect(readUserSoundFile(file).settings).toMatchObject({ dsf_phase: 120, dsf_phaseRandom: 15.5, dsf_phaseCompensation: false });
   // Older files have no Phase: it stays off.
   const older = normalizeUserSound({ format: "hexatone-user-sound", version: 1, name: "Old", settings: {} });
   expect(older.settings).toMatchObject({ dsf_phase: 0, dsf_phaseRandom: 0, dsf_phaseCompensation: true });

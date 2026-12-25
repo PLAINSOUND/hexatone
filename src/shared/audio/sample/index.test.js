@@ -325,7 +325,7 @@ describe("sample_synth modwheel", () => {
     const previous = context.currentTime;
     context.currentTime = hex.attackTime + 0.1;
     hex.noteOff(0);
-    expect(hex.source.stop.mock.calls[0][0]).toBeCloseTo(context.currentTime + 0.1, 12);
+    expect(hex.source.stop.mock.calls[0][0]).toBeCloseTo(context.currentTime + 0.01, 12);
 
     synth.allSoundOff();
 

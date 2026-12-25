@@ -199,8 +199,11 @@ it("updates DAW OLED parameter names on assignment, reassignment and removal", (
   expect(output.send).not.toHaveBeenCalled();
   driver.setBindings([{ ...binding, target: { label: "Pitch" } }]);
   expect(output.send).toHaveBeenLastCalledWith(expected("Seq Pitch"));
+  driver.setBindings([{ ...binding, target: { label: "Built-in Samples Volume" } }]);
+  expect(output.send).toHaveBeenLastCalledWith(expected("Samples Volume"));
+  // Bindings saved before the rename keep their label and its display.
   driver.setBindings([{ ...binding, target: { label: "Internal Sounds Volume" } }]);
-  expect(output.send).toHaveBeenLastCalledWith(expected("Int Samples Vol"));
+  expect(output.send).toHaveBeenLastCalledWith(expected("Samples Volume"));
   driver.setBindings([{ ...binding, target: { label: "Internal Sound" } }]);
   expect(output.send).toHaveBeenLastCalledWith(expected("Choose Instrument"));
   driver.setBindings([{ ...binding, target: { label: "Release Envelope" } }]);
@@ -244,7 +247,7 @@ it("reports the applied switch state for engines and SuperCollider layers", () =
     driver.setBindings(ids.map((id, i) => ({ target: { id, label: id },
       source: { port: input.id, channel: 1, number: 37 + i, type: "CC" } })));
     for (const [cc, mask, name] of [[37, 1, "DSF Osc Unmuted"], [37, 0, "DSF Osc Muted"],
-      [38, 2, "Int Samples Unmuted"], [39, 6, "FluidSynth Unmuted"], [40, 14, "Pluck unmute"], [40, 6, "Pluck mute"],
+      [38, 2, "Samples Unmuted"], [39, 6, "FluidSynth Unmuted"], [40, 14, "Pluck unmute"], [40, 6, "Pluck mute"],
       [42, 38, "Reed unmute"], [42, 6, "Reed mute"]]) {
       input.dispatchEvent(Object.assign(new Event("midimessage"), { data: [176, cc, 127] }));
       driver.setSwitchMask(mask);

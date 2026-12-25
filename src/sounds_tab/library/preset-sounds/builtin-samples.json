@@ -1,0 +1,18 @@
+{
+  "type": "hexatone-user-sound",
+  "version": 4,
+  "format": "hexatone-user-sound",
+  "id": "hexatone.builtin-samples",
+  "name": "Built-in Samples",
+  "settings": {
+    "dsf_enabled": false,
+    "dsf_minimumSmoothingMs": 20,
+    "dsf_volumeSmoothingMs": 80,
+    "dsf_timbreSmoothingMs": 80,
+    "samples_enabled": true,
+    "samples_instrument": "Reed (9 Harmonics)",
+    "samples_volume": 0.65,
+    "fluidsynth_enabled": false,
+    "sc_enabled": false
+  }
+}

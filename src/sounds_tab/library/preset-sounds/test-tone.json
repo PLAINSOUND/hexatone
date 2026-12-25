@@ -1,16 +1,13 @@
 {
   "type": "hexatone-user-sound",
-  "version": 3,
+  "version": 4,
   "format": "hexatone-user-sound",
   "id": "hexatone.test-tone",
   "name": "Test Tone",
   "settings": {
-    "useDsfOscillator": true,
-    "useInternalSounds": false,
-    "useFluidSynth": false,
-    "useSuperCollider": false,
+    "dsf_enabled": true,
     "dsf_expressionMode": "bypass",
-    "dsf_volume": 0.35,
+    "dsf_volume": 1.0,
     "dsf_minimumSmoothingMs": 20,
     "dsf_volumeSmoothingMs": 80,
     "dsf_timbreSmoothingMs": 80,
@@ -25,6 +22,9 @@
     "dsf_releaseVelocityToReleaseFactor": 1,
     "dsf_pressureToVolumePeakDb": 0,
     "dsf_pressureToTimbreOffset": 0,
-    "dsf_expressionYPercent": 0
+    "dsf_expressionYPercent": 0,
+    "samples_enabled": false,
+    "fluidsynth_enabled": false,
+    "sc_enabled": false
   }
 }

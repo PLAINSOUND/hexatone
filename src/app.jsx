@@ -114,6 +114,7 @@ import {
   detectController,
   getControllerById,
 } from "./shared/controllers/registry.js";
+import { INCOMING_TUNING_TARGET, usesScaleMapping } from "./shared/input/input-mode.js";
 import Credits from "./credits.js";
 import LoadingIcon from "./loading-icon.jsx";
 import {
@@ -4887,7 +4888,7 @@ const App = () => {
   // rather than from settings directly for any input-related branch.
   const linnstrumentUserFirmwareEligible =
     inputController?.id === "linnstrument" &&
-    (settings.midiin_mapping_target || "hex_layout") !== "scale" &&
+    !usesScaleMapping(settings.midiin_mapping_target) &&
     !settings.midi_passthrough &&
     !!settings.midiin_device &&
     settings.midiin_device !== "OFF";
@@ -4903,7 +4904,11 @@ const App = () => {
     linnstrumentBypassNonMpe && bypassAllocation === "single_channel";
   const forceScaleTarget =
     inputController?.id === "tonalplexus" && settings.tonalplexus_input_mode === "layout_205";
-  const inputTarget = forceScaleTarget ? "scale" : settings.midiin_mapping_target || "hex_layout";
+  // MIDI with Incoming Tuning runs as the scale target with exact pitches.
+  const incomingTuningInput = !forceScaleTarget &&
+    settings.midiin_mapping_target === INCOMING_TUNING_TARGET;
+  const inputTarget = forceScaleTarget || incomingTuningInput
+    ? "scale" : settings.midiin_mapping_target || "hex_layout";
   const lumatoneSequentialInput = inputController?.id === "lumatone" && settings.midi_passthrough;
   const inputNormalizationSettings = useMemo(
     () => ({
@@ -4943,6 +4948,7 @@ const App = () => {
   const inputRuntime = useMemo(
     () => ({
       target: inputTarget,
+      incomingTuning: incomingTuningInput,
       layoutMode:
         inputController?.id === "hakenaudio"
           ? "controller_geometry"
@@ -4999,6 +5005,7 @@ const App = () => {
     [
       inputController,
       inputTarget,
+      incomingTuningInput,
       lumatoneSequentialInput,
       normalizedSeqAnchor,
       settings.midi_passthrough,

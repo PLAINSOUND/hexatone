@@ -23,6 +23,8 @@ import {
   appendPersistedMidiRestoreDiagnostic,
   isMidiRestoreDiagnosticsEnabled,
 } from "../../debug/midi-restore-diagnostics.js";
+import { parseMtsInput } from "./mts-input.js";
+import { retuneIncomingNotes } from "../keyboard/incoming-tuning-runtime.js";
 
 const MIDI_INPUT_EVENT_NAMES = [
   "noteon",
@@ -1280,31 +1282,15 @@ export function setupMidiInput() {
         );
       });
 
-      // MTS Single Note Tuning Change sysex listener — non-MPE scale mode only.
-      // Sysex format (Universal Real-Time, 0xF0 0x7F):
-      //   F0 7F <device_id> 08 02 <count> [<note> <xx> <yy> <zz>] ... F7
-      // Hz per note: 440 * 2^((note + semiFrac - 69) / 12)
-      //   where semiFrac = xx + (yy*128 + zz) / 16384 (xx = semitone, yy:zz = fraction)
-      // Reference: MIDI Tuning Standard (MTS), CA-020.
+      // Incoming MTS (single-note changes, bulk dumps, scale/octave tuning):
+      // non-MPE MIDI to Nearest Scale Degree and MIDI with Incoming Tuning.
+      // See mts-input.js for the formats.
       listenMidi("sysex", "sysex", (e) => {
         if (this.inputRuntime.target !== "scale" || this.inputRuntime.mpeInput) return;
-        const d = e.message.data;
-        // Minimum: F0 7F dev 08 02 count note xx yy zz F7 = 11 bytes, count >= 1
-        if (d.length < 11) return;
-        // d[0]=0xF0, d[1]=0x7F (Universal Real-Time), d[2]=device id, d[3]=0x08, d[4]=0x02
-        if (d[1] !== 0x7f || d[3] !== 0x08 || d[4] !== 0x02) return;
-        const count = d[5];
-        for (let i = 0; i < count; i++) {
-          const offset = 6 + i * 4;
-          if (offset + 3 >= d.length) break; // guard against truncated message
-          const noteNum = d[offset];
-          const semis = d[offset + 1]; // semitone (0–127)
-          const fracHi = d[offset + 2]; // MSB of 14-bit fraction
-          const fracLo = d[offset + 3]; // LSB of 14-bit fraction
-          const semiFrac = semis + (fracHi * 128 + fracLo) / 16384;
-          const hz = 440 * Math.pow(2, (semiFrac - 69) / 12);
-          this._mtsInputTable.set(noteNum, hz);
-        }
+        const updates = parseMtsInput(e.message.data);
+        if (!updates?.size) return;
+        for (const [note, hz] of updates) this._mtsInputTable.set(note, hz);
+        retuneIncomingNotes(this, updates);
       });
 
       this._midiInputSubscription = subscribeMidiInput(this.midiin_data, { handlers });

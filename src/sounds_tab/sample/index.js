@@ -16,7 +16,7 @@ const SampleSynth = (props) => (
     <label>
       Use Internal Sounds
       <input
-        name="output_sample" data-binding-target="output_sample" data-binding-label="Internal Sounds"
+        name="output_sample" data-binding-target="output_sample" data-binding-label="Built-in Samples"
         type="checkbox"
         checked={!!props.settings.output_sample}
         onChange={(e) => {

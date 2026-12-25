@@ -4,7 +4,7 @@ import { sidebarEntryProps } from "../shared/ui/text-entry.js";
 import UserSounds from "./user-sounds.jsx";
 import { toUserSoundFile } from "../shared/persistence/user-sound-format.js";
 import { ACTIVE_SOUND_KEY, applyIOReloadPolicy, SOUND_RESTORE_KEY } from "../shared/persistence/io-reload-policy.js";
-import { BUILTIN_USER_SOUNDS, loadUserSounds } from "../shared/persistence/user-sounds.js";
+import { BUILTIN_USER_SOUNDS, defaultSound, loadUserSounds } from "../shared/persistence/user-sounds.js";
 import { useState } from "preact/hooks";
 const fluidMock = vi.hoisted(() => ({ engine: null }));
 vi.mock("../shared/audio/fluidsynth/index.js", () => ({ peekFluidSynthEngine: () => fluidMock.engine,
@@ -141,10 +141,10 @@ it("saves, names, copies, recalls and deletes sound snapshots", () => {
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(loadUserSounds().map(sound => sound.name)).toEqual(["Warm 2"]);
   expect(shownSound(screen.getByLabelText("User sounds"))).toBe("Default");
-  expect(onApply).toHaveBeenLastCalledWith(BUILTIN_USER_SOUNDS[0]);
+  expect(onApply).toHaveBeenLastCalledWith(defaultSound);
   expect(onApply.mock.lastCall[0].settings).toMatchObject({
     output_sample: false,
-    dsf_attack: BUILTIN_USER_SOUNDS[0].settings.dsf_attack,
+    dsf_attack: defaultSound.settings.dsf_attack,
   });
 });
 
@@ -188,7 +188,8 @@ it("always offers factory defaults and a fixed sine test tone above the user sou
   const menu = screen.getByLabelText("User sounds");
   expect([...menu.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Built-in"]);
   expect([...menu.options].filter(option => !option.hidden).map(option => option.textContent)).toEqual([
-    "Default", "Reed Organ", "Hammond", "Baroque Organ", "Harpsichord", "Test Tone", "Soft Sine ISO226",
+    "Off", "Built-in Samples", "Default", "Reed Organ", "Hammond", "Baroque Organ", "Harpsichord",
+    "Test Tone", "Soft Sine ISO226",
   ]);
   fireEvent.change(menu, { target: { value: builtinValue("Test Tone") } });
   expect(onApply.mock.calls[0][0].settings).toMatchObject({
@@ -441,7 +442,7 @@ it("numbers a built-in sound's name when a user sound is saved under it", () => 
 
 it("shows Default until another sound is selected and restores edited state without recalling the saved patch", () => {
   const onApply = vi.fn();
-  const defaults = BUILTIN_USER_SOUNDS[0];
+  const defaults = defaultSound;
   const initial = render(<UserSounds settings={{ ...defaults.settings, fluidsynth_preset: "0:0" }} onApply={onApply} />);
   expect(screen.getByLabelText("User sounds").value).toBe(builtinValue("Default"));
   expect(screen.queryByLabelText("Unsaved sound changes")).toBeNull();
@@ -553,7 +554,7 @@ it("shows the dirty star between edits and excludes it from saved names", () => 
 
 it("coalesces a controller burst, clears the star on return, and skips checks while hidden", async () => {
   const { markAudioTestStage, setLatencyMeasurementEnabled, audioRuntimeReport } = await import("../shared/audio/runtime-diagnostics.js");
-  const saved = BUILTIN_USER_SOUNDS[0];
+  const saved = defaultSound;
   let timbre = saved.settings.dsf_timbre;
   const session = { changes: new EventTarget(), settings: base => ({ ...base, dsf_timbre: timbre }) };
   const props = { settings: saved.settings, onApply: vi.fn(), soundSession: session };

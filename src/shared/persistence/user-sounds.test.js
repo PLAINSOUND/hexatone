@@ -1,7 +1,7 @@
 import { offeredSoundfonts } from "../audio/fluidsynth/soundfont-catalog.js";
 import { toUserSoundFile } from "./user-sound-format.js";
 import { beforeEach, expect, it } from "vitest";
-import { BUILTIN_USER_SOUNDS, availableUserSoundName, cachedUserSounds, orderedUserSounds, captureUserSound, normalizeUserSound, parseUserSounds, loadUserSounds, saveUserSounds, userSoundHasChanges } from "./user-sounds.js";
+import { BUILTIN_USER_SOUNDS, defaultSound, availableUserSoundName, cachedUserSounds, orderedUserSounds, captureUserSound, normalizeUserSound, parseUserSounds, loadUserSounds, saveUserSounds, userSoundHasChanges } from "./user-sounds.js";
 import { builtinSoundDefinitions } from "../../sounds_tab/library/index.js";
 import { saveLibraryOrder } from "./library-order.js";
 beforeEach(() => localStorage.clear());
@@ -120,7 +120,7 @@ it("round-trips all four sounds, live levels and SoundFont controls without unre
 });
 
 it("validates versions and sanitizes imported sound parameters", () => {
-  for (const data of [{}, { format: "hexatone-user-sound", version: 4, name: "x", settings: {} }])
+  for (const data of [{}, { format: "hexatone-user-sound", version: 5, name: "x", settings: {} }])
     expect(() => normalizeUserSound(data)).toThrow();
   const record = captureUserSound("test", {});
   delete record.description;
@@ -148,7 +148,7 @@ it("recovers from corrupt local storage and records a staged bank's intended pre
 it("round-trips every factory sound through the editable file format", () => {
   for (const sound of BUILTIN_USER_SOUNDS) {
     const file = toUserSoundFile(sound);
-    expect(file.version).toBe(3);
+    expect(file.version).toBe(4);
     expect(parseUserSounds(JSON.stringify(file))).toEqual([sound]);
   }
   const hammond = toUserSoundFile(BUILTIN_USER_SOUNDS.find(sound => sound.name === "Hammond"));
@@ -225,7 +225,7 @@ it("converts v2 expression profiles and uses the same v3 units at both levels", 
 });
 
 it("parses the sound library once per stored version and follows the menu order", () => {
-  const named = name => ({ ...BUILTIN_USER_SOUNDS[0], name });
+  const named = name => ({ ...defaultSound, name });
   saveUserSounds([named("Bravo"), named("Alpha")]);
   const first = cachedUserSounds();
   expect(cachedUserSounds()).toBe(first); // unchanged text: no re-parse
@@ -264,7 +264,7 @@ it("retains a saved full bank's identity when only the other edition is resident
 });
 
 it("preserves the manual program while a player without a bank still reports its old program", () => {
-  const saved = BUILTIN_USER_SOUNDS[0];
+  const saved = defaultSound;
   const manual = JSON.stringify({ name: "PlainsoundOrgan.sf2" });
   sessionStorage.setItem("fluidsynth_last_soundfont_source", manual);
   sessionStorage.setItem("hexatone_manual_soundfont", manual);
@@ -304,13 +304,48 @@ it("keeps a sound's DSF level through the squared Volume fader law", () => {
   expect(legacy.dsfVolume).toBe("fader");
   // Normalizing again (every load and save) must not convert twice.
   expect(normalizeUserSound(JSON.parse(JSON.stringify(legacy))).settings.dsf_volume).toBe(legacy.settings.dsf_volume);
-  // Files keep the level, without the stored-record marker, and read back as the position.
+  // Version 4 files hold the fader position, without the stored-record marker.
   const file = toUserSoundFile(legacy);
-  expect(file.settings.dsf_volume).toBeCloseTo(level, 14);
+  expect(file.settings.dsf_volume).toBe(legacy.settings.dsf_volume);
   expect(file).not.toHaveProperty("dsfVolume");
-  expect(normalizeUserSound(file).settings.dsf_volume).toBeCloseTo(position, 12);
-  expect(normalizeUserSound({ format: "hexatone-user-sound", version: 2, name: "V2", settings: { dsf_volume: level } }).settings.dsf_volume)
-    .toBeCloseTo(position, 12);
+  expect(normalizeUserSound(file).settings.dsf_volume).toBe(legacy.settings.dsf_volume);
+  // Versions 2 and 3 hold the level.
+  for (const version of [2, 3])
+    expect(normalizeUserSound({ format: "hexatone-user-sound", version, name: "V", settings: { dsf_volume: level } }).settings.dsf_volume)
+      .toBeCloseTo(position, 12);
   // A captured sound already holds the position.
   expect(captureUserSound("New", { ...legacy.settings, dsf_volume: 0.5 }).settings.dsf_volume).toBe(0.5);
+});
+
+it("names each version 4 setting after its engine and keeps every engine's mix in settings", () => {
+  const sound = normalizeUserSound({ format: "hexatone-user-sound", version: 1, name: "Mix", sampleVolume: 0.4,
+    settings: { output_dsf: true, output_sample: true, output_fluidsynth: false, output_osc: true,
+      instrument: "hammond", sample_attack_ms: 5, timing_offset_samples: 2, timing_offset_supercollider: -3,
+      osc_volume_pluck: 0.7 },
+    soundfont: { name: "Organ.sf2", preset: "0:1", volume: 90, reverb: 30,
+      smoothing: { pressureMs: 40, expressionMs: 10, minimumMs: 5 } } });
+  const file = toUserSoundFile(sound);
+  expect(file).not.toHaveProperty("sampleVolume");
+  expect(file.soundfont).toEqual({ name: "Organ.sf2", preset: "0:1" });
+  expect(file.settings).toMatchObject({ dsf_enabled: true, samples_enabled: true, fluidsynth_enabled: false, sc_enabled: true,
+    samples_attackMs: 5, samples_timingOffsetMs: 2, samples_volume: 0.4, sc_timingOffsetMs: -3, sc_pluckVolume: 0.7,
+    fluidsynth_volume: 90, fluidsynth_reverb: 30, fluidsynth_pressureSmoothingMs: 40,
+    fluidsynth_expressionSmoothingMs: 10, fluidsynth_minimumSmoothingMs: 5 });
+  const names = Object.keys(file.settings);
+  const prefixes = ["dsf_", "samples_", "fluidsynth_", "sc_"];
+  const group = name => prefixes.findIndex(prefix => name.startsWith(prefix));
+  expect(names.every(name => group(name) >= 0)).toBe(true);
+  expect(names.map(group)).toEqual([...names.map(group)].sort());
+  for (const prefix of prefixes) expect(names.find(name => name.startsWith(prefix))).toBe(prefix + "enabled");
+  expect(parseUserSounds(JSON.stringify(file))).toEqual([sound]);
+  // A version 3 file keeps its own names and places.
+  const v3 = normalizeUserSound({ format: "hexatone-user-sound", version: 3, name: "Mix", sampleVolume: 0.4,
+    settings: { useInternalSounds: true, internalInstrument: "Hammond (9 Harmonics)", sc_pluck: 0.7, timingOffsetInternalMs: 2 },
+    soundfont: { name: "Organ.sf2", preset: "0:1", volume: 90 } });
+  expect(v3.settings).toMatchObject({ output_sample: true, instrument: "hammond", osc_volume_pluck: 0.7, timing_offset_samples: 2 });
+  expect(v3).toMatchObject({ sampleVolume: 0.4, soundfont: { volume: 90 } });
+  expect(() => normalizeUserSound({ format: "hexatone-user-sound", version: 4, name: "x", settings: { useInternalSounds: true } }))
+    .toThrow("Unknown User Sound setting: useInternalSounds");
+  expect(() => normalizeUserSound({ format: "hexatone-user-sound", version: 4, name: "x", settings: { fluidsynth_volume: "loud" } }))
+    .toThrow("Expected a number for fluidsynth_volume");
 });

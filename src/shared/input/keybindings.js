@@ -114,7 +114,7 @@ function exquisCC(number, id, label, min, max, step, mode = "linear") {
 }
 
 const engineSwitches = [...engines].map((id, index) => ({
-  target: { id, label: ["DSF Oscillator", "Internal Sounds", "FluidSynth", "SuperCollider"][index], min: 0, max: 1, step: 1 },
+  target: { id, label: ["DSF Oscillator", "Built-in Samples", "FluidSynth", "SuperCollider"][index], min: 0, max: 1, step: 1 },
   source: { type: "Key", code: "F" + (index + 1) }, low: 0, high: 1, mode: "toggle",
 }));
 
@@ -123,11 +123,11 @@ export const builtinKeybindings = [
     "Note keys play the canvas (H is the centre). Shift+note latches a note. Shift+Space toggles sustain. Hold Space to sustain and release to unlatch. ←/→ step through cues, ↑/↓ through snapshots. Esc stops and rewinds. Enter takes a snapshot, Backspace is PANIC, Backquote is MOD.",
     "MIDI follows the selected input’s settings.",
   ].join("\n"), bindings: [] },
-  { name: "Engine Switches", description: "Built-in Commands, plus F1–F4 to switch the DSF Oscillator, Internal Sounds, FluidSynth and SuperCollider on and off.",
+  { name: "Engine Switches", description: "Built-in Commands, plus F1–F4 to switch the DSF Oscillator, Built-in Samples, FluidSynth and SuperCollider on and off.",
     bindings: engineSwitches },
   { name: "Exquis", description: [
     "In App Mode, Exquis follows Hexatone Layout. Single dot: Pitch Bend Bypass (green on, red bypassed). Round arrows: momentary sustain. Four circles: the last played key becomes the anchor; held notes keep sounding. Play: pause or resume timed playback. Back/Forward: previous or next cue.",
-    "Top encoder: Master Volume; press to mute. Bottom encoder: SuperSonic brightness. F1–F4: engines on and off.",
+    "Top encoder: Master Volume; press to mute. Bottom encoder: SuperCollider brightness. F1–F4: engines on and off.",
   ].join("\n"),
     bindings: [[5, "timed-play", transportButtons["timed-play"]], [8, "marker-back", "Previous Cue"], [9, "marker-forward", "Next Cue"]]
       .map(([number, action, label]) => ({
@@ -136,7 +136,7 @@ export const builtinKeybindings = [
       })).concat(
         exquisCC(41, masterVolume, "Master Volume", masterFloor, 12, 0.1),
         exquisCC(21, masterMute, "Master Mute", 0, 1, 1, "toggle"),
-        exquisCC(44, "osc_brightness", "SuperSonic Brightness", 0, 1, 0.01),
+        exquisCC(44, "osc_brightness", "SuperCollider Brightness", 0, 1, 0.01),
         engineSwitches,
       ) },
   launchControlPreset(false), launchControlPreset(true),

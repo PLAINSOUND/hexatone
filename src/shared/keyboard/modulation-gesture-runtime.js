@@ -21,9 +21,17 @@ export function setAwaitingModulationSource(
   });
 }
 
+// The most recent note played on the canvas. Notes from MIDI with Incoming
+// Tuning sound like Sequencer voices and do not play the canvas.
+export function modulationSourceHex(keys) {
+  const front = keys.recencyStack.front ?? null;
+  if (!front?._incomingTuning) return front;
+  return keys.recencyStack.all.find((hex) => !hex?._incomingTuning) ?? null;
+}
+
 export function syncAwaitingModulationSource(keys) {
   if (keys._modulationState.mode !== "awaiting_target") return keys._modulationState;
-  const sourceHex = keys.recencyStack.front ?? null;
+  const sourceHex = modulationSourceHex(keys);
   const sourceDegree = sourceHex ? keys._degreeForHex(sourceHex) : null;
   return setAwaitingModulationSource(keys, sourceHex, sourceDegree, sourceHex?.coords ?? null);
 }

@@ -12,6 +12,7 @@ import { mpeOutputManagerChannel } from "../midi/mpe-output-zone.js";
 import { scalaToCentsCached as scalaToCents } from "../tuning/parse-scale.js";
 import { publishEaganBrightness, publishEaganTiltEq } from "../audio/mpe/eagan-matrix.js";
 import { continuumRasterFilterSetFromRuntime } from "../controllers/continuum-raster-filters.js";
+import { incomingBentCents } from "../keyboard/incoming-tuning-runtime.js";
 import {
   applyTransferredCC74,
   applyTransferredSourceAftertouch,
@@ -377,6 +378,22 @@ export function applyMpePitchBend(entry, channel, value14, value21 = null) {
       ? normalizePitchBend21(this._hakenMpeBend21ByChannel.get(channel))
       : null;
   this._mpeInputBendByChannel.set(channel, bend14);
+  // MIDI with Incoming Tuning: the bend is part of the incoming pitch,
+  // measured from the note itself rather than from the key it is shown on.
+  if (this.inputRuntime.incomingTuning && Number.isFinite(entry.hex._incomingNoteHz)) {
+    const norm = bend21 != null ? (bend21 - 1048576) / 1048576 : (bend14 - 8192) / 8192;
+    const rangeCents = suppressesMpePitchBend(this.inputRuntime)
+      ? 0
+      : this.inputRuntime.mpeInput
+        ? 100 * (this.inputRuntime.scaleBendRange ?? 48)
+        : channelBendRangeCents(this.inputRuntime);
+    const bentCents = incomingBentCents(this, entry.hex, norm, rangeCents);
+    if (bentCents != null) {
+      entry.baseCents = entry.hex._baseCents ?? entry.hex.cents;
+      applyInputBend(this, entry.hex, bentCents, { value14: bend14, value21: bend21, mpe: true });
+      return;
+    }
+  }
   if (suppressesMpePitchBend(this.inputRuntime)) {
     const baseCents = entry.hex._baseCents ?? entry.baseCents ?? entry.hex.cents;
     entry.baseCents = baseCents;
@@ -643,6 +660,9 @@ export function retuneHexFromBase(hex, baseCents, bendOnly = false) {
 
 export function queueRetuneGlide(hex, targetBase, bendOnly = false) {
   if (!hex?.retune || hex.release) return;
+  // An incoming-tuning note keeps its incoming pitch when the tuning of its
+  // key changes.
+  if (Number.isFinite(hex._incomingNoteHz)) return;
   const currentBase = this._retuneGlides.get(hex)?.currentBase ?? hex._baseCents ?? hex.cents;
   this._retuneGlides.set(hex, { currentBase, targetBase, bendOnly });
 }

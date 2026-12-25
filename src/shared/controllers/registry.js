@@ -52,6 +52,7 @@ import {
 } from "./lumatone.js";
 import { detectHakenDeviceName } from "./hakenaudio-detect.js";
 import { rotateExquisCoords } from "./exquis-orientation.js";
+import { usesScaleMapping } from "../input/input-mode.js";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -1108,7 +1109,7 @@ export function getControllerMpeInputPolicy(controller) {
 // Native pad geometry and Nearest Scale Degree have separate routing.
 export function linnstrumentBypassAllocation(controller, settings) {
   if (controller?.id !== "linnstrument" || !settings.midi_passthrough ||
-      settings.midiin_mapping_target === "scale") return null;
+      usesScaleMapping(settings.midiin_mapping_target)) return null;
   return settings.linnstrument_channel_allocation ?? "channel_per_note";
 }
 

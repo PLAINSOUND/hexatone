@@ -35,6 +35,7 @@ import {
   derivePendingModulationCommit,
   setAwaitingModulationSource as deriveSetAwaitingModulationSource,
   syncAwaitingModulationSource as deriveSyncAwaitingModulationSource,
+  modulationSourceHex as deriveModulationSourceHex,
 } from "./modulation-gesture-runtime.js";
 import {
   beginModulation,
@@ -728,7 +729,7 @@ class Keys {
   }
 
   armModulation = (strategy = this._selectedModulationStrategy()) => {
-    const sourceHex = this.recencyStack.front ?? null;
+    const sourceHex = deriveModulationSourceHex(this);
     const sourceDegree = sourceHex ? this._degreeForHex(sourceHex) : null;
     this._modulationState = beginModulation(this._modulationState, {
       currentFrame: this._harmonicFrame,

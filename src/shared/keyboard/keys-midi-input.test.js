@@ -11126,3 +11126,123 @@ describe("syncControllerAutoColors", () => {
     expect(keys.autoSyncLumatoneLEDs).toHaveBeenCalledOnce();
   });
 });
+
+describe("MIDI with Incoming Tuning", () => {
+  const hzOf = midicents => 440 * Math.pow(2, (midicents - 69) / 12);
+  const centsOf = midicents => (midicents - 69) * 100; // fundamental 440 = degree 0
+  const recordingSynth = (voices) => create_composite_synth([{ family: "sample",
+    makeHex: (coords, cents) => {
+      const hex = { coords, cents, release: false, noteOn: vi.fn(), noteOff: vi.fn(),
+        retune: vi.fn(function (value) { this.cents = value; }) };
+      voices.push(hex);
+      return hex;
+    } }]);
+  const incomingKeys = (voices, runtime = {}, settings = {}) => {
+    const listeners = {};
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic",
+      addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+    const keys = createKeys({ midiin_device: "input-1", ...settings },
+      { target: "scale", incomingTuning: true, ...runtime }, recordingSynth(voices));
+    keys.hexOff = vi.fn();
+    return { keys, listeners };
+  };
+  const mtsNote = (note, midicents) => {
+    const semis = Math.floor(midicents);
+    const fine = Math.round((midicents - semis) * 16384);
+    return { message: { data: [0xf0, 0x7f, 0x7f, 0x08, 0x02, 0, 1, note, semis, fine >> 7, fine & 0x7f, 0xf7] } };
+  };
+
+  it("plays an MTS-tuned note at its incoming pitch without lighting a key", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices);
+    keys.drawHex = vi.fn();
+    try {
+      listeners.sysex(mtsNote(60, 60.31));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      expect(voices).toHaveLength(2);
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.31), 2);
+      expect(voices[1].cents).toBeCloseTo(centsOf(64), 6);
+      // Placeholder keys, as for Sequencer voices: one per note, never drawn.
+      expect(voices[0].coords.x).toBeLessThanOrEqual(-9000);
+      expect(voices[1].coords).not.toEqual(voices[0].coords);
+      expect(keys.drawHex).not.toHaveBeenCalled();
+    } finally { keys.deconstruct(); }
+  });
+
+  it("plays notes without MTS tuning in 12edo", () => {
+    const voices = [];
+    const { keys } = incomingKeys(voices, {}, { scale: [0, 386.3137, 701.955], equivSteps: 3 });
+    try {
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      expect(voices[0].cents).toBeCloseTo(centsOf(64), 6);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("retunes a sounding note when MTS changes it", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices);
+    try {
+      keys.midinoteOn(makeMidiEvent(62, 1));
+      const coords = voices[0].coords;
+      listeners.sysex(mtsNote(62, 61.8));
+      expect(voices[0].retune.mock.calls.at(-1)[0]).toBeCloseTo(centsOf(61.8), 2);
+      expect(voices[0].coords).toBe(coords);
+      expect(keys._mtsInputTable.get(62)).toBeCloseTo(hzOf(61.8), 3);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("follows MPE bends from the incoming note, not from its key", () => {
+    const voices = [];
+    const { keys } = incomingKeys(voices, { mpeInput: true, scaleBendRange: 12 });
+    try {
+      keys._scaleModePreBend.set(2, 8192 + 2048); // +3 semitones before the note
+      keys._mpeInputBendByChannel.set(2, 8192 + 2048);
+      keys.midinoteOn(makeMidiEvent(60, 2));
+      expect(voices[0].cents).toBeCloseTo(centsOf(63), 6);
+      expect(voices[0].retune).not.toHaveBeenCalled();
+      const entry = keys.state.activeMidiByChannel.get(2);
+      keys._applyMpePitchBend(entry, 2, 8192 + 1024); // +1.5 semitones
+      expect(voices[0].retune.mock.calls.at(-1)[0]).toBeCloseTo(centsOf(61.5), 6);
+      keys._applyMpePitchBend(entry, 2, 8192);
+      expect(voices[0].retune.mock.calls.at(-1)[0]).toBeCloseTo(centsOf(60), 6);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("keeps incoming pitch when the key's scale degree is retuned", () => {
+    const voices = [];
+    const { keys } = incomingKeys(voices);
+    try {
+      keys.midinoteOn(makeMidiEvent(69, 1)); // degree 0
+      keys.updateScaleDegree(0, 20);
+      keys._tickRetuneGlides?.();
+      expect(voices[0].retune).not.toHaveBeenCalled();
+      expect(voices[0].cents).toBeCloseTo(0, 6);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("takes no part in MOD: never its source and never its target", () => {
+    const voices = [];
+    const { keys } = incomingKeys(voices);
+    try {
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      expect(keys.armModulation()).toBe(true);
+      expect(keys.getModulationState().sourceHex ?? null).toBeNull();
+      const commit = vi.spyOn(keys, "_commitPendingModulationTarget");
+      keys.midinoteOn(makeMidiEvent(67, 1));
+      expect(commit).not.toHaveBeenCalled();
+      expect(keys.getModulationState().mode).toBe("awaiting_target");
+      expect(voices).toHaveLength(2);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("leaves MIDI to Nearest Scale Degree on the key's pitch", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, { incomingTuning: false });
+    try {
+      listeners.sysex(mtsNote(60, 60.31));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      expect(voices[0].cents).toBeCloseTo(centsOf(60), 6);
+    } finally { keys.deconstruct(); }
+  });
+});
