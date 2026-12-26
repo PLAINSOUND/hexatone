@@ -143,6 +143,10 @@ const Sequencer = ({
   onChordDriftChange,
   chordRadius = "harmonic",
   onChordRadiusChange,
+  chordProtect = "quarter",
+  onChordProtectChange,
+  chordIntervalDeviation = 0,
+  onChordIntervalDeviationChange,
   sequenceAutoCreateBars,
   manualArpeggiation,
   selectedSnapshotId,
@@ -3702,6 +3706,10 @@ const Sequencer = ({
           onChordDriftChange={onChordDriftChange}
           chordRadius={chordRadius}
           onChordRadiusChange={onChordRadiusChange}
+          chordProtect={chordProtect}
+          onChordProtectChange={onChordProtectChange}
+          chordIntervalDeviation={chordIntervalDeviation}
+          onChordIntervalDeviationChange={onChordIntervalDeviationChange}
           onSnapSequenceToCurrentTuningChange={onSnapSequenceToCurrentTuningChange}
           playbackRowRef={playbackRowRef}
           playhead={playhead}

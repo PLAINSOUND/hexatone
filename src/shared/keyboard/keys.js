@@ -1,4 +1,6 @@
-import { cancelChordWindow, followIncomingDriftChange } from "./incoming-snap-drift.js";
+import { cancelChordWindow, followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabel,
+  incomingSnapFrameOffset } from "./incoming-snap-drift.js";
+import { shiftByFrame } from "./incoming-snap-settings.js";
 import { followIncomingSnapChange } from "./incoming-tuning-runtime.js";
 import { PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { controllerDegreeFilter } from "../controllers/active-degree-filter.js";
@@ -2644,7 +2646,10 @@ class Keys {
   }
 
   sustainOff(force = false, options = {}) {
-    return LiveHexRuntime.sustainOff(this, force, options);
+    const result = LiveHexRuntime.sustainOff(this, force, options);
+    // All Notes Adapt: notes the pedal let go change the chord.
+    followIncomingRelease(this);
+    return result;
   }
 
   sustainOn() {
@@ -2652,7 +2657,9 @@ class Keys {
   }
 
   latchToggle() {
-    return LiveHexRuntime.latchToggle(this);
+    const result = LiveHexRuntime.latchToggle(this);
+    followIncomingRelease(this);
+    return result;
   }
 
   // Browser input and viewport lifecycle. MIDI input is delegated separately
@@ -2936,6 +2943,10 @@ class Keys {
 
   _drawSoundingHex(hex) {
     return KeysRenderer.drawSoundingHex.call(this, hex);
+  }
+
+  _incomingSnapFrameLabel(hex) {
+    return incomingSnapFrameLabel(this, hex);
   }
 
   drawGrid() {
@@ -3227,15 +3238,23 @@ class Keys {
       this._frameForSoundingHex(hex),
       this._geometryModeForSoundingHex(hex),
     );
+    // Snap modulation: the note sounds its frame's transposition above its key,
+    // so retunes (Reference Frequency, degree edits, previews) keep it.
+    const offset = this._snapFrameOffset(hex);
     return [
-      live.cents,
+      shiftByFrame(live.cents, offset),
       live.liveReducedSteps,
       live.distance,
       live.octs,
       live.equivSteps,
-      live.centsPrev,
-      live.centsNext,
+      shiftByFrame(live.centsPrev, offset),
+      shiftByFrame(live.centsNext, offset),
     ];
+  }
+
+  /** Cents a snapped incoming note sounds above its key (its modulation frame); 0 otherwise. */
+  _snapFrameOffset(hex) {
+    return incomingSnapFrameOffset(hex);
   }
 
   getHexCoordsAt(coords) {

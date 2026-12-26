@@ -417,7 +417,9 @@ export function redrawSoundingHexesInBounds(bounds) {
 export function drawSoundingHex(hex) {
   if (!hex?.coords) return;
   const [cents, pressed_interval] = this._liveCentsForHex(hex, false);
-  const [color, text_color] = this.centsToColor(cents, true, pressed_interval);
+  // The key keeps its own colour when its note sounds in a modulation frame.
+  const keyCents = cents - (this._snapFrameOffset?.(hex) ?? 0);
+  const [color, text_color] = this.centsToColor(keyCents, true, pressed_interval);
   this.drawHex(hex.coords, color, text_color, this.state.context, {
     frame: this._frameForSoundingHex(hex),
     geometryMode: this._geometryModeForSoundingHex(hex),

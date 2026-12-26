@@ -352,6 +352,10 @@ const SequenceControls = ({
   onChordDriftChange,
   chordRadius = "harmonic",
   onChordRadiusChange,
+  chordProtect = "quarter",
+  onChordProtectChange,
+  chordIntervalDeviation = 0,
+  onChordIntervalDeviationChange,
   onSnapSequenceToCurrentTuningChange,
   playbackRowRef,
   playhead,
@@ -584,7 +588,9 @@ const SequenceControls = ({
       </label>
       {snapSequenceToCurrentTuning && <ChordSnapControls
         drift={chordDrift} onDriftChange={onChordDriftChange}
-        radius={chordRadius} onRadiusChange={onChordRadiusChange} />}
+        radius={chordRadius} onRadiusChange={onChordRadiusChange}
+        protect={chordProtect} onProtectChange={onChordProtectChange}
+        deviation={chordIntervalDeviation} onDeviationChange={onChordIntervalDeviationChange} />}
 
       <label class="sequencer-option-row sequencer-option-row--mobile-inline">
         <span>Auto-Scroll</span>

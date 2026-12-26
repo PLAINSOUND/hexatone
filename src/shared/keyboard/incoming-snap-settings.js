@@ -1,0 +1,98 @@
+// Live Snap Chord Drift: defaults, settings accessors, and the small helpers
+// the search, labels, and note handling share (incoming-snap-drift.js is the
+// public entry point and re-exports the constants).
+
+import { CHORD_PROTECT_QUARTER, CHORD_RADIUS_PRIME, clampChordDrift, clampChordStability } from "../../sequencer_tab/chord-snap.js";
+import { MAX_MODULATION_DEPTH, snapFrames, stepMonzo } from "./incoming-snap-frames.js";
+
+export const INCOMING_ADAPT_NEW = "new";
+export const INCOMING_ADAPT_ALL = "all";
+// New Notes Adapt, but a false 2/1 or 3/2 the new note cannot avoid is fixed
+// by retuning sounding notes in place, each at most INCOMING_AUTO_MAX_MOVE.
+export const INCOMING_ADAPT_AUTO = "auto";
+export const INCOMING_AUTO_MAX_MOVE = 1200 * Math.log2(81 / 80);
+
+// Live defaults (the Sequencer keeps 33¢ drift and Harmonic Radius).
+export const INCOMING_DEFAULT_DRIFT = 14;
+export const INCOMING_DEFAULT_DEVIATION = 18;
+export const INCOMING_DEFAULT_MOD_DEPTH = 15;
+export const INCOMING_DEFAULT_WINDOW_MS = 8;
+export const INCOMING_DEFAULT_RADIUS = CHORD_RADIUS_PRIME;
+export const INCOMING_DEFAULT_ADAPT = INCOMING_ADAPT_ALL;
+export const INCOMING_DEFAULT_PROTECT = CHORD_PROTECT_QUARTER;
+
+// Modulation (testing): Depth selects the simplest frames (framesAtDepth),
+// Cost weighs each frame's radius from home against the chord's radius.
+export const INCOMING_DEFAULT_MOD_COST = 1;
+export const MAX_INCOMING_MOD_COST = 4;
+
+// Chord Window: notes arriving within this time of the first are held back and
+// placed together, as a chord, then played. 0 plays each note at once.
+export const MAX_INCOMING_CHORD_WINDOW_MS = 50;
+
+/** Event telling the settings panel which frame live Snap is in. */
+export const INCOMING_FRAME_EVENT = "hexatone:incoming-snap-frame";
+
+export const driftOf = runtime => clampChordDrift(runtime?.incomingSnapDrift ?? INCOMING_DEFAULT_DRIFT);
+export const adaptsAll = runtime => (runtime?.incomingSnapAdapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_ALL;
+export const adaptsAuto = runtime => runtime?.incomingSnapAdapt === INCOMING_ADAPT_AUTO;
+export const radiusOf = runtime => runtime?.incomingSnapRadius ?? INCOMING_DEFAULT_RADIUS;
+export const protectOf = runtime => runtime?.incomingSnapProtect ?? INCOMING_DEFAULT_PROTECT;
+export const deviationOf = runtime => clampChordDrift(runtime?.incomingSnapDeviation ?? INCOMING_DEFAULT_DEVIATION);
+// Stored as a percent (0–100).
+export const stabilityOf = runtime => clampChordStability(Number(runtime?.incomingSnapStability ?? 0) / 100);
+export const depthOf = runtime => Math.max(0, Math.min(MAX_MODULATION_DEPTH,
+  Math.round(Number(runtime?.incomingSnapModDepth ?? INCOMING_DEFAULT_MOD_DEPTH) || 0)));
+export const costOf = runtime => {
+  const cost = Number(runtime?.incomingSnapModCost ?? INCOMING_DEFAULT_MOD_COST);
+  return Number.isFinite(cost) ? Math.max(0, Math.min(MAX_INCOMING_MOD_COST, cost)) : INCOMING_DEFAULT_MOD_COST;
+};
+export const stepsOf = runtime => Number(runtime?.incomingSnapModSteps) === 2 ? 2 : 1;
+export const windowOf = runtime => {
+  const ms = Number(runtime?.incomingSnapWindowMs ?? INCOMING_DEFAULT_WINDOW_MS);
+  return Number.isFinite(ms) ? Math.max(0, Math.min(MAX_INCOMING_CHORD_WINDOW_MS, ms)) : 0;
+};
+
+/** Every setting that places sounding notes, as one comparable key. */
+export const placementKey = runtime => [driftOf(runtime), radiusOf(runtime), protectOf(runtime), deviationOf(runtime),
+  stabilityOf(runtime), depthOf(runtime), costOf(runtime), stepsOf(runtime), adaptsAll(runtime), adaptsAuto(runtime)].join("|");
+
+/** Cents of scale step `step` (equaves included). */
+export const stepCents = (tuning, step) => {
+  const size = tuning.scale.length;
+  return Math.floor(step / size) * (tuning.equivInterval ?? 1200) + tuning.scale[((step % size) + size) % size];
+};
+
+/** The frame collection for the keys' tuning and settings (null without exact ratios). */
+export const collectionOf = keys =>
+  snapFrames(keys.tuning, radiusOf(keys.inputRuntime), stepsOf(keys.inputRuntime));
+
+/** Whether a frame (from any collection) can place pitches in this one. */
+const fitsCollection = (collection, frame) => Array.isArray(frame?.monzo) && frame.monzo.length === collection.length;
+
+/**
+ * A frame as the current collection knows it: its own object when it has the
+ * frame, else the frame itself (a note keeps sounding where it is after Modulation
+ * Steps or the radius measure change), else home.
+ */
+export const resolveFrame = (collection, frame) => {
+  if (!collection) return null;
+  if (!frame) return collection.home;
+  return collection.byKey.get(frame.key) ?? (fitsCollection(collection, frame) ? frame : collection.home);
+};
+
+/** A note's frame (home when unknown). */
+export const frameOf = (collection, hex) => resolveFrame(collection, hex?._incomingSnapFrame);
+
+/** The pitch a snapped note sounds, as a monzo; null without a collection. */
+export const soundingMonzo = (collection, hex) =>
+  collection ? stepMonzo(collection, frameOf(collection, hex), hex._incomingSnapSteps) : null;
+
+/** Cents a frame transposes by: 0 at home or without one. */
+export const frameCentsOf = frame => Number.isFinite(frame?.cents) ? frame.cents : 0;
+
+/** Cents a snapped incoming note sounds above its key (its frame's transposition); 0 otherwise. */
+export const incomingSnapFrameOffset = hex => hex?._incomingSnap ? frameCentsOf(hex._incomingSnapFrame) : 0;
+
+/** `value` moved by a frame offset; non-finite values (no neighbour) stay as they are. */
+export const shiftByFrame = (value, offset) => offset && Number.isFinite(value) ? value + offset : value;

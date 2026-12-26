@@ -6,15 +6,19 @@ import { findNearestDegree } from "../shared/input/scale-mapper.js";
 import { noteIdentity } from "./value-runtime.js";
 import { sequenceHejiNameAtMidicents } from "./pitch-frame.js";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../shared/tuning/workspace.js";
-import { CHORD_RADIUS_HARMONIC, chooseChordSteps, clampChordDrift, chordSearchWithinBudget } from "./chord-snap.js";
+import { CHORD_RADIUS_HARMONIC, DEFAULT_CHORD_PROTECT, chooseChordSteps, clampChordDrift, chordSearchWithinBudget } from "./chord-snap.js";
 
 const chordCache = new Map();
 const formationMappings = new WeakMap();
 
-// The chord search reads its radius measure from the runtime.
+// The chord search reads its radius measure and ratio protection from the runtime.
 const searchRuntime = (runtime, options) => {
   const chordRadius = options.chordRadius ?? CHORD_RADIUS_HARMONIC;
-  return runtime.chordRadius === chordRadius ? runtime : { ...runtime, chordRadius };
+  const chordProtect = options.chordProtect ?? DEFAULT_CHORD_PROTECT;
+  const chordIntervalDeviation = options.chordIntervalDeviation ?? 0;
+  return runtime.chordRadius === chordRadius && runtime.chordProtect === chordProtect &&
+    runtime.chordIntervalDeviation === chordIntervalDeviation
+    ? runtime : { ...runtime, chordRadius, chordProtect, chordIntervalDeviation };
 };
 
 function chordPitches(notes, runtime) {
@@ -63,7 +67,8 @@ export function remapSequenceChordToRuntime(notes, runtime, options = {}) {
     if (!chordSearchWithinBudget(notes.length, runtime.scale.length, drift, runtime.equivInterval))
       return notes.map(note => remapSequenceNoteToRuntime(note, runtime, options));
     const key = JSON.stringify([runtime.scale, runtime.equivInterval, runtime.fundamental,
-      runtime.referenceDegree, pitches, notes.map(note => !!note.held), drift, search.chordRadius]);
+      runtime.referenceDegree, pitches, notes.map(note => !!note.held), drift, search.chordRadius, search.chordProtect,
+      search.chordIntervalDeviation]);
     steps = chordCache.get(key);
     if (!steps) {
       steps = chooseChordSteps(pitches, search, drift, notes.map(note => !!note.held));
@@ -254,7 +259,8 @@ export function resolveLiveSequencePitch(note, runtime = null, pitchOffsetCents 
   let chosen = null;
   if (runtime && options.chordAware && group) {
     const key = JSON.stringify([runtime.scale, runtime.equivInterval, runtime.fundamental,
-      runtime.referenceDegree, options.chordDrift, options.chordRadius ?? CHORD_RADIUS_HARMONIC]);
+      runtime.referenceDegree, options.chordDrift, options.chordRadius ?? CHORD_RADIUS_HARMONIC,
+      options.chordProtect ?? DEFAULT_CHORD_PROTECT, options.chordIntervalDeviation ?? 0]);
     const entries = formationMappings.get(group.pitches) ?? [];
     let entry = entries.find(item => item.key === key && item.solver === options.chordSolver &&
       item.token === options.decisionToken);

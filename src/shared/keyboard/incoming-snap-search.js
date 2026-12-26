@@ -1,0 +1,288 @@
+// Live Snap Chord Drift: placing the sounding chord and new notes, at home or
+// in a modulation frame (see incoming-snap-drift.js for the behaviour).
+
+import { MAX_CHORD_DRIFT, chooseChordSteps, chordFalseFifthsOctaves, chordHarmonicRadius, chordProtectExcess,
+  chordSearchWithinBudget, clampChordStability } from "../../sequencer_tab/chord-snap.js";
+import { framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "./incoming-snap-frames.js";
+import { findNearestDegree } from "../input/scale-mapper.js";
+import {
+  INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf,
+  frameOf, protectOf, radiusOf, resolveFrame, soundingMonzo, stabilityOf, stepCents,
+} from "./incoming-snap-settings.js";
+
+// At most this many frames are tried per chord besides home and the current
+// one: a count, not a clock, so the same notes and settings give the same result.
+export const MAX_FRAMES_TRIED = 48;
+
+const snapped = hex => hex && !hex.release && hex._incomingSnap &&
+  Number.isFinite(hex._incomingSnapCents) && Number.isFinite(hex._incomingSnapSteps);
+
+/** Incoming snapped notes sounding now, held and sustained; all movable in "all". */
+export function soundingChord(keys, movable) {
+  const held = [...(keys.state.activeMidi?.entries?.() ?? [])]
+    .filter(([, hex]) => snapped(hex))
+    .map(([notePlayed, hex]) => ({ hex, notePlayed, movable }));
+  const heldHexes = new Set(held.map(entry => entry.hex));
+  // sustainedNotes holds [hex, release velocity] pairs.
+  const sustained = (keys.state.sustainedNotes ?? []).map(([hex]) => hex)
+    .filter(hex => snapped(hex) && !heldHexes.has(hex))
+    .map(hex => ({ hex, notePlayed: null, movable }));
+  // Played-pitch order, so the same notes always form the same chord.
+  return [...held, ...sustained].sort((a, b) => a.hex._incomingSnapCents - b.hex._incomingSnapCents);
+}
+
+/**
+ * Chord Drift and Interval Deviation as measured from the played pitches, for
+ * frames away from home (within a frame the search would relax them to its
+ * own nearest keys, which can lie far from what is played). Home's nearest
+ * keys set the floor, as they always pass at home. `searched[i]`: note i may move.
+ */
+function playedLimits(keys, played, searched, drift = driftOf(keys.inputRuntime)) {
+  const runtime = keys.inputRuntime;
+  const homeMoves = played.map(pitch => {
+    const nearest = findNearestDegree(pitch, keys.tuning.scale, keys.tuning.equivInterval);
+    return nearest ? stepCents(keys.tuning, nearest.steps) - pitch : 0;
+  });
+  const meanOf = moves => {
+    const list = moves.filter((_, i) => searched[i]);
+    return list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : 0;
+  };
+  const maxOf = moves => Math.max(0, ...moves.filter((_, i) => searched[i]).map(Math.abs));
+  const mean = Math.max(drift, Math.abs(meanOf(homeMoves)));
+  const note = Math.max(drift + deviationOf(runtime), maxOf(homeMoves));
+  const within = (steps, offset) => {
+    const moves = steps.map((step, i) => stepCents(keys.tuning, step) + offset - played[i]);
+    return Math.abs(meanOf(moves)) <= mean + 1e-6 && maxOf(moves) <= note + 1e-6;
+  };
+  return { mean, note, within };
+}
+
+/**
+ * The chord placed in one frame: steps are keys of the scale, sounding the
+ * frame's transposition higher. Null when the frame cannot hold a note that
+ * keeps its pitch. `holds`: Stability's limit is kept. `limits` (frames away
+ * from home): passed to the chord search. `hold` (cents, Auto Adapt): movable
+ * sounding notes stay within it of the pitch they sound now, in place of Stability.
+ */
+function solveInFrame(keys, chord, newPitches, collection, frame, limits = null, hold = null) {
+  const runtime = keys.inputRuntime;
+  const drift = driftOf(runtime);
+  // New Notes and Auto Adapt keep fifths and octaves before the other protected ratios.
+  const tuning = { ...keys.tuning, chordRadius: radiusOf(runtime), chordProtect: protectOf(runtime),
+    chordIntervalDeviation: deviationOf(runtime), chordFifthsFirst: !adaptsAll(runtime) };
+  const offset = frameCentsOf(frame);
+  const pitches = [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches].map(pitch => pitch - offset);
+  // A note that keeps its pitch needs a key for it in this frame.
+  const keepStep = entry => collection
+    ? stepInFrame(collection, frame, soundingMonzo(collection, entry.hex))
+    : entry.hex._incomingSnapSteps;
+  // Past the search budget only the new notes are placed (on their nearest
+  // keys): sounding notes stay, rather than all falling to their nearest keys.
+  // (At 0 drift every note takes its nearest key.)
+  const overBudget = drift > 0 && pitches.length >= 2 &&
+    !chordSearchWithinBudget(pitches.length, tuning.scale.length, drift, tuning.equivInterval ?? 1200);
+  const movable = chord.map(entry => entry.movable && !overBudget);
+  const fixed = [...chord.map((entry, i) => movable[i] ? null : keepStep(entry)), ...newPitches.map(() => null)];
+  if (chord.some((_, i) => !movable[i] && fixed[i] == null)) return null;
+  // Notes that stay where they are count as held pairs, as in the Sequencer.
+  const held = fixed.map(step => step != null);
+  const result = steps => ({ steps, frame, radius: chordHarmonicRadius(steps, tuning),
+    excess: chordProtectExcess(pitches, steps.map(step => stepCents(tuning, step)), tuning.chordProtect,
+      tuning.chordFifthsFirst) });
+  if (hold != null && movable.some(Boolean)) {
+    // Auto Adapt: anchored where the notes sound now; keeping them all is a choice.
+    // Chord Drift's mean limit widens to the move allowed, or it would forbid the fix.
+    const reach = Math.max(drift, hold);
+    const anchors = [...chord.map(entry => soundingCents(keys, collection, entry.hex) - offset), ...newPitches.map(() => null)];
+    const keeps = [...chord.map(keepStep), ...newPitches.map(() => null)];
+    const stay = chord.every((_, i) => keeps[i] != null)
+      ? chooseChordSteps(pitches, tuning, reach, keeps.map(step => step != null), keeps) : null;
+    const steps = chooseChordSteps(pitches, tuning, reach, held, fixed,
+      { soundingCents: anchors, stay, limits, holdCents: hold });
+    const holds = anchors.every((anchor, i) => anchor == null || Math.abs(stepCents(tuning, steps[i]) - anchor) <= hold + 1e-7);
+    return { ...result(steps), holds };
+  }
+  // Stability: moving sounding notes must earn it; keeping them is always a choice.
+  const stability = movable.some(Boolean) ? stabilityOf(runtime) : 0;
+  if (!(stability > 0)) return { ...result(chooseChordSteps(pitches, tuning, drift, held, fixed, { limits })), holds: true };
+  // Anchors: the pitch each sounding note got when it was played.
+  const anchors = [...chord.map(entry => entry.hex._incomingSnapEntryCents - offset), ...newPitches.map(() => null)];
+  const entrySteps = [...chord.map(entry => collection && entry.hex._incomingSnapEntryMonzo
+    ? stepInFrame(collection, frame, entry.hex._incomingSnapEntryMonzo)
+    : collection ? null : entry.hex._incomingSnapEntrySteps ?? entry.hex._incomingSnapSteps), ...newPitches.map(() => null)];
+  const stay = chord.every((_, i) => entrySteps[i] != null)
+    ? chooseChordSteps(pitches, tuning, drift, entrySteps.map(step => step != null), entrySteps) : null;
+  const steps = chooseChordSteps(pitches, { ...tuning, chordStability: stability }, drift, held, fixed,
+    { soundingCents: anchors, stay, limits });
+  const limit = (1 - clampChordStability(stability)) * MAX_CHORD_DRIFT + 1e-7;
+  const holds = anchors.every((anchor, i) => anchor == null || Math.abs(stepCents(tuning, steps[i]) - anchor) <= limit);
+  return { ...result(steps), holds };
+}
+
+/** Cents a snapped note sounds at now (its key plus its frame's transposition). */
+const soundingCents = (keys, collection, hex) =>
+  stepCents(keys.tuning, hex._incomingSnapSteps) + (collection ? frameCentsOf(frameOf(collection, hex)) : 0);
+
+/**
+ * Steps (and frame) for the sounding chord followed by the new pitches.
+ * `hold` (cents, Auto Adapt): only results keeping movable notes within it of
+ * where they sound now; null when there is none.
+ */
+export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
+  const collection = collectionOf(keys);
+  if (!collection) return solveInFrame(keys, chord, newPitches, null, null);
+  const runtime = keys.inputRuntime;
+  const cost = costOf(runtime);
+  const count = driftOf(runtime) > 0 ? framesAtDepth(collection, depthOf(runtime)) : 0;
+  // Only this collection's own frames: a note's frame left over from other
+  // Modulation Steps is not part of the pool.
+  const inPool = frame => frame.index <= count && collection.byKey.get(frame.key) === frame;
+  const home = collection.home;
+  const current = resolveFrame(collection, keys._incomingSnapFrame);
+  const played = [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
+  const limits = playedLimits(keys, played, played.map((_, i) => i >= chord.length || chord[i].movable),
+    hold != null ? Math.max(driftOf(runtime), hold) : driftOf(runtime));
+  // As in the chord search: Protect Simple Ratios first, then Stability, then
+  // radius plus the frame's cost.
+  const better = (a, b) => Math.abs(a.excess - b.excess) > 1e-7 ? a.excess < b.excess
+    : a.holds !== b.holds ? a.holds : a.score < b.score - 1e-9;
+  let best = null;
+  const tried = new Set();
+  const consider = frame => {
+    if (tried.has(frame.key)) return;
+    tried.add(frame.key);
+    const away = frame !== home;
+    const result = solveInFrame(keys, chord, newPitches, collection, frame, away ? limits : null, hold);
+    if (!result || (hold != null && !result.holds) || (away && !limits.within(result.steps, frame.cents))) return;
+    result.score = (result.radius ?? Infinity) + cost * frame.radius;
+    if (!best || better(result, best)) best = result;
+  };
+  // The current frame first, so a tie keeps it.
+  if (current !== home && inPool(current)) consider(current);
+  consider(home);
+  if (count > 0) {
+    let budget = MAX_FRAMES_TRIED;
+    // Frames holding a tone of the chord now (or the last chord) come first.
+    const context = chord.length
+      ? chord.map(entry => soundingMonzo(collection, entry.hex))
+      : keys._incomingSnapLastMonzos ?? [];
+    const connected = new Set(context.flatMap(monzo => framesContaining(collection, monzo))
+      .filter(inPool).map(frame => frame.key));
+    const pool = collection.frames.slice(0, count);
+    search: for (const tier of [pool.filter(f => connected.has(f.key)), pool.filter(f => !connected.has(f.key))]) {
+      for (const frame of tier) {
+        // Sorted by radius from home: nothing later in the tier can win
+        // unless it keeps protected pairs or Stability that the best breaks.
+        if (best && best.excess <= 1e-7 && best.holds && cost * frame.radius >= best.score) break;
+        if (budget-- <= 0) break search;
+        consider(frame);
+      }
+    }
+  }
+  if (hold != null) return best;
+  // New Notes Adapt may hold notes only the current frame can sound.
+  // Then the current frame regardless of the limits: better than misplacing them.
+  if (!best && current !== home) best = solveInFrame(keys, chord, newPitches, collection, current);
+  return best ?? solveInFrame(keys, chord, newPitches, null, null);
+}
+
+/** False octaves and fifths among played pitches, given the cents each note sounds at. */
+const falseFifthsOctaves = (keys, played, values) => chordFalseFifthsOctaves(played, values, protectOf(keys.inputRuntime));
+const playedOf = (chord, newPitches) => [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
+const resultCents = (keys, result) => result.steps.map(step => stepCents(keys.tuning, step) + frameCentsOf(result.frame));
+
+/**
+ * Auto Adapt's fix: sounding notes (and the new pitches, placed again) move
+ * so fewer played octaves and fifths sound false, each sounding note at most
+ * INCOMING_AUTO_MAX_MOVE from where it sounds now (a frame may come nearer).
+ * First one of the notes in a false pair (fewest moved), then all of those
+ * notes, then every sounding note; within a stage, fewest false pairs left,
+ * then the smallest total move. `breaks`: the false pairs now. Returns
+ * { result, chord } (chord marks the notes that move), or null.
+ */
+function fixFifthsOctaves(keys, chord, newPitches, breaks) {
+  const collection = collectionOf(keys);
+  const now = chord.map(entry => soundingCents(keys, collection, entry.hex));
+  const played = playedOf(chord, newPitches);
+  const involved = [...new Set(breaks.flat().filter(i => i < chord.length))].sort((a, b) => a - b);
+  const all = chord.map((_, i) => i);
+  const stages = [involved.map(i => [i]), involved.length > 1 ? [involved] : [], involved.length < all.length ? [all] : []];
+  for (const subsets of stages) {
+    let best = null;
+    for (const subset of subsets) {
+      const movable = new Set(subset);
+      const trial = chord.map((entry, i) => ({ ...entry, movable: movable.has(i) }));
+      const fixed = solve(keys, trial, newPitches, { hold: INCOMING_AUTO_MAX_MOVE });
+      if (!fixed) continue;
+      const values = resultCents(keys, fixed);
+      const left = falseFifthsOctaves(keys, played, values).length;
+      if (left >= breaks.length) continue;
+      const move = now.reduce((sum, cents, i) => sum + Math.abs(values[i] - cents), 0);
+      if (!best || left < best.left || (left === best.left && move < best.move - 1e-7)) {
+        best = { left, move, result: fixed, chord: trial };
+      }
+    }
+    if (best) return { result: best.result, chord: best.chord };
+  }
+  return null;
+}
+
+/**
+ * New Notes Adapt, and Auto Adapt: sounding notes keep their keys. In Auto
+ * (fifths and octaves ranked first), a false 2/1 or 3/2 (or octave compound)
+ * the new notes cannot avoid is fixed by moving sounding notes
+ * (fixFifthsOctaves). Returns { result, chord } (chord marks the notes that may move).
+ */
+export function solveNewNotes(keys, chord, newPitches, auto = false) {
+  const fixedChord = chord.map(entry => ({ ...entry, movable: false }));
+  const result = solve(keys, fixedChord, newPitches);
+  if (!auto || !chord.length || !result) return { result, chord: fixedChord };
+  const breaks = falseFifthsOctaves(keys, playedOf(fixedChord, newPitches), resultCents(keys, result));
+  if (!breaks.length) return { result, chord: fixedChord };
+  return fixFifthsOctaves(keys, chord, newPitches, breaks) ?? { result, chord: fixedChord };
+}
+
+/**
+ * Auto Adapt, after a release: the notes still sounding may hold a false
+ * octave or fifth the released note forced; fix it in place if a small move
+ * can. Returns { result, chord } or null when nothing is false or no fix exists.
+ */
+export function fixSoundingFifthsOctaves(keys, chord) {
+  if (chord.length < 2) return null;
+  const collection = collectionOf(keys);
+  const breaks = falseFifthsOctaves(keys, playedOf(chord, []), chord.map(entry => soundingCents(keys, collection, entry.hex)));
+  return breaks.length ? fixFifthsOctaves(keys, chord, [], breaks) : null;
+}
+
+/**
+ * Remember the chord's frame and pitches (tier one of the next search) and
+ * announce a new frame. Call once the notes sound. `newCount`: new notes at
+ * the end of the result.
+ */
+export function settleFrame(keys, chord, result, newCount = 0) {
+  const collection = collectionOf(keys);
+  if (!collection || !result?.frame) return;
+  const previous = keys._incomingSnapFrame?.key;
+  keys._incomingSnapFrame = result.frame;
+  keys._incomingSnapLastMonzos = result.steps.slice(0, chord.length + newCount)
+    .map((step, i) => i < chord.length && !chord[i].movable
+      ? soundingMonzo(collection, chord[i].hex) : stepMonzo(collection, result.frame, step));
+  if (previous !== result.frame.key) announceFrame(keys);
+}
+
+/** Tell the settings panel which frame live Snap is in. */
+function announceFrame(keys) {
+  const frame = keys._incomingSnapFrame;
+  if (typeof globalThis.dispatchEvent !== "function" || typeof CustomEvent !== "function") return;
+  globalThis.dispatchEvent(new CustomEvent(INCOMING_FRAME_EVENT, {
+    // Cents as the ratio reads, in [0, 1200).
+    detail: frame ? { ratioText: frame.ratioText, cents: ((frame.cents % 1200) + 1200) % 1200, index: frame.index } : null,
+  }));
+}
+
+/** The sounding notes whose key or frame the result changes (a note without a frame is at home). */
+export const movesFor = (chord, result) => chord
+  .map((entry, i) => ({ ...entry, steps: result.steps[i], frame: result.frame }))
+  .filter(({ movable, steps, frame, hex }) => movable && (steps !== hex._incomingSnapSteps ||
+    Math.abs(frameCentsOf(frame) - frameCentsOf(hex._incomingSnapFrame)) > 1e-9 ||
+    (hex._incomingSnapFrame != null && hex._incomingSnapFrame.key !== frame?.key)));

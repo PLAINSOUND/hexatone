@@ -299,7 +299,7 @@ Expand `Copy & Insert` to create markers. Tempo and repeat positions can be frac
 `Snap Sequence to Current Hexatone Tuning` plays the stored pitches in the current tuning without changing the data; capturing while it is on stores the retuned notes as new snapshots. It needs a loaded scale. While it is on:
 
 - playing notes light the visible hexes at their register; notes outside the layout are not shown
-- `Chord Drift` (0–66 ¢, default 33) sets how far a snapshot may shift as a whole; within it, the chord with the lowest radius wins, then the one closest to the original intervals. 0 snaps each note to the nearest scale note. The whole snapshot is considered. `Radius` chooses the ranking: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (each partial also weighed by its largest prime). The palette and SEQUENCER share the snap, drift, and radius controls
+- `Chord Drift` (0–66 ¢, default 33) sets how far a snapshot may shift as a whole; within it, the chord with the lowest radius wins, then the one closest to the original intervals. 0 snaps each note to the nearest scale note. The whole snapshot is considered. `Radius` chooses the ranking: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (each partial also weighed by its largest prime). `Interval Deviation` and `Protect Simple Ratios` work as in [Adaptive Tuning](#manual-adaptive-tuning). The palette and SEQUENCER share these controls
 - chords are prepared in the background; if one isn't ready, nearest-note snap keeps playback on time. Moving a fader retunes the sounding chord
 
 A manually triggered snapshot keeps sounding across tabs; the palette highlights it and can stop it. Cue and timed playback continue in SOUNDS and MIDI, which have the same transport controls.
@@ -479,11 +479,41 @@ Hexatone takes keyboard input on all channels and MPE per-note expression (pitch
 
 `MIDI with Incoming Tuning` is for a program or sequence that sends its own tuning. MTS messages (single-note, real-time or not, bulk dumps, scale/octave) set the pitch of each note number and retune sounding notes. With MPE input, a note plays at its 12edo pitch plus its pitch bend, scaled by `MPE Pitch Bend Range`; without MPE, notes with no MTS tuning play in 12edo. The `Incoming Tuning` line shows the source. Octave buttons still transpose. Keys don't light, and incoming notes take no part in MOD. Built-in synths and MIDI Output play the incoming pitches, so an MTS source can drive an MPE synth, or the reverse.
 
-`Snap to Current Hexatone Tuning` plays each incoming note on the nearest key instead, and lights it; still no MOD. Switching it with notes held restarts them when `Change patches immediately and rearticulate` is on. It can be bound in BIND. With Snap on, `Chord Drift` (0–66 ¢, default 8) places notes as a chord, ranked by the chosen `Radius` (default `Prime Radius`), as in the Sequencer (see [Edit & Play](#manual-edit-play)). `Chord Window` (0–50 ms, default 8) holds back notes played together, so they are placed as one chord; it adds that much latency. `Adaptive Tuning` chooses `New Notes Adapt`, where each new note fits the notes already sounding, or `All Notes Adapt` (default), where held notes move with each new note (restarting if `Change patches immediately and rearticulate` is on, otherwise retuning in place). These are off at 0¢ drift.
+`Snap to Current Hexatone Tuning` plays each incoming note on a key of the current tuning instead, and lights it; still no MOD. Notes are placed as chords (see [Adaptive Tuning](#manual-adaptive-tuning)). Switching Snap retunes sounding notes in place; with `Change patches immediately and rearticulate` on, held notes restart instead. It can be bound in BIND.
 
 Input Mode is remembered per controller: 2D controllers default to MIDI to Hex Layout, Haken Continuum to MIDI to Nearest Scale Degree. Each controller (and each mode, for LinnStrument 2D and bypass) also keeps its bend, wheel, pressure, and MPE channel settings. An unrecognised keyboard plays as Generic Keyboard; for an unrecognised MPE controller, choose `Generic MPE` under `Controller Geometry`.
 
 Set `MPE Pitch Bend Range` to your controller's range in semitones. For another musical span, enable `Custom Pitch Bending Interval` and enter a ratio or cents; a reciprocal (`27/28`) or negative cents (`-63.0`) reverses the bend. Nearest Scale Degree still uses the hardware range to find the starting note. A range of 0 disables bends. Continuum uses its own glide controls.
+
+### Adaptive Tuning
+
+Experimental. With `Snap to Current Hexatone Tuning` on, incoming notes are placed as a chord rather than each on its nearest key.
+
+- `Chord Window` (0–50 ms, default 8): notes played within this time are placed as one chord. It adds that much latency.
+- `Chord Drift` (0–66 ¢, default 14): how far the chord may shift on average from what is played. Within it, the chord with the lowest radius wins. At 0 each note takes its nearest key and the other controls are off.
+- `Interval Deviation` (0–66 ¢, default 18): how far each interval may differ from the one played, so notes can move by different amounts. At 0 the chord moves only as a whole.
+- `Radius`: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (default; each partial also weighed by its largest prime).
+- `Protect Simple Ratios` (`Off`, `1/4-comma` default, `1/3-comma`): an interval played within that distance of a simple ratio stays within it. Simple ratios have odd parts up to 7, so 9/8 is not protected. The window is full for 2/1, 3/2, and 4/3 and narrows as ratios grow more complex, to about 0.7 ¢ for 8/7.
+- `Adaptive Tuning`:
+  - `New Notes Adapt`: each new note fits the notes already sounding; nothing else moves. Octaves and fifths come before the other protected ratios.
+  - `Auto Adapt`: as New Notes Adapt, but when a new note or a release leaves a false octave or fifth (2/1, 3/2, or an octave compound such as 3/1), sounding notes retune by up to a syntonic comma, as few as possible. Fourths are not corrected. Needs `Protect Simple Ratios`.
+  - `All Notes Adapt` (default): every sounding note is placed again from its played pitch when a note is added or released.
+- `Stability` (All Notes Adapt only, 0–100 %): how far a sounding note may move from the key it got when played. 100 % keeps every note there; 0 places every note afresh.
+
+A moved note retunes in place: its light moves, and pressure, timbre, and bend carry over.
+
+#### Modulation
+
+Testing. The chord may also be placed in a frame: the scale transposed by the interval between two of its degrees. In a frame, a key sounds that transposition higher, and HEJI labels show the pitch heard. A frame is used only if its chord stays within `Chord Drift` and `Interval Deviation` of what is played.
+
+- `Modulation Depth` (0–100, default 15): how many frames are available, simplest first; one more per step up to 24, then larger steps up to all. 0 stays at home.
+- `Modulation Steps` (1 or 2): 2 adds frames two transpositions from home.
+- `Modulation Cost` (0–4, default 1): how much a frame's distance from home adds to the chord's radius. 0 modulates freely.
+- `Frames` shows how many frames are in use and the current one.
+
+#### Tunings Without Exact Ratios
+
+Radius needs an exact ratio for every note of a chord; it is not computed from an approximation. A chord with a cents-only degree has no radius, so the chord closest to the intervals played wins. `Protect Simple Ratios` still works, since it compares cents. Modulation needs exact ratios on every degree and a 2/1 equave; otherwise `Frames` says so.
 
 ### Controllers
 

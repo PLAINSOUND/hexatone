@@ -28,7 +28,8 @@ export function createChordSnapScheduler({
   const queue = new Map();
   const cache = new Map();
   const keyFor = (pitches, runtime, drift, held) => JSON.stringify([
-    runtime.scale, runtime.equivInterval ?? 1200, runtime.chordRadius ?? "harmonic", pitches, drift, held,
+    runtime.scale, runtime.equivInterval ?? 1200, runtime.chordRadius ?? "harmonic", runtime.chordProtect ?? "quarter",
+    runtime.chordIntervalDeviation ?? 0, pitches, drift, held,
   ]);
   const stopWorker = () => {
     if (active) clearTimer(active.timer);

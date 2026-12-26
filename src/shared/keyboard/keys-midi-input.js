@@ -5,9 +5,11 @@
 
 import {
   applyIncomingSnapMoves,
+  followIncomingRelease,
   cancelChordWindow,
   holdForChordWindow,
   releaseFromChordWindow,
+  recordIncomingSnapEntry,
   snapIncomingNote,
 } from "./incoming-snap-drift.js";
 import { usesRecentPressure } from "../input/pressure-handoff.js";
@@ -565,12 +567,17 @@ export function midinoteOn(event) {
   let incomingHz = null;
   let incomingSnapCents = null;
   let incomingSnapMoves = null;
+  let incomingSnapFrame = null;
+  let incomingSnapSettle = null;
+  // The frequency an incoming note arrives with: switching Snap retunes it from here.
+  let incomingPlayedHz = null;
 
   if (this.inputRuntime.incomingTuning) {
     // MIDI with Incoming Tuning: like a Sequencer voice, the note sounds at
     // the pitch it arrives with, on a placeholder key off the canvas, so no
     // key lights up.
-    incomingCents = incomingTuningCents(this, pitchHzForScaleInput.call(this, event));
+    incomingPlayedHz = pitchHzForScaleInput.call(this, event);
+    incomingCents = incomingTuningCents(this, incomingPlayedHz);
     if (incomingCents == null) return;
     incomingHz = incomingNoteHz(this, event.note.number);
     coords = nextIncomingCoords(this);
@@ -578,10 +585,11 @@ export function midinoteOn(event) {
       liveInputAddress = { channel: event.message.channel, note: event.note.number };
     }
   } else if (this.inputRuntime.target === "scale") {
+    const playedHz = pitchHzForScaleInput.call(this, event);
     const pitchCents = this._resolveScaleInputPitchCents(
       event.message.channel,
       event.note.number,
-      pitchHzForScaleInput.call(this, event),
+      playedHz,
     );
     // Snapped incoming notes may drift as a chord (Chord Drift).
     const snap = this.inputRuntime.incomingSnap
@@ -594,9 +602,12 @@ export function midinoteOn(event) {
     );
     if (result === null) return;
     if (snap) {
+      incomingPlayedHz = playedHz;
       incomingSnapCents = pitchCents;
       // Held notes move only once the new note is sure to sound (below).
       incomingSnapMoves = snap.moves;
+      incomingSnapFrame = snap.frame ?? null;
+      incomingSnapSettle = snap.settle ?? null;
     }
     const inputAddress = {
       channel: event.message.channel,
@@ -665,6 +676,8 @@ export function midinoteOn(event) {
   if (Number.isFinite(incomingCents)) hexOptions.incomingCents = incomingCents;
   // Snapped incoming notes light their key but still do not play the canvas.
   if (this.inputRuntime.incomingSnap) hexOptions.incomingSnap = true;
+  // A modulated chord: the key sounds its frame's transposition higher.
+  if (incomingSnapFrame?.cents) hexOptions.snapFrameCents = incomingSnapFrame.cents;
   const hex = this.hexOn(coords, notePlayed, velocityPlayed, bend, hexOptions);
   if (!hex) {
     if (this._lastHexOnSuppressed) this._suppressedMidiNotes?.add(notePlayed);
@@ -673,9 +686,12 @@ export function midinoteOn(event) {
   if (usesPerChannelExpression(this.inputRuntime)) hex._inputChannel = event.message.channel;
   hex._notePlayed = notePlayed;
   if (Number.isFinite(incomingCents)) hex._incomingNoteHz = incomingHz;
+  if (Number.isFinite(incomingPlayedHz)) hex._incomingPlayedHz = incomingPlayedHz;
   if (Number.isFinite(incomingSnapCents)) {
     hex._incomingSnapCents = incomingSnapCents;
     hex._incomingSnapSteps = rasterOnsetStepsOverride;
+    // Its frame, and its entry pitch: Stability measures from it.
+    recordIncomingSnapEntry(this, hex, incomingSnapFrame);
   }
   // Store the original attack velocity so raster retriggers can scale by Z pressure.
   hex._velocityPlayed = velocityPlayed;
@@ -766,6 +782,8 @@ export function midinoteOn(event) {
       }
     }
   }
+  // The note sounds: its chord's frame becomes the current one.
+  incomingSnapSettle?.();
   if (incomingSnapMoves?.length) applyIncomingSnapMoves(this, incomingSnapMoves);
   if (Number.isFinite(incomingCents)) return;
   this.coordResolver.lastMidiCoords = this.hexCoordsToScreen(coords);
@@ -864,6 +882,7 @@ export function midinoteOff(event) {
   for (const coords of coordsList) {
     if (!this.state.sustain) this.hexOff(coords);
   }
+  if (hex?._incomingSnap) followIncomingRelease(this);
 }
 
 // A new input route starts with its wheel and channel bends at centre. The

@@ -44,7 +44,8 @@ export function updateLabels(labels) {
   const refreshHexLabel = (hex) => {
     if (!hex?.coords || seen.has(hex) || !hex._noteContext) return;
     seen.add(hex);
-    hex._noteContext.displayLabel = this.getDisplayLabelAtCoords(hex.coords, {
+    // Snap modulation: a note in a frame shows its sounding pitch (HEJI).
+    hex._noteContext.displayLabel = this._incomingSnapFrameLabel?.(hex) ?? this.getDisplayLabelAtCoords(hex.coords, {
       frame: this._frameForSoundingHex(hex),
       geometryMode: this._geometryModeForSoundingHex(hex),
       settings: this._labelSettingsForSoundingHex(hex),

@@ -395,6 +395,7 @@ const MIDIio = (props) => {
         saveControllerPref={saveControllerPref}
         onChange={props.onChange}
         controlPort={controlPort}
+        tuningRuntime={props.tuningRuntime}
       />
 
       {!collapsed && ctrl?.id === "tonalplexus" && (

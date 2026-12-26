@@ -10,6 +10,7 @@
 // plus the OCT shift.
 
 import Point from "./point.js";
+import { snapIncomingNotesInPlace } from "./incoming-snap-drift.js";
 
 /** A placeholder key for one incoming note, never on the canvas. */
 export function nextIncomingCoords(keys) {
@@ -72,20 +73,73 @@ export function retuneIncomingNotes(keys, updates) {
 
 const incomingMode = (runtime) => runtime?.incomingTuning ? "exact" : runtime?.incomingSnap ? "snap" : null;
 
+/** Incoming notes sounding now, held and sustained: [{ hex, notePlayed, held }]. */
+function soundingIncoming(keys) {
+  const held = [...(keys.state.activeMidi?.entries?.() ?? [])]
+    .filter(([, hex]) => hex && !hex.release && (hex._incomingTuning || hex._incomingSnap))
+    .map(([notePlayed, hex]) => ({ hex, notePlayed, held: true }));
+  const heldHexes = new Set(held.map(note => note.hex));
+  const sustained = (keys.state.sustainedNotes ?? []).map(([hex]) => hex)
+    .filter(hex => hex && !hex.release && !heldHexes.has(hex) && (hex._incomingTuning || hex._incomingSnap))
+    .map(hex => ({ hex, notePlayed: hex._notePlayed ?? null, held: false }));
+  return [...held, ...sustained];
+}
+
+/** Snap switched off: snapped notes sound their incoming pitch again, in place, and their keys go dark. */
+function unsnapInPlace(keys, notes) {
+  for (const { hex, notePlayed } of notes) {
+    const hz = hex._incomingPlayedHz;
+    if (!hex._incomingSnap || !Number.isFinite(hz) || notePlayed == null) continue;
+    const cents = incomingTuningCents(keys, hz);
+    if (cents == null) continue;
+    const base = hex._baseCents ?? hex.cents;
+    const bend = Number.isFinite(hex.cents) && Number.isFinite(base) ? hex.cents - base : 0;
+    const previous = hex.coords;
+    hex.coords = nextIncomingCoords(keys);
+    hex._incomingSnap = false;
+    hex._incomingTuning = true;
+    hex._incomingNoteHz = incomingNoteHz(keys, notePlayed % 128);
+    hex._incomingSnapCents = hex._incomingSnapSteps = hex._incomingSnapFrame = undefined;
+    hex._baseCents = cents;
+    hex.cents_prev = cents;
+    hex.cents_next = cents;
+    if (hex._noteContext) {
+      // As a note played at its incoming pitch: no key, so no label.
+      hex._noteContext.displayLabel = undefined;
+      hex._noteContext.scaleRatioText = undefined;
+      hex._noteContext.scaleMonzo = undefined;
+    }
+    hex.retune?.(cents + bend);
+    const entry = keys.state.activeMidiByChannel?.get(hex._inputChannel);
+    if (entry?.hex === hex) entry.baseCents = cents;
+    if (previous) keys.hexOff(previous);
+    if (hex._liveInputAddress) keys.coordResolver?.rememberCoordsForInputAddress?.(hex._liveInputAddress, hex.coords);
+  }
+}
+
 /**
- * Snap was switched while incoming notes are held. With rearticulation on
- * (Change patches immediately and rearticulate), each held note restarts in
- * the new mode, at its own velocity; otherwise held notes keep sounding as
- * they are and only new notes follow.
+ * Snap was switched while incoming notes sound. Without rearticulation each
+ * note retunes in place to the new mode, as the Sequencer's voices do. With
+ * it (Change patches immediately and rearticulate) each held note restarts in
+ * the new mode at its own velocity, its old voice stopping even with the pedal
+ * down; sustained and latched notes, with no key to restart, retune in place.
  */
 export function followIncomingSnapChange(keys, previousRuntime, rearticulate) {
   const before = incomingMode(previousRuntime), after = incomingMode(keys.inputRuntime);
-  if (!rearticulate || !before || !after || before === after) return;
-  for (const [notePlayed, hex] of [...keys.state.activeMidi.entries()]) {
+  if (!before || !after || before === after) return;
+  // A latched note's restart would toggle it off.
+  const notes = soundingIncoming(keys).map(note => ({ ...note, held: note.held && !keys.state.latch }));
+  const inPlace = rearticulate ? notes.filter(note => !note.held) : notes;
+  if (after === "snap") snapIncomingNotesInPlace(keys, inPlace);
+  else unsnapInPlace(keys, inPlace);
+  if (!rearticulate) return;
+  for (const { notePlayed, hex } of notes.filter(note => note.held)) {
     const message = { channel: Math.floor(notePlayed / 128) + 1 };
     const number = notePlayed % 128;
     const velocity = hex._velocityPlayed ?? 100;
-    keys.midinoteOff({ note: { number, rawRelease: 64 }, message });
+    const sustain = keys.state.sustain;
+    keys.state.sustain = false;
+    try { keys.midinoteOff({ note: { number, rawRelease: 64 }, message }); } finally { keys.state.sustain = sustain; }
     keys.midinoteOn({ note: { number, rawAttack: velocity }, message });
   }
 }

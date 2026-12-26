@@ -16,6 +16,7 @@ import {
   shouldSuppressTransferredSourceRelease,
 } from "./note-transfer-runtime.js";
 import { frameForNewNotes } from "../tuning/modulation-runtime.js";
+import { shiftByFrame } from "./incoming-snap-settings.js";
 import { timeTouchDraw } from "../audio/runtime-diagnostics.js";
 import { debugLog } from "../../debug/logging.js";
 import * as SustainRuntime from "./sustain-runtime.js";
@@ -183,10 +184,15 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
     : typeof keys.hexCoordsToLiveCents === "function"
       ? keys.hexCoordsToLiveCents(coords)
       : keys.hexCoordsToCents(coords);
-  const [cents, pressed_interval, steps, equaves, equivSteps, cents_prev, cents_next] =
+  const [keyCents, pressed_interval, steps, equaves, equivSteps, keyPrev, keyNext] =
     pitchAtCoords;
   keys._lastPlayedDegree = pressed_interval ?? keys._lastPlayedDegree;
-  const [color, text_color] = incoming ? [null, null] : keys.centsToColor(cents, true, pressed_interval);
+  const [color, text_color] = incoming ? [null, null] : keys.centsToColor(keyCents, true, pressed_interval);
+  // Snap modulation: the key keeps its colour but sounds its frame's transposition higher.
+  const frameOffset = Number.isFinite(options?.snapFrameCents) ? options.snapFrameCents : 0;
+  const cents = shiftByFrame(keyCents, frameOffset);
+  const cents_prev = shiftByFrame(keyPrev, frameOffset);
+  const cents_next = shiftByFrame(keyNext, frameOffset);
 
   const transferredHex = incoming
     ? null

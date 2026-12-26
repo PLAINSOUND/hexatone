@@ -41,7 +41,7 @@ describe("bounded chord preparation", () => {
     expect(workers).toHaveLength(0);
   });
 
-  it("keys decisions by radius measure and sends it to the worker", () => {
+  it("keys decisions by radius measure and protection and sends them to the worker", () => {
     const solver = scheduler();
     solver.choose([0, 700], runtime, 20);
     workers[0].respond();
@@ -50,6 +50,12 @@ describe("bounded chord preparation", () => {
     expect(solver.read([0, 700], prime, 20)).toBeNull();
     solver.choose([0, 700], prime, 20);
     expect(workers[0].postMessage.mock.calls.at(-1)[0].runtime.chordRadius).toBe("prime");
+    workers[0].respond();
+    const unprotected = { ...runtime, chordProtect: "off" };
+    expect(solver.read([0, 700], unprotected, 20)).toBeNull();
+    solver.choose([0, 700], unprotected, 20);
+    expect(workers[0].postMessage.mock.calls.at(-1)[0].runtime.chordProtect).toBe("off");
+    expect(solver.read([0, 700], { ...runtime, chordIntervalDeviation: 10 }, 20)).toBeNull();
   });
 
   it("uses nearest Snap until ready, deduplicates jobs and caches whole decisions", () => {

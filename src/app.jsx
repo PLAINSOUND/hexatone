@@ -186,9 +186,12 @@ import { reverseCueNotes } from "./sequencer_tab/trigger-groups.js";
 import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./sequencer_tab/legato.js";
 import ChordSnapControls from "./sequencer_tab/chord-snap-controls.jsx";
 import {
-  INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_WINDOW_MS,
+  INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH,
+  INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_WINDOW_MS,
 } from "./shared/keyboard/incoming-snap-drift.js";
-import { CHORD_RADIUS_HARMONIC, CHORD_SEARCH_MAX_NOTES, CHORD_SEARCH_MAX_SCALE, DEFAULT_CHORD_DRIFT } from "./sequencer_tab/chord-snap.js";
+import { snapFrames } from "./shared/keyboard/incoming-snap-frames.js";
+import { CHORD_RADIUS_HARMONIC, CHORD_SEARCH_MAX_NOTES, CHORD_SEARCH_MAX_SCALE, DEFAULT_CHORD_DRIFT,
+  DEFAULT_CHORD_PROTECT } from "./sequencer_tab/chord-snap.js";
 import { createChordSnapScheduler, chordPrefetchIndices } from "./sequencer_tab/chord-snap-scheduler.js";
 import { noteIdentity as sequenceNoteIdentity } from "./sequencer_tab/value-runtime.js";
 import {
@@ -1508,6 +1511,8 @@ const App = () => {
   const [snapSequenceToCurrentTuning, setSnapSequenceToCurrentTuning] = useState(false);
   const [chordDrift, setChordDrift] = useState(DEFAULT_CHORD_DRIFT);
   const [chordRadius, setChordRadius] = useState(CHORD_RADIUS_HARMONIC);
+  const [chordProtect, setChordProtect] = useState(DEFAULT_CHORD_PROTECT);
+  const [chordIntervalDeviation, setChordIntervalDeviation] = useState(0);
   const chordSolverRef = useRef(null);
   if (!chordSolverRef.current) chordSolverRef.current = createChordSnapScheduler();
   useEffect(() => () => chordSolverRef.current?.dispose(), []);
@@ -1927,12 +1932,13 @@ const App = () => {
   const sequenceSnapRuntimeKey = currentSequenceSnapRuntime ? JSON.stringify([
     currentSequenceSnapRuntime.scale, currentSequenceSnapRuntime.equivInterval,
     currentSequenceSnapRuntime.fundamental, currentSequenceSnapRuntime.referenceDegree,
-    chordDrift, chordRadius,
+    chordDrift, chordRadius, chordProtect, chordIntervalDeviation,
   ]) : null;
-  const chordSnapOptions = useMemo(() => ({ chordAware: chordDrift > 0, chordDrift, chordRadius,
-    chordSolver: chordSolverRef.current,
+  const chordSnapOptions = useMemo(() => ({ chordAware: chordDrift > 0, chordDrift, chordRadius, chordProtect,
+    chordIntervalDeviation, chordSolver: chordSolverRef.current,
     decisionToken: { runtimeKey: sequenceSnapRuntimeKey, snap: snapSequenceToCurrentTuning } }),
-    [chordDrift, chordRadius, sequenceSnapRuntimeKey, snapSequenceToCurrentTuning]);
+    [chordDrift, chordRadius, chordProtect, chordIntervalDeviation, sequenceSnapRuntimeKey,
+      snapSequenceToCurrentTuning]);
   const liveChordSnapOptionsRef = useRef(chordSnapOptions);
   liveChordSnapOptionsRef.current = chordSnapOptions;
   const chordPrefetchPosition = Number.isFinite(timedPlaybackUiRef.current.clockSeconds)
@@ -2586,8 +2592,8 @@ const App = () => {
     ],
   );
 
-  // A drift or radius change re-solves the sounding chord at once.
-  const liveChordChoice = `${chordDrift}|${chordRadius}`;
+  // A drift, radius, or protection change re-solves the sounding chord at once.
+  const liveChordChoice = `${chordDrift}|${chordRadius}|${chordProtect}|${chordIntervalDeviation}`;
   const previousLiveChordDriftRef = useRef(liveChordChoice);
   useEffect(() => {
     const driftChanged = previousLiveChordDriftRef.current !== liveChordChoice;
@@ -4961,6 +4967,12 @@ const App = () => {
       incomingSnapDrift: settings.midiin_incoming_drift ?? INCOMING_DEFAULT_DRIFT,
       incomingSnapAdapt: settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT,
       incomingSnapRadius: settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS,
+      incomingSnapProtect: settings.midiin_incoming_protect ?? INCOMING_DEFAULT_PROTECT,
+      incomingSnapDeviation: settings.midiin_incoming_deviation ?? INCOMING_DEFAULT_DEVIATION,
+      incomingSnapStability: settings.midiin_incoming_stability ?? 0,
+      incomingSnapModDepth: settings.midiin_incoming_mod_depth ?? INCOMING_DEFAULT_MOD_DEPTH,
+      incomingSnapModCost: settings.midiin_incoming_mod_cost ?? INCOMING_DEFAULT_MOD_COST,
+      incomingSnapModSteps: settings.midiin_incoming_mod_steps ?? 1,
       incomingSnapWindowMs: settings.midiin_incoming_window ?? INCOMING_DEFAULT_WINDOW_MS,
       layoutMode:
         inputController?.id === "hakenaudio"
@@ -5023,6 +5035,12 @@ const App = () => {
       settings.midiin_incoming_drift,
       settings.midiin_incoming_adapt,
       settings.midiin_incoming_radius,
+      settings.midiin_incoming_protect,
+      settings.midiin_incoming_deviation,
+      settings.midiin_incoming_stability,
+      settings.midiin_incoming_mod_depth,
+      settings.midiin_incoming_mod_cost,
+      settings.midiin_incoming_mod_steps,
       settings.midiin_incoming_window,
       lumatoneSequentialInput,
       normalizedSeqAnchor,
@@ -5059,6 +5077,16 @@ const App = () => {
       settings.hakenaudio_shape_x_glide_to_raster,
     ],
   );
+  // Snap modulation: build the frame collection while idle, so the first
+  // note does not wait for it (up to ~0.1 s on large scales with two steps).
+  const incomingSnapFramesNeeded = inputRuntime.incomingSnap && Number(inputRuntime.incomingSnapModDepth) > 0;
+  useEffect(() => {
+    if (!incomingSnapFramesNeeded || !tuningRuntime) return undefined;
+    const idle = globalThis.requestIdleCallback ?? (callback => setTimeout(callback, 50));
+    const cancel = globalThis.cancelIdleCallback ?? clearTimeout;
+    const handle = idle(() => snapFrames(tuningRuntime, inputRuntime.incomingSnapRadius, inputRuntime.incomingSnapModSteps));
+    return () => cancel(handle);
+  }, [incomingSnapFramesNeeded, tuningRuntime, inputRuntime.incomingSnapRadius, inputRuntime.incomingSnapModSteps]);
   const lumatoneAutoSyncEligible =
     inputController?.id === "lumatone" &&
     !settings.midi_passthrough &&
@@ -5596,6 +5624,9 @@ const App = () => {
       heji_names: liveHejiNames,
       heji_anchor_label_eff: structuralSettings.heji_anchor_label_effective,
       heji_anchor_ratio_eff: structuralSettings.heji_anchor_ratio_effective,
+      // Snap modulation spells sounding pitches as the key labels are spelled.
+      heji_show_cents: hejiShowCents,
+      heji_tempered_only: hejiTemperedOnly,
       scale: structuralSettings.scale,
       reference_degree: structuralSettings.reference_degree,
     };
@@ -6460,7 +6491,9 @@ const App = () => {
             <>
             {snapSequenceToCurrentTuning && <ChordSnapControls palette
               drift={chordDrift} onDriftChange={setChordDrift}
-              radius={chordRadius} onRadiusChange={setChordRadius} />}
+              radius={chordRadius} onRadiusChange={setChordRadius}
+              protect={chordProtect} onProtectChange={setChordProtect}
+              deviation={chordIntervalDeviation} onDeviationChange={setChordIntervalDeviation} />}
             <div className="snapshot-palette-body" ref={snapshotPaletteBodyRef}>
               {snapshots.map((snap, index) => {
                 const isPlaying =
@@ -6896,7 +6929,8 @@ const App = () => {
                       pitchFrame: captureSequencePitchFrame(keysRef.current),
                       snapshotLabelMode,
                       options: {
-                        chordAware: chordDrift > 0, chordDrift, chordRadius, chordLiveEdit: true,
+                        chordAware: chordDrift > 0, chordDrift, chordRadius, chordProtect, chordIntervalDeviation,
+                        chordLiveEdit: true,
                         noteNames: keysRef.current?.settings?.note_names ?? [],
                         hejiNames: keysRef.current?.settings?.heji_names ?? [],
                       },
@@ -6925,6 +6959,10 @@ const App = () => {
                     onChordDriftChange={setChordDrift}
                     chordRadius={chordRadius}
                     onChordRadiusChange={setChordRadius}
+                    chordProtect={chordProtect}
+                    onChordProtectChange={setChordProtect}
+                    chordIntervalDeviation={chordIntervalDeviation}
+                    onChordIntervalDeviationChange={setChordIntervalDeviation}
                     sequenceAutoCreateBars={sequenceAutoCreateBars}
                     manualArpeggiation={manualArpeggiation}
                     selectedSnapshotId={selectedSnapshotId}
