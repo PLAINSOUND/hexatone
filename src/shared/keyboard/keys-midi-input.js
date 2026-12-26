@@ -532,7 +532,17 @@ export function midinoteOn(event) {
   const notePlayed = event.note.number + 128 * (event.message.channel - 1);
   const velocityPlayed = event.note.rawAttack;
   this._suppressedMidiNotes?.delete(notePlayed);
-  // A latched note pressed again toggles off at once, not through the Chord Window.
+  // Snap: Latch toggles by note number, since a note's key depends on the
+  // chord. A latched note pressed again toggles off at once, not through the
+  // Chord Window, wherever it sounds; a new note never releases another.
+  const latchedSnap = this.inputRuntime.incomingSnap && this.state.latch
+    ? this.state.activeMidi.get(notePlayed) ?? (this.state.sustainedNotes ?? []).map(([hex]) => hex)
+      .find(hex => hex && !hex.release && hex._incomingSnap && hex._notePlayed === notePlayed) ?? null
+    : null;
+  if (latchedSnap?.coords && this._midiLatchToggle(latchedSnap.coords, velocityPlayed)) {
+    this._suppressedMidiNotes?.add(notePlayed);
+    return;
+  }
   const latchToggle = this.state.latch && this.state.activeMidi.has(notePlayed);
   if (this.inputRuntime.incomingSnap && !latchToggle && holdForChordWindow(this, event, notePlayed, (held) => {
     const hz = pitchHzForScaleInput.call(this, held);
@@ -666,7 +676,7 @@ export function midinoteOn(event) {
   }
 
   if (coords === null) return;
-  if (this._midiLatchToggle(coords, velocityPlayed)) {
+  if (!this.inputRuntime.incomingSnap && this._midiLatchToggle(coords, velocityPlayed)) {
     this._suppressedMidiNotes?.add(notePlayed);
     return;
   }

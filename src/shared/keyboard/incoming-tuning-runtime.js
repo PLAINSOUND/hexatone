@@ -11,6 +11,7 @@
 
 import Point from "./point.js";
 import { snapIncomingNotesInPlace } from "./incoming-snap-drift.js";
+import { moveSustainedHexCoords } from "./sounding-note-runtime.js";
 
 /** A placeholder key for one incoming note, never on the canvas. */
 export function nextIncomingCoords(keys) {
@@ -114,6 +115,7 @@ function unsnapInPlace(keys, notes) {
     hex.retune?.(cents + bend);
     const entry = keys.state.activeMidiByChannel?.get(hex._inputChannel);
     if (entry?.hex === hex) entry.baseCents = cents;
+    moveSustainedHexCoords(keys.state, hex, previous);
     if (previous) keys.hexOff(previous);
     if (hex._liveInputAddress) keys.coordResolver?.rememberCoordsForInputAddress?.(hex._liveInputAddress, hex.coords);
   }

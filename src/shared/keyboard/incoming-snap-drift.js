@@ -37,6 +37,7 @@ import {
 } from "./incoming-snap-settings.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import { scaleIdentityForDegree } from "./live-hex-runtime.js";
+import { moveSustainedHexCoords } from "./sounding-note-runtime.js";
 
 export {
   INCOMING_ADAPT_ALL, INCOMING_ADAPT_AUTO, INCOMING_ADAPT_NEW, INCOMING_AUTO_MAX_MOVE, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT,
@@ -151,6 +152,8 @@ function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true
   hex.retune?.(cents + bend);
   const entry = keys.state.activeMidiByChannel?.get(hex._inputChannel);
   if (entry?.hex === hex) entry.baseCents = cents;
+  // A sustained voice's old key must no longer count as sounding.
+  moveSustainedHexCoords(keys.state, hex, previous);
   if (previous && unlight) keys.hexOff(previous);
   if (hex._liveInputAddress) keys.coordResolver?.rememberCoordsForInputAddress?.(hex._liveInputAddress, coords);
   keys._drawSoundingHex?.(hex);

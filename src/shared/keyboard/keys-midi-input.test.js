@@ -11778,6 +11778,45 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); vi.useRealTimers(); }
   });
 
+  it("a sustained snapped note that moves leaves its old key dark", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("all"));
+    try {
+      tuneChord(listeners);
+      keys.sustainOn();
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOff(makeMidiEvent(60, 1));
+      const [[hex]] = keys.state.sustainedNotes;
+      const before = { ...hex.coords };
+      // With 64 the chord places 60.55 on 60, not 61.
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      expect(hex.cents).toBe(centsOf(60));
+      const key = coords => `${coords.x},${coords.y}`;
+      expect(keys.state.sustainedCoords.has(key(before))).toBe(false);
+      expect(keys.state.sustainedCoords.has(key(hex.coords))).toBe(true);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("with Latch, Snap toggles a latched note by its note number, not by the key a new note lands on", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new"));
+    try {
+      tuneChord(listeners);
+      keys.latchToggle();
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOff(makeMidiEvent(60, 1));
+      expect(voices[0].noteOff).not.toHaveBeenCalled();
+      // 61 lands on 60.55's key (61): both sound.
+      keys.midinoteOn(makeMidiEvent(61, 1));
+      expect(voices[0].noteOff).not.toHaveBeenCalled();
+      expect(voices).toHaveLength(2);
+      // 60 again releases its key, as Latch does: one key, one toggle.
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      expect(voices[0].noteOff).toHaveBeenCalled();
+      expect(voices).toHaveLength(2);
+    } finally { keys.deconstruct(); }
+  });
+
   it("Panic forgets incoming MTS tuning", () => {
     const voices = [];
     const { keys, listeners } = incomingKeys(voices, { incomingTuning: false });

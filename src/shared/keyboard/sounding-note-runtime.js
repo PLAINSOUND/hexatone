@@ -113,6 +113,18 @@ export function addSustainedHex(state, hex, releaseVelocity = 0) {
   };
 }
 
+/**
+ * A sustained voice moved from `previous` to its current coords (live Snap
+ * retuning in place): keep sustainedCoords in step, so the old key goes dark.
+ */
+export function moveSustainedHexCoords(state, hex, previous) {
+  if (!previous || !state.sustainedNotes.some(([held]) => held === hex)) return;
+  if (!state.sustainedNotes.some(([held]) => held !== hex && coordsMatch(held.coords, previous))) {
+    state.sustainedCoords.delete(coordKey(previous));
+  }
+  if (hex.coords) state.sustainedCoords.add(coordKey(hex.coords));
+}
+
 export function removeSustainedHex(state, coords) {
   const index = findSustainedHexIndex(state, coords);
   if (index === -1) return null;
