@@ -2166,7 +2166,7 @@ describe("App workspace tabs", () => {
       pressSnap();
       expect(screen.getByLabelText("Palette Chord Drift").getAttribute("aria-valuenow")).toBe("33");
       expect(screen.getByLabelText("Palette Chord Drift").classList.contains("settings-range-slider")).toBe(true);
-      expect(screen.getByLabelText("Palette Chord Drift").parentElement.lastElementChild.textContent).toBe("33¢");
+      expect(screen.getByLabelText("Palette Chord Drift").parentElement.lastElementChild.textContent).toBe("33.0¢");
       fireEvent.keyDown(screen.getByLabelText("Palette Chord Drift"), { key: "End" });
       fireEvent.click(screen.getByRole("tab", { name: "SEQUENCER" }));
       expect((await screen.findByLabelText("Chord Drift")).getAttribute("aria-valuenow")).toBe("66");

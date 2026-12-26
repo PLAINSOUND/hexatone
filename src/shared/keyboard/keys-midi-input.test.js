@@ -11238,7 +11238,7 @@ describe("MIDI with Incoming Tuning", () => {
 
   it("snaps to the nearest key and lights it with Snap to Current Hexatone Tuning, still outside MOD", () => {
     const voices = [];
-    const { keys, listeners } = incomingKeys(voices, { incomingTuning: false, incomingSnap: true });
+    const { keys, listeners } = incomingKeys(voices, { incomingTuning: false, incomingSnap: true, incomingSnapWindowMs: 0 });
     keys.drawHex = vi.fn();
     try {
       listeners.sysex(mtsNote(60, 60.31));
@@ -11261,7 +11261,7 @@ describe("MIDI with Incoming Tuning", () => {
     try {
       listeners.sysex(mtsNote(60, 60.31));
       keys.midinoteOn(makeMidiEvent(60, 1, 90));
-      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: false, incomingSnap: true });
+      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: false, incomingSnap: true, incomingSnapWindowMs: 0 });
       expect(voices).toHaveLength(count);
       expect(voices.at(-1).cents).toBeCloseTo(rearticulate ? centsOf(60) : centsOf(60.31), 2);
       expect(keys.state.activeMidi.size).toBe(1);
@@ -11272,6 +11272,144 @@ describe("MIDI with Incoming Tuning", () => {
       keys.deconstruct();
       localStorage.removeItem("hexatone_rearticulate_patch_changes");
     }
+  });
+
+  // 60.55 alone snaps to 61. With 64.40 (a 385¢ interval), the chord search
+  // prefers a 400¢ pair: New Notes Adapt keeps 61 and lifts the new note to 65;
+  // All Notes Adapt lowers the held note to 60 and keeps 64.
+  const snapRuntime = (adapt, extra = {}) => ({ incomingTuning: false, incomingSnap: true,
+    incomingSnapDrift: 66, incomingSnapAdapt: adapt, incomingSnapWindowMs: 0, ...extra });
+  const tuneChord = listeners => { listeners.sysex(mtsNote(60, 60.55)); listeners.sysex(mtsNote(64, 64.4)); };
+
+  it("Chord Drift 0 snaps each incoming note to its nearest key", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapDrift: 0 }));
+    try {
+      tuneChord(listeners);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      expect(voices.map(v => v.cents)).toEqual([centsOf(61), centsOf(64)]);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("New Notes Adapt places a new note to fit the sounding chord", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new"));
+    try {
+      tuneChord(listeners);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      expect(voices.map(v => v.cents)).toEqual([centsOf(61), centsOf(65)]);
+    } finally { keys.deconstruct(); }
+  });
+
+  it.each([[false, 2], [true, 3]])("All Notes Adapt moves held notes (rearticulate %s)", (rearticulate, count) => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("all"));
+    localStorage.setItem("hexatone_rearticulate_patch_changes", String(rearticulate));
+    try {
+      tuneChord(listeners);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      expect(voices).toHaveLength(count);
+      const sounding = [...keys.state.activeMidi.values()].map(hex => hex.cents).sort((a, b) => a - b);
+      expect(sounding).toEqual([centsOf(60), centsOf(64)]);
+      // Releasing the moved note ends it.
+      keys.midinoteOff(makeMidiEvent(60, 1));
+      expect(keys.state.activeMidi.size).toBe(1);
+    } finally {
+      keys.deconstruct();
+      localStorage.removeItem("hexatone_rearticulate_patch_changes");
+    }
+  });
+
+  it("New Notes Adapt fits a new note to notes held by the sustain pedal", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new"));
+    try {
+      tuneChord(listeners);
+      keys.sustainOn();
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOff(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      expect(voices.map(v => v.cents)).toEqual([centsOf(61), centsOf(65)]);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("All Notes Adapt retunes per-channel input in place instead of restarting", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("all", { perChannelExpression: true }));
+    localStorage.setItem("hexatone_rearticulate_patch_changes", "true");
+    try {
+      tuneChord(listeners);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(64, 2));
+      expect(voices).toHaveLength(2);
+      expect(voices[0].cents).toBe(centsOf(60));
+    } finally {
+      keys.deconstruct();
+      localStorage.removeItem("hexatone_rearticulate_patch_changes");
+    }
+  });
+
+  it("Chord Window does not play after Keys is torn down", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      tuneChord(listeners);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.deconstruct();
+      vi.advanceTimersByTime(10);
+      expect(voices).toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("Chord Window places notes played together as one chord", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      tuneChord(listeners);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      expect(voices).toHaveLength(0);
+      vi.advanceTimersByTime(10);
+      expect(voices.map(v => v.cents)).toEqual([centsOf(60), centsOf(64)]);
+      // A note released inside the window never sounds.
+      keys.midinoteOn(makeMidiEvent(67, 1));
+      keys.midinoteOff(makeMidiEvent(67, 1));
+      vi.advanceTimersByTime(10);
+      expect(voices).toHaveLength(2);
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("Chord Window plays a note released under the sustain pedal", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      tuneChord(listeners);
+      keys.state.sustain = true;
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOff(makeMidiEvent(60, 1));
+      expect(voices.map(v => v.cents)).toEqual([centsOf(61)]);
+      vi.advanceTimersByTime(10);
+      expect(voices).toHaveLength(1);
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("Panic forgets incoming MTS tuning", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, { incomingTuning: false });
+    try {
+      listeners.sysex(mtsNote(61, 61.6));
+      keys.midinoteOn(makeMidiEvent(61, 1));
+      keys.midinoteOff(makeMidiEvent(61, 1));
+      keys.panic();
+      keys.midinoteOn(makeMidiEvent(61, 1));
+      expect(voices.map(v => v.cents)).toEqual([centsOf(62), centsOf(61)]);
+    } finally { keys.deconstruct(); }
   });
 
   it("leaves MIDI to Nearest Scale Degree on the key's pitch", () => {

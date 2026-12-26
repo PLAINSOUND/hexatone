@@ -44,7 +44,7 @@
 export function findNearestDegree(pitchCents, scale, equave) {
   // settings.scale is [0, …, last_degree_before_equave] — no equave entry.
   // equave is passed separately as equivInterval.
-  const numDegrees = scale.length; // e.g. 12 for 12-EDO
+  const numDegrees = scale.length; // e.g. 12 for 12edo
 
   // Which equave does this pitch live in?
   const octave = Math.floor(pitchCents / equave);

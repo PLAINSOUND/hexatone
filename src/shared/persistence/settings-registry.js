@@ -249,7 +249,7 @@ export const SETTINGS_REGISTRY = [
     tier: "stored",
     type: "string",
     default: "hex_layout",
-    description: "Input mode: MIDI to Hex Layout, MIDI to Nearest Scale Degree or MIDI with Incoming Tuning",
+    description: "Input mode: MIDI to Hex Layout, MIDI to Nearest Scale Degree, or MIDI with Incoming Tuning",
   },
   {
     key: "midiin_incoming_snap",
@@ -257,6 +257,34 @@ export const SETTINGS_REGISTRY = [
     type: "bool",
     default: false,
     description: "MIDI with Incoming Tuning: play each note on the nearest key of the current tuning",
+  },
+  {
+    key: "midiin_incoming_drift",
+    tier: "stored",
+    type: "float",
+    default: 8,
+    description: "Snapped incoming MIDI: Chord Drift in cents (0 snaps each note to its nearest key)",
+  },
+  {
+    key: "midiin_incoming_adapt",
+    tier: "stored",
+    type: "string",
+    default: "all",
+    description: "Snapped incoming MIDI: new notes fit the sounding chord (new), or held notes move too (all)",
+  },
+  {
+    key: "midiin_incoming_radius",
+    tier: "stored",
+    type: "string",
+    default: "prime",
+    description: "Snapped incoming MIDI: chord ranking by harmonic radius (harmonic) or prime-limit radius (prime)",
+  },
+  {
+    key: "midiin_incoming_window",
+    tier: "stored",
+    type: "int",
+    default: 8,
+    description: "Snapped incoming MIDI: ms to gather notes played together before placing them as a chord",
   },
   {
     key: "hakenaudio_x_glide_shaping",
@@ -691,7 +719,7 @@ export const SETTINGS_REGISTRY = [
     type: "int",
     default: 90,
     perController: false,
-    description: "Exquis clockwise physical orientation: 0, 90, 180 or 270 degrees",
+    description: "Exquis clockwise physical orientation: 0, 90, 180, or 270 degrees",
   },
   {
     key: "exquis_arpeggiator_pattern",

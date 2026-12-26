@@ -185,7 +185,10 @@ import { buildSnapshotDisplayDescription } from "./sequencer_tab/labels.js";
 import { reverseCueNotes } from "./sequencer_tab/trigger-groups.js";
 import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./sequencer_tab/legato.js";
 import ChordSnapControls from "./sequencer_tab/chord-snap-controls.jsx";
-import { DEFAULT_CHORD_DRIFT } from "./sequencer_tab/chord-snap.js";
+import {
+  INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_WINDOW_MS,
+} from "./shared/keyboard/incoming-snap-drift.js";
+import { CHORD_RADIUS_HARMONIC, CHORD_SEARCH_MAX_NOTES, CHORD_SEARCH_MAX_SCALE, DEFAULT_CHORD_DRIFT } from "./sequencer_tab/chord-snap.js";
 import { createChordSnapScheduler, chordPrefetchIndices } from "./sequencer_tab/chord-snap-scheduler.js";
 import { noteIdentity as sequenceNoteIdentity } from "./sequencer_tab/value-runtime.js";
 import {
@@ -1504,6 +1507,7 @@ const App = () => {
   const sequenceTimbreModWheelValueRef = useRef(NEUTRAL_SEQUENCE_TIMBRE_MOD_WHEEL);
   const [snapSequenceToCurrentTuning, setSnapSequenceToCurrentTuning] = useState(false);
   const [chordDrift, setChordDrift] = useState(DEFAULT_CHORD_DRIFT);
+  const [chordRadius, setChordRadius] = useState(CHORD_RADIUS_HARMONIC);
   const chordSolverRef = useRef(null);
   if (!chordSolverRef.current) chordSolverRef.current = createChordSnapScheduler();
   useEffect(() => () => chordSolverRef.current?.dispose(), []);
@@ -1923,12 +1927,12 @@ const App = () => {
   const sequenceSnapRuntimeKey = currentSequenceSnapRuntime ? JSON.stringify([
     currentSequenceSnapRuntime.scale, currentSequenceSnapRuntime.equivInterval,
     currentSequenceSnapRuntime.fundamental, currentSequenceSnapRuntime.referenceDegree,
-    chordDrift,
+    chordDrift, chordRadius,
   ]) : null;
-  const chordSnapOptions = useMemo(() => ({ chordAware: chordDrift > 0, chordDrift,
+  const chordSnapOptions = useMemo(() => ({ chordAware: chordDrift > 0, chordDrift, chordRadius,
     chordSolver: chordSolverRef.current,
     decisionToken: { runtimeKey: sequenceSnapRuntimeKey, snap: snapSequenceToCurrentTuning } }),
-    [chordDrift, sequenceSnapRuntimeKey, snapSequenceToCurrentTuning]);
+    [chordDrift, chordRadius, sequenceSnapRuntimeKey, snapSequenceToCurrentTuning]);
   const liveChordSnapOptionsRef = useRef(chordSnapOptions);
   liveChordSnapOptionsRef.current = chordSnapOptions;
   const chordPrefetchPosition = Number.isFinite(timedPlaybackUiRef.current.clockSeconds)
@@ -1938,11 +1942,11 @@ const App = () => {
     // not active retuning; a slider burst must not spawn many worker requests.
     const solver = chordSolverRef.current;
     solver.setContext(`${sequenceSnapRuntimeKey}|${sequenceLegato}`, snapshots);
-    if (!currentSequenceSnapRuntime || !chordSnapOptions.chordAware || currentSequenceSnapRuntime.scale.length > 512) return;
+    if (!currentSequenceSnapRuntime || !chordSnapOptions.chordAware || currentSequenceSnapRuntime.scale.length > CHORD_SEARCH_MAX_SCALE) return;
     const timer = window.setTimeout(() => {
       for (const index of chordPrefetchIndices(snapshots.length, chordPrefetchPosition)) {
         const snapshot = snapshots[index];
-        if (!snapshot.notes || snapshot.notes.length < 2 || snapshot.notes.length > 32) continue;
+        if (!snapshot.notes || snapshot.notes.length < 2 || snapshot.notes.length > CHORD_SEARCH_MAX_NOTES) continue;
         const notes = (snapshot.notes ?? []).map((note, noteIndex) => ({ ...note,
           held: deriveSequenceLegatoFlags({ note, noteIndex, previousSnapshot: snapshots[index - 1],
             attackTime: Number(note.start) || 0, mode: sequenceLegato }).legatoContinuation === true,
@@ -2582,10 +2586,12 @@ const App = () => {
     ],
   );
 
-  const previousLiveChordDriftRef = useRef(chordDrift);
+  // A drift or radius change re-solves the sounding chord at once.
+  const liveChordChoice = `${chordDrift}|${chordRadius}`;
+  const previousLiveChordDriftRef = useRef(liveChordChoice);
   useEffect(() => {
-    const driftChanged = previousLiveChordDriftRef.current !== chordDrift;
-    previousLiveChordDriftRef.current = chordDrift;
+    const driftChanged = previousLiveChordDriftRef.current !== liveChordChoice;
+    previousLiveChordDriftRef.current = liveChordChoice;
     const previousSnap = previousSnapSequenceToCurrentTuningRef.current;
     const previousRuntimeKey = previousSequenceSnapRuntimeKeyRef.current;
     previousSequenceSnapRuntimeKeyRef.current = sequenceSnapRuntimeKey;
@@ -2648,7 +2654,7 @@ const App = () => {
     }
     appliedSequencePlaybackPitchOffsetRef.current = sequencePlaybackPitchOffset;
   }, [
-    chordDrift,
+    liveChordChoice,
     currentSequenceSnapRuntime,
     sequenceSnapRuntimeKey,
     keysReadyRevision,
@@ -4952,6 +4958,10 @@ const App = () => {
       target: inputTarget,
       incomingTuning: incomingTuningInput && !incomingSnapInput,
       incomingSnap: incomingSnapInput,
+      incomingSnapDrift: settings.midiin_incoming_drift ?? INCOMING_DEFAULT_DRIFT,
+      incomingSnapAdapt: settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT,
+      incomingSnapRadius: settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS,
+      incomingSnapWindowMs: settings.midiin_incoming_window ?? INCOMING_DEFAULT_WINDOW_MS,
       layoutMode:
         inputController?.id === "hakenaudio"
           ? "controller_geometry"
@@ -5010,6 +5020,10 @@ const App = () => {
       inputTarget,
       incomingTuningInput,
       incomingSnapInput,
+      settings.midiin_incoming_drift,
+      settings.midiin_incoming_adapt,
+      settings.midiin_incoming_radius,
+      settings.midiin_incoming_window,
       lumatoneSequentialInput,
       normalizedSeqAnchor,
       settings.midi_passthrough,
@@ -6445,7 +6459,8 @@ const App = () => {
           {!snapshotPaletteCollapsed && (
             <>
             {snapSequenceToCurrentTuning && <ChordSnapControls palette
-              drift={chordDrift} onDriftChange={setChordDrift} />}
+              drift={chordDrift} onDriftChange={setChordDrift}
+              radius={chordRadius} onRadiusChange={setChordRadius} />}
             <div className="snapshot-palette-body" ref={snapshotPaletteBodyRef}>
               {snapshots.map((snap, index) => {
                 const isPlaying =
@@ -6774,7 +6789,7 @@ const App = () => {
             <em>
               {workspaceTab === "midi"
                 ? "Connect MIDI controllers, send controller colours, and route MTS and MPE output."
-                : "Choose built-in sounds, mix layers and save your own sound settings."}
+                : "Choose built-in sounds, mix layers, and save your own sound settings."}
               {" "}These controls remain available while live input or a sequence is sounding.{" "}
               <button
                 type="button"
@@ -6881,7 +6896,7 @@ const App = () => {
                       pitchFrame: captureSequencePitchFrame(keysRef.current),
                       snapshotLabelMode,
                       options: {
-                        chordAware: chordDrift > 0, chordDrift, chordLiveEdit: true,
+                        chordAware: chordDrift > 0, chordDrift, chordRadius, chordLiveEdit: true,
                         noteNames: keysRef.current?.settings?.note_names ?? [],
                         hejiNames: keysRef.current?.settings?.heji_names ?? [],
                       },
@@ -6908,6 +6923,8 @@ const App = () => {
                     snapSequenceToCurrentTuning={snapSequenceToCurrentTuning}
                     chordDrift={chordDrift}
                     onChordDriftChange={setChordDrift}
+                    chordRadius={chordRadius}
+                    onChordRadiusChange={setChordRadius}
                     sequenceAutoCreateBars={sequenceAutoCreateBars}
                     manualArpeggiation={manualArpeggiation}
                     selectedSnapshotId={selectedSnapshotId}

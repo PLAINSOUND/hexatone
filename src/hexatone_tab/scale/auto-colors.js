@@ -235,8 +235,8 @@ function isEqualDivisionScale(settings, workspace) {
 
   // `equivSteps` is also the ordinary scale-size field, so matching it to the
   // number of degrees does not prove that a tuning is an equal division.  In
-  // particular, rationalising an EDO preserves the scale size.  Validate the
-  // actual pitch positions before enabling EDO-specific label palettes.
+  // particular, rationalising an edo preserves the scale size.  Validate the
+  // actual pitch positions before enabling edo-specific label palettes.
   const centsTolerance = 0.11;
   return slots.every((slot, degree) => {
     const cents = slot?.cents;

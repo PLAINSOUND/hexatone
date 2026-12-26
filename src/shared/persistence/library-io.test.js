@@ -130,9 +130,9 @@ describe("uniqueLibraryName", () => {
     expect(uniqueLibraryName("Pelog", [])).toBe("Pelog");
     expect(uniqueLibraryName("Pelog", ["Pelog"])).toBe("Pelog 2");
     expect(uniqueLibraryName("Pelog", ["Pelog", "Pelog 2"])).toBe("Pelog 3");
-    expect(uniqueLibraryName("12-EDO", [], { reserved: ["12-EDO"] })).toBe("12-EDO 2");
-    expect(uniqueLibraryName("12-EDO", [], { reserved: (n) => n.startsWith("12-EDO") && n !== "12-EDO 3" }))
-      .toBe("12-EDO 3");
+    expect(uniqueLibraryName("12edo", [], { reserved: ["12edo"] })).toBe("12edo 2");
+    expect(uniqueLibraryName("12edo", [], { reserved: (n) => n.startsWith("12edo") && n !== "12edo 3" }))
+      .toBe("12edo 3");
   });
 
   it("continues a trailing number and uses the fallback for blank names", () => {
@@ -204,7 +204,7 @@ describe("importLibraryFiles", () => {
     const result = await importLibraryFiles(
       [file("A.json", { name: "A", scale: ["2/1"] }), file("bad.json", "{")],
       [{ name: "A", scale: ["3/1"] }],
-      { ...tuning, reserved: ["12-EDO"] },
+      { ...tuning, reserved: ["12edo"] },
     );
     expect(result.library.map((r) => r.name)).toEqual(["A", "A 2"]);
     expect(result.report.text).toBe("Imported 1 tuning. Renamed 1: A → A 2. Skipped 1: bad.json: not valid JSON.");

@@ -37,7 +37,7 @@ describe("tuning/workspace", () => {
     expect(slot.analysis.support).toBe("exact");
   });
 
-  it("marks EDO entries inexact", () => {
+  it("marks edo entries inexact", () => {
     const workspace = createScaleWorkspace(settings);
     const slot = getWorkspaceSlot(workspace, 3);
     expect(slot.analysis.support).toBe("edo");

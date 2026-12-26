@@ -1,6 +1,6 @@
 // Background preparation never changes a sounding formation. Playback reads
 // ready decisions only; runtime-pitch-map locks its fallback for that formation.
-import { chooseChordSteps, clampChordDrift, chordSearchWithinBudget } from "./chord-snap.js";
+import { chooseChordSteps, clampChordDrift, chordSearchRuntime, chordSearchWithinBudget } from "./chord-snap.js";
 
 export const CHORD_QUEUE_LIMIT = 32;
 export const CHORD_CACHE_LIMIT = 128;
@@ -28,7 +28,7 @@ export function createChordSnapScheduler({
   const queue = new Map();
   const cache = new Map();
   const keyFor = (pitches, runtime, drift, held) => JSON.stringify([
-    runtime.scale, runtime.equivInterval ?? 1200, pitches, drift, held,
+    runtime.scale, runtime.equivInterval ?? 1200, runtime.chordRadius ?? "harmonic", pitches, drift, held,
   ]);
   const stopWorker = () => {
     if (active) clearTimer(active.timer);
@@ -72,7 +72,7 @@ export function createChordSnapScheduler({
   };
   const prepare = (pitches, runtime, drift, held = [], urgent = false) => {
     drift = clampChordDrift(drift);
-    if (disposed || disabled || !chordSearchWithinBudget(pitches.length, runtime.scale.length, drift)) return null;
+    if (disposed || disabled || !chordSearchWithinBudget(pitches.length, runtime.scale.length, drift, runtime.equivInterval)) return null;
     const key = keyFor(pitches, runtime, drift, held);
     if (cache.has(key)) {
       const result = cache.get(key);
@@ -83,8 +83,8 @@ export function createChordSnapScheduler({
     if (active?.key === key) return null;
     if (urgent) queue.delete(key);
     if (!queue.has(key)) {
-      const job = { pitches: [...pitches], runtime: { scale: [...runtime.scale], equivInterval: runtime.equivInterval ?? 1200 },
-        drift, held: [...held] };
+      // Ratios travel with the scale so the worker ranks by harmonic radius too.
+      const job = { pitches: [...pitches], runtime: chordSearchRuntime(runtime), drift, held: [...held] };
       if (urgent) {
         const pending = [...queue.entries()];
         queue.clear();
@@ -101,7 +101,7 @@ export function createChordSnapScheduler({
   return {
     prepare,
     read(pitches, runtime, drift, held = []) {
-      if (!chordSearchWithinBudget(pitches.length, runtime.scale.length, drift)) return null;
+      if (!chordSearchWithinBudget(pitches.length, runtime.scale.length, drift, runtime.equivInterval)) return null;
       return cache.get(keyFor(pitches, runtime, clampChordDrift(drift), held)) ?? null;
     },
     choose(pitches, runtime, drift, held) {

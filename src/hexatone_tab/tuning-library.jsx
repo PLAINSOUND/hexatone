@@ -283,8 +283,8 @@ const TuningLibrary = ({
     if (!files.length) {
       setError(
         includeSubfolders
-          ? "No .scl, .ascl or .json files found in the chosen folder."
-          : "No .scl, .ascl or .json files found in the chosen folder root.",
+          ? "No .scl, .ascl, or .json files found in the chosen folder."
+          : "No .scl, .ascl, or .json files found in the chosen folder root.",
       );
       if (e.currentTarget) e.currentTarget.value = "";
       return;

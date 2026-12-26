@@ -8,6 +8,8 @@ export const midiSettingBindings = {
   pressure_fade_time: { label: "Pressure Fade", fallback: 100 },
   midiin_bend_bypass: { label: "Bypass Bend", fallback: false },
   midiin_incoming_snap: { label: "Snap Incoming MIDI to Current Hexatone Tuning", fallback: false },
+  midiin_incoming_drift: { label: "Incoming MIDI Chord Drift", fallback: 8 },
+  midiin_incoming_window: { label: "Incoming MIDI Chord Window", fallback: 8 },
   mono_portamento_time: { label: "Monophonic MIDI Portamento Time", fallback: 80 },
 };
 

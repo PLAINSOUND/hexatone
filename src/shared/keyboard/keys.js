@@ -1,3 +1,4 @@
+import { cancelChordWindow, followIncomingDriftChange } from "./incoming-snap-drift.js";
 import { followIncomingSnapChange } from "./incoming-tuning-runtime.js";
 import { PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { controllerDegreeFilter } from "../controllers/active-degree-filter.js";
@@ -2023,7 +2024,10 @@ class Keys {
       const previousRuntime = this.inputRuntime;
       this.inputRuntime = nextRuntime;
       if (this.coordResolver) this.coordResolver.inputRuntime = nextRuntime;
-      if (sameRoute) followIncomingSnapChange(this, previousRuntime, readPatchRearticulation());
+      if (sameRoute) {
+        followIncomingSnapChange(this, previousRuntime, readPatchRearticulation());
+        followIncomingDriftChange(this, previousRuntime);
+      } else cancelChordWindow(this);
     }
     if (wheelHeld !== 8192) {
       this._applyWheelInputNow(wheelHeld);
@@ -2048,6 +2052,8 @@ class Keys {
         }
       }
       if (previousMidiInputDevice !== this.settings.midiin_device) {
+        // MTS tuning belongs to the port that sent it.
+        this._mtsInputTable.clear();
         InputMidiListeners.rebindMidiInput.call(this);
         return;
       }
@@ -2299,6 +2305,7 @@ class Keys {
     this._staticGridValid = false;
     this._resetAudibleWheelState();
     cancelPressureHandoff(this);
+    cancelChordWindow(this);
     if (this._deferredBulkMapTimer != null) {
       clearTimeout(this._deferredBulkMapTimer);
       this._deferredBulkMapTimer = null;
@@ -2507,6 +2514,9 @@ class Keys {
   _resolveScaleInputPitchCents(channel, note, fallbackPitchHz) {
     return KeysMidiInput.resolveScaleInputPitchCents.call(this, channel, note, fallbackPitchHz);
   }
+
+  // Coords for a snapped incoming note on `steps` (raster filter, distinct hexes).
+  _placeScaleSteps = (steps, inputAddress) => KeysMidiInput.placeScaleSteps(this, steps, inputAddress);
 
   midinoteOn = (e) => {
     return KeysMidiInput.midinoteOn.call(this, e);

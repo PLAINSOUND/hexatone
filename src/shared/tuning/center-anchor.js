@@ -102,7 +102,7 @@ export function computeNaturalAnchor(
 
 /**
  * Choose a musically sensible central MIDI note for a static 128-note map.
- * Searches MIDI notes 57–72 (A3–C5) and picks the one whose 12-EDO pitch
+ * Searches MIDI notes 57–72 (A3–C5) and picks the one whose 12edo pitch
  * is closest in absolute cents to centerPitchHz.
  *
  * @param {number} centerPitchHz  Target pitch in Hz

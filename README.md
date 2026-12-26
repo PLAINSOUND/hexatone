@@ -38,8 +38,8 @@ Features include:
 - HEJI spelling controls with editable notation reference, ratio / cents offset, spelling frequency, and scale-degree-0 frequency
 - a HEJI entry palette for building and copying exact spellings up to 47-limit
 - built-in tunings, Scala import/export, and user presets
-- built-in and user sequence libraries with save, load, export and an optional default sound embedded in each sequence
-- user libraries of tunings, sequences, sounds and keybinding sets, with import, export and one-file workspace export and import
+- built-in and user sequence libraries with save, load, export, and an optional default sound embedded in each sequence
+- user libraries of tunings, sequences, sounds, and keybinding sets, with import, export, and one-file workspace export and import
 - scale degree filters saved with each tuning, shown as Lumatone key colours or used as a Continuum raster
 - scale editing, including note names and colours
 - live retuning of scale degrees and reference frequency
@@ -49,7 +49,7 @@ Features include:
 - snapshots for comparing chords and tunings
 - a Sequencer tab for editing snapshots into cue-based event sequences with bars, tempo markers, repeats, manual arpeggiation, and timed playback
 - editable HEJI and Scala note pitches in the sequencer, resolved through each snapshot's stored notation and reference frame
-- an independent HEJI Calculator with spelling, octave, ratio/cents input, frequency, nearest MIDI note and nearby rational pitches
+- an independent HEJI Calculator with spelling, octave, ratio/cents input, frequency, nearest MIDI note, and nearby rational pitches
 - sound and MIDI adjustments while playing from a controller or running a sequence
 - computer-keyboard playing and sustain retained while using non-typing SOUNDS, MIDI, and Scale Settings controls
 - Lumatone wheel/pedal timbre selection with soft pickup, sequencer timbre shaping, and optional Eagan Matrix Brightness / Tilt EQ control
@@ -103,27 +103,27 @@ For local setup and development commands, see [DEVELOPER_QUICKSTART.md](./DEVELO
 
 ### 3.4.0 _(25 December 2026)_
 
-Workspaces, sequence editing and live performance. The detailed development history since 3.3.4 is in the Git log.
+Workspaces, sequence editing, and live performance. The detailed development history since 3.3.4 is in the Git log.
 
 **Workspaces and libraries**
 
-- Export and import complete collections of user tunings, sequences, sounds and keybindings, including the open selections and library order.
-- Consistent opening, saving, exporting and ordering across the four user libraries.
+- Export and import complete collections of user tunings, sequences, sounds, and keybindings, including the open selections and library order.
+- Consistent opening, saving, exporting, and ordering across the four user libraries.
 - Better protection of unsaved work and handling of duplicate names.
 
 **HEXATONE**
 
-- More dependable live tuning, comparison and rationalisation in the Scale Table: unsaved changes stay in step between the table, the keyboard and the saved tuning, and rationalisation suggestions appear on a tap.
+- More dependable live tuning, comparison, and rationalisation in the Scale Table: unsaved changes stay in step between the table, the keyboard, and the saved tuning, and rationalisation suggestions appear on a tap.
 - More responsive canvas drawing and lighter feedback of sounding scale degrees, also with very large scales.
 - Shared Scale Degree Filters and improved Scala import.
 - More complete tuning files and shared tuning URLs.
 
 **SEQUENCER**
 
-- Redesigned range editing, copying, reversing, moving, transposing and inserting of snapshots.
-- Improved creation and editing of bars, repeats and tempo transitions.
+- Redesigned range editing, copying, reversing, moving, transposing, and inserting of snapshots.
+- Improved creation and editing of bars, repeats, and tempo transitions.
 - Editable sequence reference frames and HEJI spelling.
-- More consistent manual and timed playback, legato and transport behaviour.
+- More consistent manual and timed playback, legato, and transport behaviour.
 - Compact sequence files with optional embedded sounds.
 - Central canvas highlighting for Snap to Current Tuning.
 - New Harmonic Series example.
@@ -131,33 +131,33 @@ Workspaces, sequence editing and live performance. The detailed development hist
 **SOUNDS**
 
 - Updated FluidSynth and SuperSonic engines.
-- New Reed synthesis layer, additional SoundFonts and revised built-in sounds.
-- Improved SoundFont selection, loading, recall and memory management.
-- A loaded SoundFont now uses about half the memory, so PlainsoundOrgan16, PlainsoundHarpsichord and PlainsoundSrutibox stay loaded together on iPhone and iPad.
-- While a sequence plays, Load Now becomes Stop Playback & Load: one tap pauses playback where it is, releases the notes and loads the bank.
-- More reliable audio startup, recovery and rapid playback.
+- New Reed synthesis layer, additional SoundFonts, and revised built-in sounds.
+- Improved SoundFont selection, loading, recall, and memory management.
+- A loaded SoundFont now uses about half the memory, so PlainsoundOrgan16, PlainsoundHarpsichord, and PlainsoundSrutibox stay loaded together on iPhone and iPad.
+- While a sequence plays, Load Now becomes Stop Playback & Load: one tap pauses playback where it is, releases the notes, and loads the bank.
+- More reliable audio startup, recovery, and rapid playback.
 - New built-in sounds at the top of the menu: `Off` turns all four built-in engines off (they stay ready), for MIDI output only; `Built-in Samples` plays only the Built-in Samples engine with the Reed instrument.
-- The DSF, Built-in Samples and SuperCollider volume faders now follow the same response as the SoundFont Player's: halving a fader lowers the level by 12 dB, so the low end gives fine control. DSF and the Saw layer match at every fader position, and the DSF default is now 0.5.
+- The DSF, Built-in Samples, and SuperCollider volume faders now follow the same response as the SoundFont Player's: halving a fader lowers the level by 12 dB, so the low end gives fine control. DSF and the Saw layer match at every fader position, and the DSF default is now 0.5.
 
 **MIDI and BIND**
 
-- Improved MPE, pitch bend, channel pressure and sustain handling.
+- Improved MPE, pitch bend, channel pressure, and sustain handling.
 - More accurate scheduled MIDI output and channel allocation.
 - Improved LinnStrument support and revised Novation Launch Control XL3 mappings.
-- More dependable learning, assignment and recall of keyboard and MIDI bindings.
+- More dependable learning, assignment, and recall of keyboard and MIDI bindings.
 - A dedicated switch for playing the canvas from the computer keyboard.
-- New Input Mode `MIDI with Incoming Tuning` plays incoming notes at their own pitch, bypassing the scale and the layout: tuned by MTS (notes without MTS tuning play in 12-EDO) or, with MPE input, by each note's pitch bend. No key lights up and MOD stays with the canvas, computer keyboard and touch. MIDI Output stays available, for example to translate MTS to MPE. A bindable `Snap to Current Hexatone Tuning` switch plays the incoming notes on the nearest keys instead, and lights them.
+- New Input Mode `MIDI with Incoming Tuning` plays incoming notes at their own pitch, bypassing the scale and the layout: tuned by MTS (notes without MTS tuning play in 12edo) or, with MPE input, by each note's pitch bend. No key lights up and MOD stays with the canvas, computer keyboard, and touch. MIDI Output stays available, for example to translate MTS to MPE. A bindable `Snap to Current Hexatone Tuning` switch plays the incoming notes on the nearest keys instead, and lights them. With Snap on, `Chord Drift` places them as a chord, as in the Sequencer, ranked by `Harmonic Radius` or `Prime Radius`, with `New Notes Adapt` or `All Notes Adapt`, and an optional `Chord Window` gathers notes played together.
 - Binding labels name the engines `Built-in Samples` and `SuperCollider`; bindings saved earlier keep their labels.
 
 **CALC**
 
-- Improved HEJI spelling, interval entry and presentation of calculated values.
-- `Normalise into one octave above the HEJI Anchor` now places the pitch in the octave above the anchor; frequency, MIDI note, ratios and spelling all follow it. Earlier versions normalised the frequency above 1/1 instead.
+- Improved HEJI spelling, interval entry, and presentation of calculated values.
+- `Normalise into one octave above the HEJI Anchor` now places the pitch in the octave above the anchor; frequency, MIDI note, ratios, and spelling all follow it. Earlier versions normalised the frequency above 1/1 instead.
 
 **Interface and mobile use**
 
-- More consistent controls, keyboard navigation and editing behaviour, with confirmations shown in the page instead of browser dialogs.
-- Improved phone layouts, scrolling, touch adjustment and access to Save controls.
+- More consistent controls, keyboard navigation, and editing behaviour, with confirmations shown in the page instead of browser dialogs.
+- Improved phone layouts, scrolling, touch adjustment, and access to Save controls.
 - Extensive internal restructuring and expanded automated test coverage.
 
 **Compatibility**
@@ -169,10 +169,10 @@ Workspaces, sequence editing and live performance. The detailed development hist
 ### 3.3.4 _(11 December 2026)_
 
 - Timing faders for each built-in engine, below its switch, line up attacks when engines are layered (−50 to +50 ms in 0.1 ms steps). They are saved with User Sounds; external MIDI outputs have their own Timing fader in MIDI Output.
-- Faster start: built-in tunings, the MPE, MTS, OSC and monophonic outputs, and Web MIDI now load only when needed. The main download is about a fifth smaller.
+- Faster start: built-in tunings, the MPE, MTS, OSC, and monophonic outputs, and Web MIDI now load only when needed. The main download is about a fifth smaller.
 - Live MIDI input reads each port's messages directly, with less work per message. Audio Diagnostics (development builds) report MIDI input rates and handler times.
 - The audio banner asks you to tap anywhere when audio has not started or has stopped; if an engine fails to start, it offers Retry and Report.
-- On laptops, Default, Baroque Organ and Harpsichord prefer the full SoundFont, which has more presets; phones prefer the smaller banks. Each falls back to the other.
+- On laptops, Default, Baroque Organ, and Harpsichord prefer the full SoundFont, which has more presets; phones prefer the smaller banks. Each falls back to the other.
 - Load SoundFonts offers Download to Device for every hosted bank. The SoundFont memory budget is fixed per device, and Unload All and Remove All act on every bank.
 - If a sound needs a SoundFont this browser doesn’t have, a notice offers Load SoundFonts or Don’t use FluidSynth.
 - Fixed restored tunings showing as edited after a reload when a MIDI controller connected after the tuning was restored.
@@ -182,7 +182,7 @@ Workspaces, sequence editing and live performance. The detailed development hist
 - SuperSonic updated to 0.105 with DFM1. Buzz and Formant retrigger is now sequenced without SuperCollider local-bus feedback, so held notes keep repeating in SuperSonic 0.105 and in native SuperCollider.
 - Fixed growing audio delay in Safari on macOS and iOS after loading a SoundFont. Banks now load while audio is briefly paused, so no engine is left playing late.
 - SuperSonic is ready to play about half a second sooner after it starts. Other engines start on the audio system's own signals instead of fixed waits.
-- Lighter audio processing for DSF, FluidSynth and sampled instruments, and notes start before the pressed key is redrawn.
+- Lighter audio processing for DSF, FluidSynth, and sampled instruments, and notes start before the pressed key is redrawn.
 - Audio Diagnostics (development builds) add stall and microphone round-trip tests, SoundFont load timings, and per-note and engine start details in saved reports.
 
 ### 3.3.2 _(7 December 2026)_
@@ -241,11 +241,11 @@ Workspaces, sequence editing and live performance. The detailed development hist
 
 ### 3.3 RC2 _(30 August 2026)_
 
-Hexatone 3.3 RC2 expands the Sequencer, adds I/O and CALCULATOR workspaces, and refines notation, editing and live performance. September development focuses on reducing repeated computation and improving responsiveness on slower computers.
+Hexatone 3.3 RC2 expands the Sequencer, adds I/O and CALCULATOR workspaces, and refines notation, editing, and live performance. September development focuses on reducing repeated computation and improving responsiveness on slower computers.
 
 **IO and sound design**
 
-- sound selection, MIDI connections and output routing are available in a dedicated I/O tab
+- sound selection, MIDI connections, and output routing are available in a dedicated I/O tab
 - timed sequences continue playing while switching to IO to adjust sounds and routing
 - outputs can be enabled or disabled during playback; a newly selected sampled instrument takes over once loaded
 - Snapshots and Modulation History palettes remain accessible in the other applicable workspaces
@@ -265,12 +265,12 @@ Hexatone 3.3 RC2 expands the Sequencer, adds I/O and CALCULATOR workspaces, and 
 **HEJI Calculator**
 
 - a separate calculation workspace starts from the loaded tuning's reference information and can be edited independently
-- linked reference, 1/1 and spelling frequencies update together
+- linked reference, 1/1, and spelling frequencies update together
 - enter a HEJI spelling with octave or a Scala ratio/cents pitch relative to an offset from the notation anchor
-- calculated data includes ratios and cents relative to the offset, HEJI anchor, reference and 1/1, plus frequency and nearest MIDI note
+- calculated data includes ratios and cents relative to the offset, HEJI anchor, reference, and 1/1, plus frequency and nearest MIDI note
 - enharmonic MIDI spellings and tuning deviations are individually selectable for copying
 - optional octave normalisation and spelling/deviation display controls
-- nearby rational pitches relative to `Offset`, with configurable search limits and ordering by cents deviation, harmonic radius from Offset (including powers of 2) or odd radius from Offset (ignoring powers of 2)
+- nearby rational pitches relative to `Offset`, with configurable search limits and ordering by cents deviation, harmonic radius from Offset (including powers of 2), or odd radius from Offset (ignoring powers of 2)
 
 The Sequencer supports editable snapshots, cues, bars, tempo changes, and repeat markers in a unified event list. Captured snapshots can be expanded into individual note events whose snapshot membership, position offset, MIDI¢, Hz, displayed name, bar-relative position, and expression data can be edited directly. Bars and time signatures may be placed between snapshots,
 tempo markers support immediate and gradual changes, and repeat markers can loop between sequence positions.
@@ -332,7 +332,7 @@ The HEJI workspace has also been expanded significantly. Spelling is now tied to
 - option-drag snapshot duplication and expanded drag / reorder support
 - improved rendering and scrolling performance for long event lists
 - snapshots retain their own pitch reference frames, allowing sequences to combine material from different tunings
-- HEJI and Scala pitch edits update note spelling, MIDI¢ and Hz together, with preview, commit and revert controls
+- HEJI and Scala pitch edits update note spelling, MIDI¢, and Hz together, with preview, commit, and revert controls
 - typed HEJI names support octave numbers, OpenType accidental ligatures, and tempered spellings with cents deviations
 
 **HEJI notation and pitch model**
@@ -361,14 +361,14 @@ The HEJI workspace has also been expanded significantly. Spelling is now tied to
 - indexed HEJI spelling candidates and reused notation-frame data reduce repeated pitch-resolution work
 - settings restore once on mount, and unchanged settings and sequence revisions avoid redundant storage writes
 - offscreen keyboard painting is culled and label measurements are cached with font-load invalidation
-- scale editors avoid unrelated rerenders; whole-scale rationalisation runs in a worker with progress, cancellation and stale-result protection
+- scale editors avoid unrelated rerenders; whole-scale rationalisation runs in a worker with progress, cancellation, and stale-result protection
 - sequence scrolling uses cached row sizes and indexed viewport lookup; display-only changes reuse compiled playback data
 - live SPEED changes preserve musical position and correctly adjust the next playback deadline
 - slider previews are coalesced to visual frames while final pitch edits always commit
 - synchronous chord operations share sample/OSC timestamps and batch MPE recovery-state storage while retaining immediate note-off dispatch
 - improved touch handling and keyboard redraw behaviour
 
-These changes have regression coverage for timing, cache invalidation, persistence, worker lifecycle and output transactions. JavaScript lint, CSS lint, the full test suite and the production build passed under Node 24.19.0 on macOS on 7 September 2026. Browser and hardware latency on slower Windows machines remains a separate playback-testing task.
+These changes have regression coverage for timing, cache invalidation, persistence, worker lifecycle, and output transactions. JavaScript lint, CSS lint, the full test suite, and the production build passed under Node 24.19.0 on macOS on 7 September 2026. Browser and hardware latency on slower Windows machines remains a separate playback-testing task.
 
 ### 3.3 RC1 _(4 August 2026)_
 
@@ -403,7 +403,7 @@ First release candidate for 3.3. [Release commit](https://github.com/PLAINSOUND/
 
 - exact interval parsing and workspace groundwork
 - rationalisation integrated into the scale-table workflow
-- support for exact ratios, cents, and EDO steps in the scale table
+- support for exact ratios, cents, and edo steps in the scale table
 - clearer distinction between preserving existing ratios and re-searching a scale from pitch targets
 - scale-size growth pads new degrees by repeating the equave, inheriting degree-0 names and colours
 - `Sort Degrees Ascending` reorders interior scale degrees
@@ -488,7 +488,7 @@ yarn osc-bridge
 
 **MTS output — Dynamic Bulk Dump:** new transport mode for synths that accept MTS bulk dumps but not single-note real-time SysEx. On each note-on, the carrier slot is patched in a maintained 128-note map and the full dump is sent before triggering the note. Shares carrier selection and MTS encoding with the existing real-time mode.
 
-**MTS output — Centred Static Bulk Dump:** the static 128-note map is now automatically centred around the screen's central degree (`center_degree`). The centring algorithm searches MIDI notes 57–72 (A3–C5) for the note whose 12-EDO pitch class best matches the central pitch, maximising usable keyboard coverage. Sustained notes are protected from mid-phrase map updates; Auto-Send option resends the map whenever relevant settings change.
+**MTS output — Centred Static Bulk Dump:** the static 128-note map is now automatically centred around the screen's central degree (`center_degree`). The centring algorithm searches MIDI notes 57–72 (A3–C5) for the note whose 12edo pitch class best matches the central pitch, maximising usable keyboard coverage. Sustained notes are protected from mid-phrase map updates; Auto-Send option resends the map whenever relevant settings change.
 
 **Expression:** mod wheel (CC1) is now routed to the sample synth's lowpass filter, matching the MPE slide (CC74) path. Channel pressure (aftertouch) now broadcasts to all sounding voices simultaneously by default (was recency-stack only). Both are also forwarded to MIDI and MPE outputs.
 
@@ -508,7 +508,7 @@ yarn osc-bridge
 
 - **Lumatone** https://www.lumatone.io/ — 280-key isomorphic surface, 5 blocks × 56 keys, channels 1–5 encode block position (0-55)
 - **C-Thru AXIS-49** https://www.c-thru-music.com/cgi/?page=prod_axis-49 — 14×7 isomorphic hexes, selfless mode (ch 1, notes 1–98)
-- **TS41 MIDI Keyboard** https://tristanbay.com/gear/ts41-midi-keyboard/ — 41-EDO Bosanquet layout, single channel (ch 1, notes 1–126)
+- **TS41 MIDI Keyboard** https://tristanbay.com/gear/ts41-midi-keyboard/ — 41edo Bosanquet layout, single channel (ch 1, notes 1–126)
 - **Exquis (Intuitive Instruments)** https://dualo.com/en/welcome/ — 61-note isomorphic hex grid, Rainbow Layout (Preset 6), MPE output on ch 2–15
 - **Tonal Plexus** https://hpi.zentral.zone/tonalplexus - (ch 3-14, layout for 205edo)
 

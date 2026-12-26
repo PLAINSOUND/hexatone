@@ -296,7 +296,7 @@ input.equiv-cell:disabled,
   flex-shrink: 0;
 }
 
-/* Fixed-width cents badge beside ratio/EDO entries — 4 digits + ¢ fits 1200¢ */
+/* Fixed-width cents badge beside ratio/edo entries — 4 digits + ¢ fits 1200¢ */
 .scala-input__wrapper {
   display: inline-flex;
   align-items: center;

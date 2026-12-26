@@ -95,7 +95,7 @@ export function sequencePitchFrameKey(frame) {
 }
 
 // A HEJI name with the cents suffix the Key Labels show for it (same code):
-// whole cents from the HEJI anchor's 12-EDO grid, nothing at 0. The pitch is
+// whole cents from the HEJI anchor's 12edo grid, nothing at 0. The pitch is
 // given as its interval from 1/1 in cents. Display only.
 function sequenceHejiLabelWithCents(name, intervalCents, normalized) {
   const parsed = splitOctaveHejiName(name);
@@ -137,7 +137,7 @@ function formatSequenceFramePitch(pitch, { withFrequency = true } = {}) {
 }
 
 // The reference pitch spelled in the frame's own HEJI notation, with cents.
-// Falls back to the stored 12-EDO label only if the frame cannot be spelled.
+// Falls back to the stored 12edo label only if the frame cannot be spelled.
 export function sequencePitchFrameReferenceName(frame) {
   const normalized = normalizeSequencePitchFrame(frame);
   if (!normalized) return "";

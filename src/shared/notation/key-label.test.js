@@ -15,7 +15,7 @@ const xn = BASE_BY_ID["natural:0"].glyph;
 
 // ── temperedLabel ─────────────────────────────────────────────────────────────
 //
-// The anchor letter defines which 12-EDO note is at 0 cents.  The chromatic
+// The anchor letter defines which 12edo note is at 0 cents.  The chromatic
 // table is rotated so that letter aligns with semitone 0.
 //
 // With anchor A (semitone 9 from C):
@@ -122,8 +122,8 @@ describe("spelledHejiLabel — rational HEJI path", () => {
   // Anchor: nA = 1/1
   const frame = createReferenceFrame({ anchorLabel: "nA", anchorRatio: "1/1" });
 
-  it("spells 3/2 as exact natural E (pure fifth above A, +2¢ from 12-EDO)", () => {
-    // 701.955¢ − 700¢ (12-EDO E) = +2¢ rounded deviation
+  it("spells 3/2 as exact natural E (pure fifth above A, +2¢ from 12edo)", () => {
+    // 701.955¢ − 700¢ (12edo E) = +2¢ rounded deviation
     const label = spelledHejiLabel(frame, "3/2", 701.955);
     expect(label).toBe(`${xn}E+2`);
   });
@@ -138,8 +138,8 @@ describe("spelledHejiLabel — rational HEJI path", () => {
     expect(label).toBe(`${xn}A`);
   });
 
-  it("spells 4/3 as exact natural D (pure fourth above A, −2¢ from 12-EDO)", () => {
-    // 498.045¢ − 500¢ (12-EDO D) = −2¢ rounded deviation
+  it("spells 4/3 as exact natural D (pure fourth above A, −2¢ from 12edo)", () => {
+    // 498.045¢ − 500¢ (12edo D) = −2¢ rounded deviation
     const label = spelledHejiLabel(frame, "4/3", 498.045);
     expect(label).toBe(`${xn}D\u22122`);
   });
@@ -173,7 +173,7 @@ describe("spelledHejiLabel — tempered fallback", () => {
     expect(label).toBe(`${ts}C\u221214`);
   });
 
-  it("falls back for EDO steps expressed as cents (12-EDO minor third = 300¢)", () => {
+  it("falls back for edo steps expressed as cents (12edo minor third = 300¢)", () => {
     const label = spelledHejiLabel(frame, null, 300);
     expect(label).toBe(`${tn}C`);
   });
@@ -203,7 +203,7 @@ describe("spelledHejiLabel — tempered fallback", () => {
 describe("spellScaleAsHejiLabels", () => {
   const frame = createReferenceFrame({ anchorLabel: "nA", anchorRatio: "1/1" });
 
-  it("spells a purely tempered 12-EDO chromatic scale (all null ratioText)", () => {
+  it("spells a purely tempered 12edo chromatic scale (all null ratioText)", () => {
     // Degree 0 has ratioText "1/1" so it gets the exact HEJI path; the rest are
     // tempered (null ratioText) and get tempered glyphs.
     const degrees = [
@@ -245,6 +245,6 @@ describe("spellScaleAsHejiLabels", () => {
     const labels = spellScaleAsHejiLabels(degrees, frame);
     expect(labels[0]).toBe(`${xn}A`); // exact HEJI 1/1 = A natural, 0¢ deviation
     expect(labels[1]).toBe(`${tn}B+4`); // 204¢ tempered → nearest 200¢ (tnB), +4¢
-    expect(labels[2]).toBe(`${xn}E+2`); // exact HEJI 3/2 = E natural, +2¢ from 12-EDO
+    expect(labels[2]).toBe(`${xn}E+2`); // exact HEJI 3/2 = E natural, +2¢ from 12edo
   });
 });

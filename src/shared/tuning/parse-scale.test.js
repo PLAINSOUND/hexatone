@@ -52,15 +52,15 @@ describe("scalaToCents", () => {
     expect(scalaToCents("0")).toBe(0);
   });
 
-  it("converts 7\\12 EDO step to ~700 cents", () => {
+  it("converts 7\\12 edo step to ~700 cents", () => {
     expect(scalaToCents("7\\12")).toBeCloseTo(700, 5);
   });
 
-  it("converts 1\\12 EDO step to 100 cents", () => {
+  it("converts 1\\12 edo step to 100 cents", () => {
     expect(scalaToCents("1\\12")).toBeCloseTo(100, 5);
   });
 
-  it("converts 31 EDO step 18\\31 to ~696.77 cents", () => {
+  it("converts 31edo step 18\\31 to ~696.77 cents", () => {
     expect(scalaToCents("18\\31")).toBeCloseTo(696.774, 2);
   });
 
@@ -93,7 +93,7 @@ describe("scalaToLabels", () => {
     expect(scalaToLabels("1024/729")).toMatch(/^\s*\d+\.$/);
   });
 
-  it("converts EDO steps to rounded cents string", () => {
+  it("converts edo steps to rounded cents string", () => {
     expect(scalaToLabels("7\\12")).toBe(" 700.");
     expect(scalaToLabels("1\\12")).toBe(" 100.");
   });
@@ -145,7 +145,7 @@ describe("normaliseDegree", () => {
     expect(normaliseDegree("0.")).toBe("0.0");
   });
 
-  it("converts EDO step to cents string", () => {
+  it("converts edo step to cents string", () => {
     expect(normaliseDegree("7\\12")).toMatch(/^700\.0*/);
   });
 

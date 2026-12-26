@@ -105,12 +105,12 @@ describe("computeCenterPitchHz", () => {
 // ── computeNaturalAnchor ──────────────────────────────────────────────────────
 
 describe("computeNaturalAnchor", () => {
-  it("returns MIDI 69 for A4 = 440 Hz with 12-EDO and center degree 0", () => {
+  it("returns MIDI 69 for A4 = 440 Hz with 12edo and center degree 0", () => {
     const scale = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100];
     expect(computeNaturalAnchor(440, 0, scale, 1200, 0)).toBe(69);
   });
 
-  it("shifts up by one semitone when center degree is 1 in 12-EDO", () => {
+  it("shifts up by one semitone when center degree is 1 in 12edo", () => {
     const scale = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100];
     expect(computeNaturalAnchor(440, 0, scale, 1200, 1)).toBe(70);
   });

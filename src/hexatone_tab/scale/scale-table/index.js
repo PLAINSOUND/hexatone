@@ -1107,7 +1107,7 @@ const ScaleTable = (props) => {
           <thead>
             <tr>
               <th class="scale-data-col" id="leftaligned">
-                Degree&nbsp;:&nbsp;Ratio&nbsp;|&nbsp;Cents&nbsp;|&nbsp;EDO
+                Degree&nbsp;:&nbsp;Ratio&nbsp;|&nbsp;Cents&nbsp;|&nbsp;edo
               </th>
               <th class="scale-frequency-col">Freq&nbsp;&nbsp;</th>
               <th class="scale-name-col">{isHeji ? "HEJI" : "Name"}</th>

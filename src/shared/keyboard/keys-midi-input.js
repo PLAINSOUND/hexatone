@@ -3,6 +3,13 @@
 // current controller/sequential mapping rules, and drives note-on/note-off
 // lifecycle updates. It does not derive tuning or modulation history state.
 
+import {
+  applyIncomingSnapMoves,
+  cancelChordWindow,
+  holdForChordWindow,
+  releaseFromChordWindow,
+  snapIncomingNote,
+} from "./incoming-snap-drift.js";
 import { usesRecentPressure } from "../input/pressure-handoff.js";
 import { releaseMidiPedals } from "./sustain-runtime.js";
 import { notes } from "../input/played-notes.js";
@@ -419,6 +426,26 @@ function maybeResolveDistinctScaleInputCoords(keys, coords, steps, inputAddress)
   return chooseAlternateCoordsForStep(keys, steps, inputAddress, coords);
 }
 
+/**
+ * Onset steps and coords for a scale-mapped note. Rastered Notes always
+ * filters its onset; Rastered Attack + Pitch Bend only with its attack-filter
+ * preference. Only Rastered Notes consults the filter for later retriggers.
+ */
+export function placeScaleSteps(keys, steps, inputAddress) {
+  if (!keys.coordResolver.stepsTable) keys.coordResolver.buildStepsTable();
+  const rasterFilter = continuumAttackRasterFilter(keys);
+  const equivSteps = Math.max(
+    1,
+    Number(keys.tuning.equivSteps ?? keys.settings.equivSteps ?? 1) || 1,
+  );
+  const onsetSteps = nearestContinuumFilteredScaleStep(keys, steps, rasterFilter, equivSteps);
+  const coords = keys.coordResolver.coordForSteps(onsetSteps, inputAddress);
+  return {
+    steps: onsetSteps,
+    coords: maybeResolveDistinctScaleInputCoords(keys, coords, onsetSteps, inputAddress),
+  };
+}
+
 function findLatestActiveHexForChannel(channel) {
   const activeHexes = new Set(this.state.activeMidi.values());
   for (const hex of this.recencyStack.all) {
@@ -503,6 +530,12 @@ export function midinoteOn(event) {
   const notePlayed = event.note.number + 128 * (event.message.channel - 1);
   const velocityPlayed = event.note.rawAttack;
   this._suppressedMidiNotes?.delete(notePlayed);
+  if (this.inputRuntime.incomingSnap && holdForChordWindow(this, event, notePlayed, (held) =>
+    this._resolveScaleInputPitchCents(
+      held.message.channel,
+      held.note.number,
+      pitchHzForScaleInput.call(this, held),
+    ))) return;
 
   const existingHex = this.state.activeMidi.get(notePlayed);
   if (existingHex && this.state.latch && this._midiLatchToggle(existingHex.coords, velocityPlayed)) {
@@ -530,6 +563,8 @@ export function midinoteOn(event) {
   let rasterOnsetStepsOverride = null;
   let incomingCents = null;
   let incomingHz = null;
+  let incomingSnapCents = null;
+  let incomingSnapMoves = null;
 
   if (this.inputRuntime.incomingTuning) {
     // MIDI with Incoming Tuning: like a Sequencer voice, the note sounds at
@@ -548,34 +583,28 @@ export function midinoteOn(event) {
       event.note.number,
       pitchHzForScaleInput.call(this, event),
     );
-    const result = findNearestDegree(
+    // Snapped incoming notes may drift as a chord (Chord Drift).
+    const snap = this.inputRuntime.incomingSnap
+      ? snapIncomingNote(this, notePlayed, pitchCents)
+      : null;
+    const result = snap ?? findNearestDegree(
       pitchCents,
       this.tuning.scale,
       this.tuning.equivInterval,
     );
     if (result === null) return;
-    if (!this.coordResolver.stepsTable) this.coordResolver.buildStepsTable();
+    if (snap) {
+      incomingSnapCents = pitchCents;
+      // Held notes move only once the new note is sure to sound (below).
+      incomingSnapMoves = snap.moves;
+    }
     const inputAddress = {
       channel: event.message.channel,
       note: event.note.number,
     };
-    // Rastered Notes always filters its onset. Rastered Attack + Pitch Bend
-    // does so only when its optional attack-filter preference is enabled.
-    // Only Rastered Notes continues consulting the filter for later retriggers.
-    const rasterFilter = continuumAttackRasterFilter(this);
-    const equivSteps = Math.max(
-      1,
-      Number(this.tuning.equivSteps ?? this.settings.equivSteps ?? 1) || 1,
-    );
-    const onsetSteps = nearestContinuumFilteredScaleStep(
-      this,
-      result.steps,
-      rasterFilter,
-      equivSteps,
-    );
-    rasterOnsetStepsOverride = onsetSteps;
-    coords = this.coordResolver.coordForSteps(onsetSteps, inputAddress);
-    coords = maybeResolveDistinctScaleInputCoords(this, coords, onsetSteps, inputAddress);
+    const placed = placeScaleSteps(this, result.steps, inputAddress);
+    rasterOnsetStepsOverride = placed.steps;
+    coords = placed.coords;
     if (usesPerChannelExpression(this.inputRuntime)) {
       liveInputAddress = inputAddress;
     }
@@ -644,6 +673,10 @@ export function midinoteOn(event) {
   if (usesPerChannelExpression(this.inputRuntime)) hex._inputChannel = event.message.channel;
   hex._notePlayed = notePlayed;
   if (Number.isFinite(incomingCents)) hex._incomingNoteHz = incomingHz;
+  if (Number.isFinite(incomingSnapCents)) {
+    hex._incomingSnapCents = incomingSnapCents;
+    hex._incomingSnapSteps = rasterOnsetStepsOverride;
+  }
   // Store the original attack velocity so raster retriggers can scale by Z pressure.
   hex._velocityPlayed = velocityPlayed;
   // Real note-ons always start from their raw attack. Raster-generated
@@ -733,6 +766,7 @@ export function midinoteOn(event) {
       }
     }
   }
+  if (incomingSnapMoves?.length) applyIncomingSnapMoves(this, incomingSnapMoves);
   if (Number.isFinite(incomingCents)) return;
   this.coordResolver.lastMidiCoords = this.hexCoordsToScreen(coords);
   if (liveInputAddress) this.coordResolver.rememberCoordsForInputAddress(liveInputAddress, coords);
@@ -740,6 +774,8 @@ export function midinoteOn(event) {
 
 export function midinoteOff(event) {
   const notePlayed = event.note.number + 128 * (event.message.channel - 1);
+  // A note released inside the Chord Window never sounded.
+  if (releaseFromChordWindow(this, notePlayed)) return;
   // A release ends a note that was accepted, even after its channel left the
   // MPE zone (Lowest/Highest Member Channel changed while it was held).
   const started = this.state.activeMidi.has(notePlayed) || this._suppressedMidiNotes?.has(notePlayed) ||
@@ -850,6 +886,7 @@ function centerMidiInputBends(keys) {
 }
 
 export function allnotesOff({ disconnect = false } = {}) {
+  cancelChordWindow(this);
   // Permission/input-route loss cannot rely on receiving the pedal/key release.
   // Do not turn this into a global panic: mouse, keyboard and snapshot voices
   // retain their own lifetime, including their explicitly latched notes.

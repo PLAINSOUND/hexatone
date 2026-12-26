@@ -458,7 +458,7 @@ const HejiPalette = ({
                   key={name}
                   type="button"
                   class="preset-action-btn heji-palette-builder__symbol-btn"
-                  title={`12-EDO ${name}`}
+                  title={`12edo ${name}`}
                   onClick={() => {
                     setDeviation("+0");
                     update((current) => toTempered(current, count));

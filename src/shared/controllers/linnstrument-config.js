@@ -152,7 +152,7 @@ export const LINNS_COLOR_PAIRS = [
   ["cfcfcf", 7], // neutral grey → Off
   ["adadad", 7], // mid grey → Off
 
-  // ── 12-edo ────────────────────────────────────────────────────────────────
+  // ── 12edo ────────────────────────────────────────────────────────────────
   ["ededf7", 8], // white keys (blue-tinted white)
   ["c3c3d5", 7], // black keys (blue-tinted grey)
   ["ffdfdb", 11], // C accent (warm pink) → Pink

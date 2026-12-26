@@ -27,7 +27,7 @@ export default function AudioDiagnostics({ keysRef, onSaveReport }) {
     const controller = new AbortController();
     listenRef.current = controller;
     setListening(true);
-    setProbeStatus("Listening: play single notes about a second apart by touch, mouse, keys or MIDI, then press Stop.");
+    setProbeStatus("Listening: play single notes about a second apart by touch, mouse, keys, or MIDI, then press Stop.");
     try {
       const result = await measureEventToSound({ signal: controller.signal,
         onProgress: count => setProbeStatus(`Listening: ${count} ${count === 1 ? "note" : "notes"} heard. Press Stop when done.`) });

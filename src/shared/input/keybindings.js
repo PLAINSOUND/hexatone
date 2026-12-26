@@ -123,7 +123,7 @@ export const builtinKeybindings = [
     "Note keys play the canvas (H is the centre). Shift+note latches a note. Shift+Space toggles sustain. Hold Space to sustain and release to unlatch. ←/→ step through cues, ↑/↓ through snapshots. Esc stops and rewinds. Enter takes a snapshot, Backspace is PANIC, Backquote is MOD.",
     "MIDI follows the selected input’s settings.",
   ].join("\n"), bindings: [] },
-  { name: "Engine Switches", description: "Built-in Commands, plus F1–F4 to switch the DSF Oscillator, Built-in Samples, FluidSynth and SuperCollider on and off.",
+  { name: "Engine Switches", description: "Built-in Commands, plus F1–F4 to switch the DSF Oscillator, Built-in Samples, FluidSynth, and SuperCollider on and off.",
     bindings: engineSwitches },
   { name: "Exquis", description: [
     "In App Mode, Exquis follows Hexatone Layout. Single dot: Pitch Bend Bypass (green on, red bypassed). Round arrows: momentary sustain. Four circles: the last played key becomes the anchor; held notes keep sounding. Play: pause or resume timed playback. Back/Forward: previous or next cue.",

@@ -23,7 +23,7 @@ const gcd = (a, b) => {
 
 // True when no degree below the equave is a ratio: an equal division or a
 // cents-only scale. Scala ratios are "n/d" or a bare integer; cents have a
-// decimal point and EDO steps a backslash.
+// decimal point and edo steps a backslash.
 export const isTemperedOnlyScale = (scale = []) =>
   scale.slice(0, -1).every((degree) => !/^\d+(\/\d+)?$/.test(String(degree ?? "").trim()));
 
@@ -193,7 +193,7 @@ const applyAblDirectives = (out) => {
 };
 
 // Convert a scale degree string to cents.
-// Handles: ratio (3/2), decimal cents (701.955), EDO step (7\12), plain integer (3 → 3/1).
+// Handles: ratio (3/2), decimal cents (701.955), edo step (7\12), plain integer (3 → 3/1).
 // Bend ranges are converted on every pitch-bend message but change only with
 // settings; remember the few distinct strings instead of re-parsing them.
 const cachedScalaCents = new Map();
@@ -232,7 +232,7 @@ export function parseScalaInterval(str, context = "degree") {
 }
 
 // Normalise a scale degree to either ratio or cents string.
-// EDO steps become cents and plain integers become explicit ratios.
+// edo steps become cents and plain integers become explicit ratios.
 // Ratios and cents strings are returned unchanged.
 export const normaliseDegree = (line) => {
   if (!line) return "0.";
@@ -286,7 +286,7 @@ export const parsedScaleToLabels = (scale) => {
 // ─── Serialisers ──────────────────────────────────────────────────────────────
 
 // Build a plain standard Scala file string from current settings.
-// EDO steps are converted to cents; integers become ratios.
+// edo steps are converted to cents; integers become ratios.
 // No extended metadata — maximum compatibility.
 export const settingsToPlainScala = (settings) => {
   const name = settings.name || "custom";

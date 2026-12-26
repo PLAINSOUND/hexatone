@@ -54,7 +54,7 @@ export function retuneIncomingNotes(keys, updates) {
   if (!keys.inputRuntime?.incomingTuning || keys.inputRuntime.mpeInput || !updates?.size) return;
   const hexes = new Set([
     ...(keys.state?.activeMidi?.values?.() ?? []),
-    ...(keys.state?.sustainedNotes?.keys?.() ?? []),
+    ...(keys.state?.sustainedNotes ?? []).map(([hex]) => hex),
   ]);
   for (const hex of hexes) {
     if (!hex || hex.release || !Number.isFinite(hex._incomingNoteHz)) continue;

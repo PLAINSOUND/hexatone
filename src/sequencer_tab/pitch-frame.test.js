@@ -93,7 +93,7 @@ describe("sequence pitch frames", () => {
       hejiAnchorLabel: "*nA",
       hejiAnchorInterval: "11/6",
     };
-    // 1/1 = A4 · 6/11: B3 with the 11-limit lowering arrow, not the 12-EDO "B3".
+    // 1/1 = A4 · 6/11: B3 with the 11-limit lowering arrow, not the 12edo "B3".
     expect(sequencePitchFrameReferenceName(harmonicFrame)).toBe("\uE2E2B3−49");
     expect(formatSequencePitchFrameCompact(harmonicFrame)).toBe(
       "Reference \uE2E2B3−49 = 240 Hz = 1/1 | 1/1 \uE2E2B3−49 = 240 Hz | HEJI Anchor \uE261A (0¢)",

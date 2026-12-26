@@ -6,7 +6,7 @@ import { scalaToCents } from "./parse-scale.js";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-// 12-EDO scale (scale[0] = 0, no equave at end)
+// 12edo scale (scale[0] = 0, no equave at end)
 const edo12Scale = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100];
 const edo12Equave = 1200;
 
@@ -30,27 +30,27 @@ describe("buildTuningMapEntries", () => {
     }
   });
 
-  it("maps the anchor note (degree0) to its own MIDI float (identity tuning for 12-EDO)", () => {
-    // For 12-EDO at A4 = 440 Hz with anchor = 69, degree 0 at MIDI 69:
+  it("maps the anchor note (degree0) to its own MIDI float (identity tuning for 12edo)", () => {
+    // For 12edo at A4 = 440 Hz with anchor = 69, degree 0 at MIDI 69:
     // the MTS encoding of MIDI 69 should decode back to ~69.0
     const entries = buildTuningMapEntries(69, edo12Scale, edo12Equave, 440, [0, 1]);
     const decoded = mtsToMidiFloat(entries[69]);
     expect(decoded).toBeCloseTo(69.0, 2);
   });
 
-  it("maps MIDI 70 to one semitone above anchor in 12-EDO", () => {
+  it("maps MIDI 70 to one semitone above anchor in 12edo", () => {
     const entries = buildTuningMapEntries(69, edo12Scale, edo12Equave, 440, [0, 1]);
     const decoded = mtsToMidiFloat(entries[70]);
     expect(decoded).toBeCloseTo(70.0, 2);
   });
 
-  it("maps MIDI 57 to one octave below anchor in 12-EDO", () => {
+  it("maps MIDI 57 to one octave below anchor in 12edo", () => {
     const entries = buildTuningMapEntries(69, edo12Scale, edo12Equave, 440, [0, 1]);
     const decoded = mtsToMidiFloat(entries[57]);
     expect(decoded).toBeCloseTo(57.0, 2);
   });
 
-  it("maps MIDI 81 to one octave above anchor in 12-EDO", () => {
+  it("maps MIDI 81 to one octave above anchor in 12edo", () => {
     const entries = buildTuningMapEntries(69, edo12Scale, edo12Equave, 440, [0, 1]);
     const decoded = mtsToMidiFloat(entries[81]);
     expect(decoded).toBeCloseTo(81.0, 2);
@@ -148,7 +148,7 @@ describe("mtsTuningMap — real-time mode (sysexType 127)", () => {
     }
   });
 
-  it("decodes the anchor note to approximately its own MIDI float in 12-EDO", () => {
+  it("decodes the anchor note to approximately its own MIDI float in 12edo", () => {
     const result = mtsTuningMap(127, 127, 0, 69, edo12Scale, "test", edo12Equave, 440, [0, 1]);
     // Message for MIDI 69: bytes 7,8,9 are the triplet
     const triplet = [result[69][7], result[69][8], result[69][9]];

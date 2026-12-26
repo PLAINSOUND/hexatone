@@ -143,7 +143,7 @@ describe("calculator runtime", () => {
     expect(parseCalculatorInterval("590.224").exact).toBe(false);
   });
 
-  it("normalises Calculator Scala input while retaining EDO notation", () => {
+  it("normalises Calculator Scala input while retaining edo notation", () => {
     expect(parseCalculatorInterval("3").normalized).toBe("3/1");
     expect(parseCalculatorInterval("400.").normalized).toBe("400.0");
     expect(parseCalculatorInterval("7\\12").normalized).toBe("7\\12");

@@ -157,7 +157,7 @@ function resolveReferenceOffsetCents(settings, pitchFrame, anchorRatio) {
   if (Number.isFinite(exactOffset)) return exactOffset;
 
   // A pitch frame deliberately has no exact combined interval when either the
-  // spelling anchor or reference degree is expressed in cents/EDO steps. The
+  // spelling anchor or reference degree is expressed in cents/edo steps. The
   // frequency relationship is still fully defined in the cents domain.
   const normalizedAnchorRatio = normaliseHejiAnchorRatio(anchorRatio || "") || "1/1";
   const anchorCents = scalaToCents(normalizedAnchorRatio);
@@ -894,7 +894,7 @@ const KeyLabels = (props) => {
                       role="group"
                       aria-label="12edo accidentals"
                     >
-                      <button title="12-EDO flat"
+                      <button title="12edo flat"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -907,7 +907,7 @@ const KeyLabels = (props) => {
                       >
                         {TEMPERED_12EDO_GLYPHS.flat}
                       </button>
-                      <button title="12-EDO natural"
+                      <button title="12edo natural"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {
@@ -920,7 +920,7 @@ const KeyLabels = (props) => {
                       >
                         {TEMPERED_12EDO_GLYPHS.natural}
                       </button>
-                      <button title="12-EDO sharp"
+                      <button title="12edo sharp"
                         type="button"
                         class="preset-action-btn heji-palette-builder__symbol-btn"
                         onClick={() => {

@@ -141,6 +141,8 @@ const Sequencer = ({
   snapSequenceToCurrentTuning,
   chordDrift = 33,
   onChordDriftChange,
+  chordRadius = "harmonic",
+  onChordRadiusChange,
   sequenceAutoCreateBars,
   manualArpeggiation,
   selectedSnapshotId,
@@ -3698,6 +3700,8 @@ const Sequencer = ({
           snapSequenceToCurrentTuning={snapSequenceToCurrentTuning}
           chordDrift={chordDrift}
           onChordDriftChange={onChordDriftChange}
+          chordRadius={chordRadius}
+          onChordRadiusChange={onChordRadiusChange}
           onSnapSequenceToCurrentTuningChange={onSnapSequenceToCurrentTuningChange}
           playbackRowRef={playbackRowRef}
           playhead={playhead}

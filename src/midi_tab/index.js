@@ -940,7 +940,7 @@ const MIDIio = (props) => {
             ) : props.settings.wheel_to_recent ? (
               <PitchBendingInterval settings={props.settings} onChange={props.onChange} />
             ) : (
-              <label title="Pitch wheel range in 12-EDO semitones; set external synths to the same range.">
+              <label title="Pitch wheel range in 12edo semitones; set external synths to the same range.">
                 Pitch Bending Interval (12edo semitones)
                 <input
                   type="number"

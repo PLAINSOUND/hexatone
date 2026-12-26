@@ -41,6 +41,17 @@ describe("bounded chord preparation", () => {
     expect(workers).toHaveLength(0);
   });
 
+  it("keys decisions by radius measure and sends it to the worker", () => {
+    const solver = scheduler();
+    solver.choose([0, 700], runtime, 20);
+    workers[0].respond();
+    expect(solver.read([0, 700], runtime, 20)).toEqual([1, 3]);
+    const prime = { ...runtime, chordRadius: "prime" };
+    expect(solver.read([0, 700], prime, 20)).toBeNull();
+    solver.choose([0, 700], prime, 20);
+    expect(workers[0].postMessage.mock.calls.at(-1)[0].runtime.chordRadius).toBe("prime");
+  });
+
   it("uses nearest Snap until ready, deduplicates jobs and caches whole decisions", () => {
     const solver = scheduler();
     expect(solver.choose([0, 700], runtime, 20, [false, false])).toEqual([0, 2]);

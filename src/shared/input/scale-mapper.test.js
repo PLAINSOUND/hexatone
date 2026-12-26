@@ -5,12 +5,12 @@ const edoScale = (divisions, equave = 1200) =>
   Array.from({ length: divisions }, (_, i) => (i * equave) / divisions);
 
 describe("findNearestDegree", () => {
-  it("finds the nearest degree in 12-EDO", () => {
+  it("finds the nearest degree in 12edo", () => {
     const result = findNearestDegree(386, edoScale(12), 1200);
     expect(result).toEqual({ steps: 4, distanceCents: 14 });
   });
 
-  it("finds the nearest degree in 31-EDO", () => {
+  it("finds the nearest degree in 31edo", () => {
     const scale31 = edoScale(31);
     const result = findNearestDegree(390, scale31, 1200);
     expect(result.steps).toBe(10);

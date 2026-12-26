@@ -46,7 +46,7 @@ export function buildTuningMapEntries(
   const degree0Cents = fundamentalCents - degree0toRefAsArray[0] + octaveOffset * equave;
 
   // map_offset: cents distance between degree 0 and MIDI note tuningMapDegree0
-  // assuming 12-EDO spacing (100 cents/semitone) for carrier note placement.
+  // assuming 12edo spacing (100 cents/semitone) for carrier note placement.
   const mapOffset = degree0Cents - 100 * (tuningMapDegree0 - 69);
 
   const mtsData = [];

@@ -12,7 +12,7 @@ function parseRatioText(text) {
     const [numerator, denominator] = value.split("/").map((part) => Number(part.trim()));
     return new Fraction(numerator, denominator);
   }
-  // Only plain ratios (n/d) are accepted here.  EDO steps (n\m), decimal cents
+  // Only plain ratios (n/d) are accepted here.  edo steps (n\m), decimal cents
   // (700.0), and bare integers (900) are not ratios — return null so the caller
   // knows the anchor is not rational.
   return null;
@@ -26,7 +26,7 @@ export function createReferenceFrame({ anchorLabel, anchorRatio, anchorOctave = 
     octave: anchorOctave,
   });
 
-  // anchorRatio may be an EDO step ("9\12") or decimal cents ("900.0") rather
+  // anchorRatio may be an edo step ("9\12") or decimal cents ("900.0") rather
   // than a plain ratio.  In those cases parseRatioText / toMonzo cannot produce
   // a meaningful monzo, so we skip the offset calculation.  The frame is still
   // valid for the tempered-fallback path in spelledHejiLabel; the JI spelling
@@ -39,7 +39,7 @@ export function createReferenceFrame({ anchorLabel, anchorRatio, anchorOctave = 
     anchorRatioMonzo = toMonzo(normalizeFractionToPitchClass(parsedAnchorRatio));
     globalOffsetMonzo = subtractMonzos(anchorRatioMonzo, absoluteMonzo);
   } catch {
-    // Non-rational anchor (EDO step / cents) — monzo offset unavailable.
+    // Non-rational anchor (edo step / cents) — monzo offset unavailable.
     // JI spelling will not be attempted for any degree in this frame.
   }
 
@@ -64,7 +64,7 @@ export function spellPitchClassFromReferenceFrame(frame, ratioText, options = {}
   // is impossible — return unsupported so the caller falls back to temperedLabel.
   if (!frame.globalOffsetMonzo) return { supported: false };
   const ratio = parseRatioText(ratioText);
-  // Non-ratio degree text (EDO step, cents) — cannot spell as JI.
+  // Non-ratio degree text (edo step, cents) — cannot spell as JI.
   if (ratio == null) return { supported: false };
   const normalizedRatio = normalizeFractionToPitchClass(ratio);
   const ratioMonzo = toMonzo(normalizedRatio);

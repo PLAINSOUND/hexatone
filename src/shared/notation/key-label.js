@@ -7,15 +7,15 @@
  * delegates to `spellPitchClassFromReferenceFrame` and returns the HEJI glyph
  * string (accidentals + letter, no octave number).
  *
- * For non-rational degrees (cents, EDO steps) or ratios beyond the 47-limit
+ * For non-rational degrees (cents, edo steps) or ratios beyond the 47-limit
  * that `monzoToHeji` cannot spell, falls back to a tempered approximation:
- *   - find the nearest 12-EDO semitone relative to the frame anchor
+ *   - find the nearest 12edo semitone relative to the frame anchor
  *   - derive the note letter + ♭/♮/♯ symbol from the standard chromatic scale
  *   - append the signed cents deviation (rounded to integer), e.g. "+18" or "-6"
  *   - result looks like: "♭E+18", "♮A", "♯G-6"
  *
  * The anchor note for the tempered fallback is derived from the frame's anchor
- * letter.  The 12-EDO chromatic scale is always spelled in the "sharps up from C"
+ * letter.  The 12edo chromatic scale is always spelled in the "sharps up from C"
  * convention, then the window is rotated so the anchor letter aligns with 0 cents.
  */
 
@@ -31,7 +31,7 @@ const GLYPH_FLAT = "\uE2F1"; // tempered flat
 const GLYPH_NATURAL = "\uE2F2"; // tempered natural
 const GLYPH_SHARP = "\uE2F3"; // tempered sharp
 
-// 12-EDO chromatic pitches from C, in semitones, with preferred spelling.
+// 12edo chromatic pitches from C, in semitones, with preferred spelling.
 // Each entry: { letter, accidental } using Plainsound font glyphs.
 // This table is used only for the tempered fallback.
 const CHROMATIC_12 = [
@@ -53,7 +53,7 @@ const CHROMATIC_12 = [
 const LETTER_TO_SEMITONE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 // Chromatic offset in semitones for flat / natural / sharp (3/5-limit only).
-// Used to determine the 12-EDO reference semitone implied by any HEJI spelling
+// Used to determine the 12edo reference semitone implied by any HEJI spelling
 // (letter + chromatic accidental), ignoring higher-prime arrows.
 const CHROMATIC_TO_SEMITONE_DELTA = {
   doubleflat: -2,
@@ -64,7 +64,7 @@ const CHROMATIC_TO_SEMITONE_DELTA = {
 };
 
 /**
- * Return the 12-EDO semitone (0–11, relative to C) implied by a letter and
+ * Return the 12edo semitone (0–11, relative to C) implied by a letter and
  * chromatic accidental, ignoring all higher-prime arrows.
  * E.g. letter="E", chromatic="flat" → 3.
  *
@@ -80,10 +80,10 @@ function chromaticSemitone(letter, chromatic) {
 
 /**
  * Compute the signed cents deviation of a pitch (given as cents from the
- * anchor) from the 12-EDO semitone implied by a HEJI spelling's letter and
+ * anchor) from the 12edo semitone implied by a HEJI spelling's letter and
  * chromatic accidental.
  *
- * The anchor's own letter+chromatic tells us its 12-EDO semitone, so
+ * The anchor's own letter+chromatic tells us its 12edo semitone, so
  * centsFromAnchor=0 should give deviation=0 for the anchor's own spelling.
  *
  * @param {number} centsFromAnchor - Cents in [0, 1200) from anchor pitch class.
@@ -95,10 +95,10 @@ function chromaticSemitone(letter, chromatic) {
  */
 function chromaticDeviation(centsFromAnchor, letter, chromatic, anchorLetter, anchorChromatic) {
   const pc = ((centsFromAnchor % 1200) + 1200) % 1200;
-  // 12-EDO semitones from C for this note and the anchor.
+  // 12edo semitones from C for this note and the anchor.
   const thisSemitone = chromaticSemitone(letter, chromatic);
   const anchorSemitone = chromaticSemitone(anchorLetter, anchorChromatic);
-  // Expected 12-EDO cents from anchor for this spelling.
+  // Expected 12edo cents from anchor for this spelling.
   const expected = ((((thisSemitone - anchorSemitone) * 100) % 1200) + 1200) % 1200;
   // Round to integer so labels like "+0" don't appear.
   const raw = Math.round(pc - expected);
@@ -119,7 +119,7 @@ function deviationStr(deviation, options = {}) {
 /**
  * The cents suffix a key label shows for a spelling (letter + base accidental)
  * at a pitch given in cents from the frame anchor: "", "+N" or "−N" (whole
- * cents from the anchor's 12-EDO grid, ignoring higher-prime arrows).
+ * cents from the anchor's 12edo grid, ignoring higher-prime arrows).
  */
 export function hejiDeviationSuffix(frame, letter, baseId, centsFromAnchor, options = {}) {
   const baseChromatic = BASE_BY_ID[baseId]?.chromatic ?? "natural";
@@ -136,7 +136,7 @@ export function hejiDeviationSuffix(frame, letter, baseId, centsFromAnchor, opti
 
 /**
  * Returns the tempered fallback label for a pitch given in cents relative to
- * the frame anchor.  Uses the nearest 12-EDO semitone from the anchor to pick
+ * the frame anchor.  Uses the nearest 12edo semitone from the anchor to pick
  * letter + tempered accidental glyph, then appends the cents deviation.
  *
  * @param {number} centsFromAnchor - Pitch class in [0, 1200), cents from anchor.
@@ -154,7 +154,7 @@ export function temperedLabel(
   // Normalise to [0, 1200).
   const pc = ((centsFromAnchor % 1200) + 1200) % 1200;
 
-  // Nearest 12-EDO semitone from C for this pitch class.
+  // Nearest 12edo semitone from C for this pitch class.
   const anchorSemitone = chromaticSemitone(anchorLetter, anchorChromatic);
   const absPc = (((pc + anchorSemitone * 100) % 1200) + 1200) % 1200;
   const semitoneFloat = absPc / 100;
@@ -162,7 +162,7 @@ export function temperedLabel(
 
   const { letter, accidental } = CHROMATIC_12[semitoneNearest];
 
-  // Deviation from that 12-EDO position, folded to (−600, 600).
+  // Deviation from that 12edo position, folded to (−600, 600).
   // Without the fold, pitches near the top of the octave (e.g. 127/64 ≈ 1186¢)
   // would produce a raw difference of ~1186 instead of ~−14.
   const expectedCentsFromAnchor =
@@ -178,7 +178,7 @@ export function temperedLabel(
  * or fall back to a tempered approximation.
  *
  * For exact HEJI ratios: returns the full HEJI glyph string (accidentals +
- * letter) followed by a signed cents deviation from the 12-EDO semitone
+ * letter) followed by a signed cents deviation from the 12edo semitone
  * implied by the spelling's letter and chromatic accidental (flat/natural/sharp).
  * Higher-prime arrows are NOT counted when determining the reference semitone —
  * only the 3/5-limit (Pythagorean + syntonic) base is used.  This lets the
@@ -202,13 +202,13 @@ export function spelledHejiLabel(frame, ratioText, centsFromAnchor, options = {}
     forceShowZeroDeviation = false,
   } = options;
   // Only attempt JI spelling when both the individual degree and the anchor
-  // itself are rational.  A non-rational anchor (EDO step, decimal cents)
+  // itself are rational.  A non-rational anchor (edo step, decimal cents)
   // means the globalOffsetMonzo is absent — all degrees must use temperedLabel.
   if (!temperedOnly && ratioText != null && frame.rationalAnchor !== false) {
     try {
       const spelled = spellPitchClassFromReferenceFrame(frame, ratioText, options);
       if (spelled.supported && spelled.pitchClassGlyphs != null) {
-        // Derive the 12-EDO reference from the letter + chromatic accidental
+        // Derive the 12edo reference from the letter + chromatic accidental
         // of the spelled note, ignoring all higher-prime arrows.
         // `spelled` is the monzoToHeji result: letter and baseId are top-level.
         const suffix = hejiDeviationSuffix(frame, spelled.letter, spelled.baseId, centsFromAnchor);

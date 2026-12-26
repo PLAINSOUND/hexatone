@@ -32,7 +32,7 @@ function displacedFraction(ratio, equaveRatio, equavePower) {
     : ratio.div(equaveRatio.pow(Math.abs(equavePower)));
 }
 
-function scaleIdentityForDegree(keys, degree) {
+export function scaleIdentityForDegree(keys, degree) {
   const scaleLength = keys.tuning.scale?.length ?? 0;
   if (!scaleLength || !Number.isFinite(degree)) return null;
   const reducedDegree = ((degree % scaleLength) + scaleLength) % scaleLength;

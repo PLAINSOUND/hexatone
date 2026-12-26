@@ -6,10 +6,16 @@ import { findNearestDegree } from "../shared/input/scale-mapper.js";
 import { noteIdentity } from "./value-runtime.js";
 import { sequenceHejiNameAtMidicents } from "./pitch-frame.js";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../shared/tuning/workspace.js";
-import { chooseChordSteps, clampChordDrift, chordSearchWithinBudget } from "./chord-snap.js";
+import { CHORD_RADIUS_HARMONIC, chooseChordSteps, clampChordDrift, chordSearchWithinBudget } from "./chord-snap.js";
 
 const chordCache = new Map();
 const formationMappings = new WeakMap();
+
+// The chord search reads its radius measure from the runtime.
+const searchRuntime = (runtime, options) => {
+  const chordRadius = options.chordRadius ?? CHORD_RADIUS_HARMONIC;
+  return runtime.chordRadius === chordRadius ? runtime : { ...runtime, chordRadius };
+};
 
 function chordPitches(notes, runtime) {
   return notes.map(note => absoluteCentsForFrequency(
@@ -18,10 +24,10 @@ function chordPitches(notes, runtime) {
 
 export function prepareSequenceChord(notes, runtime, options) {
   if (!runtime?.scale?.length || !options.chordAware || !options.chordSolver) return;
-  if (!chordSearchWithinBudget(notes.length, runtime.scale.length, options.chordDrift)) return;
+  if (!chordSearchWithinBudget(notes.length, runtime.scale.length, options.chordDrift, runtime.equivInterval)) return;
   const pitches = chordPitches(notes, runtime);
   if (pitches.every(Number.isFinite))
-    options.chordSolver.prepare(pitches, runtime, options.chordDrift, notes.map(note => !!note.held));
+    options.chordSolver.prepare(pitches, searchRuntime(runtime, options), options.chordDrift, notes.map(note => !!note.held));
 }
 
 export function withSequenceSnapGroup(notes) {
@@ -40,26 +46,27 @@ export function remapSequenceChordToRuntime(notes, runtime, options = {}) {
   if (pitches.some(pitch => !Number.isFinite(pitch)))
     return notes.map(note => remapSequenceNoteToRuntime(note, runtime, options));
   let steps;
+  const search = searchRuntime(runtime, options);
   if (options.chordLiveEdit) {
     // Explicit user edits may resolve the sounding formation immediately.
     // chooseChordSteps enforces the same search budget as the worker; normal
     // attacks must continue using ready background decisions only.
-    steps = chooseChordSteps(pitches, runtime, drift, notes.map(note => !!note.held));
+    steps = chooseChordSteps(pitches, search, drift, notes.map(note => !!note.held));
   } else if (options.chordSolver) {
     const held = notes.map(note => !!note.held);
     steps = options.chordReadOnly
-      ? options.chordSolver.read(pitches, runtime, drift, held) ?? chooseChordSteps(pitches, runtime, 0)
-      : options.chordSolver.choose(pitches, runtime, drift, held);
+      ? options.chordSolver.read(pitches, search, drift, held) ?? chooseChordSteps(pitches, runtime, 0)
+      : options.chordSolver.choose(pitches, search, drift, held);
   } else {
     // Pure callers retain synchronous optimisation for offline/tests, but do
     // not retain arbitrarily large fallback arrays or cache keys.
-    if (!chordSearchWithinBudget(notes.length, runtime.scale.length, drift))
+    if (!chordSearchWithinBudget(notes.length, runtime.scale.length, drift, runtime.equivInterval))
       return notes.map(note => remapSequenceNoteToRuntime(note, runtime, options));
     const key = JSON.stringify([runtime.scale, runtime.equivInterval, runtime.fundamental,
-      runtime.referenceDegree, pitches, notes.map(note => !!note.held), drift]);
+      runtime.referenceDegree, pitches, notes.map(note => !!note.held), drift, search.chordRadius]);
     steps = chordCache.get(key);
     if (!steps) {
-      steps = chooseChordSteps(pitches, runtime, drift, notes.map(note => !!note.held));
+      steps = chooseChordSteps(pitches, search, drift, notes.map(note => !!note.held));
       if (chordCache.size >= 256) chordCache.delete(chordCache.keys().next().value);
       chordCache.set(key, steps);
     }
@@ -247,7 +254,7 @@ export function resolveLiveSequencePitch(note, runtime = null, pitchOffsetCents 
   let chosen = null;
   if (runtime && options.chordAware && group) {
     const key = JSON.stringify([runtime.scale, runtime.equivInterval, runtime.fundamental,
-      runtime.referenceDegree, options.chordDrift]);
+      runtime.referenceDegree, options.chordDrift, options.chordRadius ?? CHORD_RADIUS_HARMONIC]);
     const entries = formationMappings.get(group.pitches) ?? [];
     let entry = entries.find(item => item.key === key && item.solver === options.chordSolver &&
       item.token === options.decisionToken);

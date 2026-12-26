@@ -338,7 +338,7 @@ describe("inferPrimeChainRole", () => {
 });
 
 describe("auto-colour label mode consistency", () => {
-  it("does not treat a rational scale as an EDO merely because equivSteps matches its size", () => {
+  it("does not treat a rational scale as an edo merely because equivSteps matches its size", () => {
     const settings = {
       scale: ["7/6", "3/2", "7/4", "2/1"],
       equivSteps: 4,
@@ -1644,7 +1644,7 @@ describe("inferNotationRole", () => {
     expect(inferNotationRole("C")).toBe("chromatic");
   });
 
-  it("keeps traditional white-key enharmonics white in the final EDO palette", () => {
+  it("keeps traditional white-key enharmonics white in the final edo palette", () => {
     const scale = Array.from({ length: 12 }, (_, index) => `${(index + 1) * 100}.0`);
     const noteNames = ["C", "C#", "D", "D#", "Fb", "E#", "F#", "G", "G#", "A", "A#", "Cb"];
     const colors = deriveAutoNoteColors({

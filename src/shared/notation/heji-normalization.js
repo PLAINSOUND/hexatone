@@ -60,7 +60,7 @@ export const TEMPERED_NATURAL_LABELS = {
 
 const LETTER_TO_SEMITONE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
-// 12-EDO chromatic scale from C (semitones 0–11), preferred natural-letter spelling.
+// 12edo chromatic scale from C (semitones 0–11), preferred natural-letter spelling.
 // Used to convert a MIDI pitch class to a note letter for frequency inference.
 const SEMITONE_TO_LETTER = ["C", "C", "D", "E", "E", "F", "F", "G", "G", "A", "B", "B"];
 //   semitone:              0    1    2    3    4    5    6    7    8    9   10   11

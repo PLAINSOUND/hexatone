@@ -65,14 +65,14 @@ describe("ManualSidebar", () => {
 
   it("cross-links to earlier headings without removing the current section", () => {
     const changed = vi.fn();
-    const { container } = render(<ManualSidebar initialSectionTitle="HEXATONE tab"
+    const { container } = render(<ManualSidebar initialSectionTitle="BIND tab"
       onSectionChange={changed} />);
-    const link = screen.getByRole("link", { name: "Performance Controls" });
-    expect(link.getAttribute("href")).toBe("#manual-performance-controls");
+    const link = screen.getAllByRole("link", { name: "Mouse, Touch, Computer Keyboard" }).at(-1);
+    expect(link.getAttribute("href")).toBe("#manual-mouse-touch-computer-keyboard");
     fireEvent.click(link);
-    expect(changed).toHaveBeenCalledWith("Components");
-    expect(container.querySelector("#manual-performance-controls")).not.toBeNull();
-    expect(container.querySelector("#manual-hexatone-tab")).not.toBeNull();
+    expect(changed).toHaveBeenCalledWith("HEXATONE tab");
+    expect(container.querySelector("#manual-mouse-touch-computer-keyboard")).not.toBeNull();
+    expect(container.querySelector("#manual-bind-tab")).not.toBeNull();
   });
 
   it("reserves the measured sticky tab height for heading and fieldset anchors", () => {

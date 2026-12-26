@@ -350,6 +350,8 @@ const SequenceControls = ({
   snapSequenceToCurrentTuning,
   chordDrift = 33,
   onChordDriftChange,
+  chordRadius = "harmonic",
+  onChordRadiusChange,
   onSnapSequenceToCurrentTuningChange,
   playbackRowRef,
   playhead,
@@ -581,7 +583,8 @@ const SequenceControls = ({
         />
       </label>
       {snapSequenceToCurrentTuning && <ChordSnapControls
-        drift={chordDrift} onDriftChange={onChordDriftChange} />}
+        drift={chordDrift} onDriftChange={onChordDriftChange}
+        radius={chordRadius} onRadiusChange={onChordRadiusChange} />}
 
       <label class="sequencer-option-row sequencer-option-row--mobile-inline">
         <span>Auto-Scroll</span>
