@@ -532,12 +532,12 @@ export function midinoteOn(event) {
   const notePlayed = event.note.number + 128 * (event.message.channel - 1);
   const velocityPlayed = event.note.rawAttack;
   this._suppressedMidiNotes?.delete(notePlayed);
-  if (this.inputRuntime.incomingSnap && holdForChordWindow(this, event, notePlayed, (held) =>
-    this._resolveScaleInputPitchCents(
-      held.message.channel,
-      held.note.number,
-      pitchHzForScaleInput.call(this, held),
-    ))) return;
+  // A latched note pressed again toggles off at once, not through the Chord Window.
+  const latchToggle = this.state.latch && this.state.activeMidi.has(notePlayed);
+  if (this.inputRuntime.incomingSnap && !latchToggle && holdForChordWindow(this, event, notePlayed, (held) => {
+    const hz = pitchHzForScaleInput.call(this, held);
+    return { hz, cents: this._resolveScaleInputPitchCents(held.message.channel, held.note.number, hz) };
+  })) return;
 
   const existingHex = this.state.activeMidi.get(notePlayed);
   if (existingHex && this.state.latch && this._midiLatchToggle(existingHex.coords, velocityPlayed)) {
@@ -602,8 +602,9 @@ export function midinoteOn(event) {
     );
     if (result === null) return;
     if (snap) {
-      incomingPlayedHz = playedHz;
-      incomingSnapCents = pitchCents;
+      // A note from the Chord Window keeps the pitch it arrived with.
+      incomingPlayedHz = Number.isFinite(snap.hz) ? snap.hz : playedHz;
+      incomingSnapCents = Number.isFinite(snap.pitch) ? snap.pitch : pitchCents;
       // Held notes move only once the new note is sure to sound (below).
       incomingSnapMoves = snap.moves;
       incomingSnapFrame = snap.frame ?? null;

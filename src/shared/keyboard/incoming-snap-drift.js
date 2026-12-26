@@ -77,7 +77,8 @@ export function snapIncomingNote(keys, notePlayed, pitchCents) {
   const forced = keys._incomingSnapForcedSteps?.get(notePlayed);
   if (forced != null) {
     keys._incomingSnapForcedSteps.delete(notePlayed);
-    return { steps: forced.steps, frame: forced.frame, moves: [] };
+    // Played as it arrived in the Chord Window.
+    return { steps: forced.steps, frame: forced.frame, moves: [], pitch: forced.pitch, hz: forced.hz };
   }
   const nearest = findNearestDegree(pitchCents, keys.tuning.scale, keys.tuning.equivInterval);
   if (nearest === null) return null;
@@ -106,12 +107,15 @@ const inputAddressOf = (hex, notePlayed) => hex._liveInputAddress ??
 function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true } = {}) {
   // The same placement a new note gets: raster filter and distinct hexes.
   const address = inputAddressOf(hex, notePlayed);
-  const placed = typeof keys._placeScaleSteps === "function"
-    ? keys._placeScaleSteps(targetSteps, address)
-    : { steps: targetSteps, coords: keys.coordResolver?.coordForSteps(targetSteps, address) };
+  // Same key, new frame: it stays where it is (placement would see its own key as taken).
+  const sameKey = targetSteps === hex._incomingSnapSteps && hex.coords && unlight;
+  const placed = sameKey ? { steps: targetSteps, coords: hex.coords }
+    : typeof keys._placeScaleSteps === "function"
+      ? keys._placeScaleSteps(targetSteps, address)
+      : { steps: targetSteps, coords: keys.coordResolver?.coordForSteps(targetSteps, address) };
   const { steps, coords } = placed;
   if (!coords) return;
-  const previous = hex.coords;
+  const previous = sameKey ? null : hex.coords;
   const [keyCents, , , , , keyPrev, keyNext] = typeof keys.hexCoordsToLiveCents === "function"
     ? keys.hexCoordsToLiveCents(coords) : keys.hexCoordsToCents(coords);
   // In a frame the key sounds the frame's transposition higher.
@@ -178,6 +182,8 @@ export function snapIncomingNotesInPlace(keys, notes) {
     hex._incomingSnapCents = cents;
     hex._incomingSnapSteps = nearest.steps;
     hex._incomingSnapFrame = home;
+    // It enters on its nearest key, as a note played now would.
+    recordIncomingSnapEntry(keys, hex, home);
     placed.push({ hex, notePlayed });
   }
   if (!placed.length) return;
@@ -245,9 +251,11 @@ export function holdForChordWindow(keys, event, notePlayed, pitchOf) {
   }
   const ms = windowOf(runtime);
   if (ms <= 0) return false;
-  const pending = keys._incomingChordWindow ??= { events: new Map(), timer: null, pitchOf };
-  pending.events.set(notePlayed, event);
-  pending.pitchOf = pitchOf;
+  const pending = keys._incomingChordWindow ??= { events: new Map(), timer: null };
+  // The pitch as the note arrives: MTS may retune its note number before the window ends.
+  // pitchOf gives { cents, hz }.
+  const { cents, hz } = pitchOf(event) ?? {};
+  pending.events.set(notePlayed, { event, pitch: cents, hz });
   if (pending.timer == null) pending.timer = setTimeout(() => flushChordWindow(keys), ms);
   return true;
 }
@@ -282,7 +290,7 @@ export function flushChordWindow(keys) {
   keys._incomingChordWindow = null;
   if (!pending?.events.size) return;
   const group = [...pending.events.entries()]
-    .map(([notePlayed, event]) => ({ notePlayed, event, pitch: pending.pitchOf(event) }))
+    .map(([notePlayed, { event, pitch, hz }]) => ({ notePlayed, event, pitch, hz }))
     .filter(note => Number.isFinite(note.pitch));
   if (!group.length) return;
   const chord = soundingChord(keys, adaptsAll(keys.inputRuntime));
@@ -293,7 +301,7 @@ export function flushChordWindow(keys) {
   group.forEach((note, i) => {
     const step = result.steps[chord.length + i];
     if (!Number.isFinite(step)) return;
-    keys._incomingSnapForcedSteps.set(note.notePlayed, { steps: step, frame: result.frame });
+    keys._incomingSnapForcedSteps.set(note.notePlayed, { steps: step, frame: result.frame, pitch: note.pitch, hz: note.hz });
     keys.midinoteOn(note.event);
     keys._incomingSnapForcedSteps.delete(note.notePlayed);
     sounded ||= keys.state.activeMidi?.has(note.notePlayed);

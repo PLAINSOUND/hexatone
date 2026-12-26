@@ -100,6 +100,8 @@ function unsnapInPlace(keys, notes) {
     hex._incomingTuning = true;
     hex._incomingNoteHz = incomingNoteHz(keys, notePlayed % 128);
     hex._incomingSnapCents = hex._incomingSnapSteps = hex._incomingSnapFrame = undefined;
+    // Snapped again later, it enters afresh (Stability measures from there).
+    hex._incomingSnapEntryCents = hex._incomingSnapEntrySteps = hex._incomingSnapEntryMonzo = undefined;
     hex._baseCents = cents;
     hex.cents_prev = cents;
     hex.cents_next = cents;

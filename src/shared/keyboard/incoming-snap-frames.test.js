@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../tuning/workspace.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import { framesAtDepth, snapFrames, stepInFrame, stepMonzo } from "./incoming-snap-frames.js";
-import { followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry } from "./incoming-snap-drift.js";
+import { followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, snapIncomingNote } from "./incoming-snap-drift.js";
 import { resolveFrame } from "./incoming-snap-settings.js";
 import tree47 from "../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json";
 import set55 from "../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/55-19-limit-256.json";
@@ -181,5 +181,21 @@ describe("live Snap modulation", () => {
     expect(resolveFrame(one, one.frames[0])).toBe(one.frames[0]);
     expect(resolveFrame(one, { ...twoStep, monzo: [0] })).toBe(one.home);
     expect(resolveFrame(one, null)).toBe(one.home);
+  });
+
+  it("without exact ratios, notes held in a frame keep its transposition", () => {
+    const keys = fakeKeys({ incomingSnapModDepth: 0 });
+    play(keys, [200, 600, 900]);
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapModDepth: 100 };
+    followIncomingDriftChange(keys, { ...keys.inputRuntime, incomingSnapModDepth: 0 });
+    const frame = keys._incomingSnapFrame;
+    expect(frame.ratioText).toBe("3/2");
+    const before = sounding(keys);
+    // A degree previewed off its ratio: no frames. New Notes keeps the chord where it sounds.
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapAdapt: "new" };
+    keys.tuning = { ...ji12, degreeIntervals: null };
+    const snap = snapIncomingNote(keys, 80, 1400);
+    expect(snap.frame?.cents).toBeCloseTo(frame.cents, 9);
+    expect(sounding(keys)).toEqual(before);
   });
 });

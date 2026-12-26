@@ -262,8 +262,9 @@ export function chordSearchWithinBudget(noteCount, scaleLength, drift, equave = 
 // The nearest-key chord always passes: where it already exceeds a limit, that
 // limit becomes its excess. A larger drift only adds candidates. Among the
 // chords that pass, the lowest radius (runtime.chordRadius: harmonic or prime)
-// wins; the interval-matching cost decides between equal radii, and decides
-// alone when the tuning has no exact ratios. The result depends only on the
+// wins, and any chord with a radius beats one touching a cents-only degree;
+// the interval-matching cost decides between equal radii, and decides alone
+// when the tuning has no exact ratios. The result depends only on the
 // arguments.
 //
 // Stability (runtime.chordStability, 0–1; live All Notes Adapt): sounding[i]
@@ -389,8 +390,11 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
     const radius = radiusOf(candidate);
     const wins = fits !== bestFits ? fits : excess < bestExcess - 1e-7 ? true
       : held !== bestHolds ? held
-        : radius != null && bestRadius != null && Math.abs(radius - bestRadius) > 1e-9
-          ? radius < bestRadius : cost < bestScore - 1e-7;
+        // A chord with a radius outranks one without (a cents-only degree), so
+        // mixed tunings rank the same whatever order candidates come in.
+        : (radius == null) !== (bestRadius == null) ? radius != null
+          : radius != null && Math.abs(radius - bestRadius) > 1e-9
+            ? radius < bestRadius : cost < bestScore - 1e-7;
     if (wins) {
       best = [...candidate]; bestScore = cost; bestRadius = radius; bestExcess = excess; bestHolds = held; bestFits = fits;
     }

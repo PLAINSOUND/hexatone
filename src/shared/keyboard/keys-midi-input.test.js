@@ -11303,6 +11303,8 @@ describe("MIDI with Incoming Tuning", () => {
         expect(voices[1].cents).toBeCloseTo(centsOf(64), 6);
         expect(held.coords.x).toBeLessThanOrEqual(-9000);
         expect(keys.hexOff).toHaveBeenCalledWith(lit);
+        // Snapped again, it enters afresh.
+        expect(held._incomingSnapEntryCents).toBeUndefined();
       }
       // Back at its incoming pitch, the note follows MTS again.
       listeners.sysex(mtsNote(60, 59.8));
@@ -11744,6 +11746,35 @@ describe("MIDI with Incoming Tuning", () => {
       expect(voices.map(v => v.cents)).toEqual([centsOf(61)]);
       vi.advanceTimersByTime(10);
       expect(voices).toHaveLength(1);
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("Chord Window keeps the pitch a note arrived with when MTS retunes it before the window ends", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      listeners.sysex(mtsNote(60, 60.55));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      listeners.sysex(mtsNote(60, 59.6));
+      vi.advanceTimersByTime(10);
+      expect(voices.map(v => v.cents)).toEqual([centsOf(61)]);
+      expect(keys.state.activeMidi.get(60)._incomingSnapCents).toBeCloseTo(centsOf(60.55), 2);
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("Chord Window lets a latched note toggle off at once", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      keys.state.latch = true;
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      vi.advanceTimersByTime(10);
+      expect(keys.state.activeMidi.has(60)).toBe(true);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      expect(keys._incomingChordWindow ?? null).toBeNull();
+      expect(voices[0].noteOff).toHaveBeenCalled();
     } finally { keys.deconstruct(); vi.useRealTimers(); }
   });
 

@@ -63,9 +63,15 @@ export const stepCents = (tuning, step) => {
   return Math.floor(step / size) * (tuning.equivInterval ?? 1200) + tuning.scale[((step % size) + size) % size];
 };
 
-/** The frame collection for the keys' tuning and settings (null without exact ratios). */
-export const collectionOf = keys =>
-  snapFrames(keys.tuning, radiusOf(keys.inputRuntime), stepsOf(keys.inputRuntime));
+/**
+ * The frame collection for the keys' tuning and settings: null without exact
+ * ratios, and at Modulation Depth 0 unless the chord is still in a frame.
+ */
+export const collectionOf = keys => {
+  const runtime = keys.inputRuntime;
+  const away = keys._incomingSnapFrame != null && keys._incomingSnapFrame.index !== 0;
+  return depthOf(runtime) > 0 || away ? snapFrames(keys.tuning, radiusOf(runtime), stepsOf(runtime)) : null;
+};
 
 /** Whether a frame (from any collection) can place pitches in this one. */
 const fitsCollection = (collection, frame) => Array.isArray(frame?.monzo) && frame.monzo.length === collection.length;

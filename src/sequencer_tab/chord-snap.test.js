@@ -251,6 +251,14 @@ describe("chord drift prototype", () => {
   });
 });
 
+describe("mixed exact and cents-only degrees", () => {
+  it("prefers a chord with a radius to one touching a cents-only degree", () => {
+    const mixed = normalizeWorkspaceForKeys(createScaleWorkspace({ scale: ["9/8", "5/4", "390.", "3/2", "2/1"], equivSteps: 5 }));
+    // 392¢ is nearest the cents-only 390; 5/4 is 5.7¢ away but has a radius.
+    expect(chooseChordSteps([0, 392], { ...mixed, chordProtect: "off" }, 10)).toEqual([0, 2]);
+  });
+});
+
 describe("chordFalseFifthsOctaves", () => {
   const c = ratio => 1200 * Math.log2(ratio);
   it("finds false octaves and fifths and their compounds, not fourths", () => {

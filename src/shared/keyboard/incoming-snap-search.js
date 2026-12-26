@@ -106,7 +106,8 @@ function solveInFrame(keys, chord, newPitches, collection, frame, limits = null,
   const stability = movable.some(Boolean) ? stabilityOf(runtime) : 0;
   if (!(stability > 0)) return { ...result(chooseChordSteps(pitches, tuning, drift, held, fixed, { limits })), holds: true };
   // Anchors: the pitch each sounding note got when it was played.
-  const anchors = [...chord.map(entry => entry.hex._incomingSnapEntryCents - offset), ...newPitches.map(() => null)];
+  const anchors = [...chord.map(entry => Number.isFinite(entry.hex._incomingSnapEntryCents)
+    ? entry.hex._incomingSnapEntryCents - offset : null), ...newPitches.map(() => null)];
   const entrySteps = [...chord.map(entry => collection && entry.hex._incomingSnapEntryMonzo
     ? stepInFrame(collection, frame, entry.hex._incomingSnapEntryMonzo)
     : collection ? null : entry.hex._incomingSnapEntrySteps ?? entry.hex._incomingSnapSteps), ...newPitches.map(() => null)];
@@ -120,8 +121,19 @@ function solveInFrame(keys, chord, newPitches, collection, frame, limits = null,
 }
 
 /** Cents a snapped note sounds at now (its key plus its frame's transposition). */
-const soundingCents = (keys, collection, hex) =>
-  stepCents(keys.tuning, hex._incomingSnapSteps) + (collection ? frameCentsOf(frameOf(collection, hex)) : 0);
+const soundingCents = (keys, collection, hex) => stepCents(keys.tuning, hex._incomingSnapSteps) +
+  frameCentsOf(collection ? frameOf(collection, hex) : hex._incomingSnapFrame);
+
+/**
+ * Without a frame collection (a degree previewed off its ratio, Depth 0): the
+ * frame the fixed notes still sound in, when they share one, so they keep
+ * their pitch; else home (null).
+ */
+function frameWithoutCollection(chord) {
+  const frames = chord.filter(entry => !entry.movable).map(entry => entry.hex._incomingSnapFrame ?? null);
+  if (!frames.length || !frames[0] || !frameCentsOf(frames[0])) return null;
+  return frames.every(frame => frame && Math.abs(frameCentsOf(frame) - frameCentsOf(frames[0])) < 1e-9) ? frames[0] : null;
+}
 
 /**
  * Steps (and frame) for the sounding chord followed by the new pitches.
@@ -130,7 +142,10 @@ const soundingCents = (keys, collection, hex) =>
  */
 export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
   const collection = collectionOf(keys);
-  if (!collection) return solveInFrame(keys, chord, newPitches, null, null);
+  if (!collection) {
+    const result = solveInFrame(keys, chord, newPitches, null, frameWithoutCollection(chord), null, hold);
+    return hold != null && !result?.holds ? null : result;
+  }
   const runtime = keys.inputRuntime;
   const cost = costOf(runtime);
   const count = driftOf(runtime) > 0 ? framesAtDepth(collection, depthOf(runtime)) : 0;
@@ -183,7 +198,7 @@ export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
   // New Notes Adapt may hold notes only the current frame can sound.
   // Then the current frame regardless of the limits: better than misplacing them.
   if (!best && current !== home) best = solveInFrame(keys, chord, newPitches, collection, current);
-  return best ?? solveInFrame(keys, chord, newPitches, null, null);
+  return best ?? solveInFrame(keys, chord, newPitches, null, frameWithoutCollection(chord));
 }
 
 /** False octaves and fifths among played pitches, given the cents each note sounds at. */

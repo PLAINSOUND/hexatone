@@ -61,7 +61,10 @@ const GeneralInputSettings = ({
   const adaptsAll = (settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_ALL;
   const radius = settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS;
   const modSteps = Number(settings.midiin_incoming_mod_steps) === 2 ? 2 : 1;
-  const frames = useMemo(() => snapFrames(tuningRuntime, radius, modSteps), [tuningRuntime, radius, modSteps]);
+  // Frames are built only while Snap is on (large scales take a moment).
+  const snapOn = !!settings.midiin_incoming_snap;
+  const frames = useMemo(() => snapOn ? snapFrames(tuningRuntime, radius, modSteps) : null,
+    [snapOn, tuningRuntime, radius, modSteps]);
   const modDepth = settings.midiin_incoming_mod_depth ?? INCOMING_DEFAULT_MOD_DEPTH;
   const modCost = settings.midiin_incoming_mod_cost ?? INCOMING_DEFAULT_MOD_COST;
   const modOn = driftOn && !!frames;

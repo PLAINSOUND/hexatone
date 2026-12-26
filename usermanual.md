@@ -513,7 +513,7 @@ Testing. The chord may also be placed in a frame: the scale transposed by the in
 
 #### Tunings Without Exact Ratios
 
-Radius needs an exact ratio for every note of a chord; it is not computed from an approximation. A chord with a cents-only degree has no radius, so the chord closest to the intervals played wins. `Protect Simple Ratios` still works, since it compares cents. Modulation needs exact ratios on every degree and a 2/1 equave; otherwise `Frames` says so.
+Radius needs an exact ratio for every note of a chord; it is not computed from an approximation. A chord with a cents-only degree has no radius, so any chord with one wins over it; without exact ratios at all, the chord closest to the intervals played wins. `Protect Simple Ratios` still works, since it compares cents. Modulation needs exact ratios on every degree and a 2/1 equave; otherwise `Frames` says so.
 
 ### Controllers
 
