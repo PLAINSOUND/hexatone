@@ -11551,6 +11551,119 @@ describe("MIDI with Incoming Tuning", () => {
     }
   });
 
+  it("a note held in the Chord Window keeps its pitch when the modulation changes before it sounds", () => {
+    vi.useFakeTimers();
+    for (const style of ["moveable_do", "fixed_do"]) {
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic", addListener: vi.fn(), removeListener: vi.fn() });
+      const voices = [];
+      const route = [{ sourceDegree: 0, targetDegree: 5, count: 0, transpositionDeltaCents: -500, deltaRSteps: 1, deltaDrSteps: 0,
+        strategy: "retune_surface_to_source" }];
+      const keys = createKeys({ midiin_device: "input-1", modulation_style: style, equivSteps: 12,
+        scale: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200] },
+      { target: "scale", incomingSnap: true, incomingSnapDrift: 10, incomingSnapWindowMs: 40 },
+      recordingSynth(voices), route);
+      keys.hexOff = vi.fn();
+      try {
+        keys.midinoteOn(makeMidiEvent(69, 1));
+        expect(voices).toHaveLength(0);
+        keys.stepModulationHistory(1);
+        vi.advanceTimersByTime(50);
+        expect(voices.at(-1).cents).toBeCloseTo(centsOf(69), 6);
+      } finally { keys.deconstruct(); }
+    }
+    vi.useRealTimers();
+  });
+
+  it("Commit in place keeps every key, sounding note, and screen position", async () => {
+    const { commitModulationHistoryToPreset, committedCenter } = await import("../tuning/commit-modulation.js");
+    const { normalizeStructural } = await import("../persistence/normalize-settings.js");
+    const tree = (await import("../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json")).default;
+    const centre = keys => ({ x: keys.settings.centerHexOffset.x + (keys.settings.runtime_display_offset_x ?? 0),
+      y: keys.settings.centerHexOffset.y + (keys.settings.runtime_display_offset_y ?? 0) });
+    // Hz as the outputs play it: App's fundamental, Keys' cents.
+    const hzOf = (keys, fundamental, cents) => fundamental * 2 ** ((cents - keys.tuning.degree0toRef_asArray[0]) / 1200);
+    const grid = (keys, fundamental) => {
+      const c = centre(keys);
+      const out = [];
+      for (let x = -6; x <= 6; x++) for (let y = -6; y <= 6; y++) {
+        out.push(hzOf(keys, fundamental, keys.hexCoordsToCents(new Point(x + c.x, y + c.y))[0]));
+      }
+      return out;
+    };
+    let checked = 0;
+    let wrapped = 0;
+    for (const style of ["moveable_do", "fixed_do"]) for (let row = 0; row < tree.modulation_library.length; row++) {
+      const base = { ...tree, modulation_style: style, modulation_library: undefined, midiin_device: "input-1" };
+      const st = normalizeStructural({ ...base });
+      const routes = tree.modulation_library.map(entry => ({ ...entry, count: 0 }));
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic", addListener: vi.fn(), removeListener: vi.fn() });
+      const voices = [];
+      const keys = createKeys(base, { target: "scale" }, recordingSynth(voices), routes,
+        normalizeWorkspaceForKeys(createScaleWorkspace(base)));
+      keys.hexOff = vi.fn();
+      try {
+        keys.midinoteOn(makeMidiEvent(60, 1));
+        keys.setModulationRouteCount(row, 1);
+        keys.midinoteOn(makeMidiEvent(64, 1));
+        const frame = keys._activeFrame();
+        const shift = { rSteps: frame.geometryShiftRSteps ?? 0, drSteps: frame.geometryShiftDrSteps ?? 0 };
+        const history = routes.map((entry, i) => ({ ...entry, count: i === row ? 1 : 0 }));
+        // Fixed Do past the scale's ends: whole equaves in the fundamental.
+        wrapped += committedCenter(base, shift, keys.tuning.scale.length).equaves !== 0 ? 1 : 0;
+        const committed = commitModulationHistoryToPreset(base, createScaleWorkspace(base), history, {
+          geometryShift: shift, anchorSettings: keys._extractCurrentAnchorSettings(),
+          hejiAnchorLabel: st.heji_anchor_label_effective, hejiAnchorRatio: st.heji_anchor_ratio_effective });
+        const sounding = () => [...keys._allSoundingHexes()];
+        expect(sounding()).toHaveLength(2);
+        const before = grid(keys, base.fundamental);
+        const voicesBefore = sounding().map(hex => hzOf(keys, base.fundamental, keys._liveCentsForHex(hex)[0]));
+        const offset = centre(keys);
+        // Let the modulation's own retunes settle first.
+        await new Promise(resolve => setTimeout(resolve, 80));
+        const childCents = voices.map(voice => voice.cents);
+        voices.forEach(voice => voice.retune.mockClear());
+        expect(keys.commitModulationInPlace({ fundamental: committed.fundamental, history: committed.modulation_library })).toBe(true);
+        expect(centre(keys)).toEqual(offset);
+        expect(keys.getModulationState().history.every(entry => entry.count === 0)).toBe(true);
+        const home = keys._activeFrame().transpositionCents;
+        expect(home).toBeCloseTo(frame.transpositionCents, 9);
+        // The outputs keep their fundamental: every key and voice sounds as before.
+        grid(keys, base.fundamental).forEach((hz, i) => expect(hz).toBeCloseTo(before[i], 6));
+        sounding().forEach((hex, i) => expect(hzOf(keys, base.fundamental, keys._liveCentsForHex(hex)[0]))
+          .toBeCloseTo(voicesBefore[i], 6));
+        // The outputs hear nothing: no retune, so no glide.
+        await new Promise(resolve => setTimeout(resolve, 80));
+        voices.forEach((voice, i) => {
+          expect(voice.cents).toBeCloseTo(childCents[i], 9);
+          for (const [cents] of voice.retune.mock.calls) expect(cents).toBeCloseTo(childCents[i], 9);
+        });
+        // A rebuild from the committed tuning gives the same keys around its centre.
+        const fresh = createKeys(committed, { target: "scale" }, recordingSynth([]), committed.modulation_library,
+          normalizeWorkspaceForKeys(createScaleWorkspace(committed)));
+        try {
+          grid(fresh, committed.fundamental).forEach((hz, i) => expect(hz).toBeCloseTo(before[i], 6));
+        } finally { fresh.deconstruct(); }
+        // The routes step on from the new home.
+        keys.setModulationRouteCount(row, 1);
+        expect(keys._activeFrame().transpositionCents - home).toBeCloseTo(frame.transpositionCents, 6);
+        keys.setModulationRouteCount(row, 0);
+        // A new Reference Frequency: the outputs now take the tuning's, and the
+        // keys sound as a keyboard rebuilt with it would.
+        const edited = committed.fundamental * 1.01;
+        keys.updateFundamental(edited);
+        const rebuilt = createKeys({ ...committed, fundamental: edited }, { target: "scale" }, recordingSynth([]),
+          committed.modulation_library, normalizeWorkspaceForKeys(createScaleWorkspace({ ...committed, fundamental: edited })));
+        try {
+          const expected = grid(rebuilt, edited);
+          grid(keys, edited).forEach((hz, i) => expect(hz).toBeCloseTo(expected[i], 6));
+        } finally { rebuilt.deconstruct(); }
+        checked += 1;
+      } finally { keys.deconstruct(); }
+    }
+    expect(checked).toBe(12);
+    expect(wrapped).toBeGreaterThan(0);
+  });
+
   it("Commit keeps a Fixed Do modulation's layout and pitch on every key", async () => {
     const { commitModulationHistoryToPreset } = await import("../tuning/commit-modulation.js");
     const { normalizeStructural } = await import("../persistence/normalize-settings.js");

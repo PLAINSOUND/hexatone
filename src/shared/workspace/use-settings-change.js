@@ -55,6 +55,13 @@ function persistRegisteredSessionSetting(key, value, storage = globalThis.sessio
   }
 }
 
+
+// An edit of the HEJI anchor replaces the frame: the offset a committed
+// modulation left (heji_anchor_offset) no longer applies.
+const anchorOffsetReset = (updates) =>
+  !("heji_anchor_offset" in updates) && ("heji_anchor_ratio" in updates || "heji_anchor_label" in updates)
+    ? { heji_anchor_offset: 0 } : {};
+
 export function resizeScaleWithEquavePadding(settings, newSize) {
   const currentScale = Array.isArray(settings?.scale) ? settings.scale : [];
   const equave = currentScale.length ? currentScale[currentScale.length - 1] : "2/1";
@@ -323,6 +330,7 @@ const useSettingsChange = (
         anchorPatch.fundamental = divided.fundamental;
       for (const key of ["heji_anchor_ratio", "heji_anchor_label", "heji_anchor_root_label"])
         if (typeof divided[key] === "string") anchorPatch[key] = divided[key];
+      if (typeof divided.heji_anchor_ratio === "string") anchorPatch.heji_anchor_offset = 0;
       const equivSteps =
         Array.isArray(newScale) && newScale.length > 0 ? newScale.length : s.equivSteps || 1;
       const { rSteps, drSteps } = deriveImportedLayoutSteps(equivSteps);
@@ -380,7 +388,7 @@ const useSettingsChange = (
           key === "midiin_anchor_channel" ? value : s.midiin_anchor_channel);
       }
     }
-    const next = { ...s, [key]: value, ...controllerAnchorUpdate };
+    const next = { ...s, [key]: value, ...controllerAnchorUpdate, ...anchorOffsetReset({ [key]: value }) };
     settingsRef.current = next;
     persistRegisteredSessionSetting(key, value);
 
@@ -404,7 +412,7 @@ const useSettingsChange = (
     // Merge onto the latest state: another setter may have run since the last
     // render (saving a filter into the tuning, then selecting it), and
     // settingsRef would otherwise write back its older copy.
-    setSettings((prev) => ({ ...prev, [key]: value, ...controllerAnchorUpdate }));
+    setSettings((prev) => ({ ...prev, [key]: value, ...controllerAnchorUpdate, ...anchorOffsetReset({ [key]: value }) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Stable by design: reads live values via settingsRef/midiRef; keysRef/setters are stable
 
@@ -426,7 +434,7 @@ const useSettingsChange = (
           updates.midiin_anchor_channel ?? s.midiin_anchor_channel);
       }
     }
-    const next = { ...s, ...updates, ...controllerAnchorUpdate };
+    const next = { ...s, ...updates, ...controllerAnchorUpdate, ...anchorOffsetReset(updates) };
     settingsRef.current = next;
     Object.entries(updates).forEach(([key, value]) => {
       persistRegisteredSessionSetting(key, value);
@@ -449,7 +457,7 @@ const useSettingsChange = (
       }
     }
 
-    setSettings((prev) => ({ ...prev, ...updates, ...controllerAnchorUpdate }));
+    setSettings((prev) => ({ ...prev, ...updates, ...controllerAnchorUpdate, ...anchorOffsetReset(updates) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setSettings is a stable React state setter
   }, []);
 

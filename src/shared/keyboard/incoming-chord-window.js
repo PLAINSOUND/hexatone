@@ -6,7 +6,8 @@
 // - keys._incomingChordReleases: notePlayed → { hex, timer }, notes released
 //   inside the window, still sounding until their delayed release.
 // A note keeps the pitch it arrived with, even if MTS retunes its note number
-// before the window ends (a sender may retune a note number for its next use).
+// before the window ends (a sender may retune a note number for its next use),
+// or the modulation frame changes.
 // A release is decided by the sustain pedal and Latch as they are when the
 // note is let go: with either on, the window plays at once and the release
 // goes through them as usual; with both off, the note plays for as long as
@@ -15,6 +16,12 @@
 import { applyIncomingSnapMoves, place } from "./incoming-snap-drift.js";
 import { movesFor, settleFrame, soundingChord } from "./incoming-snap-search.js";
 import { adaptsAll, driftOf, windowOf } from "./incoming-snap-settings.js";
+
+/** Cents the current modulation frame transposes Snap input by (see resolveScaleInputPitchCents). */
+function transpositionOf(keys) {
+  const cents = Number(keys._activeFrame?.()?.transpositionCents ?? 0);
+  return Number.isFinite(cents) ? cents : 0;
+}
 
 /** Hold a new snapped note for the Chord Window. Returns true when held. */
 export function holdForChordWindow(keys, event, notePlayed, pitchOf) {
@@ -28,8 +35,10 @@ export function holdForChordWindow(keys, event, notePlayed, pitchOf) {
   if (keys._incomingChordWindow?.events.has(notePlayed)) flushChordWindow(keys);
   const pending = keys._incomingChordWindow ??= { events: new Map(), timer: null };
   // pitchOf gives { cents, hz }, as the note arrives.
+  // The pitch is relative to the modulation frame it arrives in; `shift`
+  // records that frame, so a modulation before the window ends keeps the pitch.
   const { cents, hz } = pitchOf(event) ?? {};
-  pending.events.set(notePlayed, { event, pitch: cents, hz, at: Date.now(), release: null });
+  pending.events.set(notePlayed, { event, pitch: cents, hz, shift: transpositionOf(keys), at: Date.now(), release: null });
   if (pending.timer == null) pending.timer = setTimeout(() => flushChordWindow(keys), ms);
   return true;
 }
@@ -107,7 +116,8 @@ export function flushChordWindow(keys) {
   keys._incomingChordWindow = null;
   if (!pending?.events.size) return;
   const group = [...pending.events.entries()]
-    .map(([notePlayed, { event, pitch, hz, release }]) => ({ notePlayed, event, pitch, hz, release }));
+    .map(([notePlayed, { event, pitch, hz, shift, release }]) =>
+      ({ notePlayed, event, pitch: pitch + shift - transpositionOf(keys), hz, release }));
   const placeable = group.filter(note => Number.isFinite(note.pitch));
   if (placeable.length) {
     const chord = soundingChord(keys, adaptsAll(keys.inputRuntime));

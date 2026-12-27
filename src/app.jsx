@@ -614,6 +614,11 @@ const SEQUENCE_PLAYBACK_FALLBACK_TUNING = Object.freeze({
 // App is the orchestration boundary: below this point persisted settings are
 // normalized into the live runtime slices consumed by Keyboard, Settings, and
 // Sequencer.
+/** Whether the tuning still has the fields a Commit in place gave it. */
+const keepsOutputReference = (reference, settings) =>
+  settings.fundamental === reference.committed.fundamental &&
+  settings.center_degree === reference.committed.center_degree;
+
 const App = () => {
   const [displayTooltips, setDisplayTooltips] = useDisplayTooltips();
   const [ready, setReady] = useState(false);
@@ -1063,6 +1068,16 @@ const App = () => {
       setModulationArmed(false);
     },
   });
+  // A Commit in place leaves the outputs alone: they keep the fundamental and
+  // central degree they play from, and the live Keys keeps them too, with
+  // the modulation as home's transposition. Any later change of either
+  // field, or a new keyboard, hands the outputs the tuning's own.
+  const [outputReference, setOutputReference] = useState(null);
+  const outputSettings = useMemo(
+    () => outputReference && keepsOutputReference(outputReference, settings)
+      ? { ...settings, ...outputReference.kept } : settings,
+    [settings, outputReference],
+  );
   const soundSessionRef = useRef(null);
   const patchTransitionRef = useRef(null);
   const [patchRevision, setPatchRevision] = useState(0);
@@ -1105,7 +1120,7 @@ const App = () => {
     exquisRawPorts,
     linnstrumentRawPorts,
     hakenRawPorts,
-  } = useSynthWiring(settings, setSettings, {
+  } = useSynthWiring(outputSettings, setSettings, {
     ready,
     userHasInteracted,
     keysRef,
@@ -4675,17 +4690,29 @@ const App = () => {
   // Tuning/runtime derivation for the live Hexatone surface.
   const tuningImpactKey = useMemo(() => settingsImpactKey(settings, "tuning"), [settings]);
   const structuralImpactKey = useMemo(() => settingsImpactKey(layoutSettings, "structural"), [layoutSettings]);
+  // A Commit in place (MODULATION HISTORY palette) changes the tuning's
+  // fields, not the surface: the live Keys adopts them. Its impact keys then
+  // stand for the ones before, until anything else changes.
+  const adoptedImpactKeysRef = useRef({});
+  const adoptImpactKey = (kind, key) => {
+    const alias = adoptedImpactKeysRef.current[kind];
+    if (!alias) return key;
+    if (alias.from === key) return alias.to;
+    delete adoptedImpactKeysRef.current[kind];
+    return key;
+  };
+  const keysReconstructionExtras = useMemo(
+    () => ({ midiAccess, midiTick, presetRuntimeResetRevision }),
+    [midiAccess, midiTick, presetRuntimeResetRevision],
+  );
   const keysReconstructionImpactKey = useMemo(
-    () =>
-      settingsImpactKey(layoutSettings, "keysReconstruction", {
-        midiAccess,
-        midiTick,
-        presetRuntimeResetRevision,
-      }),
-    [layoutSettings, midiAccess, midiTick, presetRuntimeResetRevision],
+    () => adoptImpactKey("reconstruction",
+      settingsImpactKey(layoutSettings, "keysReconstruction", keysReconstructionExtras)),
+    [layoutSettings, keysReconstructionExtras],
   );
   const musicalSurfaceResetImpactKey = useMemo(
-    () => settingsImpactKey(layoutSettings, "musicalSurfaceReset", { presetRuntimeResetRevision }),
+    () => adoptImpactKey("surface",
+      settingsImpactKey(layoutSettings, "musicalSurfaceReset", { presetRuntimeResetRevision })),
     [layoutSettings, presetRuntimeResetRevision],
   );
   const colorImpactKey = useMemo(() => settingsImpactKey(settings, "colors"), [settings]);
@@ -5008,7 +5035,6 @@ const App = () => {
   );
   const onCommitCurrentModulation = useCallback(() => {
     if (!hasCommittableModulation || !tuningWorkspace) return null;
-    if (keysRef.current?.panic) keysRef.current.panic();
     const keys = keysRef.current;
     const frame = keys?._activeFrame?.();
     return commitModulationHistoryToPreset(settings, tuningWorkspace, activeModulationLibrary, {
@@ -5029,20 +5055,54 @@ const App = () => {
   ]);
 
   // Commit in the palette: the tuning's fields take the modulation, counts
-  // return to 0, and the result is the live (unsaved) tuning, as after a load.
+  // return to 0, and the result is the live (unsaved) tuning. Nothing heard
+  // or seen changes: the live Keys adopts the new home, so held, sustained,
+  // and latched notes, OCT, and incoming tuning carry on.
   const onCommitModulationInPlace = useCallback(() => {
     const committed = onCommitCurrentModulation();
     if (!committed) return;
     const library = committed.modulation_library ?? [];
-    setSettings(() => ({ ...committed, modulation_library: library.length ? library : null }));
+    const next = { ...committed, modulation_library: library.length ? library : null };
+    const keys = keysRef.current;
+    const adopted = keys?.commitModulationInPlace?.({ fundamental: next.fundamental, history: library }) === true;
+    if (adopted) {
+      const nextLayout = { ...next, ...effectiveExquisLayout(next, inputController?.id),
+        hexSize: scaleHexSizeForScreen(next.hexSize) };
+      adoptedImpactKeysRef.current = {
+        reconstruction: {
+          from: settingsImpactKey(nextLayout, "keysReconstruction", keysReconstructionExtras),
+          to: keysReconstructionImpactKey,
+        },
+        surface: {
+          from: settingsImpactKey(nextLayout, "musicalSurfaceReset", { presetRuntimeResetRevision }),
+          to: musicalSurfaceResetImpactKey,
+        },
+      };
+      // The outputs keep the reference they play from (see outputSettings).
+      setOutputReference(previous => ({
+        committed: { fundamental: next.fundamental, center_degree: next.center_degree },
+        kept: previous && keepsOutputReference(previous, settings) ? previous.kept
+          : { fundamental: settings.fundamental, center_degree: settings.center_degree },
+      }));
+    } else keys?.panic?.();
+    setSettings(() => next);
     setPresetModulationLibrary(library);
     setModulationState(presetModulationSnapshot(library));
     setModulationMode("idle");
     setModulationArmed(false);
-    // Keys rebuilds from the committed fields and the zeroed history.
-    requestAnimationFrame(() => setPresetRuntimeResetRevision((revision) => revision + 1));
+    // Without a live surface to adopt it, Keys rebuilds from the committed fields.
+    if (!adopted) requestAnimationFrame(() => setPresetRuntimeResetRevision((revision) => revision + 1));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the setters are stable.
-  }, [onCommitCurrentModulation]);
+  }, [onCommitCurrentModulation, settings, inputController?.id, keysReconstructionExtras,
+    keysReconstructionImpactKey, musicalSurfaceResetImpactKey, presetRuntimeResetRevision]);
+
+  // A new keyboard is built from the tuning's own fields: so are the outputs.
+  const outputReferenceKeysRef = useRef(keysReconstructionImpactKey);
+  useEffect(() => {
+    if (outputReferenceKeysRef.current === keysReconstructionImpactKey) return;
+    outputReferenceKeysRef.current = keysReconstructionImpactKey;
+    setOutputReference(null);
+  }, [keysReconstructionImpactKey]);
 
   // Reset latch/octave only when the musical surface changes. MIDI/WebMIDI
   // rebinding can reconstruct Keys, but should not reset transport state or
@@ -5451,9 +5511,10 @@ const App = () => {
       anchorLabel: structuralSettings.heji_anchor_label_effective,
       anchorRatioText: structuralSettings.heji_anchor_ratio_effective,
       referenceDegree: structuralSettings.reference_degree ?? 0,
+      anchorCentsOffset: settings.heji_anchor_offset,
       temperedOnly: settings.heji_tempered_only === true,
     });
-  }, [modulationHistory, structuralSettings, tuningWorkspace, settings.heji_tempered_only]);
+  }, [modulationHistory, structuralSettings, tuningWorkspace, settings.heji_tempered_only, settings.heji_anchor_offset]);
 
   const activeHejiFrame = useMemo(() => {
     return deriveActiveHejiFrame(tuningWorkspace, deferredModulationHistory, {
@@ -5462,6 +5523,7 @@ const App = () => {
       anchorLabel: structuralSettings.heji_anchor_label_effective,
       anchorRatioText: structuralSettings.heji_anchor_ratio_effective,
       referenceDegree: structuralSettings.reference_degree ?? 0,
+      anchorCentsOffset: settings.heji_anchor_offset,
       temperedOnly: settings.heji_tempered_only === true,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deferredModulationHistory is intentionally represented by activeDeferredModulationKey so zero-count preset libraries do not invalidate HEJI spelling.
@@ -5471,6 +5533,7 @@ const App = () => {
     tuningWorkspace,
     activeDeferredModulationKey,
     settings.heji_tempered_only,
+    settings.heji_anchor_offset,
   ]);
 
   // HEJI labels at home. A saved tuning keeps its modulation history with

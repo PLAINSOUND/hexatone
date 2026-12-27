@@ -141,6 +141,7 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiv
         // not describe this scale: derive it afresh, as loading a preset does.
         ...(hasNames ? {} : {
           heji_anchor_ratio: "",
+          heji_anchor_offset: 0,
           heji_anchor_label: "",
           heji_anchor_root_label: "",
           heji_anchor_frequency: "",

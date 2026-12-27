@@ -17,14 +17,16 @@ export function modulatedControllerCoords(keys, coords, frame = null) {
 }
 
 export function refreshRuntimeDisplayOffset(keys) {
-  const nextX =
+  // A Commit in place keeps the screen shift it had as the base (keys._displayOffsetBase).
+  const base = keys._displayOffsetBase ?? { x: 0, y: 0 };
+  const nextX = base.x + (
     keys.settings.modulation_style === "fixed_do"
       ? Math.trunc(keys._activeFrame()?.geometryShiftRSteps ?? 0)
-      : 0;
-  const nextY =
+      : 0);
+  const nextY = base.y + (
     keys.settings.modulation_style === "fixed_do"
       ? Math.trunc(keys._activeFrame()?.geometryShiftDrSteps ?? 0)
-      : 0;
+      : 0);
   if (
     keys.settings.runtime_display_offset_x === nextX &&
     keys.settings.runtime_display_offset_y === nextY

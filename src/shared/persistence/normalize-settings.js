@@ -35,6 +35,7 @@ function buildAutoColorCacheKey(settings) {
     short_description: settings.short_description ?? "",
     heji_anchor_ratio: settings.heji_anchor_ratio ?? "",
     heji_anchor_label: settings.heji_anchor_label ?? "",
+    heji_anchor_offset: Number(settings.heji_anchor_offset) || 0,
     heji_tempered_only: settings.heji_tempered_only === true,
     heji_show_cents: settings.heji_show_cents !== false,
     heji_names: settings.heji_names ?? [],

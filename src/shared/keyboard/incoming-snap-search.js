@@ -312,6 +312,14 @@ export function startCleanAfterPause(keys) {
   const releasedAt = keys._incomingSnapReleasedAt;
   if (releasedAt == null || Date.now() - releasedAt < INCOMING_PAUSE_MS || soundingChord(keys, false).length) return;
   keys._incomingSnapReleasedAt = null;
+  forgetSnapContext(keys);
+}
+
+/**
+ * Drop the last chord's context and return to the home frame. Also called
+ * when the modulation frame changes: the context was placed in the old one.
+ */
+export function forgetSnapContext(keys) {
   keys._incomingSnapLastChord = null;
   keys._incomingSnapLastMonzos = null;
   const home = collectionOf(keys)?.home ?? null;

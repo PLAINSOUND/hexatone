@@ -237,6 +237,7 @@ export const mergePresetIntoSettings = (settings, preset, controllerId = setting
   return {
     ...settings,
     heji_anchor_ratio: "",
+    heji_anchor_offset: 0,
     heji_anchor_label: "",
     heji_anchor_root_label: "",
     heji_anchor_frequency: "",

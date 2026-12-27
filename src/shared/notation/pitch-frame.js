@@ -111,9 +111,15 @@ export function buildPitchFrame(settings, workspace) {
       letter: "A",
     });
   const notationZeroAbsoluteMonzo = pitchStructureToMonzo(notationZeroStructure);
-  const degree0ToNotationZeroInterval = parseExactInterval(
+  const anchorInterval = parseExactInterval(
     normaliseHejiAnchorRatio(settings?.heji_anchor_ratio || "") || "1/1",
   );
+  // heji_anchor_offset: the anchor sits this many cents above its ratio. The
+  // ratio (monzo) still spells; only the cents, and so each deviation, move.
+  const anchorOffset = Number(settings?.heji_anchor_offset) || 0;
+  const degree0ToNotationZeroInterval = anchorOffset && Number.isFinite(anchorInterval?.cents)
+    ? { ...anchorInterval, cents: anchorInterval.cents + anchorOffset }
+    : anchorInterval;
   const notationZeroToDegree0Interval = invertExactInterval(degree0ToNotationZeroInterval);
   const degree0ToReferenceInterval = getCommittedInterval(
     workspace,

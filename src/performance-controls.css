@@ -1025,12 +1025,19 @@ label.dsf-pressure-off {
   transform: translateY(-0.13em);
 }
 
+/* No taller than the ⟳ beside it, so the row keeps its height with or without it. */
 .modulation-palette-summary-commit {
   grid-column: span 3;
   justify-self: center;
+  align-self: center;
+  box-sizing: border-box;
+  height: calc(1em / 0.85);
+  margin: 0;
   padding: 0 0.35em;
+  display: inline-flex;
+  align-items: center;
   font-size: 0.85em;
-  line-height: 1.2;
+  line-height: 1;
 }
 
 /* In the palette's colours: the active modulation's text, the frame's teal border. */
@@ -1189,6 +1196,12 @@ label.dsf-pressure-off {
     height: 1.25em;
     font-size: 1.34em;
     line-height: 0.82;
+  }
+
+  /* The ⟳ keeps the ×s' glyph size, but not their height: the 1/1 Shift row
+     stays as tall with or without it. */
+  .modulation-palette-summary .modulation-palette-summary-reset {
+    height: calc(1.25em / 1.34);
   }
 
   .modulation-palette-route,

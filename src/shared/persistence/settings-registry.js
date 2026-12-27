@@ -125,6 +125,10 @@ export const SETTINGS_REGISTRY = [
   //   this anchor pair + the committed ratio of each degree.
   { key: "heji_anchor_ratio", tier: "url", type: "string", default: "", presetSkip: true },
   { key: "heji_anchor_label", tier: "url", type: "string", default: "", presetSkip: true },
+  // heji_anchor_offset — cents the anchor sits above heji_anchor_ratio, so a
+  //   committed modulation keeps every deviation (see commit-modulation.js).
+  //   Cleared by any edit of the anchor.
+  { key: "heji_anchor_offset", tier: "url", type: "float", default: 0, presetSkip: true },
   // Original 1/1 spelling retained while Ratio/Cents moves the automatic anchor.
   // Cleared by an explicit Notation (Spelling) edit.
   { key: "heji_anchor_root_label", tier: "url", type: "string", default: "", presetSkip: true },

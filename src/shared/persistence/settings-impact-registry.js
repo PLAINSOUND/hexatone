@@ -22,6 +22,7 @@ export const SETTINGS_IMPACT_FIELDS = {
     "heji_anchor_label",
     "heji_anchor_root_label",
     "heji_anchor_ratio",
+    "heji_anchor_offset",
     "heji_anchor_frequency",
     "heji_show_cents",
     "heji_tempered_only",

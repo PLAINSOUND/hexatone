@@ -305,6 +305,7 @@ export function deriveActiveHejiFrame(workspace, history = [], options = {}) {
     anchorRatioText: options.anchorRatioText,
     anchorInterval: parseExactInterval(String(options.anchorRatioText || "1/1")),
     referenceDegree: options.referenceDegree ?? workspace?.baseScale?.referenceDegree ?? 0,
+    anchorCentsOffset: Number(options.anchorCentsOffset) || 0,
     strategy: "anchor_substitution",
     generation: 0,
   });

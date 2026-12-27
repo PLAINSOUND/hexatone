@@ -2,6 +2,7 @@ import { followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabe
   incomingSnapFrameOffset } from "./incoming-snap-drift.js";
 import { cancelChordWindow, flushChordWindow } from "./incoming-chord-window.js";
 import { shiftByFrame } from "./incoming-snap-settings.js";
+import { forgetSnapContext } from "./incoming-snap-search.js";
 import { followIncomingSnapChange } from "./incoming-tuning-runtime.js";
 import { PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { controllerDegreeFilter } from "../controllers/active-degree-filter.js";
@@ -575,7 +576,7 @@ class Keys {
       fundamental: this.settings.fundamental,
       strategy: this._modulationState.strategy,
       fixedDoEnabled: this.settings.modulation_style === "fixed_do",
-      makeFrame: (degree, extra = {}) => this._makeFrameForDegree(degree, extra),
+      makeFrame: (degree, extra = {}) => this._makeFrameForDegree(degree, this._withTranspositionBase(extra)),
     });
   }
 
@@ -588,16 +589,20 @@ class Keys {
       fundamental: this.settings.fundamental,
       strategy: this._modulationState.strategy,
       fixedDoEnabled: this.settings.modulation_style === "fixed_do",
-      makeFrame: (degree, extra = {}) => this._makeFrameForDegree(degree, extra),
+      makeFrame: (degree, extra = {}) => this._makeFrameForDegree(degree, this._withTranspositionBase(extra)),
     });
   }
 
   _applyModulationStateTransition(nextState, options = {}) {
+    const previousCents = Number(this._activeFrame()?.transpositionCents ?? 0);
     this._modulationState = nextState;
     this._refreshCachedModulationIdentity();
     if (options.updateFrame !== false) {
       this._harmonicFrame = this._modulationState.currentFrame ?? this._harmonicFrame;
     }
+    // Live Snap's last chord and frame were placed in the old modulation frame.
+    const nextCents = Number(this._activeFrame()?.transpositionCents ?? 0);
+    if (this.inputRuntime?.incomingSnap && Math.abs(nextCents - previousCents) > 1e-9) forgetSnapContext(this);
     if (options.refreshRuntimeDisplayOffset) {
       this._refreshRuntimeDisplayOffset();
     }
@@ -1785,6 +1790,120 @@ class Keys {
   };
 
   updateFundamental = (newFundamental) => {
+    // After a Commit in place, home keeps the outputs' fundamental and the
+    // modulation as its transposition. A new Reference Frequency (the
+    // outputs now follow the tuning's) folds that transposition back in,
+    // except whole equaves the central degree left out (Fixed Do).
+    const committed = this._committedFundamental;
+    if (committed > 0 && newFundamental !== this.settings.fundamental) {
+      this._committedFundamental = null;
+      const fold = 1200 * Math.log2(committed / this.settings.fundamental);
+      this._shiftHome(-fold);
+    }
+    this._setFundamental(newFundamental);
+  };
+
+  /**
+   * A frame's options with the base transposition a Commit in place left
+   * (this._transpositionBase, cents): history frames start from it.
+   */
+  _withTranspositionBase(extra = {}) {
+    const base = this._transpositionBase ?? 0;
+    if (!base) return extra;
+    const cents = (extra.transpositionCents ?? 0) + base;
+    return {
+      ...extra,
+      transpositionCents: cents,
+      effectiveFundamental: this.settings.fundamental * Math.pow(2, cents / 1200),
+    };
+  }
+
+  /** Move home, every history frame, and each sounding note's frame by `cents`. */
+  _shiftHome(cents) {
+    if (!Number.isFinite(cents) || !cents) return;
+    const equave = this.tuning.equaveCents ?? this.tuning.equivInterval ?? 1200;
+    let base = (this._transpositionBase ?? 0) + cents;
+    const equaves = Math.round(base / equave);
+    if (Math.abs(base - equaves * equave) < 1e-6) base = equaves * equave;
+    this._transpositionBase = base;
+    for (const hex of this._allSoundingHexes()) {
+      const frame = this._frameForSoundingHex(hex);
+      if (frame) this._setSoundingFrame(hex, Number(frame.transpositionCents ?? 0) + cents, frame);
+    }
+    const shift = frame => frame ? {
+      ...frame,
+      transpositionCents: Number(frame.transpositionCents ?? 0) + cents,
+      effectiveFundamental: this.settings.fundamental * Math.pow(2, (Number(frame.transpositionCents ?? 0) + cents) / 1200),
+    } : frame;
+    this._harmonicFrame = shift(this._harmonicFrame);
+    this._modulationState = {
+      ...this._modulationState,
+      homeFrame: shift(this._modulationState.homeFrame),
+      currentFrame: shift(this._modulationState.currentFrame),
+      oldFrame: shift(this._modulationState.oldFrame),
+      pendingFrame: shift(this._modulationState.pendingFrame),
+    };
+  }
+
+  /** A sounding note's own frame, at `cents` of transposition. */
+  _setSoundingFrame(hex, cents, frame = this._frameForSoundingHex(hex)) {
+    const rebased = {
+      ...frame,
+      id: `${frame?.id ?? "frame"}:home`,
+      transpositionCents: cents,
+      effectiveFundamental: this.settings.fundamental * Math.pow(2, cents / 1200),
+    };
+    hex._noteContext = {
+      ...(hex._noteContext ?? {}),
+      frame: rebased,
+      frameId: rebased.id,
+      transpositionCents: cents,
+      effectiveFundamental: rebased.effectiveFundamental,
+    };
+  }
+
+  /**
+   * Commit (MODULATION HISTORY palette) in place: the current modulation
+   * becomes home, and nothing heard or seen changes. Every key keeps its
+   * place, pitch, and label; the outputs, and each sounding note, are left
+   * alone. The fundamental stays the one the outputs have: home takes the
+   * current frame's transposition, the screen shift stays as the base
+   * offset, and the history keeps its routes at count 0. `fundamental`: the
+   * committed tuning's (commitModulationHistoryToPreset), which the next
+   * Reference Frequency change starts from (updateFundamental).
+   */
+  commitModulationInPlace = ({ fundamental, history = [] } = {}) => {
+    if (this._modulationState.mode !== "idle" || !(fundamental > 0)) return false;
+    const transposition = Number(this._activeFrame()?.transpositionCents ?? 0);
+    // Each sounding note keeps the frame it sounds in.
+    for (const hex of this._allSoundingHexes()) {
+      const frame = this._frameForSoundingHex(hex);
+      if (frame) this._setSoundingFrame(hex, Number(frame.transpositionCents ?? 0), frame);
+    }
+    this._transpositionBase = transposition;
+    this._committedFundamental = fundamental;
+    // Fixed Do's screen shift stays: it is part of the new home's layout.
+    this._displayOffsetBase = {
+      x: this.settings.runtime_display_offset_x ?? 0,
+      y: this.settings.runtime_display_offset_y ?? 0,
+    };
+    this._captureModulationHomeAnchor();
+    const homeFrame = this._makeFrameForDegree(this.settings.reference_degree ?? 0, this._withTranspositionBase());
+    this._lastPlayedDegree = this.settings.reference_degree ?? 0;
+    this._applyModulationStateTransition(
+      createModulationState({
+        homeFrame,
+        currentFrame: homeFrame,
+        history: normalizeModulationHistory(history, { zeroCounts: true }),
+        strategy: this._modulationState.strategy,
+        geometryMode: this._modulationState.geometryMode,
+      }),
+      { refreshRuntimeDisplayOffset: true, redraw: "immediate", syncControllerColors: true },
+    );
+    return true;
+  };
+
+  _setFundamental(newFundamental) {
     this.settings.fundamental = newFundamental;
     // The Scale panel drops every unsaved preview when the fundamental changes;
     // drop them here too, so the retune below is the only one held notes get.
@@ -1836,7 +1955,7 @@ class Keys {
       if (directOut) this.mtsSendMap(directOut);
     }
     this._emitModulationState();
-  };
+  }
 
   _fundamentalSnapshot = null;
   _fundamentalPreviewSnapshot = null;

@@ -58,6 +58,7 @@ const PASSTHROUGH_NUMBER_FIELDS = [
   "drSteps",
   "hexSize",
   "rotation",
+  "heji_anchor_offset",
 ];
 
 // Older files may still carry temper_only, always_include_cents_on_keys,
@@ -92,6 +93,7 @@ const SETTINGS_RECORD_FIELDS = [
   "heji_anchor_ratio",
   "heji_anchor_label",
   "heji_anchor_root_label",
+  "heji_anchor_offset",
   "rSteps",
   "drSteps",
   "hexSize",
