@@ -1,0 +1,85 @@
+// Commit (MODULATION HISTORY palette): the current modulation written into the
+// tuning's own fields, so it sounds, is laid out, and is spelled as now with
+// every count at 0. The scale and its degrees stay, so the history stays valid.
+// Both styles move the scale's pitch (the fundamental); Fixed Do also shifts
+// the grid on screen and moves the controller anchors, so the sounding note
+// stays near the centre: that shift becomes the central degree.
+
+import {
+  createHarmonicFrame,
+  deriveCurrentFundamentalForHistory,
+  replayModulationHistoryForFrame,
+  spellWorkspaceForFrame,
+} from "./modulation-frame-runtime.js";
+import { parseExactInterval } from "./interval.js";
+import { normalizeModulationHistory } from "./modulation-runtime.js";
+
+const modulo = (value, modulus) => (modulus ? ((value % modulus) + modulus) % modulus : value);
+
+/**
+ * Settings for the tuning as modulated by `history` (counts as now), or null
+ * when nothing is modulated. Options: hejiAnchorLabel, hejiAnchorRatio and
+ * hejiTemperedOnly (the effective HEJI anchor); geometryShift { rSteps,
+ * drSteps } and anchorSettings (Fixed Do: the live screen shift and
+ * controller anchors).
+ */
+export function commitModulationHistoryToPreset(settings, tuningWorkspace, history = [], options = {}) {
+  const activeHistory = Array.isArray(history)
+    ? history.filter((entry) => (Number.isFinite(entry?.count) ? Math.trunc(entry.count) : 0) !== 0)
+    : [];
+  if (!tuningWorkspace || activeHistory.length === 0) return null;
+
+  const baseFrame = createHarmonicFrame(tuningWorkspace, {
+    anchorDegree: settings.reference_degree ?? 0,
+    anchorLabel: options.hejiAnchorLabel ?? "A",
+    anchorRatioText: options.hejiAnchorRatio ?? "1/1",
+    anchorInterval: parseExactInterval(String(options.hejiAnchorRatio || "1/1")),
+    referenceDegree: settings.reference_degree ?? 0,
+    strategy: "anchor_substitution",
+    generation: 0,
+  });
+  const spelling = {
+    suppressDeviation: true,
+    temperedOnly: options.hejiTemperedOnly === true,
+    forceShowZeroDeviation: false,
+  };
+  const frame = replayModulationHistoryForFrame(tuningWorkspace, baseFrame, activeHistory, spelling);
+  const spelled = spellWorkspaceForFrame(tuningWorkspace, frame, spelling);
+  // The reference degree's frequency now.
+  const currentFundamental = deriveCurrentFundamentalForHistory(tuningWorkspace, activeHistory, {
+    fundamental: settings.fundamental,
+  });
+  const equaveCents = tuningWorkspace.baseScale.equaveCents ?? 1200;
+  const slots = tuningWorkspace.slots ?? [];
+  const labelsByDegree = settings.key_labels === "heji"
+    ? spelled.labelsByDegree
+    : Array.isArray(settings.note_names) ? settings.note_names : [];
+
+  // Fixed Do's screen shift as the central degree; whole equaves beyond the
+  // scale go into the fundamental, so every key keeps its pitch.
+  const shift = settings.modulation_style === "fixed_do" ? options.geometryShift ?? null : null;
+  const shiftedCenter = (Number(settings.center_degree) || 0) +
+    Math.trunc(shift?.rSteps ?? 0) * (Number(settings.rSteps) || 0) +
+    Math.trunc(shift?.drSteps ?? 0) * (Number(settings.drSteps) || 0);
+  const centerDegree = modulo(shiftedCenter, slots.length);
+  const equaves = slots.length ? (shiftedCenter - centerDegree) / slots.length : 0;
+  const anchors = settings.modulation_style === "fixed_do"
+    ? Object.fromEntries(Object.entries(options.anchorSettings ?? {}).filter(([, value]) => value != null))
+    : {};
+
+  const library = normalizeModulationHistory(history, { zeroCounts: true });
+  const anchorRatio = frame?.anchorRatioText;
+  return {
+    ...settings,
+    ...anchors,
+    ...(shift ? { center_degree: centerDegree } : {}),
+    fundamental: (currentFundamental.fundamentalHz ?? settings.fundamental) * Math.pow(2, (equaves * equaveCents) / 1200),
+    // Each degree keeps its ratio to the 1/1, so its colour stays with it.
+    note_names: slots.map((slot) => labelsByDegree?.[slot.degree] ?? settings.note_names?.[slot.degree] ?? ""),
+    ...(frame?.heji?.anchorLabel && anchorRatio
+      ? { heji_anchor_label: frame.heji.anchorLabel, heji_anchor_ratio: anchorRatio }
+      : {}),
+    // The degrees stay, so the history stays valid: its counts start again at 0.
+    modulation_library: library.length ? library : null,
+  };
+}

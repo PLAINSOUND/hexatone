@@ -12,7 +12,11 @@ export const INCOMING_ADAPT_ALL = "all";
 // New Notes Adapt, but a false 2/1 or 3/2 the new note cannot avoid is fixed
 // by retuning sounding notes in place, each at most INCOMING_AUTO_MAX_MOVE.
 export const INCOMING_ADAPT_AUTO = "auto";
-export const INCOMING_AUTO_MAX_MOVE = 1200 * Math.log2(81 / 80);
+// 64/63 (27.3¢), a little more than a syntonic comma.
+export const INCOMING_AUTO_MAX_MOVE = 1200 * Math.log2(64 / 63);
+// Silence this long (ms, from the last release) ends a phrase: the next notes
+// start at home, with no last chord as their context.
+export const INCOMING_PAUSE_MS = 1000;
 
 // Live defaults (the Sequencer keeps 33¢ drift and Harmonic Radius).
 export const INCOMING_DEFAULT_DRIFT = 14;

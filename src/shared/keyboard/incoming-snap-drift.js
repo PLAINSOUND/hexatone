@@ -31,11 +31,12 @@
 // `Change patches immediately and rearticulate` is on (followIncomingSnapChange
 // in incoming-tuning-runtime.js).
 
-import { frameIdentity, stepMonzo } from "../tuning/adaptive/frames.js";
+import { frameIdentity, framesAtDepth, stepMonzo } from "../tuning/adaptive/frames.js";
 import { incomingSnapFrameLabel } from "./incoming-snap-labels.js";
-import { fixSoundingFifthsOctaves, movesFor, settleFrame, solve, solveNewNotes, soundingChord } from "./incoming-snap-search.js";
+import { MAX_FRAMES_TRIED, fixSoundingFifthsOctaves, movesFor, settleFrame, solve, solveNewNotes, soundingChord,
+  startCleanAfterPause } from "./incoming-snap-search.js";
 import {
-  adaptsAll, adaptsAuto, collectionOf, driftOf, frameCentsOf, frameOf, placementKey, shiftByFrame, stepCents,
+  adaptsAll, adaptsAuto, collectionOf, depthOf, driftOf, frameCentsOf, frameOf, placementKey, shiftByFrame, stepCents,
 } from "./incoming-snap-settings.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import { scaleIdentityForDegree } from "./live-hex-runtime.js";
@@ -86,20 +87,90 @@ export function snapIncomingNote(keys, notePlayed, pitchCents) {
   const nearest = findNearestDegree(pitchCents, keys.tuning.scale, keys.tuning.equivInterval);
   if (nearest === null) return null;
   const chord = driftOf(keys.inputRuntime) > 0 ? soundingChord(keys, adaptsAll(keys.inputRuntime)) : [];
-  // A lone note sounds at home, on its nearest key.
+  // A lone note: placed against the last chord (placeLone), or on its nearest key.
   if (!chord.length) {
-    const home = collectionOf(keys)?.home ?? null;
-    const settle = home ? () => settleFrame(keys, [], { steps: [nearest.steps], frame: home }, 1) : null;
-    return { steps: nearest.steps, frame: home, moves: [], settle };
+    startCleanAfterPause(keys);
+    const { steps, frame } = placeLone(keys, pitchCents, nearest);
+    const settle = frame ? () => settleFrame(keys, [], { steps: [steps], frame }, 1) : null;
+    return { steps, frame, moves: [], settle };
   }
   const { result, chord: placed } = place(keys, chord, [pitchCents]);
   return { steps: result.steps.at(-1), frame: result.frame, moves: movesFor(placed, result),
     settle: () => settleFrame(keys, placed, result, 1) };
 }
 
+/**
+ * The last chord's notes as fixed chord entries, sounding where they did:
+ * the context for a lone note. Empty when there is none, or it belongs to
+ * another tuning or Modulation Steps.
+ */
+function lastChordContext(keys, collection) {
+  const context = keys._incomingSnapLastChord;
+  if (!collection || context?.collection !== collection) return [];
+  return context.notes.map(({ steps, frame }) => ({ movable: false, notePlayed: null, hex: {
+    _incomingSnap: true, _incomingSnapSteps: steps, _incomingSnapFrame: frame,
+    _incomingSnapCents: stepCents(keys.tuning, steps) + frameCentsOf(frame),
+  } }));
+}
+
+// A lone note keeps its home key when that lies within half a syntonic comma
+// of the played pitch: nearer the key than its comma-shifted neighbour, so
+// tempered input (12edo) stays home. Past that, a frame wins only with a key
+// nearer by more than LONE_HOME_MARGIN (cents).
+const LONE_HOME_TOLERANCE = 1200 * Math.log2(81 / 80) / 2;
+const LONE_HOME_MARGIN = 1;
+
+/**
+ * A lone new note, nothing else sounding, with Chord Drift on. Home's nearest
+ * key when within LONE_HOME_TOLERANCE; else so too, unless a frame Modulation Depth allows (simplest first, at most
+ * MAX_FRAMES_TRIED) has a key nearer the played pitch by more than
+ * LONE_HOME_MARGIN. Then the last chord, as if it still sounded, picks the
+ * frame (so a melody keeps the harmony just heard) when that beats home too;
+ * else the nearest such key. All within Chord Drift. After a pause
+ * (startCleanAfterPause) there is no last chord.
+ */
+function placeLone(keys, pitch, nearest = findNearestDegree(pitch, keys.tuning.scale, keys.tuning.equivInterval)) {
+  if (!nearest) return null;
+  const runtime = keys.inputRuntime;
+  const drift = driftOf(runtime);
+  const collection = collectionOf(keys);
+  const home = { steps: nearest.steps, frame: collection?.home ?? null };
+  const count = collection && drift > 0 ? framesAtDepth(collection, depthOf(runtime)) : 0;
+  if (!count) return home;
+  const limit = drift + 1e-7;
+  const distanceOf = (steps, frame) => Math.abs(stepCents(keys.tuning, steps) + frameCentsOf(frame) - pitch);
+  if (distanceOf(home.steps, home.frame) <= LONE_HOME_TOLERANCE) return home;
+  // Home is held to the margin: it wins unless a frame is clearly nearer.
+  const homeDistance = distanceOf(home.steps, home.frame) - LONE_HOME_MARGIN;
+  let best = null;
+  for (const frame of collection.frames.slice(0, Math.min(count, MAX_FRAMES_TRIED))) {
+    const found = findNearestDegree(pitch - frameCentsOf(frame), keys.tuning.scale, keys.tuning.equivInterval);
+    if (!found) continue;
+    const distance = distanceOf(found.steps, frame);
+    if (distance <= limit && distance < homeDistance && (!best || distance < best.distance - 1e-7)) {
+      best = { steps: found.steps, frame, distance };
+    }
+  }
+  if (!best) return home;
+  const context = lastChordContext(keys, collection);
+  if (context.length) {
+    const result = solve(keys, context, [pitch]);
+    const steps = result?.steps.at(-1);
+    const frame = result?.frame;
+    if (frame && frame.index <= count && collection.byKey.get(frame.key) === frame &&
+        distanceOf(steps, frame) <= limit && distanceOf(steps, frame) < homeDistance) return { steps, frame };
+  }
+  return best;
+}
+
 /** The sounding chord with new pitches, by the Adapt mode: { result, chord } (chord marks notes that may move). */
 export function place(keys, chord, pitches) {
   const runtime = keys.inputRuntime;
+  if (!chord.length) startCleanAfterPause(keys);
+  if (!chord.length && pitches.length === 1) {
+    const lone = placeLone(keys, pitches[0]);
+    if (lone) return { result: { steps: [lone.steps], frame: lone.frame }, chord };
+  }
   if (adaptsAll(runtime)) return { result: solve(keys, chord, pitches), chord };
   return solveNewNotes(keys, chord, pitches, adaptsAuto(runtime));
 }
@@ -272,6 +343,8 @@ export function followIncomingDriftChange(keys, previousRuntime) {
 export function followIncomingRelease(keys) {
   const runtime = keys.inputRuntime;
   if (!runtime?.incomingSnap) return;
+  // A pause is timed from here (startCleanAfterPause).
+  keys._incomingSnapReleasedAt = Date.now();
   if (adaptsAll(runtime)) { replaceAll(keys); return; }
   if (!adaptsAuto(runtime) || driftOf(runtime) <= 0) return;
   const fix = fixSoundingFifthsOctaves(keys, soundingChord(keys, false));

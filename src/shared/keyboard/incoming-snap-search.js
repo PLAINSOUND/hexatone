@@ -7,7 +7,7 @@ import { MAX_CHORD_DRIFT, chooseChordSteps, chordSearchWithinBudget, clampChordS
 import { framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import {
-  INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf,
+  INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, INCOMING_PAUSE_MS, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf,
   frameOf, protectOf, radiusOf, resolveFrame, soundingMonzo, stabilityOf, stepCents,
 } from "./incoming-snap-settings.js";
 
@@ -173,7 +173,13 @@ export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
     result.score = (result.radius ?? Infinity) + cost * frame.radius;
     if (!best || better(result, best)) best = result;
   };
-  // The current frame first, so a tie keeps it.
+  // A single movable survivor has no intervals to optimise. Prefer home
+  // whenever Stability allows the move, even at zero modulation cost.
+  if (chord.length === 1 && chord[0].movable && !newPitches.length && hold == null) {
+    consider(home);
+    if (best?.holds) return best;
+  }
+  // The current frame first for chords, so a tie keeps it.
   if (current !== home && inPool(current)) consider(current);
   consider(home);
   if (count > 0) {
@@ -285,10 +291,34 @@ export function settleFrame(keys, chord, result, newCount = 0) {
   if (!collection || !result?.frame) return;
   const previous = keys._incomingSnapFrame?.key;
   keys._incomingSnapFrame = result.frame;
-  keys._incomingSnapLastMonzos = result.steps.slice(0, chord.length + newCount)
-    .map((step, i) => i < chord.length && !chord[i].movable
-      ? soundingMonzo(collection, chord[i].hex) : stepMonzo(collection, result.frame, step));
+  const count = chord.length + newCount;
+  // A lone note keeps the last chord as its context (lastChordContext); a chord replaces it.
+  if (count >= 2) {
+    const kept = i => i < chord.length && !chord[i].movable;
+    keys._incomingSnapLastMonzos = result.steps.slice(0, count)
+      .map((step, i) => kept(i) ? soundingMonzo(collection, chord[i].hex) : stepMonzo(collection, result.frame, step));
+    keys._incomingSnapLastChord = { collection, notes: result.steps.slice(0, count).map((step, i) => kept(i)
+      ? { steps: chord[i].hex._incomingSnapSteps, frame: chord[i].hex._incomingSnapFrame ?? null }
+      : { steps: step, frame: result.frame }) };
+  }
   if (previous !== result.frame.key) announceFrame(keys);
+}
+
+/**
+ * Nothing sounds and the last release was INCOMING_PAUSE_MS or more ago: a new
+ * phrase starts clean, at home and without the last chord's context.
+ */
+export function startCleanAfterPause(keys) {
+  const releasedAt = keys._incomingSnapReleasedAt;
+  if (releasedAt == null || Date.now() - releasedAt < INCOMING_PAUSE_MS || soundingChord(keys, false).length) return;
+  keys._incomingSnapReleasedAt = null;
+  keys._incomingSnapLastChord = null;
+  keys._incomingSnapLastMonzos = null;
+  const home = collectionOf(keys)?.home ?? null;
+  if (keys._incomingSnapFrame && keys._incomingSnapFrame !== home) {
+    keys._incomingSnapFrame = home;
+    announceFrame(keys);
+  }
 }
 
 /** Tell the settings panel which frame live Snap is in. */

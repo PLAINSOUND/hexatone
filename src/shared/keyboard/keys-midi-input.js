@@ -484,7 +484,10 @@ export function resolveScaleInputPitchCents(channel, note, fallbackPitchHz) {
           return 1200 * Math.log2(fallbackPitchHz / degree0Hz);
         })();
 
-  if (this.settings.modulation_style !== "fixed_do") return absolutePitchCents;
+  // Moveable Do keeps the layout and shifts its pitch, so plain scale input
+  // follows the modulation. Snapped incoming notes keep the pitch they
+  // arrive with, in either style: the key is the one sounding it now.
+  if (this.settings.modulation_style !== "fixed_do" && !this.inputRuntime?.incomingSnap) return absolutePitchCents;
 
   const transpositionCents = Number(this._activeFrame?.()?.transpositionCents ?? 0);
   if (!Number.isFinite(transpositionCents) || transpositionCents === 0) {

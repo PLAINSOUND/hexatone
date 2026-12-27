@@ -1004,6 +1004,10 @@ label.dsf-pressure-off {
 }
 
 .modulation-palette-summary-reset {
+  /* In the column of the ×s: the same offset as .modulation-palette-close-slot. */
+  margin-left: 1.6em;
+  justify-self: start;
+  align-self: center;
   width: 1.25em;
   min-width: 1.25em;
   height: 1.25em;
@@ -1014,6 +1018,34 @@ label.dsf-pressure-off {
   font-size: 1em;
   font-weight: 600;
   line-height: 1;
+}
+
+/* The glyph's ink would sit below the row's baseline; the ×s sit just on it. */
+.modulation-palette-summary-reset .refresh-glyph {
+  transform: translateY(-0.13em);
+}
+
+.modulation-palette-summary-commit {
+  grid-column: span 3;
+  justify-self: center;
+  padding: 0 0.35em;
+  font-size: 0.85em;
+  line-height: 1.2;
+}
+
+/* In the palette's colours: the active modulation's text, the frame's teal border. */
+#modulation-palette .modulation-palette-summary-commit {
+  color: var(--color-accent);
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(0, 127, 150, 0.45);
+}
+
+#modulation-palette .modulation-palette-summary-commit:not(:disabled):hover {
+  background: rgba(0, 127, 150, 0.14);
+}
+
+#modulation-palette .modulation-palette-summary-commit:not(:disabled):active:hover {
+  background: rgba(0, 127, 150, 0.26);
 }
 
 .modulation-palette-summary-placeholder {

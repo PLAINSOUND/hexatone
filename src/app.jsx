@@ -55,11 +55,8 @@ import { normalizeColors, normalizeStructural } from "./shared/persistence/norma
 import { instruments } from "./shared/audio/sample/instruments.js";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "./shared/tuning/workspace.js";
 import {
-  createHarmonicFrame,
   deriveActiveHejiFrame,
-  deriveCurrentFundamentalForHistory,
   deriveCurrentFundamentalSummary,
-  deriveDegreeColorsForFrame,
   deriveHejiLabelsForFrame,
   deriveModulationSummaryText,
   hasActiveModulationHistory,
@@ -67,11 +64,9 @@ import {
   modulationEntryDisplayText,
   modulationRouteLabelPair,
   presetModulationSnapshot,
-  replayModulationHistoryForFrame,
   snapshotModulationState,
-  spellWorkspaceForFrame,
 } from "./shared/tuning/modulation-frame-runtime.js";
-import { parseExactInterval } from "./shared/tuning/interval.js";
+import { commitModulationHistoryToPreset } from "./shared/tuning/commit-modulation.js";
 
 import useSynthWiring from "./shared/audio/use-synth-wiring.js";
 import { createTransportClock } from "./sequencer_tab/transport/transport-clock.js";
@@ -390,21 +385,6 @@ function buildLumatoneAutoSyncKey({
   ].join("|");
 }
 
-function modulo(value, modulus) {
-  if (!modulus) return value;
-  return ((value % modulus) + modulus) % modulus;
-}
-
-function formatCommittedCents(cents) {
-  return Number.isFinite(cents) ? Number(cents).toFixed(6) : "";
-}
-
-function formatCommittedRatio(ratio) {
-  if (!ratio?.toFraction) return null;
-  const text = ratio.toFraction();
-  return text.includes("/") ? text : `${text}/1`;
-}
-
 function modulationSnapshotKey(snapshot) {
   if (!snapshot) return "";
   const currentRoute = snapshot.currentRoute;
@@ -431,122 +411,6 @@ function modulationSnapshotKey(snapshot) {
         )
       : "",
   ].join("|");
-}
-
-function committedScaleTextForSlot(slot, frame, workspace) {
-  const equaveRatio = workspace?.baseScale?.equaveInterval?.ratio ?? null;
-  const equaveCents = workspace?.baseScale?.equaveCents ?? 1200;
-  const slotRatio = slot?.committedIdentity?.ratio ?? null;
-  const slotCents = slot?.committedIdentity?.cents ?? slot?.cents ?? null;
-  const anchorRatio = frame?.anchorInterval?.ratio ?? null;
-  const anchorCents = frame?.anchorInterval?.cents ?? 0;
-  const normalizedCents = modulo((slot?.cents ?? 0) - anchorCents, equaveCents);
-
-  if (
-    slotRatio &&
-    anchorRatio &&
-    equaveRatio &&
-    Number.isFinite(slotCents) &&
-    Number.isFinite(anchorCents) &&
-    Number.isFinite(equaveCents) &&
-    Math.abs(equaveCents) > 0.000001
-  ) {
-    let ratio = slotRatio.div(anchorRatio);
-    const rawDeltaCents = slotCents - anchorCents;
-    const equavePower = Math.round((normalizedCents - rawDeltaCents) / equaveCents);
-    ratio =
-      equavePower >= 0
-        ? ratio.mul(equaveRatio.pow(equavePower))
-        : ratio.div(equaveRatio.pow(Math.abs(equavePower)));
-    return formatCommittedRatio(ratio);
-  }
-
-  return formatCommittedCents(normalizedCents);
-}
-
-export function commitModulationHistoryToPreset(
-  settings,
-  tuningWorkspace,
-  history = [],
-  options = {},
-) {
-  const activeHistory = Array.isArray(history)
-    ? history.filter((entry) => {
-        const count = Number.isFinite(entry?.count) ? Math.trunc(entry.count) : 0;
-        return count !== 0;
-      })
-    : [];
-  if (!tuningWorkspace || activeHistory.length === 0) return null;
-
-  const baseFrame = createHarmonicFrame(tuningWorkspace, {
-    anchorDegree: settings.reference_degree ?? 0,
-    anchorLabel: options.hejiAnchorLabel ?? "A",
-    anchorRatioText: options.hejiAnchorRatio ?? "1/1",
-    anchorInterval: parseExactInterval(String(options.hejiAnchorRatio || "1/1")),
-    referenceDegree: settings.reference_degree ?? 0,
-    strategy: "anchor_substitution",
-    generation: 0,
-  });
-  const frame = replayModulationHistoryForFrame(tuningWorkspace, baseFrame, activeHistory, {
-    suppressDeviation: true,
-    temperedOnly: options.hejiTemperedOnly === true,
-    forceShowZeroDeviation: false,
-  });
-  const spelled = spellWorkspaceForFrame(tuningWorkspace, frame, {
-    suppressDeviation: true,
-    temperedOnly: options.hejiTemperedOnly === true,
-    forceShowZeroDeviation: false,
-  });
-  const derivedColors = deriveDegreeColorsForFrame(tuningWorkspace, frame, {
-    baseColors: Array.isArray(settings.note_colors) ? settings.note_colors : [],
-  });
-  const currentFundamental = deriveCurrentFundamentalForHistory(tuningWorkspace, activeHistory, {
-    fundamental: settings.fundamental,
-  });
-  const equaveCents = tuningWorkspace.baseScale.equaveCents ?? 1200;
-  const anchorCents =
-    frame?.anchorInterval?.cents ??
-    tuningWorkspace.lookup?.byDegree?.get(frame?.anchorDegree)?.cents ??
-    0;
-
-  const labelsByDegree =
-    settings.key_labels === "heji"
-      ? spelled.labelsByDegree
-      : Array.isArray(settings.note_names)
-        ? settings.note_names
-        : [];
-
-  const orderedSlots = (tuningWorkspace.slots ?? [])
-    .map((slot) => ({
-      slot,
-      degree: slot.degree,
-      centsFromAnchor: modulo((slot.cents ?? 0) - anchorCents, equaveCents),
-      scaleText: committedScaleTextForSlot(slot, frame, tuningWorkspace),
-      label: labelsByDegree?.[slot.degree] ?? "",
-      color: derivedColors?.[slot.degree] ?? settings.note_colors?.[slot.degree] ?? null,
-    }))
-    .sort((a, b) => {
-      if (a.centsFromAnchor !== b.centsFromAnchor) return a.centsFromAnchor - b.centsFromAnchor;
-      if (a.degree === frame.anchorDegree) return -1;
-      if (b.degree === frame.anchorDegree) return 1;
-      return a.degree - b.degree;
-    });
-
-  return {
-    ...settings,
-    scale: [
-      ...orderedSlots.slice(1).map((entry) => entry.scaleText),
-      tuningWorkspace.baseScale.equaveText,
-    ],
-    equivSteps: orderedSlots.length,
-    equivInterval: tuningWorkspace.baseScale.equaveCents,
-    fundamental: currentFundamental.fundamentalHz ?? settings.fundamental,
-    reference_degree: 0,
-    note_names: orderedSlots.map((entry) => entry.label ?? ""),
-    note_colors: orderedSlots.map((entry) => entry.color ?? ""),
-    heji_anchor_label: frame?.heji?.anchorLabel ?? settings.heji_anchor_label ?? "",
-    heji_anchor_ratio: "1/1",
-  };
 }
 
 export function bindControllerLedRefs(keys, bindings = {}, options = {}) {
@@ -5145,7 +5009,12 @@ const App = () => {
   const onCommitCurrentModulation = useCallback(() => {
     if (!hasCommittableModulation || !tuningWorkspace) return null;
     if (keysRef.current?.panic) keysRef.current.panic();
+    const keys = keysRef.current;
+    const frame = keys?._activeFrame?.();
     return commitModulationHistoryToPreset(settings, tuningWorkspace, activeModulationLibrary, {
+      // Fixed Do: the layout as modulated (screen shift and controller anchors).
+      geometryShift: frame ? { rSteps: frame.geometryShiftRSteps ?? 0, drSteps: frame.geometryShiftDrSteps ?? 0 } : null,
+      anchorSettings: keys?._extractCurrentAnchorSettings?.() ?? null,
       hejiAnchorLabel: structuralSettings.heji_anchor_label_effective,
       hejiAnchorRatio: structuralSettings.heji_anchor_ratio_effective,
       hejiTemperedOnly: settings.heji_tempered_only === true,
@@ -5158,6 +5027,22 @@ const App = () => {
     structuralSettings.heji_anchor_label_effective,
     structuralSettings.heji_anchor_ratio_effective,
   ]);
+
+  // Commit in the palette: the tuning's fields take the modulation, counts
+  // return to 0, and the result is the live (unsaved) tuning, as after a load.
+  const onCommitModulationInPlace = useCallback(() => {
+    const committed = onCommitCurrentModulation();
+    if (!committed) return;
+    const library = committed.modulation_library ?? [];
+    setSettings(() => ({ ...committed, modulation_library: library.length ? library : null }));
+    setPresetModulationLibrary(library);
+    setModulationState(presetModulationSnapshot(library));
+    setModulationMode("idle");
+    setModulationArmed(false);
+    // Keys rebuilds from the committed fields and the zeroed history.
+    requestAnimationFrame(() => setPresetRuntimeResetRevision((revision) => revision + 1));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the setters are stable.
+  }, [onCommitCurrentModulation]);
 
   // Reset latch/octave only when the musical surface changes. MIDI/WebMIDI
   // rebinding can reconstruct Keys, but should not reset transport state or
@@ -5588,6 +5473,10 @@ const App = () => {
     settings.heji_tempered_only,
   ]);
 
+  // HEJI labels at home. A saved tuning keeps its modulation history with
+  // every count at 0, so it is spelled as at home, not as modulated now.
+  const homeHejiNames = structuralSettings.heji_names_keys ?? structuralSettings.heji_names;
+
   // Label settings: display-only fields extracted from structuralSettings.
   // Passed to Keyboard so it can call updateLabels imperatively whenever
   // structuralSettings recomputes due to label-related changes, without
@@ -5674,7 +5563,7 @@ const App = () => {
     tuning: {
       settings,
       controllerId: inputController?.id ?? keysRef.current?.controller?.id,
-      hejiNames: labelSettings.heji_names,
+      hejiNames: homeHejiNames,
       modulationLibrary: modulationState?.history ?? presetModulationLibrary,
       activeSource,
       activePresetName,
@@ -6662,9 +6551,26 @@ const App = () => {
               <span className="modulation-palette-summary-value">
                 {currentFundamentalSummary.display}
               </span>
-              <span className="modulation-palette-summary-placeholder" aria-hidden="true" />
-              <span className="modulation-palette-summary-placeholder" aria-hidden="true" />
-              <span className="modulation-palette-summary-placeholder" aria-hidden="true" />
+              {hasCommittableModulation && modulationMode === "idle" ? (
+                <button
+                  type="button"
+                  className="preset-action-btn modulation-palette-summary-commit"
+                  title="Write this modulation into the tuning: counts return to 0, pitch and layout stay. Save to keep it."
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onCommitModulationInPlace();
+                  }}
+                >
+                  Commit
+                </button>
+              ) : (
+                <>
+                  <span className="modulation-palette-summary-placeholder" aria-hidden="true" />
+                  <span className="modulation-palette-summary-placeholder" aria-hidden="true" />
+                  <span className="modulation-palette-summary-placeholder" aria-hidden="true" />
+                </>
+              )}
               {Math.abs(currentFundamentalSummary.cents ?? 0) > 0.000001 ? (
                 <button
                   className="modulation-palette-close modulation-palette-summary-reset"
@@ -7069,12 +6975,11 @@ const App = () => {
                   activePresetName={activePresetName}
                   isPresetDirty={isPresetDirty}
                   currentModulationLibrary={modulationState?.history ?? presetModulationLibrary}
-                  canCommitModulation={hasCommittableModulation}
-                  onCommitCurrentModulation={onCommitCurrentModulation}
                   onRevertBuiltin={onRevertBuiltin}
                   onRevertUser={onRevertUser}
                   settings={settings}
                   heji_names={labelSettings.heji_names}
+                  heji_names_home={homeHejiNames}
                   heji_names_table={tableHejiNames}
                   modulation_transposition_cents={currentFundamentalSummary?.cents ?? 0}
                   modulation_display_active={

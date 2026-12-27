@@ -69,8 +69,6 @@ function TuningLibraryHarness({
       }}
       onRevertBuiltin={() => {}}
       onRevertUser={() => {}}
-      canCommitModulation={false}
-      onCommitCurrentModulation={() => null}
     />
   );
 }

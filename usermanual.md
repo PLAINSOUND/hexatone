@@ -134,6 +134,8 @@ Hexatone includes built-in and user tunings. Import a Scala file (.scl), a Hexat
 - the `MODULATION HISTORY` palette shows the total `1/1 Shift` in cents and each modulation: source → target, cents, steps taken, and arrows to repeat the step either way. A path back at zero can be deleted with × or kept.
 - notation follows modulation
 - reset returns to the saved tuning
+- `Save` keeps the tuning as at home, with its modulation history
+- `Commit` (in the `1/1 Shift` row) writes the modulation into the tuning: counts return to 0; pitch, layout, spelling, and the history stay. With `Fixed Do / Moveable Layout` the layout's shift becomes the `Central Scale Degree`. `Save` to keep the result
 
 ### Key Colours
 
@@ -495,9 +497,11 @@ Experimental, faders and settings are subject to change. With `Snap to Current H
 - `Protect Simple Ratios` (`Off`, `1/4-comma` default, `1/3-comma`): an interval played within that distance of a simple ratio stays within it. Simple ratios have odd parts up to 7, so 9/8 is not protected. The window is full for 2/1, 3/2, and 4/3 and narrows as ratios grow more complex, to about 0.7 ¢ for 8/7.
 - `Adaptive Tuning`:
   - `New Notes Adapt`: each new note fits the notes already sounding; nothing else moves. Octaves and fifths come before the other protected ratios.
-  - `Auto Adapt` (default): as New Notes Adapt, but when a new note or a release leaves a false octave or fifth (2/1, 3/2, or an octave compound such as 3/1), sounding notes retune by up to a syntonic comma, as few as possible. Fourths are not corrected. Needs `Protect Simple Ratios`.
+  - `Auto Adapt` (default): as New Notes Adapt, but when a new note or a release leaves a false octave or fifth (2/1, 3/2, or an octave compound such as 3/1), sounding notes retune by up to a septimal comma (64/63, 27.3¢), as few as possible. Fourths are not corrected. Needs `Protect Simple Ratios`.
   - `All Notes Adapt`: every sounding note is placed again from its played pitch when a note is added or released.
 - `Stability` (All Notes Adapt only, 0–100 %): how far a sounding note may move from the key it got when played. 100 % keeps every note there; 0 places every note afresh.
+
+A note played alone takes the nearest key in the home tuning. If that key is more than half a syntonic comma (10.8¢) away and an allowed modulation frame has a key more than 1¢ nearer, Snap tries the last chord’s harmony, then the nearest such key, within Chord Drift. After 1 s of silence, Snap forgets the last chord.
 
 A moved note retunes in place: its light moves, and pressure, timbre, and bend carry over.
 

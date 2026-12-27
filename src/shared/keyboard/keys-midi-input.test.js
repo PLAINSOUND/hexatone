@@ -11530,6 +11530,59 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); }
   });
 
+  it("snaps an incoming note to its own pitch after a Moveable Do / Fixed Layout modulation", () => {
+    for (const style of ["moveable_do", "fixed_do"]) for (const snap of [false, true]) {
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic", addListener: vi.fn(), removeListener: vi.fn() });
+      const voices = [];
+      const route = [{ sourceDegree: 0, targetDegree: 7, count: 0, transpositionDeltaCents: -700, deltaRSteps: 1, deltaDrSteps: 0,
+        strategy: style === "fixed_do" ? "reinterpret_surface_from_target" : "retune_surface_to_source" }];
+      const keys = createKeys({ midiin_device: "input-1", modulation_style: style, equivSteps: 12,
+        scale: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200] },
+      snap ? { target: "scale", incomingSnap: true, incomingSnapDrift: 0, incomingSnapWindowMs: 0 } : { target: "scale" },
+      recordingSynth(voices), route);
+      keys.hexOff = vi.fn();
+      try {
+        keys.stepModulationHistory(1);
+        keys.midinoteOn(makeMidiEvent(69, 1));
+        // Plain scale input under Moveable Do follows the moved scale.
+        const expected = style === "moveable_do" && !snap ? centsOf(69) - 700 : centsOf(69);
+        expect(voices.at(-1).cents).toBeCloseTo(expected, 6);
+      } finally { keys.deconstruct(); }
+    }
+  });
+
+  it("Commit keeps a Fixed Do modulation's layout and pitch on every key", async () => {
+    const { commitModulationHistoryToPreset } = await import("../tuning/commit-modulation.js");
+    const { normalizeStructural } = await import("../persistence/normalize-settings.js");
+    const tree = (await import("../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json")).default;
+    const base = { ...tree, modulation_style: "fixed_do", modulation_library: undefined };
+    const st = normalizeStructural({ ...base });
+    const hz = (keys, coords) => {
+      const [cents] = keys.hexCoordsToCents(coords);
+      return keys.settings.fundamental * 2 ** ((cents - keys.tuning.degree0toRef_asArray[0]) / 1200);
+    };
+    // The grid's centre as drawn: the central degree's offset plus Fixed Do's screen shift.
+    const centre = keys => ({ x: keys.settings.centerHexOffset.x + (keys.settings.runtime_display_offset_x ?? 0),
+      y: keys.settings.centerHexOffset.y + (keys.settings.runtime_display_offset_y ?? 0) });
+    for (const row of [0, 1, 3]) {
+      const route = { ...tree.modulation_library[row], count: 0 };
+      const live = createKeys(base, {}, {}, [route], normalizeWorkspaceForKeys(createScaleWorkspace(base)));
+      live.stepModulationHistory(1);
+      const frame = live._activeFrame();
+      const committed = commitModulationHistoryToPreset(base, createScaleWorkspace(base), [{ ...route, count: 1 }], {
+        geometryShift: { rSteps: frame.geometryShiftRSteps, drSteps: frame.geometryShiftDrSteps },
+        hejiAnchorLabel: st.heji_anchor_label_effective, hejiAnchorRatio: st.heji_anchor_ratio_effective });
+      const next = createKeys(committed, {}, {}, null, normalizeWorkspaceForKeys(createScaleWorkspace(committed)));
+      try {
+        expect(committed.modulation_library.every(entry => entry.count === 0)).toBe(true);
+        const a = centre(live), b = centre(next);
+        for (let x = -6; x <= 6; x++) for (let y = -6; y <= 6; y++) {
+          expect(hz(next, new Point(x + b.x, y + b.y))).toBeCloseTo(hz(live, new Point(x + a.x, y + a.y)), 6);
+        }
+      } finally { live.deconstruct(); next.deconstruct(); }
+    }
+  });
+
   describe("Modulation Depth", () => {
     // 12-tone 5-limit JI; 12edo D F# A (B, D#, F# above A 440) has no 4:5:6 at home.
     const ji12 = normalizeWorkspaceForKeys(createScaleWorkspace({
@@ -11582,6 +11635,13 @@ describe("MIDI with Incoming Tuning", () => {
         keys.updateInputRuntime({ ...keys.inputRuntime, incomingSnapModDepth: 100 });
         keys.updateLabels({ heji: true, heji_anchor_label_eff: "nA", heji_anchor_ratio_eff: "1/1", heji_show_cents: false });
         expect(labelOf(78)).toBe(spell("27/16", 27 / 16));
+        // A fresh attack close to a home key must lose the old frame's spelling.
+        [71, 75, 78].forEach(note => keys.midinoteOff(makeMidiEvent(note, 1)));
+        keys.midinoteOn(makeMidiEvent(71, 1));
+        const lone = keys.state.activeMidi.get(71);
+        expect(lone._incomingSnapFrame.index).toBe(0);
+        expect(lone.cents).toBeCloseTo(cents(9 / 8), 6);
+        expect(labelOf(71)).toBe(keys.getDisplayLabelAtCoords(lone.coords));
       } finally { keys.deconstruct(); }
     });
 

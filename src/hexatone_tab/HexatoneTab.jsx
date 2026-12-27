@@ -30,8 +30,6 @@ const Settings = ({
   activePresetName,
   isPresetDirty,
   currentModulationLibrary,
-  canCommitModulation,
-  onCommitCurrentModulation,
   showActivateAudioContext,
   activateAudioContext,
   onRevertBuiltin,
@@ -39,6 +37,7 @@ const Settings = ({
   keysRef,
   keysReadyRevision,
   heji_names,
+  heji_names_home,
   heji_names_table,
   modulation_transposition_cents,
   modulation_display_active,
@@ -74,8 +73,9 @@ const Settings = ({
     [settings, persistenceSettings],
   );
   const effectiveTuningLibrarySettings = useMemo(
-    () => tuningLibrarySettings(settings, activeControllerId, heji_names),
-    [activeControllerId, heji_names, settings],
+    // Saved as spelled at home: the saved modulation history starts at 0.
+    () => tuningLibrarySettings(settings, activeControllerId, heji_names_home ?? heji_names),
+    [activeControllerId, heji_names, heji_names_home, settings],
   );
 
   return (
@@ -96,8 +96,6 @@ const Settings = ({
         activateAudioContext={activateAudioContext}
         onRevertBuiltin={onRevertBuiltin}
         onRevertUser={onRevertUser}
-        canCommitModulation={canCommitModulation}
-        onCommitCurrentModulation={onCommitCurrentModulation}
         onSaveActionStateChange={setTuningSaveActionState}
         onPrimarySaveVisibilityChange={setPrimaryTuningSaveVisible}
       />

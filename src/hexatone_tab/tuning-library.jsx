@@ -48,8 +48,6 @@ const TuningLibrary = ({
   onClearWorkspace,
   onRevertBuiltin,
   onRevertUser,
-  canCommitModulation,
-  onCommitCurrentModulation,
   onSaveActionStateChange,
   onPrimarySaveVisibilityChange,
 }) => {
@@ -294,27 +292,6 @@ const TuningLibrary = ({
     await importTuningFiles(files);
   };
 
-  const handleCommitModulation = () => {
-    if (!tuningName) {
-      setError("Please enter a name in the Name and Description section first.");
-      return;
-    }
-    const committedSettings = onCommitCurrentModulation?.();
-    if (!committedSettings) {
-      setError("No active modulation to commit.");
-      return;
-    }
-    const record = settingsToTuningRecord(committedSettings);
-    if (!record) {
-      setError("There is no valid tuning to save.");
-      return;
-    }
-    const nextLibrary = upsertUserTuning(record, userTunings);
-    setUserTunings(nextLibrary);
-    setError("");
-    onLoadUserTuning?.(record);
-  };
-
   return (
     <>
       <fieldset>
@@ -430,11 +407,6 @@ const TuningLibrary = ({
               {showWorkspaceActions && (
                 <>
                   <LibrarySaveButtons actions={actions} />
-                  {canCommitModulation && (
-                    <button type="button" class="preset-action-btn" onClick={handleCommitModulation}>
-                      Commit Modulation
-                    </button>
-                  )}
                 </>
               )}
             </span>
@@ -482,8 +454,6 @@ TuningLibrary.propTypes = {
   onClearWorkspace: PropTypes.func,
   onRevertBuiltin: PropTypes.func,
   onRevertUser: PropTypes.func,
-  canCommitModulation: PropTypes.bool,
-  onCommitCurrentModulation: PropTypes.func,
   onSaveActionStateChange: PropTypes.func,
   onSaveUserTuning: PropTypes.func,
   onPrimarySaveVisibilityChange: PropTypes.func,

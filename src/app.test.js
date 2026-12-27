@@ -252,7 +252,6 @@ import {
   autoSyncLumatoneSurface,
   resetLumatoneAutomaticLayout,
   bindControllerLedRefs,
-  commitModulationHistoryToPreset,
   getDefaultSnapshotPalettePos,
   loadReloadWorkspaceTab,
   Loading,
@@ -626,49 +625,6 @@ describe("modulationRouteLabelPair", () => {
   });
 });
 
-describe("commitModulationHistoryToPreset", () => {
-  it("rewrites the current modulation into a new exact scale and clears history", async () => {
-    const { createScaleWorkspace } = await import("./shared/tuning/workspace.js");
-    const workspace = createScaleWorkspace({
-      scale: ["9/8", "5/4", "4/3", "2/1"],
-      fundamental: 440,
-      reference_degree: 0,
-    });
-
-    const committed = commitModulationHistoryToPreset(
-      {
-        scale: ["9/8", "5/4", "4/3", "2/1"],
-        note_names: ["1/1", "9/8", "5/4", "4/3"],
-        note_colors: ["#111111", "#222222", "#333333", "#444444"],
-        key_labels: "note_names",
-        fundamental: 440,
-        reference_degree: 0,
-      },
-      workspace,
-      [
-        {
-          sourceDegree: 0,
-          targetDegree: 2,
-          count: 1,
-          transpositionDeltaCents: -parseExactInterval("5/4").cents,
-          transpositionRatioText: "4/5",
-        },
-      ],
-      {
-        hejiAnchorLabel: "A",
-        hejiAnchorRatio: "1/1",
-      },
-    );
-
-    expect(committed.scale).toEqual(["16/15", "8/5", "9/5", "2/1"]);
-    expect(committed.note_names).toEqual(["5/4", "4/3", "1/1", "9/8"]);
-    expect(committed.note_colors).toEqual(["#111111", "#222222", "#333333", "#444444"]);
-    expect(committed.fundamental).toBeCloseTo(440 / 1.25, 6);
-    expect(committed.reference_degree).toBe(0);
-    expect(committed.heji_anchor_ratio).toBe("1/1");
-  });
-});
-
 describe("modulationCurrentSummaryDisplay", () => {
   it("renders signed cents without monzo or equave annotations for exact ratios", () => {
     expect(
@@ -686,43 +642,6 @@ describe("modulationCurrentSummaryDisplay", () => {
         cents: 12.345,
       }),
     ).toBe("+12¢");
-  });
-});
-
-describe("legacy modulation row interval fallback", () => {
-  it("can derive an exact row monzo from workspace ratios when ratio text was not stored", async () => {
-    const { createScaleWorkspace } = await import("./shared/tuning/workspace.js");
-    const workspace = createScaleWorkspace({
-      scale: ["9/8", "5/4", "4/3", "2/1"],
-      fundamental: 440,
-      reference_degree: 0,
-    });
-
-    const committed = commitModulationHistoryToPreset(
-      {
-        scale: ["9/8", "5/4", "4/3", "2/1"],
-        note_names: ["1/1", "9/8", "5/4", "4/3"],
-        note_colors: ["#111111", "#222222", "#333333", "#444444"],
-        key_labels: "note_names",
-        fundamental: 440,
-        reference_degree: 0,
-      },
-      workspace,
-      [
-        {
-          sourceDegree: 0,
-          targetDegree: 2,
-          count: 1,
-          transpositionDeltaCents: -parseExactInterval("5/4").cents,
-        },
-      ],
-      {
-        hejiAnchorLabel: "A",
-        hejiAnchorRatio: "1/1",
-      },
-    );
-
-    expect(committed.scale).toEqual(["16/15", "8/5", "9/5", "2/1"]);
   });
 });
 

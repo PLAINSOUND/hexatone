@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../tuning/workspace.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import { snapFrames } from "../tuning/adaptive/frames.js";
-import { followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, snapIncomingNote } from "./incoming-snap-drift.js";
-import { resolveFrame } from "./incoming-snap-settings.js";
+import { followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, place, snapIncomingNote } from "./incoming-snap-drift.js";
+import { INCOMING_PAUSE_MS, frameCentsOf, resolveFrame, stepCents as tuningStepCents } from "./incoming-snap-settings.js";
+import set55 from "../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/55-19-limit-256.json";
 
 // 12-tone 5-limit JI on 1/1.
 const ji12 = normalizeWorkspaceForKeys(createScaleWorkspace({
@@ -65,6 +66,90 @@ describe("live Snap modulation", () => {
     keys.inputRuntime = { ...previous, incomingSnapProtect: "quarter" };
     followIncomingDriftChange(keys, previous);
     expect(sounding(keys)).toEqual([cents(9 / 8), cents(45 / 32), cents(27 / 16)]);
+  });
+
+  it("places a lone note against the last chord's tones", () => {
+    const keys = fakeKeys({ incomingSnapModDepth: 100, incomingSnapModCost: 1 });
+    play(keys, [200, 600, 900]);
+    followIncomingDriftChange(keys, { ...keys.inputRuntime, incomingSnapModDepth: 0 });
+    expect(keys._incomingSnapFrame.ratioText).toBe("3/2");
+    keys.state.activeMidi.clear();
+    // 12edo A alone is nearest 5/3 at home; after D–F#–A in the 3/2 frame it is that chord's 27/16.
+    const lone = snapIncomingNote(keys, 70, 900);
+    expect(Number((stepCents(lone.steps) + frameCentsOf(lone.frame)).toFixed(2))).toBe(cents(27 / 16));
+    // A lone note leaves the context as it was.
+    lone.settle();
+    expect(keys._incomingSnapLastChord.notes).toHaveLength(3);
+  });
+
+  it("after a pause, a lone note starts clean: home, with no last chord", () => {
+    vi.useFakeTimers();
+    try {
+      const keys = fakeKeys({ incomingSnapModDepth: 100, incomingSnapModCost: 1 });
+      play(keys, [200, 600, 900]);
+      followIncomingDriftChange(keys, { ...keys.inputRuntime, incomingSnapModDepth: 0 });
+      keys.state.activeMidi.clear();
+      followIncomingRelease(keys);
+      // A short gap: only pitches outside home drift need the previous chord.
+      vi.advanceTimersByTime(INCOMING_PAUSE_MS - 100);
+      expect(snapIncomingNote(keys, 70, 900).frame.ratioText).toBe("3/2");
+      expect(snapIncomingNote(keys, 70, 885).frame.index).toBe(0);
+      expect(place(keys, [], [885]).result).toMatchObject({ steps: [9], frame: { index: 0 } });
+      // A pause: home's 5/3, the key nearest 885¢.
+      vi.advanceTimersByTime(200);
+      const lone = snapIncomingNote(keys, 70, 885);
+      expect(lone.frame.index).toBe(0);
+      expect(Number(stepCents(lone.steps).toFixed(2))).toBe(cents(5 / 3));
+      expect(keys._incomingSnapLastChord).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("with no last chord, a lone note takes the key nearest its pitch among the frames", () => {
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(set55));
+    const keys = { tuning, state: { activeMidi: new Map(), sustainedNotes: [] },
+      inputRuntime: { incomingSnap: true, incomingSnapAdapt: "auto", incomingSnapDrift: 20, incomingSnapDeviation: 20,
+        incomingSnapRadius: "prime", incomingSnapProtect: "quarter", incomingSnapModDepth: 15 } };
+    // A a Pythagorean comma low (32768/19683, 882.40¢): 55-19 has only 27/16 near it at home,
+    // but 5/3 (1.95¢ away) a fourth up.
+    const lone = snapIncomingNote(keys, 69, 1200 * Math.log2(32768 / 19683));
+    expect(lone.frame.ratioText).toBe("4/3");
+    expect(tuningStepCents(tuning, lone.steps) + frameCentsOf(lone.frame)).toBeCloseTo(1200 * Math.log2(5 / 3), 6);
+    // A wide Chord Drift lets home's 27/16 pass, but 5/3 stays nearer.
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapDrift: 30 };
+    expect(snapIncomingNote(keys, 69, 1200 * Math.log2(32768 / 19683)).frame.ratioText).toBe("4/3");
+    // An exact home key keeps home, though other frames hold the same pitch.
+    expect(snapIncomingNote(keys, 60, 0).frame.index).toBe(0);
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapDrift: 20 };
+    // Modulation Depth 0: home's nearest key.
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapModDepth: 0 };
+    const home = snapIncomingNote(keys, 69, 1200 * Math.log2(32768 / 19683));
+    expect(tuningStepCents(tuning, home.steps) + frameCentsOf(home.frame)).toBeCloseTo(1200 * Math.log2(27 / 16), 6);
+  });
+
+  it("a lone 12edo note stays home in The Tree", async () => {
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    // Both at A 440: The Tree's C (27/16 below A) lies 5.87¢ under 12edo's.
+    const offset = 1200 * Math.log2(261.6256 / (440 / (27 / 16)));
+    for (const shift of [0, offset]) {
+      for (let i = 0; i < 12; i++) {
+        const keys = { tuning, state: { activeMidi: new Map(), sustainedNotes: [] }, inputRuntime: { incomingSnap: true } };
+        expect(snapIncomingNote(keys, 60 + i, i * 100 + shift).frame.index).toBe(0);
+      }
+    }
+  });
+
+  it("returns a single movable survivor home even with free modulation", () => {
+    const keys = fakeKeys({ incomingSnapModDepth: 100, incomingSnapModCost: 1 });
+    play(keys, [200, 600, 900]);
+    followIncomingDriftChange(keys, { ...keys.inputRuntime, incomingSnapModDepth: 0 });
+    expect(keys._incomingSnapFrame.index).toBeGreaterThan(0);
+    keys.inputRuntime.incomingSnapModCost = 0;
+    keys.state.activeMidi.delete(63);
+    keys.state.activeMidi.delete(64);
+    followIncomingRelease(keys);
+    expect(keys._incomingSnapFrame.index).toBe(0);
+    expect(keys.state.activeMidi.get(62)._incomingSnapSteps).toBe(2);
   });
 
   it("Stability 100 keeps a lone note's entry key after a release", () => {
