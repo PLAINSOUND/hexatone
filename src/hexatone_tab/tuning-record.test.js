@@ -8,6 +8,16 @@ import {
 } from "./tuning-record.js";
 
 describe("normalizeTuningRecord", () => {
+  it("keeps the routes of a file and drops entries that are not routes", () => {
+    const record = normalizeTuningRecord({
+      name: "Routes", scale: ["9/8", "3/2", "2/1"], equivSteps: 3,
+      modulation_library: [null, "x", { sourceDegree: 0 }, { sourceDegree: 0, targetDegree: 2, count: 3 }],
+    });
+    expect(record.modulation_library).toEqual([
+      expect.objectContaining({ sourceDegree: 0, targetDegree: 2, count: 0 }),
+    ]);
+  });
+
   it("normalizes a tuning record into the canonical shape", () => {
     const normalized = normalizeTuningRecord({
       name: "Test tuning",

@@ -27,9 +27,8 @@
 // This module handles notes: snapping and moving them; incoming-chord-window.js
 // holds new notes back for the Chord Window.
 // A moved note is always retuned in place and its light moves. Switching Snap
-// itself retunes sounding notes in place, or rearticulates held ones when
-// `Change patches immediately and rearticulate` is on (followIncomingSnapChange
-// in incoming-tuning-runtime.js).
+// itself retunes every sounding note in place, whatever the rearticulation
+// setting (followIncomingSnapChange in incoming-tuning-runtime.js).
 
 import { frameIdentity, framesAtDepth, stepMonzo } from "../tuning/adaptive/frames.js";
 import { incomingSnapFrameLabel } from "./incoming-snap-labels.js";
@@ -258,6 +257,8 @@ export function snapIncomingNotesInPlace(keys, notes) {
     hex._incomingSnapCents = cents;
     hex._incomingSnapSteps = nearest.steps;
     hex._incomingSnapFrame = home;
+    // Placed as if played now, it belongs to the current modulation.
+    hex._modulationCents = Number(keys._activeFrame?.()?.transpositionCents ?? 0);
     // It enters on its nearest key, as a note played now would.
     recordIncomingSnapEntry(keys, hex, home);
     placed.push({ hex, notePlayed });

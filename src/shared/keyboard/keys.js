@@ -4,7 +4,6 @@ import { cancelChordWindow, flushChordWindow } from "./incoming-chord-window.js"
 import { shiftByFrame } from "./incoming-snap-settings.js";
 import { forgetSnapContext } from "./incoming-snap-search.js";
 import { followIncomingSnapChange } from "./incoming-tuning-runtime.js";
-import { PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
 import { controllerDegreeFilter } from "../controllers/active-degree-filter.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
 // Keys is the long-lived keyboard runtime coordinator.
@@ -37,7 +36,6 @@ import {
   refreshRuntimeDisplayOffset,
   syncControllerColorsForModulation,
 } from "./modulation-controller-runtime.js";
-import { coordsForLiveInputAddress } from "./input-address-runtime.js";
 import {
   derivePendingModulationCommit,
   setAwaitingModulationSource as deriveSetAwaitingModulationSource,
@@ -49,6 +47,7 @@ import {
   cancelModulation,
   clearModulationHistory,
   clearModulationRoute,
+  replaceModulationRoute,
   commitModulationTarget,
   createModulationState,
   frameForNewNotes,
@@ -144,9 +143,6 @@ const channelBendMappingKey = runtime => JSON.stringify([
 ]);
 
 // Everything that makes MIDI input a different route: a change ends held notes.
-const readPatchRearticulation = () => {
-  try { return localStorage.getItem(PATCH_REARTICULATION_KEY) === "true"; } catch { return false; }
-};
 const midiInputRouteKey = (setting, runtime) => JSON.stringify({
   device: setting("midiin_device"),
   override: setting("midiin_controller_override"),
@@ -418,13 +414,13 @@ class Keys {
       history: initialModulationHistory,
       strategy: this._selectedModulationStrategy(),
     });
-    this._modulationHomeAnchor = this._extractCurrentAnchorSettings();
     if (initialModulationHistory.length > 0) {
       const currentFrame = this._frameForHistory(initialModulationHistory);
       this._harmonicFrame = currentFrame;
       this._modulationState.currentFrame = currentFrame;
       this._modulationState.historyIndex = this._modulationState.currentRoute?.count ?? 0;
-      Object.assign(this.settings, this._anchorSettingsFromHistory(initialModulationHistory));
+      // Controller anchors stay: Fixed Do moves controller keys by the
+      // frame's geometry shift (modulatedControllerCoords), as when stepping.
     }
     this._refreshCachedModulationIdentity();
     if (this.settings.modulation_style === "fixed_do") {
@@ -675,6 +671,23 @@ class Keys {
     const nextFrame = this._frameForHistory(history);
     this._applyModulationStateTransition(
       clearModulationRoute(this._modulationState, routeIndex, nextFrame),
+      {
+        refreshRuntimeDisplayOffset: true,
+        redraw: "immediate",
+        syncControllerColors: true,
+      },
+    );
+    return true;
+  };
+
+  // A row mended to fit the scale (shared/tuning/route-fit.js); at count 0 only.
+  replaceModulationRoute = (routeIndex, entry) => {
+    const route = this._modulationState.history?.[routeIndex];
+    if (!route || (Number.isFinite(route.count) ? Math.trunc(route.count) : 0) !== 0) return false;
+    const history = this._modulationState.history.map((item, index) =>
+      index === routeIndex ? { ...entry, count: 0 } : { ...item });
+    this._applyModulationStateTransition(
+      replaceModulationRoute(this._modulationState, routeIndex, { ...entry, count: 0 }, this._frameForHistory(history)),
       {
         refreshRuntimeDisplayOffset: true,
         redraw: "immediate",
@@ -1052,30 +1065,12 @@ class Keys {
     return this._degreeForCoords(hex.coords);
   }
 
-  _coordsForLiveInputAddress(inputAddress) {
-    return coordsForLiveInputAddress(this, inputAddress);
-  }
-
   _modulatedControllerCoords(coords, frame = this._activeFrame()) {
     return modulatedControllerCoords(this, coords, frame);
   }
 
   _refreshRuntimeDisplayOffset() {
     refreshRuntimeDisplayOffset(this);
-  }
-
-  _currentControllerAnchorAddress() {
-    if (!this.controller) return null;
-    if (this.controller.multiChannel) {
-      return {
-        channel: this.settings.midiin_anchor_channel ?? this.controller.anchorChannelDefault ?? 1,
-        note: this.settings.midiin_anchor_note ?? this.controller.anchorDefault ?? 60,
-      };
-    }
-    return {
-      channel: 1,
-      note: this.settings.midiin_anchor_note ?? this.controller.anchorDefault ?? 60,
-    };
   }
 
   _extractCurrentAnchorSettings() {
@@ -1089,68 +1084,6 @@ class Keys {
         ? this.settings.controller_virtual_anchor_y
         : null,
     };
-  }
-
-  _captureModulationHomeAnchor() {
-    this._modulationHomeAnchor = this._extractCurrentAnchorSettings();
-  }
-
-  _rawReducedStepsForCoords(coords) {
-    const scaleLength = this.tuning.scale.length || 1;
-    let distance = coords.x * this.settings.rSteps + coords.y * this.settings.drSteps;
-    let reducedSteps = distance % scaleLength;
-    if (reducedSteps < 0) reducedSteps += scaleLength;
-    return reducedSteps;
-  }
-
-  _rawStepsForCoords(coords) {
-    return coords.x * this.settings.rSteps + coords.y * this.settings.drSteps;
-  }
-
-  _surfaceDeltaFromCoords(sourceCoords, targetCoords) {
-    if (!sourceCoords || !targetCoords) return null;
-    return new Point(
-      Math.trunc(targetCoords.x - sourceCoords.x),
-      Math.trunc(targetCoords.y - sourceCoords.y),
-    );
-  }
-
-  _reduceFixedDoStepDelta(rawStepDelta) {
-    const scaleLength = this.tuning.scale.length || 0;
-    if (!scaleLength || !Number.isFinite(rawStepDelta)) return Math.trunc(rawStepDelta || 0);
-    let reduced = Math.trunc(rawStepDelta % scaleLength);
-    if (reduced < 0) reduced += scaleLength;
-    const alternate = reduced - scaleLength;
-    return Math.abs(alternate) < Math.abs(reduced) ? alternate : reduced;
-  }
-
-  _normalizedFixedDoTargetCoords(sourceCoords, targetCoords) {
-    if (this.inputRuntime.layoutMode !== "sequential" || !sourceCoords || !targetCoords) {
-      return targetCoords;
-    }
-    const sourceRaw = this._rawStepsForCoords(sourceCoords);
-    const targetRaw = this._rawStepsForCoords(targetCoords);
-    const reducedDelta = this._reduceFixedDoStepDelta(targetRaw - sourceRaw);
-    if (reducedDelta === targetRaw - sourceRaw) return targetCoords;
-    return this.coordResolver.coordForSteps(sourceRaw + reducedDelta) ?? targetCoords;
-  }
-
-  _routeEquaveOffset(entry) {
-    const transpositionDeltaCents = Number(entry?.transpositionDeltaCents);
-    const equaveCents = this.tuning.equivInterval ?? 1200;
-    if (
-      !Number.isFinite(transpositionDeltaCents) ||
-      !Number.isFinite(equaveCents) ||
-      Math.abs(equaveCents) < 0.000001
-    ) {
-      return 0;
-    }
-    const sourceDegree = entry?.sourceDegree ?? null;
-    const targetDegree = entry?.targetDegree ?? null;
-    if (sourceDegree == null || targetDegree == null) return 0;
-    const reducedDeltaCents =
-      (this.tuning.scale?.[sourceDegree] ?? 0) - (this.tuning.scale?.[targetDegree] ?? 0);
-    return Math.round((reducedDeltaCents - transpositionDeltaCents) / equaveCents);
   }
 
   _controllerAnchorAddressForSettings(settingsLike = this.settings) {
@@ -1233,304 +1166,6 @@ class Keys {
       controllerMap.set(key, new Point(x + virtualDx + ox, y + virtualDy + oy));
     }
     return controllerMap;
-  }
-
-  _controllerAnchorCoordsForSettings(controllerMap, settingsLike = this.settings) {
-    if (!controllerMap || !this.controller) return null;
-    if (
-      Number.isFinite(settingsLike.controller_virtual_anchor_x) &&
-      Number.isFinite(settingsLike.controller_virtual_anchor_y)
-    ) {
-      return new Point(
-        settingsLike.controller_virtual_anchor_x,
-        settingsLike.controller_virtual_anchor_y,
-      );
-    }
-    const anchorAddress = this._controllerAnchorAddressForSettings(settingsLike);
-    const anchorCoords = controllerMap.get(`${anchorAddress.channel}.${anchorAddress.note}`);
-    if (anchorCoords) return anchorCoords;
-    if (this.controller.supportsVirtualAnchor) {
-      return new Point(settingsLike.centerHexOffset.x, settingsLike.centerHexOffset.y);
-    }
-    return null;
-  }
-
-  _virtualAnchorSettingsForSurfaceDelta(anchorSettings, surfaceDelta) {
-    if (!this.controller || typeof this.controller.translateVirtualAnchor !== "function")
-      return null;
-    const anchorAddress = this._controllerAnchorAddressForSettings({
-      ...this.settings,
-      ...anchorSettings,
-    });
-    if (!anchorAddress) return null;
-    const nextAddress = this.controller.translateVirtualAnchor(
-      anchorAddress.note,
-      anchorAddress.channel,
-      surfaceDelta,
-    );
-    if (!nextAddress) return null;
-    return this._anchorSettingsForControllerAddress(
-      anchorSettings,
-      nextAddress.channel,
-      nextAddress.note,
-    );
-  }
-
-  _findNearestControllerCoordsForDegree(controllerMap, degree, anchorCoords) {
-    let best = null;
-    let bestDist = Infinity;
-    for (const coords of controllerMap.values()) {
-      if (this._rawReducedStepsForCoords(coords) !== degree) continue;
-      const dx = coords.x - anchorCoords.x;
-      const dy = coords.y - anchorCoords.y;
-      const dist = dx * dx + dy * dy;
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = coords;
-      }
-    }
-    return best;
-  }
-
-  _findNearestControllerCoordsForRawStep(controllerMap, rawStep, referenceCoords) {
-    let best = null;
-    let bestDist = Infinity;
-    for (const coords of controllerMap.values()) {
-      if (this._rawStepsForCoords(coords) !== rawStep) continue;
-      const dx = coords.x - referenceCoords.x;
-      const dy = coords.y - referenceCoords.y;
-      const dist = dx * dx + dy * dy;
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = coords;
-      }
-    }
-    return best;
-  }
-
-  _coordForRawStepNearReference(rawStep, referenceCoords) {
-    const previousLastMidiCoords = this.coordResolver.lastMidiCoords;
-    try {
-      this.coordResolver.lastMidiCoords = this.hexCoordsToScreen(referenceCoords);
-      return this.coordResolver.coordForSteps(rawStep);
-    } finally {
-      this.coordResolver.lastMidiCoords = previousLastMidiCoords;
-    }
-  }
-
-  _anchorSettingsForControllerAddress(anchorSettings, channel, note) {
-    const next = {
-      ...anchorSettings,
-      midiin_anchor_note: note,
-      midiin_anchor_channel: channel,
-      controller_virtual_anchor_x: null,
-      controller_virtual_anchor_y: null,
-    };
-    return next;
-  }
-
-  _anchorUpdateForSurfaceDelta(surfaceDelta, anchorSettings) {
-    if (!surfaceDelta) return anchorSettings;
-    const dx = Number(surfaceDelta.x);
-    const dy = Number(surfaceDelta.y);
-    if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) {
-      return anchorSettings;
-    }
-
-    if (this.inputRuntime.layoutMode !== "sequential") {
-      const controllerMap = this._buildControllerMapForSettings({
-        ...this.settings,
-        ...anchorSettings,
-      });
-      if (controllerMap && this.controller) {
-        const virtualUpdate = this._virtualAnchorSettingsForSurfaceDelta(anchorSettings, {
-          x: dx,
-          y: dy,
-        });
-        if (this.controller.id === "lumatone" && virtualUpdate) return virtualUpdate;
-        const anchorCoords = this._controllerAnchorCoordsForSettings(controllerMap, {
-          ...this.settings,
-          ...anchorSettings,
-        });
-        if (anchorCoords) {
-          const desiredAnchorCoords = new Point(anchorCoords.x - dx, anchorCoords.y - dy);
-          for (const [key, coords] of controllerMap.entries()) {
-            if (!coords.equals(desiredAnchorCoords)) continue;
-            const [channelText, noteText] = key.split(".");
-            return this._anchorSettingsForControllerAddress(
-              anchorSettings,
-              parseInt(channelText, 10),
-              parseInt(noteText, 10),
-            );
-          }
-          if (virtualUpdate) return virtualUpdate;
-          return {
-            ...anchorSettings,
-            controller_virtual_anchor_x: desiredAnchorCoords.x,
-            controller_virtual_anchor_y: desiredAnchorCoords.y,
-          };
-        }
-      }
-    }
-
-    const rawStepDelta = dx * this.settings.rSteps + dy * this.settings.drSteps;
-    return {
-      ...anchorSettings,
-      midiin_anchor_note: (anchorSettings.midiin_anchor_note ?? 60) - rawStepDelta,
-      midiin_anchor_channel: anchorSettings.midiin_anchor_channel ?? 1,
-    };
-  }
-
-  _legacyAnchorUpdateForReplayRoute(entry, anchorSettings, direction = 1) {
-    const equaveOffset = this._routeEquaveOffset(entry);
-    const scaleLength = this.tuning.scale.length || 1;
-    const sourceDegree = direction >= 0 ? entry?.sourceDegree : entry?.targetDegree;
-    const targetDegree =
-      direction >= 0
-        ? (entry?.targetDegree ?? 0) + equaveOffset * scaleLength
-        : (entry?.sourceDegree ?? 0) - equaveOffset * scaleLength;
-    if (sourceDegree == null || targetDegree == null) return anchorSettings;
-    const stepDelta = sourceDegree - targetDegree;
-
-    if (this.inputRuntime.layoutMode !== "sequential") {
-      const controllerMap = this._buildControllerMapForSettings({
-        ...this.settings,
-        ...anchorSettings,
-      });
-      if (controllerMap && this.controller) {
-        const anchorCoords = this._controllerAnchorCoordsForSettings(controllerMap, {
-          ...this.settings,
-          ...anchorSettings,
-        });
-        const sourceCoords = anchorCoords
-          ? this._findNearestControllerCoordsForDegree(
-              controllerMap,
-              ((sourceDegree % scaleLength) + scaleLength) % scaleLength,
-              anchorCoords,
-            )
-          : null;
-        if (anchorCoords && sourceCoords) {
-          const sourceRaw = this._rawStepsForCoords(sourceCoords);
-          const targetRaw = sourceRaw + stepDelta;
-          const targetCoords = this._coordForRawStepNearReference(targetRaw, sourceCoords);
-          if (!targetCoords) return anchorSettings;
-          const desiredAnchorCoords = new Point(
-            anchorCoords.x + sourceCoords.x - targetCoords.x,
-            anchorCoords.y + sourceCoords.y - targetCoords.y,
-          );
-          for (const [key, coords] of controllerMap.entries()) {
-            if (!coords.equals(desiredAnchorCoords)) continue;
-            const [channelText, noteText] = key.split(".");
-            return this._anchorSettingsForControllerAddress(
-              anchorSettings,
-              parseInt(channelText, 10),
-              parseInt(noteText, 10),
-            );
-          }
-          const surfaceDelta = new Point(
-            targetCoords.x - sourceCoords.x,
-            targetCoords.y - sourceCoords.y,
-          );
-          const virtualUpdate = this._virtualAnchorSettingsForSurfaceDelta(
-            anchorSettings,
-            surfaceDelta,
-          );
-          if (virtualUpdate) return virtualUpdate;
-        }
-      }
-    }
-
-    return {
-      ...anchorSettings,
-      midiin_anchor_note: (anchorSettings.midiin_anchor_note ?? 60) + stepDelta,
-      midiin_anchor_channel: anchorSettings.midiin_anchor_channel ?? 1,
-    };
-  }
-
-  _anchorUpdateForReplayRoute(entry, anchorSettings, direction = 1) {
-    const dx = Number(entry?.surfaceDeltaX);
-    const dy = Number(entry?.surfaceDeltaY);
-    if (Number.isFinite(dx) && Number.isFinite(dy)) {
-      const signedDelta = new Point(
-        direction >= 0 ? Math.trunc(dx) : -Math.trunc(dx),
-        direction >= 0 ? Math.trunc(dy) : -Math.trunc(dy),
-      );
-      return this._anchorUpdateForSurfaceDelta(signedDelta, anchorSettings);
-    }
-    return this._legacyAnchorUpdateForReplayRoute(entry, anchorSettings, direction);
-  }
-
-  _anchorSettingsFromHistory(history = this._modulationState.history ?? []) {
-    const base = { ...(this._modulationHomeAnchor ?? this._extractCurrentAnchorSettings()) };
-    if (this.settings.modulation_style !== "fixed_do") return base;
-
-    let next = { ...base };
-    for (const entry of Array.isArray(history) ? history : []) {
-      const count = Number.isFinite(entry?.count) ? Math.trunc(entry.count) : 0;
-      if (count > 0) {
-        for (let index = 0; index < count; index += 1) {
-          next = this._anchorUpdateForReplayRoute(entry, next, 1);
-        }
-      } else if (count < 0) {
-        for (let index = 0; index < Math.abs(count); index += 1) {
-          next = this._anchorUpdateForReplayRoute(entry, next, -1);
-        }
-      }
-    }
-    return next;
-  }
-
-  _applyAnchorSettingsUpdate(update, options = {}) {
-    if (!update) return;
-    Object.assign(this.settings, update);
-    this.updateInputRuntime(this.inputRuntime, update);
-    this._repositionLiveHexesAfterAnchorRewrite();
-    if (this._hasSoundingNotes()) this.scheduleImmediateGridRedraw();
-    if (options.persist !== false && this.onControllerAnchorRewrite) {
-      const emittedUpdate = { ...update };
-      if (emittedUpdate.controller_virtual_anchor_x == null) {
-        delete emittedUpdate.controller_virtual_anchor_x;
-      }
-      if (emittedUpdate.controller_virtual_anchor_y == null) {
-        delete emittedUpdate.controller_virtual_anchor_y;
-      }
-      this.onControllerAnchorRewrite(emittedUpdate, {
-        controller: this.controller ?? null,
-        runtimeOnly: options.runtimeOnly === true,
-      });
-    }
-  }
-
-  _applyAnchorFromModulationHistory(history = this._modulationState.history ?? [], options = {}) {
-    this._applyAnchorSettingsUpdate(this._anchorSettingsFromHistory(history), options);
-  }
-
-  _deriveFixedDoAnchorRewrite(surfaceDelta) {
-    if (!surfaceDelta) return null;
-    const update = this._anchorUpdateForSurfaceDelta(
-      surfaceDelta,
-      this._extractCurrentAnchorSettings(),
-    );
-    if (!update) return null;
-    return { update, controller: this.controller ?? null };
-  }
-
-  _repositionLiveHexesAfterAnchorRewrite() {
-    const liveHexes = new Set([
-      ...this._allActiveHexes(),
-      ...this.state.sustainedNotes.map(([hex]) => hex),
-    ]);
-    for (const hex of liveHexes) {
-      const nextCoords = this._coordsForLiveInputAddress(hex?._liveInputAddress);
-      if (!nextCoords || !hex?.coords || hex.coords.equals(nextCoords)) continue;
-      hex.coords = nextCoords;
-      this.coordResolver.rememberCoordsForInputAddress(hex?._liveInputAddress, nextCoords);
-    }
-  }
-
-  _applyFixedDoAnchorRewrite(anchorRewrite) {
-    if (!anchorRewrite?.update) return;
-    this._applyAnchorSettingsUpdate(anchorRewrite.update, { persist: true, runtimeOnly: true });
   }
 
   _commitPendingModulationTarget(coords) {
@@ -1789,13 +1424,35 @@ class Keys {
     this._refreshOctaveDisplay(-previous);
   };
 
+  /**
+   * The Reference Frequency of the tuning this surface plays. After a Commit
+   * in place that is the committed one, while the surface itself (and the
+   * outputs) keep the fundamental they had, with the modulation as home's
+   * transposition. Compare a tuning's fundamental with this, never with
+   * settings.fundamental.
+   */
+  tuningFundamental = () => this._committedFundamental ?? this.settings.fundamental;
+
+  /**
+   * Cents from the committed 1/1 to this surface's (0 without a Commit in
+   * place): spectrum colours count from the tuning's 1/1, whose colour a
+   * Commit turns to match (commitModulationHistoryToPreset).
+   */
+  _spectrumCentsShift() {
+    const committed = this._committedFundamental;
+    return committed > 0 ? 1200 * Math.log2(committed / this.settings.fundamental) : 0;
+  }
+
   updateFundamental = (newFundamental) => {
     // After a Commit in place, home keeps the outputs' fundamental and the
     // modulation as its transposition. A new Reference Frequency (the
     // outputs now follow the tuning's) folds that transposition back in,
     // except whole equaves the central degree left out (Fixed Do).
+    // `newFundamental` is the tuning's (see shared/tuning/pitch-reference.js).
     const committed = this._committedFundamental;
-    if (committed > 0 && newFundamental !== this.settings.fundamental) {
+    if (committed > 0) {
+      // The Commit itself: already in place.
+      if (newFundamental === committed) return;
       this._committedFundamental = null;
       const fold = 1200 * Math.log2(committed / this.settings.fundamental);
       this._shiftHome(-fold);
@@ -1829,6 +1486,7 @@ class Keys {
     for (const hex of this._allSoundingHexes()) {
       const frame = this._frameForSoundingHex(hex);
       if (frame) this._setSoundingFrame(hex, Number(frame.transpositionCents ?? 0) + cents, frame);
+      if (Number.isFinite(hex._modulationCents)) hex._modulationCents += cents;
     }
     const shift = frame => frame ? {
       ...frame,
@@ -1887,7 +1545,6 @@ class Keys {
       x: this.settings.runtime_display_offset_x ?? 0,
       y: this.settings.runtime_display_offset_y ?? 0,
     };
-    this._captureModulationHomeAnchor();
     const homeFrame = this._makeFrameForDegree(this.settings.reference_degree ?? 0, this._withTranspositionBase());
     this._lastPlayedDegree = this.settings.reference_degree ?? 0;
     this._applyModulationStateTransition(
@@ -2150,7 +1807,7 @@ class Keys {
       this.inputRuntime = nextRuntime;
       if (this.coordResolver) this.coordResolver.inputRuntime = nextRuntime;
       if (sameRoute) {
-        followIncomingSnapChange(this, previousRuntime, readPatchRearticulation());
+        followIncomingSnapChange(this, previousRuntime);
         followIncomingDriftChange(this, previousRuntime);
       } else cancelChordWindow(this);
     }

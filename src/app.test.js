@@ -13,7 +13,7 @@ import { decodeSequenceFile } from "./sequencer_tab/library/sequence-file.js";
  * require a more complete browser mock and are left as todos for future work.
  */
 
-import { fireEvent, render, waitFor, screen } from "@testing-library/preact";
+import { fireEvent, render, waitFor, screen, within } from "@testing-library/preact";
 import userEvent from "@testing-library/user-event";
 import { act } from "preact/test-utils";
 import { onTestFinished } from "vitest";
@@ -2866,6 +2866,42 @@ describe("App workspace tabs", () => {
     unmount();
     localStorage.removeItem("hexatone_persist_on_reload");
     sessionStorage.removeItem(SEQUENCE_WORKSPACE_STORAGE_KEY);
+  });
+
+  it("marks HISTORY routes that no longer fit the scale and offers to change or delete them", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false,
+      addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const { unmount } = render(<App />);
+    const user = userEvent.setup();
+    const history = [
+      { sourceDegree: 0, targetDegree: 999, count: 0, transpositionDeltaCents: 500 },
+      { sourceDegree: 0, targetDegree: 1, count: 0, transpositionDeltaCents: 0.5 },
+      { sourceDegree: 0, targetDegree: 1, count: 0 },
+    ];
+    const keys = { stepModulationRoute: vi.fn(), stopSnapshot: vi.fn(), clearModulationRoute: vi.fn(),
+      replaceModulationRoute: vi.fn(), getModulationState: () => ({ history }) };
+    await waitFor(() => expect(lastKeyboardProps).not.toBeNull());
+    act(() => lastKeyboardProps.onKeysReady(keys));
+    act(() => lastKeyboardProps.onModulationStateChange({ mode: "idle", history }));
+
+    const rows = [...document.querySelectorAll(".modulation-palette-row")];
+    expect(rows.map(row => row.classList.contains("modulation-palette-row-unfit"))).toEqual([true, true, false]);
+    const fixes = [...document.querySelectorAll(".modulation-palette-fix")];
+    expect(fixes.map(fix => fix.querySelector(".modulation-palette-fix-text").textContent))
+      .toEqual(["Degree missing", "Interval changed"]);
+    // An unfit route at 0 does not step; the others do.
+    const forward = screen.getAllByLabelText("Step modulation forward");
+    expect(forward.map(button => button.disabled)).toEqual([true, true, false]);
+    await user.click(forward[2]);
+    expect(keys.stepModulationRoute).toHaveBeenCalledWith(2, 1);
+    expect(within(fixes[0]).queryByText("Keep")).toBeNull();
+    await user.click(within(fixes[0]).getByText("Delete"));
+    expect(keys.clearModulationRoute).toHaveBeenCalledWith(0);
+    await user.click(within(fixes[1]).getByText("Keep"));
+    expect(keys.replaceModulationRoute).toHaveBeenCalledWith(1, expect.objectContaining({ sourceDegree: 0, targetDegree: 1, count: 0 }));
+    const kept = keys.replaceModulationRoute.mock.calls[0][1];
+    expect(kept.transpositionDeltaCents).not.toBeCloseTo(0.5, 3);
+    unmount();
   });
 
   it("stops timed playback before playing a snapshot from the palette", async () => {

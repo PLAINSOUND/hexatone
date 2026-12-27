@@ -38,6 +38,7 @@ import { isAppleTouchDevice } from "./shared/ui/device.js";
  * surfaces, and the two primary workspaces (Hexatone and Sequencer). It is the
  * orchestration boundary where domain modules are combined into the running app.
  */
+import { Fragment } from "preact";
 import { Suspense, lazy } from "preact/compat";
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "preact/hooks";
 import { canLoadColdSoundfont, readPerformanceBanks } from "./shared/audio/fluidsynth/performance-banks.js";
@@ -67,6 +68,7 @@ import {
   snapshotModulationState,
 } from "./shared/tuning/modulation-frame-runtime.js";
 import { commitModulationHistoryToPreset } from "./shared/tuning/commit-modulation.js";
+import { refitRoute, unfitRoutes } from "./shared/tuning/route-fit.js";
 
 import useSynthWiring from "./shared/audio/use-synth-wiring.js";
 import { createTransportClock } from "./sequencer_tab/transport/transport-clock.js";
@@ -197,6 +199,8 @@ import {
   withSequenceSnapGroup,
   prepareSequenceChord,
 } from "./sequencer_tab/runtime-pitch-map.js";
+import { keepOutputReference, liveTuningFields, outputSettingsFor, pruneOutputReference }
+  from "./shared/tuning/pitch-reference.js";
 import { createSequenceRuntimeModelBuilder } from "./sequencer_tab/runtime-model.js";
 import { buildCueExpandedSnapshotIdsAt } from "./sequencer_tab/view-runtime.js";
 import { clearPendingTransportSelection, isSequenceEnd } from "./sequencer_tab/transport/transport-selection.js";
@@ -614,11 +618,6 @@ const SEQUENCE_PLAYBACK_FALLBACK_TUNING = Object.freeze({
 // App is the orchestration boundary: below this point persisted settings are
 // normalized into the live runtime slices consumed by Keyboard, Settings, and
 // Sequencer.
-/** Whether the tuning still has the fields a Commit in place gave it. */
-const keepsOutputReference = (reference, settings) =>
-  settings.fundamental === reference.committed.fundamental &&
-  settings.center_degree === reference.committed.center_degree;
-
 const App = () => {
   const [displayTooltips, setDisplayTooltips] = useDisplayTooltips();
   const [ready, setReady] = useState(false);
@@ -1035,6 +1034,13 @@ const App = () => {
   const [presetRuntimeResetRevision, setPresetRuntimeResetRevision] = useState(0);
 
   const { onImport, importCount, bumpImportCount } = useImport(settings, setSettings, {
+    // A newly opened file's degrees are not the routes' degrees: they go.
+    onNewTuning: () => {
+      setPresetModulationLibrary([]);
+      setModulationState(presetModulationSnapshot([]));
+      setModulationMode("idle");
+      setModulationArmed(false);
+    },
     onReady: () => setReady(true),
     onUserInteraction: primeAudioFromUserInteraction,
     getActiveControllerId,
@@ -1069,15 +1075,13 @@ const App = () => {
     },
   });
   // A Commit in place leaves the outputs alone: they keep the fundamental and
-  // central degree they play from, and the live Keys keeps them too, with
-  // the modulation as home's transposition. Any later change of either
-  // field, or a new keyboard, hands the outputs the tuning's own.
+  // central degree they play from (see shared/tuning/pitch-reference.js).
   const [outputReference, setOutputReference] = useState(null);
-  const outputSettings = useMemo(
-    () => outputReference && keepsOutputReference(outputReference, settings)
-      ? { ...settings, ...outputReference.kept } : settings,
-    [settings, outputReference],
-  );
+  const outputSettings = useMemo(() => outputSettingsFor(settings, outputReference), [settings, outputReference]);
+  // A field the tuning has changed since is the tuning's for good.
+  useEffect(() => {
+    setOutputReference(previous => pruneOutputReference(previous, settings));
+  }, [settings]);
   const soundSessionRef = useRef(null);
   const patchTransitionRef = useRef(null);
   const [patchRevision, setPatchRevision] = useState(0);
@@ -1121,6 +1125,7 @@ const App = () => {
     linnstrumentRawPorts,
     hakenRawPorts,
   } = useSynthWiring(outputSettings, setSettings, {
+    tuningFundamental: settings.fundamental,
     ready,
     userHasInteracted,
     keysRef,
@@ -1793,7 +1798,9 @@ const App = () => {
     const keys = keysRef.current;
     const frame = keys?._activeFrame?.();
     const liveRuntime = keys?._effectiveScaleRuntimeForFrame?.(frame);
-    return resolveSequenceSnapRuntime(settings, liveRuntime, keys?.settings);
+    // The live surface's tuning: after a Commit in place its fundamental is
+    // the committed one (the modulation is already in its frames).
+    return resolveSequenceSnapRuntime(settings, liveRuntime, liveTuningFields(keys));
   })();
   const sequenceSnapRuntimeFingerprint = sequenceSnapRuntimeCandidate ? JSON.stringify([
     sequenceSnapRuntimeCandidate.scale, sequenceSnapRuntimeCandidate.equivInterval,
@@ -4437,8 +4444,17 @@ const App = () => {
   useEffect(() => soundSelector.cancel, [soundSelector, settings.output_sample, settings.output_fluidsynth]);
   const setBoundEngine = useBoundEngineSwitches({ settings, keysRef, soundRecall, onChange, setSettings,
     onError: error => audioRecovery.startupFailed("FluidSynth", error) });
+  // Routes that no longer fit the scale (set below, with the tuning workspace).
+  const unfitRoutesRef = useRef(new Map());
   const onStepModulationRoute = useCallback((routeIndex, delta) => {
-    if (modulationMode === "idle") keysRef.current?.stepModulationRoute?.(routeIndex, delta);
+    if (modulationMode !== "idle") return;
+    const keys = keysRef.current;
+    if (unfitRoutesRef.current.has(routeIndex)) {
+      // Such a route steps only back to 0, until it is changed or deleted.
+      const count = Math.trunc(Number(keys?.getModulationState?.()?.history?.[routeIndex]?.count) || 0);
+      if (Math.abs(count + delta) >= Math.abs(count)) return;
+    }
+    keys?.stepModulationRoute?.(routeIndex, delta);
   }, [modulationMode]);
   const canvas = {
     "octave-down": () => shiftOctave(-1),
@@ -4779,6 +4795,19 @@ const App = () => {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deferredModulationHistory is intentionally represented by deferredModulationHistoryKey so palette clicks do not synchronously re-render modulation-dependent table displays.
   }, [tuningWorkspace, activeDeferredModulationKey, settings.fundamental]);
+  const unfitRouteByIndex = useMemo(
+    () => new Map(unfitRoutes(modulationHistory, tuningWorkspace).map(item => [item.index, item])),
+    [modulationHistory, tuningWorkspace],
+  );
+  unfitRoutesRef.current = unfitRouteByIndex;
+  // An unfit route pointed at `targetDegree` (its own one: keeps its degrees).
+  const onRefitModulationRoute = useCallback((routeIndex, targetDegree) => {
+    const keys = keysRef.current;
+    const entry = keys?.getModulationState?.()?.history?.[routeIndex];
+    const next = entry && refitRoute(entry, targetDegree, tuningWorkspace,
+      { rSteps: settings.rSteps, drSteps: settings.drSteps });
+    if (next) keys.replaceModulationRoute?.(routeIndex, next);
+  }, [tuningWorkspace, settings.rSteps, settings.drSteps]);
   const onClearModulationRoute = useCallback((routeIndex) => {
     if (!keysRef.current?.clearModulationRoute) return;
     keysRef.current.clearModulationRoute(routeIndex);
@@ -5037,7 +5066,11 @@ const App = () => {
     if (!hasCommittableModulation || !tuningWorkspace) return null;
     const keys = keysRef.current;
     const frame = keys?._activeFrame?.();
-    return commitModulationHistoryToPreset(settings, tuningWorkspace, activeModulationLibrary, {
+    // The history as it sounds now, from the same Keys as the frame (React's
+    // copy can lag a step behind rapid stepping).
+    const history = keys?.getModulationState?.()?.history ?? activeModulationLibrary;
+    if (!hasActiveModulationHistory(history)) return null;
+    return commitModulationHistoryToPreset(settings, tuningWorkspace, history, {
       // Fixed Do: the layout as modulated (screen shift and controller anchors).
       geometryShift: frame ? { rSteps: frame.geometryShiftRSteps ?? 0, drSteps: frame.geometryShiftDrSteps ?? 0 } : null,
       anchorSettings: keys?._extractCurrentAnchorSettings?.() ?? null,
@@ -5079,11 +5112,7 @@ const App = () => {
         },
       };
       // The outputs keep the reference they play from (see outputSettings).
-      setOutputReference(previous => ({
-        committed: { fundamental: next.fundamental, center_degree: next.center_degree },
-        kept: previous && keepsOutputReference(previous, settings) ? previous.kept
-          : { fundamental: settings.fundamental, center_degree: settings.center_degree },
-      }));
+      setOutputReference(keepOutputReference(outputSettings, next));
     } else keys?.panic?.();
     setSettings(() => next);
     setPresetModulationLibrary(library);
@@ -5093,16 +5122,9 @@ const App = () => {
     // Without a live surface to adopt it, Keys rebuilds from the committed fields.
     if (!adopted) requestAnimationFrame(() => setPresetRuntimeResetRevision((revision) => revision + 1));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the setters are stable.
-  }, [onCommitCurrentModulation, settings, inputController?.id, keysReconstructionExtras,
+  }, [onCommitCurrentModulation, outputSettings, inputController?.id, keysReconstructionExtras,
     keysReconstructionImpactKey, musicalSurfaceResetImpactKey, presetRuntimeResetRevision]);
 
-  // A new keyboard is built from the tuning's own fields: so are the outputs.
-  const outputReferenceKeysRef = useRef(keysReconstructionImpactKey);
-  useEffect(() => {
-    if (outputReferenceKeysRef.current === keysReconstructionImpactKey) return;
-    outputReferenceKeysRef.current = keysReconstructionImpactKey;
-    setOutputReference(null);
-  }, [keysReconstructionImpactKey]);
 
   // Reset latch/octave only when the musical surface changes. MIDI/WebMIDI
   // rebinding can reconstruct Keys, but should not reset transport state or
@@ -5677,6 +5699,18 @@ const App = () => {
     [structuralSettings, liveInputSettings, liveOutputSettings, labelSettings, colorSettings],
   );
   const sequenceOnlyPlaybackSurface = !isValid && snapshots.length > 0;
+  // What rebuilds Keys (the Keyboard's reconstructionKey). A new keyboard is
+  // built from the tuning's own fields, so the outputs must take them in the
+  // same render: while they keep a Commit's reference, the old keyboard
+  // stays for one render more, then both change together.
+  const wantedKeyboardKey = `${sequenceOnlyPlaybackSurface ? "sequence" : "canvas"}:${keysReconstructionImpactKey}`;
+  const builtKeyboardKeyRef = useRef(wantedKeyboardKey);
+  const holdsKeyboard = outputReference !== null && builtKeyboardKeyRef.current !== wantedKeyboardKey;
+  const keyboardReconstructionKey = holdsKeyboard ? builtKeyboardKeyRef.current : wantedKeyboardKey;
+  builtKeyboardKeyRef.current = keyboardReconstructionKey;
+  useLayoutEffect(() => {
+    if (holdsKeyboard) setOutputReference(null);
+  }, [holdsKeyboard]);
   const keyboardSettings = useMemo(
     () =>
       sequenceOnlyPlaybackSurface
@@ -6125,7 +6159,7 @@ const App = () => {
           synth={synth || nullSynth}
           settings={keyboardSettings}
           tuningRuntime={keyboardTuningRuntime}
-          reconstructionKey={`${sequenceOnlyPlaybackSurface ? "sequence" : "canvas"}:${keysReconstructionImpactKey}`}
+          reconstructionKey={keyboardReconstructionKey}
           hidden={sequenceOnlyPlaybackSurface}
           snapshotHighlightsEnabled={snapSequenceToCurrentTuning && !sequenceOnlyPlaybackSurface}
           liveInputSettings={liveInputSettings}
@@ -6608,7 +6642,8 @@ const App = () => {
           {currentFundamentalSummary && (
             <div
               className="modulation-palette-summary"
-              title="Current degree-0 fundamental after all active modulation steps"
+              title={`Current degree-0 fundamental after all active modulation steps${isPresetDirty
+                ? "\nThe tuning has unsaved changes (a Commit is one): Save to keep them." : ""}`}
             >
               <span className="modulation-palette-summary-label">1/1 Shift:</span>
               <span className="modulation-palette-summary-value">
@@ -6634,11 +6669,13 @@ const App = () => {
                   <span className="modulation-palette-summary-placeholder" aria-hidden="true" />
                 </>
               )}
-              {Math.abs(currentFundamentalSummary.cents ?? 0) > 0.000001 ? (
+              {hasCommittableModulation ? (
                 <button
                   className="modulation-palette-close modulation-palette-summary-reset"
                   title="Reset all modulation counts to zero"
                   onPointerDown={(e) => {
+                    // The primary button only, as the step buttons.
+                    if (e.button !== 0) return;
                     e.preventDefault();
                     e.stopPropagation();
                     onResetModulationRoutes();
@@ -6646,6 +6683,8 @@ const App = () => {
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    // Enter or Space: the pointer already acted on pointerdown.
+                    if (e.detail === 0) onResetModulationRoutes();
                   }}
                 >
                   <span class="refresh-glyph" aria-hidden="true">
@@ -6665,10 +6704,15 @@ const App = () => {
               );
               const routeLabel = `${sourceLabel} ↔ ${targetLabel}`;
               const canClearRoute = modulationMode === "idle" && count === 0;
+              const unfit = unfitRouteByIndex.get(index);
+              const unfitText = unfit && (unfit.reason === "missing_degree"
+                ? "A degree of this route is not in the scale."
+                : `The scale's interval between these degrees is now ${unfit.currentCents.toFixed(3)} cents.`);
               return (
+                <Fragment key={`${entry.sourceDegree}:${entry.targetDegree}:${index}`}>
                 <div
-                  key={`${entry.sourceDegree}:${entry.targetDegree}:${index}`}
-                  className={`modulation-palette-row${count !== 0 ? " modulation-palette-row-active" : ""}`}
+                  className={`modulation-palette-row${count !== 0 ? " modulation-palette-row-active" : ""}${unfit ? " modulation-palette-row-unfit" : ""}`}
+                  title={unfit ? `${unfitText}\nChange or delete the route to step it again.` : undefined}
                 >
                   <span className="modulation-palette-route" data-binding-menu="modulation" data-binding-slot={index + 1}>
                     <span className="modulation-palette-row-number">{index + 1}.</span>{" "}{sourceLabel}
@@ -6681,7 +6725,7 @@ const App = () => {
                   <button
                     className="modulation-palette-step modulation-palette-step--left"
                     aria-label="Step modulation backward"
-                    disabled={modulationMode !== "idle"}
+                    disabled={modulationMode !== "idle" || (unfit && count <= 0)}
                     data-binding-menu="modulation" data-binding-slot={index + 1}
                     data-binding-target={`recall:modulation:${index + 1}:prev`}
                     title="Step modulation backward"
@@ -6694,6 +6738,7 @@ const App = () => {
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      if (e.detail === 0) onStepModulationRoute(index, -1);
                     }}
                   />
                   <span className="modulation-palette-count" title={`${routeLabel} (number of steps)`}>
@@ -6702,7 +6747,7 @@ const App = () => {
                   <button
                     className="modulation-palette-step modulation-palette-step--right"
                     aria-label="Step modulation forward"
-                    disabled={modulationMode !== "idle"}
+                    disabled={modulationMode !== "idle" || (unfit && count >= 0)}
                     data-binding-menu="modulation" data-binding-slot={index + 1}
                     data-binding-target={`recall:modulation:${index + 1}:next`}
                     title="Step modulation forward"
@@ -6715,6 +6760,7 @@ const App = () => {
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
+                      if (e.detail === 0) onStepModulationRoute(index, 1);
                     }}
                   />
                   <span className="modulation-palette-close-slot">
@@ -6723,6 +6769,7 @@ const App = () => {
                         className="modulation-palette-close"
                         title="Delete modulation history row"
                         onPointerDown={(e) => {
+                          if (e.button !== 0) return;
                           e.preventDefault();
                           e.stopPropagation();
                           onClearModulationRoute(index);
@@ -6730,6 +6777,7 @@ const App = () => {
                         onClick={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
+                          if (e.detail === 0) onClearModulationRoute(index);
                         }}
                       >
                         ×
@@ -6737,6 +6785,39 @@ const App = () => {
                     ) : null}
                   </span>
                 </div>
+                {unfit ? (
+                  <div className="modulation-palette-fix" role="group" aria-label={`Route ${index + 1} no longer fits the scale`}>
+                    <span className="modulation-palette-fix-text" title={unfitText}>
+                      {unfit.reason === "missing_degree" ? "Degree missing" : "Interval changed"}
+                    </span>
+                    {canClearRoute ? (
+                      <>
+                        {unfit.targets.filter(degree => degree !== entry.targetDegree).slice(0, 3).map(degree => (
+                          <button key={degree} type="button" className="preset-action-btn modulation-palette-fix-btn"
+                            title={`Point the route at degree ${degree} (${modulationDegreeLabel(degree)}), which has its interval`}
+                            onClick={(e) => { e.stopPropagation(); onRefitModulationRoute(index, degree); }}>
+                            → {modulationDegreeLabel(degree)}
+                          </button>
+                        ))}
+                        {unfit.reason === "interval_changed" ? (
+                          <button type="button" className="preset-action-btn modulation-palette-fix-btn"
+                            title={`Keep degrees ${entry.sourceDegree} and ${entry.targetDegree}, with the interval they have now`}
+                            onClick={(e) => { e.stopPropagation(); onRefitModulationRoute(index, entry.targetDegree); }}>
+                            Keep
+                          </button>
+                        ) : null}
+                        <button type="button" className="preset-action-btn modulation-palette-fix-btn"
+                          title="Delete modulation history row"
+                          onClick={(e) => { e.stopPropagation(); onClearModulationRoute(index); }}>
+                          Delete
+                        </button>
+                      </>
+                    ) : (
+                      <span className="modulation-palette-fix-text">step back to 0</span>
+                    )}
+                  </div>
+                ) : null}
+                </Fragment>
               );
             })}
         </div>

@@ -2,8 +2,9 @@
 // tuning's own fields, so it sounds, is laid out, and is spelled as now with
 // every count at 0. The scale and its degrees stay, so the history stays valid.
 // Both styles move the scale's pitch (the fundamental); Fixed Do also shifts
-// the grid on screen and moves the controller anchors, so the sounding note
-// stays near the centre: that shift becomes the central degree.
+// the grid on screen and the controller keys, so the sounding note stays
+// near the centre: that shift becomes the central degree. Spectrum colours
+// turn with the fundamental, so each key keeps its colour.
 
 import {
   createHarmonicFrame,
@@ -13,6 +14,8 @@ import {
 } from "./modulation-frame-runtime.js";
 import { parseExactInterval } from "./interval.js";
 import { normalizeModulationHistory } from "./modulation-runtime.js";
+import { deriveKeyColorFlags } from "./key-colors-mode.js";
+import { rotateHexHue } from "../keyboard/color_utils.js";
 
 const modulo = (value, modulus) => (modulus ? ((value % modulus) + modulus) % modulus : value);
 
@@ -79,11 +82,18 @@ export function commitModulationHistoryToPreset(settings, tuningWorkspace, histo
 
   const library = normalizeModulationHistory(history, { zeroCounts: true });
   const anchorRatio = frame?.anchorRatioText;
+  const fundamental = (currentFundamental.fundamentalHz ?? settings.fundamental) * Math.pow(2, (equaves * equaveCents) / 1200);
+  // Spectrum colours follow the pitch from the 1/1: the new 1/1 takes the
+  // colour its pitch had, so every key keeps its colour.
+  const spectrum = deriveKeyColorFlags(settings).spectrum_colors && settings.fundamental > 0 && settings.fundamental_color
+    ? { fundamental_color: rotateHexHue(settings.fundamental_color, Math.log2(fundamental / settings.fundamental)) }
+    : {};
   return {
     ...settings,
     ...anchors,
+    ...spectrum,
     ...(shifted ? { center_degree: centerDegree } : {}),
-    fundamental: (currentFundamental.fundamentalHz ?? settings.fundamental) * Math.pow(2, (equaves * equaveCents) / 1200),
+    fundamental,
     // Each degree keeps its ratio to the 1/1, so its colour stays with it.
     note_names: slots.map((slot) => labelsByDegree?.[slot.degree] ?? settings.note_names?.[slot.degree] ?? ""),
     ...(frame?.heji?.anchorLabel && anchorRatio

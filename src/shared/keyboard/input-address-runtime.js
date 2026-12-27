@@ -28,19 +28,6 @@ function resolveGenericCoords(keys, channel, note) {
   );
 }
 
-export function coordsForLiveInputAddress(keys, inputAddress) {
-  if (!inputAddress) return null;
-  if (keys.inputRuntime.layoutMode !== "sequential" && keys.controllerMap) {
-    return resolveControllerCoords(
-      keys,
-      inputAddress.channel,
-      inputAddress.note,
-      inputAddress.rawChannel ?? inputAddress.channel,
-    );
-  }
-  return resolveGenericCoords(keys, inputAddress.channel, inputAddress.note);
-}
-
 export function resolveNonScaleNoteOn(keys, event) {
   if (keys.inputRuntime.layoutMode === "sequential") {
     const normalized = keys._normalizeInputAddress(event.message.channel, event.note.number);

@@ -488,7 +488,8 @@ export const deriveOutputRuntime = (settings, midi, tuningRuntime) => {
 const useSynthWiring = (
   settings,
   setSettings,
-  { ready, userHasInteracted, keysRef, synthRef, soundSessionRef, patchTransitionRef, patchRevision, deferSampleActivation = false },
+  { ready, userHasInteracted, keysRef, synthRef, soundSessionRef, patchTransitionRef, patchRevision, deferSampleActivation = false,
+    tuningFundamental = settings.fundamental },
 ) => {
   const settingsRef = useRef(settings);
   useEffect(() => {
@@ -1735,12 +1736,14 @@ const useSynthWiring = (
     }
   }, [userHasInteracted, synth]);
 
-  // When fundamental changes (sidebar or preset), propagate to live Keys so
-  // the canvas redraws note labels without a full reconstruction.
+  // When the tuning's Reference Frequency changes (sidebar or preset),
+  // propagate it to live Keys so the canvas redraws note labels without a
+  // full reconstruction. It is the tuning's, not the outputs' (`settings`
+  // may keep a Commit's: see shared/tuning/pitch-reference.js).
   useEffect(() => {
-    if (keysRef.current?.updateFundamental) keysRef.current.updateFundamental(settings.fundamental);
+    if (keysRef.current?.updateFundamental) keysRef.current.updateFundamental(tuningFundamental);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.fundamental]); // keysRef is a stable ref, intentionally omitted
+  }, [tuningFundamental]); // keysRef is a stable ref, intentionally omitted
 
   // In MTS bulk static mode, turning on auto-send or changing map parameters
   // should immediately send the current static snapshot without waiting for

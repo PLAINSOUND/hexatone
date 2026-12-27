@@ -336,3 +336,24 @@ export function getContrastYIQ_2(hexcolor) {
 export function rgbToHex(r, g, b) {
   return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
 }
+
+/**
+ * `hex` (#rrggbb or rrggbb, kept as given) with its hue turned by `turns`
+ * (1 = a full circle), keeping saturation and value; computed without
+ * rgb2hsv's rounding, so repeated turns do not drift.
+ */
+export function rotateHexHue(hex, turns) {
+  const text = String(hex || "");
+  const prefix = text.startsWith("#") ? "#" : "";
+  const [r, g, b] = hex2rgb(text).map(c => c / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!d || !Number.isFinite(turns) || [r, g, b].some(Number.isNaN)) return text;
+  let h = max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+  h = ((((h / 6 + turns) % 1) + 1) % 1) * 6;
+  // Standard HSV to RGB, at full precision; rounded once.
+  const channel = n => {
+    const k = (n + h) % 6;
+    return Math.round((max - d * Math.max(0, Math.min(k, 4 - k, 1))) * 255);
+  };
+  return prefix + rgbToHex(channel(5), channel(3), channel(1)).slice(1);
+}

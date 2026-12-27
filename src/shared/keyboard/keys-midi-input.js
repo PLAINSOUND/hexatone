@@ -697,6 +697,8 @@ export function midinoteOn(event) {
   }
   if (usesPerChannelExpression(this.inputRuntime)) hex._inputChannel = event.message.channel;
   hex._notePlayed = notePlayed;
+  // The modulation it started in: Snap's chord search only relates notes of one.
+  hex._modulationCents = Number(this._activeFrame?.()?.transpositionCents ?? 0);
   if (Number.isFinite(incomingCents)) hex._incomingNoteHz = incomingHz;
   if (Number.isFinite(incomingPlayedHz)) hex._incomingPlayedHz = incomingPlayedHz;
   if (Number.isFinite(incomingSnapCents)) {

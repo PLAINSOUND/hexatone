@@ -11278,7 +11278,7 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); }
   });
 
-  it.each([[true, 2], [false, 1]])("switching Snap with rearticulation %s restarts held notes or retunes them in place", (rearticulate, count) => {
+  it.each([true, false])("switching Snap retunes held notes in place, rearticulation %s", (rearticulate) => {
     const voices = [];
     const { keys, listeners } = incomingKeys(voices);
     localStorage.setItem("hexatone_rearticulate_patch_changes", String(rearticulate));
@@ -11286,8 +11286,9 @@ describe("MIDI with Incoming Tuning", () => {
       listeners.sysex(mtsNote(60, 60.31));
       keys.midinoteOn(makeMidiEvent(60, 1, 90));
       keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: false, incomingSnap: true, incomingSnapWindowMs: 0 });
-      expect(voices).toHaveLength(count);
-      // Snapped either way: restarted, or retuned in place on its key.
+      expect(voices).toHaveLength(1);
+      expect(voices[0].noteOff).not.toHaveBeenCalled();
+      // Snapped, retuned in place on its key.
       expect(voices.at(-1).cents).toBeCloseTo(centsOf(60), 2);
       expect([...keys.state.activeMidi.values()][0].coords.x).toBeGreaterThan(-9000);
       expect(keys.state.activeMidi.size).toBe(1);
@@ -11338,7 +11339,7 @@ describe("MIDI with Incoming Tuning", () => {
     }
   });
 
-  it("switching Snap with rearticulation restarts held notes and retunes sustained ones in place", () => {
+  it("switching Snap with rearticulation on still retunes held and sustained notes in place, both ways", () => {
     const voices = [];
     const { keys, listeners } = incomingKeys(voices, { incomingSnapWindowMs: 0 });
     localStorage.setItem("hexatone_rearticulate_patch_changes", "true");
@@ -11350,16 +11351,26 @@ describe("MIDI with Incoming Tuning", () => {
       keys.midinoteOff(makeMidiEvent(64, 1));
       keys.midinoteOn(makeMidiEvent(60, 1, 90));
       const [sustained] = voices;
-      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: false, incomingSnap: true });
-      // The held note restarts on its key; the sustained one retunes where it is.
-      expect(voices).toHaveLength(3);
-      expect(voices.at(-1).cents).toBeCloseTo(centsOf(60), 6);
-      expect(voices.at(-1).noteOn).toHaveBeenCalled();
+      const [, held] = voices;
+      const exact = keys.inputRuntime;
+      keys.updateInputRuntime({ ...exact, incomingTuning: false, incomingSnap: true });
+      // No new attack: both retune where they are.
+      expect(voices).toHaveLength(2);
+      expect(held.cents).toBeCloseTo(centsOf(60), 6);
       expect(sustained.cents).toBeCloseTo(centsOf(64), 6);
+      expect(held.noteOff).not.toHaveBeenCalled();
       expect(sustained.noteOff).not.toHaveBeenCalled();
-      // The restarted note's old voice stops, pedal or not.
-      expect(voices[1].noteOff).toHaveBeenCalled();
-      expect(keys.state.sustainedNotes.map(([hex]) => hex)).toHaveLength(1);
+      keys.updateInputRuntime(exact);
+      expect(voices).toHaveLength(2);
+      expect(held.cents).toBeCloseTo(centsOf(60.31), 2);
+      expect(sustained.cents).toBeCloseTo(centsOf(64.2), 2);
+      // The key still owns its note: letting go ends it under the pedal.
+      keys.midinoteOff(makeMidiEvent(60, 1));
+      expect(keys.state.activeMidi.size).toBe(0);
+      expect(keys.state.sustainedNotes.map(([hex]) => hex)).toHaveLength(2);
+      keys.sustainOff();
+      expect(held.noteOff).toHaveBeenCalled();
+      expect(sustained.noteOff).toHaveBeenCalled();
     } finally {
       keys.deconstruct();
       localStorage.removeItem("hexatone_rearticulate_patch_changes");
@@ -11574,8 +11585,84 @@ describe("MIDI with Incoming Tuning", () => {
     vi.useRealTimers();
   });
 
+  it("Snap's chord search relates only notes of the current modulation", async () => {
+    const { soundingChord } = await import("./incoming-snap-search.js");
+    for (const style of ["moveable_do", "fixed_do"]) {
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic", addListener: vi.fn(), removeListener: vi.fn() });
+      const voices = [];
+      const route = [{ sourceDegree: 0, targetDegree: 5, count: 0, transpositionDeltaCents: 498.045, deltaRSteps: 1, deltaDrSteps: 0,
+        strategy: "retune_surface_to_source" }];
+      const keys = createKeys({ midiin_device: "input-1", modulation_style: style, equivSteps: 12,
+        scale: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200] },
+      { target: "scale", incomingSnap: true, incomingSnapDrift: 10, incomingSnapAdapt: "all", incomingSnapWindowMs: 0 },
+      recordingSynth(voices), route);
+      keys.hexOff = vi.fn();
+      try {
+        const chord = () => soundingChord(keys, false).map(entry => entry.hex._notePlayed % 128);
+        keys.midinoteOn(makeMidiEvent(69, 1));
+        expect(chord()).toEqual([69]);
+        keys.stepModulationHistory(1);
+        // A sounds on at its pitch, outside the new modulation's chord.
+        const a = voices.at(-1).cents;
+        keys.midinoteOn(makeMidiEvent(76, 1));
+        expect(chord()).toEqual([76]);
+        expect(voices[0].cents).toBeCloseTo(a, 9);
+        expect(soundingChord(keys, false, { everyModulation: true })).toHaveLength(2);
+        // Back in A's modulation, A belongs again, E no longer.
+        keys.stepModulationHistory(-1);
+        expect(chord()).toEqual([69]);
+      } finally { keys.deconstruct(); }
+    }
+  });
+
+  it("a HISTORY row mended to fit the scale steps with its new interval, at count 0 only", () => {
+    vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic", addListener: vi.fn(), removeListener: vi.fn() });
+    const voices = [];
+    const route = [{ sourceDegree: 0, targetDegree: 7, count: 0, transpositionDeltaCents: -700, deltaRSteps: 1, deltaDrSteps: 0,
+      strategy: "retune_surface_to_source" }];
+    const keys = createKeys({ midiin_device: "input-1", equivSteps: 12,
+      scale: [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200] }, { target: "scale" }, recordingSynth(voices), route);
+    keys.hexOff = vi.fn();
+    try {
+      expect(keys.replaceModulationRoute(0, { ...route[0], targetDegree: 5, transpositionDeltaCents: -500 })).toBe(true);
+      expect(keys.getModulationState().history[0]).toMatchObject({ targetDegree: 5, transpositionDeltaCents: -500, count: 0 });
+      keys.stepModulationRoute(0, 1);
+      expect(keys._activeFrame().transpositionCents).toBeCloseTo(-500, 9);
+      expect(keys.replaceModulationRoute(0, route[0])).toBe(false);
+      expect(keys.getModulationState().history[0].targetDegree).toBe(5);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("switching Snap on after a modulation places a held incoming note as a note played now", async () => {
+    const tree = (await import("../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json")).default;
+    for (const style of ["moveable_do", "fixed_do"]) {
+      const base = { ...tree, modulation_style: style, modulation_library: undefined, midiin_device: "input-1" };
+      const routes = tree.modulation_library.map(entry => ({ ...entry, count: 0 }));
+      const listeners = {};
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name: "Generic",
+        addListener: (name, handler) => { listeners[name] = handler; }, removeListener: vi.fn() });
+      const voices = [];
+      const keys = createKeys(base, { target: "scale", incomingTuning: true, incomingSnapWindowMs: 0 },
+        recordingSynth(voices), routes, normalizeWorkspaceForKeys(createScaleWorkspace(base)));
+      keys.hexOff = vi.fn();
+      try {
+        keys.midinoteOn(makeMidiEvent(69, 1));
+        keys.setModulationRouteCount(0, 1);
+        keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: false, incomingSnap: true });
+        keys.midinoteOn(makeMidiEvent(69, 2));
+        expect(voices).toHaveLength(2);
+        expect(voices[0].cents, style).toBeCloseTo(voices[1].cents, 6);
+      } finally { keys.deconstruct(); }
+    }
+  });
+
   it("Commit in place keeps every key, sounding note, and screen position", async () => {
     const { commitModulationHistoryToPreset, committedCenter } = await import("../tuning/commit-modulation.js");
+    const { resolveSequenceSnapRuntime } = await import("../../sequencer_tab/runtime-pitch-map.js");
+    // Sequencer Snap's runtime, as App resolves it from the tuning and the live surface.
+    const sequencerFundamental = (keys, tuning) => resolveSequenceSnapRuntime(tuning,
+      keys._effectiveScaleRuntimeForFrame(keys._activeFrame()),
+      { ...keys.settings, fundamental: keys.tuningFundamental() }).fundamental;
     const { normalizeStructural } = await import("../persistence/normalize-settings.js");
     const tree = (await import("../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json")).default;
     const centre = keys => ({ x: keys.settings.centerHexOffset.x + (keys.settings.runtime_display_offset_x ?? 0),
@@ -11618,6 +11705,7 @@ describe("MIDI with Incoming Tuning", () => {
         const before = grid(keys, base.fundamental);
         const voicesBefore = sounding().map(hex => hzOf(keys, base.fundamental, keys._liveCentsForHex(hex)[0]));
         const offset = centre(keys);
+        const sequencerBefore = sequencerFundamental(keys, base);
         // Let the modulation's own retunes settle first.
         await new Promise(resolve => setTimeout(resolve, 80));
         const childCents = voices.map(voice => voice.cents);
@@ -11625,6 +11713,8 @@ describe("MIDI with Incoming Tuning", () => {
         expect(keys.commitModulationInPlace({ fundamental: committed.fundamental, history: committed.modulation_library })).toBe(true);
         expect(centre(keys)).toEqual(offset);
         expect(keys.getModulationState().history.every(entry => entry.count === 0)).toBe(true);
+        // Sequencer Snap hears the committed tuning where the keys sound, once.
+        expect(sequencerFundamental(keys, committed)).toBeCloseTo(sequencerBefore, 6);
         const home = keys._activeFrame().transpositionCents;
         expect(home).toBeCloseTo(frame.transpositionCents, 9);
         // The outputs keep their fundamental: every key and voice sounds as before.
@@ -11647,12 +11737,27 @@ describe("MIDI with Incoming Tuning", () => {
         keys.setModulationRouteCount(row, 1);
         expect(keys._activeFrame().transpositionCents - home).toBeCloseTo(frame.transpositionCents, 6);
         keys.setModulationRouteCount(row, 0);
+        // Another modulation, committed on top of the first.
+        const next = (row + 1) % routes.length;
+        keys.setModulationRouteCount(next, 1);
+        const frame2 = keys._activeFrame();
+        const shift2 = { rSteps: frame2.geometryShiftRSteps ?? 0, drSteps: frame2.geometryShiftDrSteps ?? 0 };
+        const st2 = normalizeStructural({ ...committed });
+        const twice = commitModulationHistoryToPreset(committed, createScaleWorkspace(committed),
+          routes.map((entry, i) => ({ ...entry, count: i === next ? 1 : 0 })), {
+            geometryShift: shift2, anchorSettings: keys._extractCurrentAnchorSettings(),
+            hejiAnchorLabel: st2.heji_anchor_label_effective, hejiAnchorRatio: st2.heji_anchor_ratio_effective });
+        const before2 = grid(keys, base.fundamental);
+        const sequencerBefore2 = sequencerFundamental(keys, committed);
+        expect(keys.commitModulationInPlace({ fundamental: twice.fundamental, history: twice.modulation_library })).toBe(true);
+        grid(keys, base.fundamental).forEach((hz, i) => expect(hz).toBeCloseTo(before2[i], 6));
+        expect(sequencerFundamental(keys, twice)).toBeCloseTo(sequencerBefore2, 6);
         // A new Reference Frequency: the outputs now take the tuning's, and the
         // keys sound as a keyboard rebuilt with it would.
-        const edited = committed.fundamental * 1.01;
+        const edited = twice.fundamental * 1.01;
         keys.updateFundamental(edited);
-        const rebuilt = createKeys({ ...committed, fundamental: edited }, { target: "scale" }, recordingSynth([]),
-          committed.modulation_library, normalizeWorkspaceForKeys(createScaleWorkspace({ ...committed, fundamental: edited })));
+        const rebuilt = createKeys({ ...twice, fundamental: edited }, { target: "scale" }, recordingSynth([]),
+          twice.modulation_library, normalizeWorkspaceForKeys(createScaleWorkspace({ ...twice, fundamental: edited })));
         try {
           const expected = grid(rebuilt, edited);
           grid(keys, edited).forEach((hz, i) => expect(hz).toBeCloseTo(expected[i], 6));
@@ -11662,6 +11767,210 @@ describe("MIDI with Incoming Tuning", () => {
     }
     expect(checked).toBe(12);
     expect(wrapped).toBeGreaterThan(0);
+  });
+
+  it.each(["moveable_do", "fixed_do"])("after Commit, any Reference Frequency sounds as a keyboard built with it (%s)", async style => {
+    const { commitModulationHistoryToPreset } = await import("../tuning/commit-modulation.js");
+    const { normalizeStructural } = await import("../persistence/normalize-settings.js");
+    const tree = (await import("../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json")).default;
+    const base = { ...tree, modulation_style: style, modulation_library: undefined };
+    const st = normalizeStructural({ ...base });
+    const routes = tree.modulation_library.map(entry => ({ ...entry, count: 0 }));
+    const grid = (keys, fundamental) => {
+      const out = [];
+      for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) {
+        const [cents] = keys.hexCoordsToCents(new Point(
+          x + keys.settings.centerHexOffset.x + (keys.settings.runtime_display_offset_x ?? 0),
+          y + keys.settings.centerHexOffset.y + (keys.settings.runtime_display_offset_y ?? 0)));
+        out.push(fundamental * 2 ** ((cents - keys.tuning.degree0toRef_asArray[0]) / 1200));
+      }
+      return out;
+    };
+    const rebuilt = (settings, fundamental) => {
+      const tuning = { ...settings, fundamental };
+      const keys = createKeys(tuning, { target: "scale" }, {}, settings.modulation_library,
+        normalizeWorkspaceForKeys(createScaleWorkspace(tuning)));
+      try { return grid(keys, fundamental); } finally { keys.deconstruct(); }
+    };
+    const keys = createKeys(base, { target: "scale" }, {}, routes, normalizeWorkspaceForKeys(createScaleWorkspace(base)));
+    try {
+      keys.setModulationRouteCount(0, 1);
+      const frame = keys._activeFrame();
+      const committed = commitModulationHistoryToPreset(base, createScaleWorkspace(base),
+        routes.map((entry, i) => ({ ...entry, count: i === 0 ? 1 : 0 })), {
+          geometryShift: { rSteps: frame.geometryShiftRSteps ?? 0, drSteps: frame.geometryShiftDrSteps ?? 0 },
+          hejiAnchorLabel: st.heji_anchor_label_effective, hejiAnchorRatio: st.heji_anchor_ratio_effective });
+      keys.commitModulationInPlace({ fundamental: committed.fundamental, history: committed.modulation_library });
+      // App passes the committed fundamental on: nothing changes.
+      const committedGrid = grid(keys, base.fundamental);
+      keys.updateFundamental(committed.fundamental);
+      grid(keys, base.fundamental).forEach((hz, i) => expect(hz).toBeCloseTo(committedGrid[i], 6));
+      // Back to the outputs' own fundamental, then to the committed one again.
+      for (const fundamental of [base.fundamental, committed.fundamental, base.fundamental * 1.01]) {
+        keys.updateFundamental(fundamental);
+        const expected = rebuilt(committed, fundamental);
+        grid(keys, fundamental).forEach((hz, i) => expect(hz).toBeCloseTo(expected[i], 6));
+        expect(keys.tuningFundamental()).toBe(fundamental);
+      }
+    } finally { keys.deconstruct(); }
+  });
+
+  it.each([
+    ["Lumatone", "lumatone", { midiin_anchor_note: 26, midiin_anchor_channel: 3 }, {}],
+    ["LinnStrument", "linnstrument", { midiin_anchor_note: 60, midiin_anchor_channel: 1 }, {}],
+    ["Generic MIDI", "generic", { midiin_anchor_note: 60, midiin_anchor_channel: 1 }, { layoutMode: "sequential" }],
+    // OCT is not part of a tuning: Commit keeps it, a recall starts at 0.
+    ["Lumatone at OCT +1", "lumatone", { midiin_anchor_note: 26, midiin_anchor_channel: 3, octave_offset: 1 }, {}],
+  ])("Commit keeps every %s key's pitch, in place and after reload", async (label, override, anchors, runtime) => {
+    const name = label.split(" at ")[0];
+    const { commitModulationHistoryToPreset } = await import("../tuning/commit-modulation.js");
+    const { normalizeStructural } = await import("../persistence/normalize-settings.js");
+    const tree = (await import("../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json")).default;
+    // Every physical key: what it sounds, in Hz, as the outputs play it.
+    const addresses = [];
+    for (let channel = 1; channel <= 5; channel++) for (let note = 0; note < 128; note += 5) addresses.push([note, channel]);
+    const play = (keys, voices, fundamental) => addresses.map(([note, channel]) => {
+      const count = voices.length;
+      keys.midinoteOn(makeMidiEvent(note, channel));
+      const voice = voices.length > count ? voices.at(-1) : null;
+      keys.midinoteOff(makeMidiEvent(note, channel));
+      return voice ? fundamental * 2 ** ((voice.cents - keys.tuning.degree0toRef_asArray[0]) / 1200) : null;
+    });
+    const same = (a, b) => a.forEach((hz, i) => {
+      expect(b[i] === null).toBe(hz === null);
+      if (hz !== null) expect(b[i]).toBeCloseTo(hz, 6);
+    });
+    for (const style of ["moveable_do", "fixed_do"]) for (let row = 0; row < tree.modulation_library.length; row++) {
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name, addListener: vi.fn(), removeListener: vi.fn() });
+      const base = { ...tree, modulation_style: style, modulation_library: undefined, midiin_device: "input-1",
+        midiin_controller_override: override, ...anchors };
+      const st = normalizeStructural({ ...base });
+      const routes = tree.modulation_library.map(entry => ({ ...entry, count: 0 }));
+      const voices = [];
+      const keys = createKeys(base, runtime, recordingSynth(voices), routes, normalizeWorkspaceForKeys(createScaleWorkspace(base)));
+      keys.hexOff = vi.fn();
+      try {
+        keys.setModulationRouteCount(row, 1);
+        const frame = keys._activeFrame();
+        const committed = commitModulationHistoryToPreset(base, createScaleWorkspace(base),
+          routes.map((entry, i) => ({ ...entry, count: i === row ? 1 : 0 })), {
+            geometryShift: { rSteps: frame.geometryShiftRSteps ?? 0, drSteps: frame.geometryShiftDrSteps ?? 0 },
+            anchorSettings: keys._extractCurrentAnchorSettings(),
+            hejiAnchorLabel: st.heji_anchor_label_effective, hejiAnchorRatio: st.heji_anchor_ratio_effective });
+        const before = play(keys, voices, base.fundamental);
+        expect(before.filter(hz => hz !== null).length).toBeGreaterThan(10);
+        expect(keys.commitModulationInPlace({ fundamental: committed.fundamental, history: committed.modulation_library })).toBe(true);
+        same(before, play(keys, voices, base.fundamental));
+        // Reloaded: a fresh keyboard from the committed tuning.
+        const fresh = [];
+        const reloaded = createKeys(committed, runtime, recordingSynth(fresh), committed.modulation_library,
+          normalizeWorkspaceForKeys(createScaleWorkspace(committed)));
+        reloaded.hexOff = vi.fn();
+        try {
+          same(before, play(reloaded, fresh, committed.fundamental));
+          if (anchors.octave_offset) {
+            const recalled = createKeys({ ...committed, octave_offset: 0 }, runtime, recordingSynth(fresh),
+              committed.modulation_library, normalizeWorkspaceForKeys(createScaleWorkspace(committed)));
+            recalled.hexOff = vi.fn();
+            try {
+              same(before.map(hz => hz && hz / 2 ** anchors.octave_offset), play(recalled, fresh, committed.fundamental));
+            } finally { recalled.deconstruct(); }
+          }
+          // The routes step on alike from the new home, in place or reloaded.
+          keys.setModulationRouteCount(row, 1);
+          reloaded.setModulationRouteCount(row, 1);
+          same(play(reloaded, fresh, committed.fundamental), play(keys, voices, base.fundamental));
+        } finally { reloaded.deconstruct(); }
+      } finally { keys.deconstruct(); }
+    }
+  });
+
+  it.each([
+    ["Lumatone", "lumatone", { midiin_anchor_note: 26, midiin_anchor_channel: 3 }, {}],
+    ["LinnStrument", "linnstrument", { midiin_anchor_note: 60, midiin_anchor_channel: 1 }, {}],
+    ["Generic MIDI", "generic", { midiin_anchor_note: 60, midiin_anchor_channel: 1 }, { layoutMode: "sequential" }],
+  ])("a keyboard rebuilt during a modulation plays every %s key as the live one", async (name, override, anchors, runtime) => {
+    const tree = (await import("../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json")).default;
+    const addresses = [];
+    for (let channel = 1; channel <= 5; channel++) for (let note = 0; note < 128; note += 5) addresses.push([note, channel]);
+    const play = (keys, voices) => addresses.map(([note, channel]) => {
+      const count = voices.length;
+      keys.midinoteOn(makeMidiEvent(note, channel));
+      const voice = voices.length > count ? voices.at(-1) : null;
+      keys.midinoteOff(makeMidiEvent(note, channel));
+      return voice ? voice.cents : null;
+    });
+    const routes = tree.modulation_library.map(entry => ({ ...entry, count: 0 }));
+    for (const style of ["moveable_do", "fixed_do"]) for (let row = 0; row < routes.length; row++) {
+      vi.spyOn(WebMidi, "getInputById").mockReturnValue({ name, addListener: vi.fn(), removeListener: vi.fn() });
+      const base = { ...tree, modulation_style: style, modulation_library: undefined, midiin_device: "input-1",
+        midiin_controller_override: override, ...anchors };
+      const workspace = () => normalizeWorkspaceForKeys(createScaleWorkspace(base));
+      const liveVoices = [], rebuiltVoices = [];
+      const live = createKeys(base, runtime, recordingSynth(liveVoices), routes, workspace());
+      // Reconnected or reloaded: built with the route already stepped.
+      const rebuilt = createKeys(base, runtime, recordingSynth(rebuiltVoices),
+        routes.map((entry, i) => ({ ...entry, count: i === row ? 1 : 0 })), workspace());
+      live.hexOff = rebuilt.hexOff = vi.fn();
+      try {
+        live.setModulationRouteCount(row, 1);
+        const expected = play(live, liveVoices);
+        expect(expected.filter(cents => cents !== null).length).toBeGreaterThan(10);
+        play(rebuilt, rebuiltVoices).forEach((cents, i) => {
+          expect(cents === null).toBe(expected[i] === null);
+          if (cents !== null) expect(cents).toBeCloseTo(expected[i], 6);
+        });
+        expect(rebuilt.settings.midiin_anchor_note).toBe(anchors.midiin_anchor_note);
+      } finally { live.deconstruct(); rebuilt.deconstruct(); }
+    }
+  });
+
+  it("Spectrum colours stay on every key through Commit and recall", async () => {
+    const { commitModulationHistoryToPreset } = await import("../tuning/commit-modulation.js");
+    const { normalizeStructural } = await import("../persistence/normalize-settings.js");
+    const tree = (await import("../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json")).default;
+    const routes = tree.modulation_library.map(entry => ({ ...entry, count: 0 }));
+    const rgbOf = text => String(text).match(/\d+/g).map(Number);
+    const colours = keys => {
+      const out = [];
+      const cx = keys.settings.centerHexOffset.x + (keys.settings.runtime_display_offset_x ?? 0);
+      const cy = keys.settings.centerHexOffset.y + (keys.settings.runtime_display_offset_y ?? 0);
+      for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) {
+        const [cents, degree] = keys.hexCoordsToCents(new Point(x + cx, y + cy));
+        out.push(rgbOf(keys.centsToColor(cents, false, degree)[0]));
+      }
+      return out;
+    };
+    // Each channel within 2 of 255: the fundamental colour is stored as 8-bit RGB.
+    const same = (a, b) => a.forEach((rgb, i) => rgb.forEach((c, j) => expect(Math.abs(c - b[i][j])).toBeLessThanOrEqual(2)));
+    for (const style of ["moveable_do", "fixed_do"]) for (let row = 0; row < routes.length; row++) {
+      const base = { ...tree, modulation_style: style, modulation_library: undefined,
+        key_colors_mode: "spectrum", spectrum_colors: true, fundamental_color: "3a7bd5" };
+      const st = normalizeStructural({ ...base });
+      const keys = createKeys(base, { target: "scale" }, {}, routes, normalizeWorkspaceForKeys(createScaleWorkspace(base)));
+      try {
+        keys.setModulationRouteCount(row, 1);
+        const frame = keys._activeFrame();
+        const committed = commitModulationHistoryToPreset(base, createScaleWorkspace(base),
+          routes.map((entry, i) => ({ ...entry, count: i === row ? 1 : 0 })), {
+            geometryShift: { rSteps: frame.geometryShiftRSteps ?? 0, drSteps: frame.geometryShiftDrSteps ?? 0 },
+            hejiAnchorLabel: st.heji_anchor_label_effective, hejiAnchorRatio: st.heji_anchor_ratio_effective });
+        expect(committed.fundamental_color).not.toBe(base.fundamental_color);
+        const before = colours(keys);
+        keys.commitModulationInPlace({ fundamental: committed.fundamental, history: committed.modulation_library });
+        // App hands the live Keys the turned colour.
+        keys.settings.fundamental_color = committed.fundamental_color;
+        same(before, colours(keys));
+        const recalled = createKeys(committed, { target: "scale" }, {}, committed.modulation_library,
+          normalizeWorkspaceForKeys(createScaleWorkspace(committed)));
+        try { same(before, colours(recalled)); } finally { recalled.deconstruct(); }
+        // A new Reference Frequency keeps them too.
+        keys.updateFundamental(committed.fundamental * 1.5);
+        const rebuilt = createKeys({ ...committed, fundamental: committed.fundamental * 1.5 }, { target: "scale" }, {},
+          committed.modulation_library, normalizeWorkspaceForKeys(createScaleWorkspace(committed)));
+        try { same(colours(rebuilt), colours(keys)); } finally { rebuilt.deconstruct(); }
+      } finally { keys.deconstruct(); }
+    }
   });
 
   it("Commit keeps a Fixed Do modulation's layout and pitch on every key", async () => {
@@ -12109,7 +12418,7 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); vi.useRealTimers(); }
   });
 
-  it("Chord Window: switching Snap with rearticulation still ends a note let go inside the window", () => {
+  it("Chord Window: switching Snap with rearticulation on still ends a note let go inside the window", () => {
     vi.useFakeTimers();
     const voices = [];
     const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));

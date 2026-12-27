@@ -132,10 +132,12 @@ Hexatone includes built-in and user tunings. Import a Scala file (.scl), a Hexat
   - `Moveable Do / Fixed Layout` shifts the scale’s frequency; the layout stays
   - `Fixed Do / Moveable Layout` keeps the source note in place with the target’s degree, re-anchoring the layout
 - the `MODULATION HISTORY` palette shows the total `1/1 Shift` in cents and each modulation: source → target, cents, steps taken, and arrows to repeat the step either way. A path back at zero can be deleted with × or kept.
+- a binding (BIND) to a modulation's arrows follows its number in the palette: deleting a row renumbers the rows after it, and their bindings with them
+- a modulation is its two degrees and the interval between them. When the scale no longer has that interval there (a degree retuned, added, or removed), its cents are struck out and its arrows step only back to 0. Below it, choose `→` a degree that has the interval, `Keep` the degrees with the interval they have now, or `Delete`
 - notation follows modulation
 - reset returns to the saved tuning
-- `Save` keeps the tuning as at home, with its modulation history
-- `Commit` (in the `1/1 Shift` row) writes the modulation into the tuning: counts return to 0; pitch, layout, spelling, and the history stay. With `Fixed Do / Moveable Layout` the layout's shift becomes the `Central Scale Degree`. `Save` to keep the result
+- `Save` keeps the tuning as at home, with its modulation history; opening a new Scala file starts without one
+- `Commit` (in the `1/1 Shift` row) writes the modulation into the tuning: counts return to 0; pitch, layout, spelling, colours, and the history stay. With `Fixed Do / Moveable Layout` the layout's shift becomes the `Central Scale Degree`. `Save` to keep the result
 
 ### Key Colours
 
@@ -480,7 +482,7 @@ Hexatone takes keyboard input on all channels and MPE per-note expression (pitch
 
 `MIDI with Incoming Tuning` is for a program or sequence that sends its own tuning. MTS messages (single-note, real-time or not, bulk dumps, scale/octave) set the pitch of each note number and retune sounding notes. With MPE input, a note plays at its 12edo pitch plus its pitch bend, scaled by `MPE Pitch Bend Range`; without MPE, notes with no MTS tuning play in 12edo. The `Incoming Tuning` line shows the source. Octave buttons still transpose. Keys don't light, and incoming notes take no part in MOD. Built-in synths and MIDI Output play the incoming pitches, so an MTS source can drive an MPE synth, or the reverse.
 
-`Snap to Current Hexatone Tuning` plays each incoming note on a key of the current tuning instead, and lights it; still no MOD. Notes are placed as chords (see [Adaptive Tuning](#manual-adaptive-tuning)). Switching Snap retunes sounding notes in place; with `Change patches immediately and rearticulate` on, held notes restart instead. It can be bound in BIND.
+`Snap to Current Hexatone Tuning` plays each incoming note on a key of the current tuning instead, and lights it; still no MOD. Notes are placed as chords (see [Adaptive Tuning](#manual-adaptive-tuning)). Switching Snap retunes sounding notes in place, as Sequencer Snap does; `Change patches immediately and rearticulate` does not apply. It can be bound in BIND.
 
 Input Mode is remembered per controller: 2D controllers default to MIDI to Hex Layout, Haken Continuum to MIDI to Nearest Scale Degree. Each controller (and each mode, for LinnStrument 2D and bypass) also keeps its bend, wheel, pressure, and MPE channel settings. An unrecognised keyboard plays as Generic Keyboard; for an unrecognised MPE controller, choose `Generic MPE` under `Controller Geometry`.
 

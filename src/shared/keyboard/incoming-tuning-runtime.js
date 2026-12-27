@@ -141,28 +141,15 @@ function unsnapInPlace(keys, notes) {
 }
 
 /**
- * Snap was switched while incoming notes sound. Without rearticulation each
- * note retunes in place to the new mode, as the Sequencer's voices do. With
- * it (Change patches immediately and rearticulate) each held note restarts in
- * the new mode at its own velocity, its old voice stopping even with the pedal
- * down; sustained and latched notes, with no key to restart, retune in place.
+ * Snap was switched while incoming notes sound. Each note, held, sustained, or
+ * latched, retunes in place to the new mode, as the Sequencer's voices do: a
+ * Snap switch never restarts a note, whatever `Change patches immediately and
+ * rearticulate` says (that setting is for patch changes).
  */
-export function followIncomingSnapChange(keys, previousRuntime, rearticulate) {
+export function followIncomingSnapChange(keys, previousRuntime) {
   const before = incomingMode(previousRuntime), after = incomingMode(keys.inputRuntime);
   if (!before || !after || before === after) return;
-  // A latched note's restart would toggle it off.
-  const notes = soundingIncoming(keys).map(note => ({ ...note, held: note.held && !keys.state.latch }));
-  const inPlace = rearticulate ? notes.filter(note => !note.held) : notes;
-  if (after === "snap") snapIncomingNotesInPlace(keys, inPlace);
-  else unsnapInPlace(keys, inPlace);
-  if (!rearticulate) return;
-  for (const { notePlayed, hex } of notes.filter(note => note.held)) {
-    const message = { channel: Math.floor(notePlayed / 128) + 1 };
-    const number = notePlayed % 128;
-    const velocity = hex._velocityPlayed ?? 100;
-    const sustain = keys.state.sustain;
-    keys.state.sustain = false;
-    try { keys.midinoteOff({ note: { number, rawRelease: 64 }, message }); } finally { keys.state.sustain = sustain; }
-    keys.midinoteOn({ note: { number, rawAttack: velocity }, message });
-  }
+  const notes = soundingIncoming(keys);
+  if (after === "snap") snapIncomingNotesInPlace(keys, notes);
+  else unsnapInPlace(keys, notes);
 }

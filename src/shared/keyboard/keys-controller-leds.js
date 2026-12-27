@@ -441,7 +441,7 @@ export function getScreenHexColor(cents, reducedSteps) {
   let h = hsv.h / 360;
   const s = hsv.s / 100;
   const v = hsv.v / 100;
-  let reduced = (cents / 1200) % 1;
+  let reduced = ((cents - (this._spectrumCentsShift?.() ?? 0)) / 1200) % 1;
   if (reduced < 0) reduced += 1;
   h = (reduced + h) % 1;
   const { red, green, blue } = HSVtoRGB2(h, s, v);

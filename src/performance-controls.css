@@ -1115,6 +1115,44 @@ label.dsf-pressure-off {
   font-style: italic;
 }
 
+/* A route that no longer fits the scale: its interval struck out, the choices below. */
+.modulation-palette-row-unfit .modulation-palette-modulation {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+.modulation-palette-fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-left: 1.2em;
+  line-height: 1;
+}
+
+.modulation-palette-fix-text {
+  color: var(--color-accent);
+  font-size: 0.85em;
+}
+
+#modulation-palette .modulation-palette-fix-btn {
+  box-sizing: border-box;
+  height: calc(1em / 0.85);
+  margin: 0;
+  padding: 0 0.35em;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.85em;
+  line-height: 1;
+  color: var(--color-accent);
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(0, 127, 150, 0.45);
+}
+
+#modulation-palette .modulation-palette-fix-btn:hover {
+  background: rgba(0, 127, 150, 0.14);
+}
+
 @media (max-width: 600px) and (orientation: portrait) {
   #modulation-palette {
     min-width: 10.5rem;

@@ -9,11 +9,15 @@
 // resize/redraw hooks, and controller LED sync hooks.
 
 import { applyGeometryShiftToCoords } from "../tuning/modulation-geometry-runtime.js";
+import Point from "./point.js";
 
 export function modulatedControllerCoords(keys, coords, frame = null) {
   if (!coords) return coords;
   if (keys.settings.modulation_style !== "fixed_do") return coords;
-  return applyGeometryShiftToCoords(coords, frame ?? keys._activeFrame?.() ?? null);
+  const shifted = applyGeometryShiftToCoords(coords, frame ?? keys._activeFrame?.() ?? null);
+  // A Commit in place keeps the shift it had as the base, for controllers as on screen.
+  const base = keys._displayOffsetBase;
+  return base && (base.x || base.y) ? new Point(shifted.x + base.x, shifted.y + base.y) : shifted;
 }
 
 export function refreshRuntimeDisplayOffset(keys) {

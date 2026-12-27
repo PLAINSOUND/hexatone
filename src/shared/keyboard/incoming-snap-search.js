@@ -18,15 +18,24 @@ export const MAX_FRAMES_TRIED = 48;
 const snapped = hex => hex && !hex.release && hex._incomingSnap &&
   Number.isFinite(hex._incomingSnapCents) && Number.isFinite(hex._incomingSnapSteps);
 
-/** Incoming snapped notes sounding now, held and sustained; all movable in "all". */
-export function soundingChord(keys, movable) {
+// A note's pitch and key are relative to the modulation it started in
+// (hex._modulationCents): notes of an earlier one sound on but take no part.
+const sameModulation = (keys, hex) =>
+  Math.abs((hex._modulationCents ?? 0) - Number(keys._activeFrame?.()?.transpositionCents ?? 0)) < 1e-6;
+
+/**
+ * Incoming snapped notes sounding now in the current modulation, held and
+ * sustained; all movable in "all". `everyModulation`: notes of any.
+ */
+export function soundingChord(keys, movable, { everyModulation = false } = {}) {
+  const snappedHere = hex => snapped(hex) && (everyModulation || sameModulation(keys, hex));
   const held = [...(keys.state.activeMidi?.entries?.() ?? [])]
-    .filter(([, hex]) => snapped(hex))
+    .filter(([, hex]) => snappedHere(hex))
     .map(([notePlayed, hex]) => ({ hex, notePlayed, movable }));
   const heldHexes = new Set(held.map(entry => entry.hex));
   // sustainedNotes holds [hex, release velocity] pairs.
   const sustained = (keys.state.sustainedNotes ?? []).map(([hex]) => hex)
-    .filter(hex => snapped(hex) && !heldHexes.has(hex))
+    .filter(hex => snappedHere(hex) && !heldHexes.has(hex))
     .map(hex => ({ hex, notePlayed: null, movable }));
   // Played-pitch order, so the same notes always form the same chord.
   return [...held, ...sustained].sort((a, b) => a.hex._incomingSnapCents - b.hex._incomingSnapCents);
@@ -310,7 +319,7 @@ export function settleFrame(keys, chord, result, newCount = 0) {
  */
 export function startCleanAfterPause(keys) {
   const releasedAt = keys._incomingSnapReleasedAt;
-  if (releasedAt == null || Date.now() - releasedAt < INCOMING_PAUSE_MS || soundingChord(keys, false).length) return;
+  if (releasedAt == null || Date.now() - releasedAt < INCOMING_PAUSE_MS || soundingChord(keys, false, { everyModulation: true }).length) return;
   keys._incomingSnapReleasedAt = null;
   forgetSnapContext(keys);
 }

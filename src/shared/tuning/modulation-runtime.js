@@ -41,10 +41,15 @@ function normalizeHistoryEntry(entry = {}) {
   };
 }
 
+const isRouteEntry = (entry) =>
+  entry !== null && typeof entry === "object" &&
+  Number.isInteger(entry.sourceDegree) && Number.isInteger(entry.targetDegree);
+
 export function normalizeModulationHistory(history = [], options = {}) {
   const zeroCounts = options.zeroCounts === true;
   if (!Array.isArray(history)) return [];
-  return history.map((entry) => {
+  // A route names two degrees; anything else in a file is not one.
+  return history.filter(isRouteEntry).map((entry) => {
     const normalized = normalizeHistoryEntry(entry);
     return zeroCounts ? { ...normalized, count: 0 } : normalized;
   });
@@ -380,6 +385,25 @@ export function resetModulationRouteCounts(
     currentRoute: null,
     lastDecision: {
       type: "reset_route_counts",
+    },
+  };
+}
+
+// A row replaced by `entry` (a route mended to fit the scale), same position.
+export function replaceModulationRoute(state, routeIndex, entry, currentFrame = state.currentFrame) {
+  const history = Array.isArray(state.history) ? state.history.map(normalizeHistoryEntry) : [];
+  if (routeIndex < 0 || routeIndex >= history.length || !isRouteEntry(entry)) return state;
+  history[routeIndex] = normalizeHistoryEntry(entry);
+  const currentRoute = selectCurrentRoute(history);
+  return {
+    ...state,
+    currentFrame,
+    history,
+    historyIndex: currentRoute?.count ?? 0,
+    currentRoute,
+    lastDecision: {
+      type: "replace_route",
+      routeIndex,
     },
   };
 }

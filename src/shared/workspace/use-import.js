@@ -40,7 +40,7 @@ function importedKeyboardAnchor(scala, centerDegree) {
   return Number.isInteger(anchor) && anchor >= 0 && anchor <= 127 ? anchor : null;
 }
 
-const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiveControllerId }) => {
+const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiveControllerId, onNewTuning }) => {
   const [importCount, setImportCount] = useState(0);
 
   // Increment importCount from outside the hook (e.g. onChange equivSteps / scale_divide).
@@ -50,6 +50,7 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiv
   // tuning, so the tuning's filters do not apply to it.
   const onImport = (overrideScaleImport = null, { newTuning = false } = {}) => {
     setImportCount((c) => c + 1);
+    if (newTuning) onNewTuning?.();
     // On fresh load, scale exists but scale_import may not — ensure the app
     // is marked ready so the keyboard renders with the loaded scale.
     if (!(overrideScaleImport ?? settings.scale_import) && settings.scale) {
@@ -146,7 +147,8 @@ const useImport = (settings, setSettings, { onReady, onUserInteraction, getActiv
           heji_anchor_root_label: "",
           heji_anchor_frequency: "",
         }),
-        ...(newTuning ? { degree_filters: [] } : {}),
+        // A newly opened file starts without the previous tuning's HISTORY routes.
+        ...(newTuning ? { degree_filters: [], modulation_library: null } : {}),
       };
     });
   };

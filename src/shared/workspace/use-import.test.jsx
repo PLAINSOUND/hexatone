@@ -6,12 +6,14 @@ import { loadGenericKeyboardAnchor } from "../input/controller-anchor.js";
 
 const SCALA = "! test.scl\nTest\n2\n!\n700.0\n2/1\n";
 
-const importWith = (options) => {
-  const settings = { scale_import: SCALA, scale: ["2/1"], degree_filters: [{ name: "Fifth", degrees: [0, 1] }] };
+const ROUTES = [{ sourceDegree: 0, targetDegree: 1, count: 1 }];
+const importWith = (options, onNewTuning = vi.fn()) => {
+  const settings = { scale_import: SCALA, scale: ["2/1"], degree_filters: [{ name: "Fifth", degrees: [0, 1] }],
+    modulation_library: ROUTES };
   const setSettings = vi.fn();
   let onImport;
   const Harness = () => {
-    ({ onImport } = useImport(settings, setSettings, { onReady: vi.fn(), onUserInteraction: vi.fn() }));
+    ({ onImport } = useImport(settings, setSettings, { onReady: vi.fn(), onUserInteraction: vi.fn(), onNewTuning }));
     return null;
   };
   render(<Harness />);
@@ -26,6 +28,20 @@ describe("useImport and the tuning's filters", () => {
 
   it("clears them when the Scala text came from a newly opened file", () => {
     expect(importWith({ newTuning: true }).degree_filters).toEqual([]);
+  });
+});
+
+describe("useImport and the HISTORY routes", () => {
+  it("keeps them when the tuning's own Scala text is rebuilt", () => {
+    const onNewTuning = vi.fn();
+    expect(importWith(undefined, onNewTuning).modulation_library).toEqual(ROUTES);
+    expect(onNewTuning).not.toHaveBeenCalled();
+  });
+
+  it("clears them, and the live modulation, for a newly opened file", () => {
+    const onNewTuning = vi.fn();
+    expect(importWith({ newTuning: true }, onNewTuning).modulation_library).toBeNull();
+    expect(onNewTuning).toHaveBeenCalledOnce();
   });
 });
 

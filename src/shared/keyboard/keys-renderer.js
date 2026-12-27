@@ -644,7 +644,8 @@ export function centsToColor(cents, pressed, pressed_interval) {
   const s = fcolor.s / 100;
   let v = fcolor.v / 100;
 
-  let reduced = (cents / 1200) % 1;
+  // After a Commit in place, from the committed 1/1 (its colour has turned).
+  let reduced = ((cents - (this._spectrumCentsShift?.() ?? 0)) / 1200) % 1;
   if (reduced < 0) reduced += 1;
   h = (reduced + h) % 1;
 
