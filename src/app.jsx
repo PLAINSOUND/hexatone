@@ -68,7 +68,7 @@ import {
   snapshotModulationState,
 } from "./shared/tuning/modulation-frame-runtime.js";
 import { commitModulationHistoryToPreset } from "./shared/tuning/commit-modulation.js";
-import { refitRoute, unfitRoutes } from "./shared/tuning/route-fit.js";
+import { refitRoute, remapRoutes, routeKey, unfitRoutes } from "./shared/tuning/route-fit.js";
 
 import useSynthWiring from "./shared/audio/use-synth-wiring.js";
 import { createTransportClock } from "./sequencer_tab/transport/transport-clock.js";
@@ -4795,19 +4795,49 @@ const App = () => {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deferredModulationHistory is intentionally represented by deferredModulationHistoryKey so palette clicks do not synchronously re-render modulation-dependent table displays.
   }, [tuningWorkspace, activeDeferredModulationKey, settings.fundamental]);
-  const unfitRouteByIndex = useMemo(
-    () => new Map(unfitRoutes(modulationHistory, tuningWorkspace).map(item => [item.index, item])),
-    [modulationHistory, tuningWorkspace],
+  // Key steps move the layout only in Fixed Do / Moveable Layout: there they must reach the target.
+  const routeLayout = useMemo(
+    () => (settings.modulation_style === "fixed_do" ? { rSteps: settings.rSteps, drSteps: settings.drSteps } : null),
+    [settings.modulation_style, settings.rSteps, settings.drSteps],
   );
+  // Routes whose degree a scale edit removed: they wait for a new target or ×.
+  const [lostRouteKeys, setLostRouteKeys] = useState(() => new Set());
+  const unfitRouteByIndex = useMemo(() => {
+    const unfit = new Map(unfitRoutes(modulationHistory, tuningWorkspace, routeLayout).map(item => [item.index, item]));
+    for (const [index, item] of unfit) {
+      if (lostRouteKeys.has(routeKey(item.entry))) unfit.set(index, { ...item, reason: "missing_degree" });
+    }
+    return unfit;
+  }, [modulationHistory, tuningWorkspace, routeLayout, lostRouteKeys]);
   unfitRoutesRef.current = unfitRouteByIndex;
-  // An unfit route pointed at `targetDegree` (its own one: keeps its degrees).
-  const onRefitModulationRoute = useCallback((routeIndex, targetDegree) => {
-    const keys = keysRef.current;
-    const entry = keys?.getModulationState?.()?.history?.[routeIndex];
-    const next = entry && refitRoute(entry, targetDegree, tuningWorkspace,
-      { rSteps: settings.rSteps, drSteps: settings.drSteps });
-    if (next) keys.replaceModulationRoute?.(routeIndex, next);
-  }, [tuningWorkspace, settings.rSteps, settings.drSteps]);
+  // A route of the current modulation that no longer fits must not enter the tuning.
+  const hasUnfitActiveRoute = useMemo(
+    () => [...unfitRouteByIndex.values()].some(item => Math.trunc(Number(item.entry?.count) || 0) !== 0),
+    [unfitRouteByIndex],
+  );
+  // The repairs offered for each unfit route at 0: degrees with its interval
+  // (degree, entry), and its own degrees with their new interval (entry).
+  const routeRepairsByIndex = useMemo(() => new Map([...unfitRouteByIndex.values()].map(item => {
+    const { entry } = item;
+    const retargets = item.targets.filter(degree => degree !== entry.targetDegree)
+      .map(degree => ({ degree, entry: refitRoute(entry, degree, tuningWorkspace, routeLayout) }))
+      .filter(option => option.entry).slice(0, 3);
+    const newInterval = item.reason === "interval_changed"
+      ? refitRoute(entry, entry.targetDegree, tuningWorkspace, routeLayout) : null;
+    return [item.index, { retargets, newInterval }];
+  })), [unfitRouteByIndex, tuningWorkspace, routeLayout]);
+  const onReplaceModulationRoute = useCallback((routeIndex, entry) => {
+    if (entry) keysRef.current?.replaceModulationRoute?.(routeIndex, entry);
+  }, []);
+  // Only the layout changed: the key step to the target is found again, by itself.
+  useEffect(() => {
+    if (modulationMode !== "idle") return;
+    for (const item of unfitRouteByIndex.values()) {
+      if (item.reason === "geometry_changed" && item.repair && Math.trunc(Number(item.entry?.count) || 0) === 0) {
+        onReplaceModulationRoute(item.index, item.repair);
+      }
+    }
+  }, [unfitRouteByIndex, modulationMode, onReplaceModulationRoute]);
   const onClearModulationRoute = useCallback((routeIndex) => {
     if (!keysRef.current?.clearModulationRoute) return;
     keysRef.current.clearModulationRoute(routeIndex);
@@ -5063,7 +5093,7 @@ const App = () => {
     [outputRuntimeImpactKey],
   );
   const onCommitCurrentModulation = useCallback(() => {
-    if (!hasCommittableModulation || !tuningWorkspace) return null;
+    if (!hasCommittableModulation || hasUnfitActiveRoute || !tuningWorkspace) return null;
     const keys = keysRef.current;
     const frame = keys?._activeFrame?.();
     // The history as it sounds now, from the same Keys as the frame (React's
@@ -5080,6 +5110,7 @@ const App = () => {
     });
   }, [
     hasCommittableModulation,
+    hasUnfitActiveRoute,
     tuningWorkspace,
     settings,
     activeModulationLibrary,
@@ -5149,6 +5180,31 @@ const App = () => {
     prevMusicalSurfaceRef.current = musicalSurfaceResetImpactKey;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the registry key is the complete reset boundary; callback identities and preset-library updates must not reset the musical surface.
   }, [musicalSurfaceResetImpactKey]);
+
+  // A scale edit (degrees added, removed, sorted, or retuned) with the same
+  // routes: a route whose pitches are both still there follows them to their
+  // degrees by itself. A new library (another tuning) starts afresh. After the
+  // musical-surface reset above, which would put the old routes back.
+  const routeScaleRef = useRef({ workspace: tuningWorkspace, library: sharedLibraryKey });
+  useEffect(() => {
+    const before = routeScaleRef.current;
+    routeScaleRef.current = { workspace: tuningWorkspace, library: sharedLibraryKey };
+    if (before.workspace === tuningWorkspace) return;
+    if (before.library !== sharedLibraryKey || !before.workspace || !tuningWorkspace) {
+      setLostRouteKeys(previous => (previous.size ? new Set() : previous));
+      return;
+    }
+    const keys = keysRef.current;
+    const history = keys?.getModulationState?.()?.history ?? activeModulationLibrary;
+    const { replacements, missing } = remapRoutes(history, before.workspace, tuningWorkspace, routeLayout);
+    for (const { index, entry } of replacements) keys?.replaceModulationRoute?.(index, entry, { keepCount: true });
+    if (missing.length) {
+      setLostRouteKeys(previous => new Set([...previous, ...missing.map(item => routeKey(item.entry))]));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per scale: the library and layout are read as they are then.
+  }, [tuningWorkspace]);
+  // Routes changed without a scale edit (stepped, mended, added): the library to compare with next.
+  useEffect(() => { routeScaleRef.current.library = sharedLibraryKey; }, [sharedLibraryKey]);
 
   // Tuning changes replace Keys and release its owned voices. Restore a manually
   // held snapshot only after the replacement has been published and rendered,
@@ -6597,6 +6653,8 @@ const App = () => {
           style={{
             left: `${modulationPalettePos.x}px`,
             top: `${modulationPalettePos.y}px`,
+            // Down to the bottom of the screen: the routes scroll below the header and summary.
+            maxHeight: `calc(100dvh - ${modulationPalettePos.y}px - 2rem)`,
           }}
           onContextMenu={(e) => e.preventDefault()}
         >
@@ -6653,7 +6711,10 @@ const App = () => {
                 <button
                   type="button"
                   className="preset-action-btn modulation-palette-summary-commit"
-                  title="Write this modulation into the tuning: counts return to 0, pitch and layout stay. Save to keep it."
+                  disabled={hasUnfitActiveRoute}
+                  title={hasUnfitActiveRoute
+                    ? "A route of this modulation no longer fits the scale: step it back to 0, then change or delete it."
+                    : "Write this modulation into the tuning: counts return to 0, pitch and layout stay. Save to keep it."}
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -6694,8 +6755,9 @@ const App = () => {
               ) : null}
             </div>
           )}
-          {!modulationPaletteCollapsed &&
-            modulationHistory.map((entry, index) => {
+          {!modulationPaletteCollapsed && (
+          <div className="modulation-palette-routes">
+          {modulationHistory.map((entry, index) => {
               const count = Number.isFinite(entry?.count) ? Math.trunc(entry.count) : 0;
               const { sourceLabel, targetLabel } = modulationRouteLabelPair(
                 entry,
@@ -6705,9 +6767,12 @@ const App = () => {
               const routeLabel = `${sourceLabel} ↔ ${targetLabel}`;
               const canClearRoute = modulationMode === "idle" && count === 0;
               const unfit = unfitRouteByIndex.get(index);
-              const unfitText = unfit && (unfit.reason === "missing_degree"
-                ? "A degree of this route is not in the scale."
-                : `The scale's interval between these degrees is now ${unfit.currentCents.toFixed(3)} cents.`);
+              const repairs = routeRepairsByIndex.get(index);
+              const unfitText = unfit && ({
+                missing_degree: "A degree of this route is not in the scale.",
+                interval_changed: `The scale's interval between these degrees is now ${unfit.currentCents?.toFixed(3)} cents.`,
+                geometry_changed: "With this layout the route's key step no longer reaches its target.",
+              })[unfit.reason];
               return (
                 <Fragment key={`${entry.sourceDegree}:${entry.targetDegree}:${index}`}>
                 <div
@@ -6788,29 +6853,25 @@ const App = () => {
                 {unfit ? (
                   <div className="modulation-palette-fix" role="group" aria-label={`Route ${index + 1} no longer fits the scale`}>
                     <span className="modulation-palette-fix-text" title={unfitText}>
-                      {unfit.reason === "missing_degree" ? "Degree missing" : "Interval changed"}
+                      {{ missing_degree: "Degree missing", interval_changed: "Interval changed",
+                        geometry_changed: "Layout changed" }[unfit.reason]}
                     </span>
                     {canClearRoute ? (
                       <>
-                        {unfit.targets.filter(degree => degree !== entry.targetDegree).slice(0, 3).map(degree => (
+                        {repairs?.retargets.map(({ degree, entry: next }) => (
                           <button key={degree} type="button" className="preset-action-btn modulation-palette-fix-btn"
                             title={`Point the route at degree ${degree} (${modulationDegreeLabel(degree)}), which has its interval`}
-                            onClick={(e) => { e.stopPropagation(); onRefitModulationRoute(index, degree); }}>
+                            onClick={(e) => { e.stopPropagation(); onReplaceModulationRoute(index, next); }}>
                             → {modulationDegreeLabel(degree)}
                           </button>
                         ))}
-                        {unfit.reason === "interval_changed" ? (
+                        {repairs?.newInterval ? (
                           <button type="button" className="preset-action-btn modulation-palette-fix-btn"
                             title={`Keep degrees ${entry.sourceDegree} and ${entry.targetDegree}, with the interval they have now`}
-                            onClick={(e) => { e.stopPropagation(); onRefitModulationRoute(index, entry.targetDegree); }}>
+                            onClick={(e) => { e.stopPropagation(); onReplaceModulationRoute(index, repairs.newInterval); }}>
                             Keep
                           </button>
                         ) : null}
-                        <button type="button" className="preset-action-btn modulation-palette-fix-btn"
-                          title="Delete modulation history row"
-                          onClick={(e) => { e.stopPropagation(); onClearModulationRoute(index); }}>
-                          Delete
-                        </button>
                       </>
                     ) : (
                       <span className="modulation-palette-fix-text">step back to 0</span>
@@ -6820,6 +6881,8 @@ const App = () => {
                 </Fragment>
               );
             })}
+          </div>
+          )}
         </div>
       )}
 

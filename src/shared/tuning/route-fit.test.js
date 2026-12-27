@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createScaleWorkspace } from "./workspace.js";
-import { refitRoute, routeFit, unfitRoutes } from "./route-fit.js";
+import { degreeMoves, refitRoute, remapRoutes, routeFit, unfitRoutes } from "./route-fit.js";
 import tree from "../../hexatone_tab/preset-tunings/marc-sabat-nyky-ensemble/sabat-the-tree-modulations.json";
 
 const fifthUp = { sourceDegree: 0, targetDegree: 2, count: 0, transpositionDeltaCents: 1200 - 701.955000865 };
@@ -68,5 +68,86 @@ describe("routeFit", () => {
       expect(next.transpositionDeltaCents).toBeCloseTo(route.transpositionDeltaCents, 9);
       expect([next.deltaRSteps, next.deltaDrSteps]).toEqual([route.deltaRSteps, route.deltaDrSteps]);
     }
+  });
+
+  it("a layout whose key step no longer reaches the target breaks the route; the repair reaches it", () => {
+    const workspace = createScaleWorkspace(tree);
+    const route = tree.modulation_library[0];
+    expect(routeFit(route, workspace, tree)).toEqual({ fits: true });
+    // Right steps 9 → 10: the fifth's key step lands on degree 41, and only
+    // multiples of 5 steps are keys, so −38 (43 − 81) has none.
+    expect(routeFit(route, workspace, { rSteps: 10, drSteps: 5 }))
+      .toMatchObject({ fits: false, reason: "geometry_changed", repair: null });
+    // Right steps 11: it has one.
+    const layout = { rSteps: 11, drSteps: 5 };
+    const fit = routeFit(route, workspace, layout);
+    expect(fit).toMatchObject({ fits: false, reason: "geometry_changed" });
+    expect(fit.repair.transpositionDeltaCents).toBeCloseTo(route.transpositionDeltaCents, 9);
+    expect(fit.repair.deltaRSteps * 11 + fit.repair.deltaDrSteps * 5).toBe(43 - 81);
+    expect(routeFit(fit.repair, workspace, layout)).toEqual({ fits: true });
+    for (const item of unfitRoutes(tree.modulation_library, workspace, layout)) {
+      expect(routeFit(item.repair, workspace, layout)).toEqual({ fits: true });
+    }
+  });
+
+  it("a layout with no key step to the target leaves nothing to repair with", () => {
+    const route = { ...fifthUp, deltaRSteps: 0, deltaDrSteps: -1 };
+    // Even steps only: no key is one step away.
+    const fit = routeFit(route, workspaceOf(["9/8", "3/2", "2/1"]), { rSteps: 2, drSteps: 4 });
+    expect(fit).toMatchObject({ reason: "geometry_changed", repair: null });
+    expect(refitRoute(route, 2, workspaceOf(["9/8", "3/2", "2/1"]), { rSteps: 2, drSteps: 4 })).toBeNull();
+  });
+
+  it("degreeMoves follows each pitch to its new degree", () => {
+    const before = workspaceOf(["9/8", "5/4", "3/2", "2/1"]);
+    // 5/4 removed.
+    expect(degreeMoves(before, workspaceOf(["9/8", "3/2", "2/1"])))
+      .toEqual({ moved: new Map([[0, 0], [1, 1], [3, 2]]), lost: new Set([2]) });
+    // 7/6 added below 5/4.
+    expect(degreeMoves(before, workspaceOf(["9/8", "7/6", "5/4", "3/2", "2/1"])).moved)
+      .toEqual(new Map([[0, 0], [1, 1], [2, 3], [3, 4]]));
+    // 5/4 retuned to 6/5: changed, not lost.
+    expect(degreeMoves(before, workspaceOf(["9/8", "6/5", "3/2", "2/1"])))
+      .toEqual({ moved: new Map([[0, 0], [1, 1], [3, 3]]), lost: new Set() });
+  });
+
+  it("remapRoutes moves routes whose pitches are still there, and reports those that lost one", () => {
+    const before = workspaceOf(["9/8", "5/4", "3/2", "2/1"]);
+    const fifth = { sourceDegree: 0, targetDegree: 3, count: 2, transpositionDeltaCents: 1200 - 701.955000865 };
+    const third = { sourceDegree: 0, targetDegree: 2, count: 0, transpositionDeltaCents: -386.313713864 };
+    const second = { sourceDegree: 0, targetDegree: 1, count: 0, transpositionDeltaCents: -203.910001731 };
+    const library = [fifth, third, second];
+    // Added: the fifth and the third follow, their counts kept; the second stays.
+    const added = workspaceOf(["9/8", "7/6", "5/4", "3/2", "2/1"]);
+    expect(remapRoutes(library, before, added)).toEqual({ replacements: [
+      { index: 0, entry: { ...fifth, targetDegree: 4 } },
+      { index: 1, entry: { ...third, targetDegree: 3 } },
+    ], missing: [] });
+    // Removed 5/4: the fifth follows; the third waits.
+    expect(remapRoutes(library, before, workspaceOf(["9/8", "3/2", "2/1"]))).toEqual({
+      replacements: [{ index: 0, entry: { ...fifth, targetDegree: 2 } }],
+      missing: [{ index: 1, entry: third }],
+    });
+    // Retuned 5/4: nothing moves; the third's interval has changed.
+    const retuned = workspaceOf(["9/8", "6/5", "3/2", "2/1"]);
+    expect(remapRoutes(library, before, retuned)).toEqual({ replacements: [], missing: [] });
+    expect(routeFit(third, retuned).reason).toBe("interval_changed");
+    // Sorted: the third, on degree 3 before, follows its pitch to degree 2.
+    const shuffled = workspaceOf(["3/2", "9/8", "5/4", "2/1"]);
+    expect(remapRoutes([{ ...third, targetDegree: 3 }], shuffled, before).replacements).toEqual([
+      { index: 0, entry: { ...third, targetDegree: 2 } },
+    ]);
+    // In Fixed Do the key step follows too.
+    const layout = { rSteps: 1, drSteps: 2 };
+    const [{ entry }] = remapRoutes([{ ...fifth, deltaRSteps: -1, deltaDrSteps: 0 }], before,
+      workspaceOf(["9/8", "3/2", "2/1"]), layout).replacements;
+    expect(entry).toMatchObject({ targetDegree: 2, count: 2 });
+    expect(entry.deltaRSteps + 2 * entry.deltaDrSteps).toBe(2 - 3);
+  });
+
+  it("a route that lost a degree finds a new one with the same relationship", () => {
+    const third = { sourceDegree: 0, targetDegree: 2, count: 0, transpositionDeltaCents: -386.313713864 };
+    // 5/4 back, as degree 1 now.
+    expect(routeFit(third, workspaceOf(["5/4", "3/2", "2/1"]))).toMatchObject({ fits: false, targets: [1] });
   });
 });

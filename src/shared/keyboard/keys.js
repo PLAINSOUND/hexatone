@@ -680,14 +680,17 @@ class Keys {
     return true;
   };
 
-  // A row mended to fit the scale (shared/tuning/route-fit.js); at count 0 only.
-  replaceModulationRoute = (routeIndex, entry) => {
+  // A row mended to fit the scale (shared/tuning/route-fit.js): at count 0,
+  // unless `keepCount` (a route following its pitches to new degrees).
+  replaceModulationRoute = (routeIndex, entry, { keepCount = false } = {}) => {
     const route = this._modulationState.history?.[routeIndex];
-    if (!route || (Number.isFinite(route.count) ? Math.trunc(route.count) : 0) !== 0) return false;
+    const count = Number.isFinite(route?.count) ? Math.trunc(route.count) : 0;
+    if (!route || (!keepCount && count !== 0)) return false;
+    const next = { ...entry, count: keepCount ? count : 0 };
     const history = this._modulationState.history.map((item, index) =>
-      index === routeIndex ? { ...entry, count: 0 } : { ...item });
+      index === routeIndex ? next : { ...item });
     this._applyModulationStateTransition(
-      replaceModulationRoute(this._modulationState, routeIndex, { ...entry, count: 0 }, this._frameForHistory(history)),
+      replaceModulationRoute(this._modulationState, routeIndex, next, this._frameForHistory(history)),
       {
         refreshRuntimeDisplayOffset: true,
         redraw: "immediate",

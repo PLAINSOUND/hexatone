@@ -11630,6 +11630,10 @@ describe("MIDI with Incoming Tuning", () => {
       expect(keys._activeFrame().transpositionCents).toBeCloseTo(-500, 9);
       expect(keys.replaceModulationRoute(0, route[0])).toBe(false);
       expect(keys.getModulationState().history[0].targetDegree).toBe(5);
+      // A route following its pitches to new degrees keeps its count and frame.
+      expect(keys.replaceModulationRoute(0, { ...keys.getModulationState().history[0], targetDegree: 6 }, { keepCount: true })).toBe(true);
+      expect(keys.getModulationState().history[0]).toMatchObject({ targetDegree: 6, count: 1 });
+      expect(keys._activeFrame().transpositionCents).toBeCloseTo(-500, 9);
     } finally { keys.deconstruct(); }
   });
 

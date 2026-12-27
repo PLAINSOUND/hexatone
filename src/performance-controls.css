@@ -749,6 +749,7 @@ label.dsf-pressure-off {
 }
 
 #modulation-palette {
+  box-sizing: border-box;
   position: fixed;
   z-index: 12;
   display: flex;
@@ -771,7 +772,24 @@ label.dsf-pressure-off {
   z-index: 13;
 }
 
+.modulation-palette-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  /* Room for the buttons, which reach past their rows: no scrollbar until the
+     palette meets the bottom of the screen. The margins keep the spacing. */
+  padding: 4px 6px 7px;
+  margin: -4px -6px -7px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 127, 150, 0.35) transparent;
+}
+
 .modulation-palette-header {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -972,6 +990,7 @@ label.dsf-pressure-off {
 }
 
 .modulation-palette-summary {
+  flex: none;
   display: grid;
   grid-template-columns: minmax(7.5em, 1fr) max-content 1.2em 2.2em 1.2em 2.85em;
   align-items: center;
@@ -1162,6 +1181,10 @@ label.dsf-pressure-off {
     padding: 6px 8px;
     border-radius: 12px;
     font-size: 0.9em;
+  }
+
+  .modulation-palette-routes {
+    gap: 3px;
   }
 
   .modulation-palette-header {

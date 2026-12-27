@@ -30,30 +30,7 @@
  */
 
 import Point from "./point.js";
-
-function extendedGcd(a, b) {
-  let oldR = Math.trunc(a);
-  let r = Math.trunc(b);
-  let oldS = 1;
-  let s = 0;
-  let oldT = 0;
-  let t = 1;
-
-  while (r !== 0) {
-    const q = Math.trunc(oldR / r);
-    [oldR, r] = [r, oldR - q * r];
-    [oldS, s] = [s, oldS - q * s];
-    [oldT, t] = [t, oldT - q * t];
-  }
-
-  if (oldR < 0) {
-    oldR = -oldR;
-    oldS = -oldS;
-    oldT = -oldT;
-  }
-
-  return { gcd: oldR, x: oldS, y: oldT };
-}
+import { extendedGcd } from "../tuning/key-steps.js";
 
 export class MidiCoordResolver {
   /**
