@@ -1,6 +1,6 @@
 // Background preparation never changes a sounding formation. Playback reads
 // ready decisions only; runtime-pitch-map locks its fallback for that formation.
-import { chooseChordSteps, clampChordDrift, chordSearchRuntime, chordSearchWithinBudget } from "./chord-snap.js";
+import { chooseChordSteps, clampChordDrift, chordSearchRuntime, chordSearchWithinBudget } from "../shared/tuning/adaptive/chord-search.js";
 
 export const CHORD_QUEUE_LIMIT = 32;
 export const CHORD_CACHE_LIMIT = 128;

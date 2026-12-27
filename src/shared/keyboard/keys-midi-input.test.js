@@ -11726,12 +11726,113 @@ describe("MIDI with Incoming Tuning", () => {
       expect(voices).toHaveLength(0);
       vi.advanceTimersByTime(10);
       expect(voices.map(v => v.cents)).toEqual([centsOf(60), centsOf(64)]);
-      // A note released inside the window never sounds.
+      // A note released inside the window still sounds, for as long as it was held.
       keys.midinoteOn(makeMidiEvent(67, 1));
+      vi.advanceTimersByTime(3);
       keys.midinoteOff(makeMidiEvent(67, 1));
+      expect(voices).toHaveLength(2);
+      vi.advanceTimersByTime(7);
+      expect(voices).toHaveLength(3);
+      expect(keys.state.activeMidi.has(67)).toBe(true);
+      vi.advanceTimersByTime(3);
+      expect(keys.state.activeMidi.has(67)).toBe(false);
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("Chord Window plays both attacks of a note repeated inside it", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      tuneChord(listeners);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      vi.advanceTimersByTime(2);
+      keys.midinoteOff(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      // The first attack plays at once; the second waits for its own window.
+      expect(voices).toHaveLength(1);
       vi.advanceTimersByTime(10);
       expect(voices).toHaveLength(2);
+      // The first attack's release does not end the second.
+      expect(keys.state.activeMidi.get(60)).toBeDefined();
+      expect(keys._incomingChordReleases?.size ?? 0).toBe(0);
+      keys.midinoteOff(makeMidiEvent(60, 1));
+      expect(keys.state.activeMidi.has(60)).toBe(false);
     } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("switching Snap plays notes waiting in the Chord Window once, then follows the new mode", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    localStorage.setItem("hexatone_rearticulate_patch_changes", "false");
+    try {
+      tuneChord(listeners);
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: true, incomingSnap: false });
+      expect(keys._incomingChordWindow ?? null).toBeNull();
+      expect(voices).toHaveLength(1);
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.55), 2);
+      vi.advanceTimersByTime(20);
+      expect(voices).toHaveLength(1);
+    } finally {
+      keys.deconstruct();
+      vi.useRealTimers();
+      localStorage.removeItem("hexatone_rearticulate_patch_changes");
+    }
+  });
+
+  it("MTS retuning a sounding snapped note places it again in place", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new"));
+    try {
+      listeners.sysex(mtsNote(60, 60.55));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      expect(voices[0].cents).toBe(centsOf(61));
+      listeners.sysex(mtsNote(60, 59.6));
+      expect(voices).toHaveLength(1);
+      expect(voices[0].cents).toBe(centsOf(60));
+      expect(keys.state.activeMidi.get(60)._incomingSnapCents).toBeCloseTo(centsOf(59.6), 2);
+      // A dump resending the same tuning moves nothing.
+      const retunes = voices[0].retune.mock.calls.length;
+      listeners.sysex(mtsNote(60, 59.6));
+      expect(voices[0].retune.mock.calls.length).toBe(retunes);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("All Notes Adapt places the chord again when MTS retunes one of its notes", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("all"));
+    try {
+      listeners.sysex(mtsNote(60, 60.55));
+      listeners.sysex(mtsNote(64, 64.2));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      keys.midinoteOn(makeMidiEvent(64, 1));
+      const sounding = () => [...keys.state.activeMidi.values()].map(hex => hex.cents).sort((a, b) => a - b);
+      const before = sounding();
+      // 64 now arrives 385¢ above 60.55: the pair places as tuneChord's does.
+      listeners.sysex(mtsNote(64, 64.4));
+      expect(sounding()).toEqual([centsOf(60), centsOf(64)]);
+      expect(voices).toHaveLength(2);
+      expect(before).toHaveLength(2);
+    } finally { keys.deconstruct(); }
+  });
+
+  it("switching Snap on places a note from the pitch MTS last gave it", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, { incomingSnapWindowMs: 0 });
+    localStorage.setItem("hexatone_rearticulate_patch_changes", "false");
+    try {
+      listeners.sysex(mtsNote(60, 60.31));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      listeners.sysex(mtsNote(60, 61.2));
+      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: false, incomingSnap: true });
+      expect(voices).toHaveLength(1);
+      expect(voices[0].cents).toBe(centsOf(61));
+    } finally {
+      keys.deconstruct();
+      localStorage.removeItem("hexatone_rearticulate_patch_changes");
+    }
   });
 
   it("Chord Window plays a note released under the sustain pedal", () => {
@@ -11743,9 +11844,12 @@ describe("MIDI with Incoming Tuning", () => {
       keys.state.sustain = true;
       keys.midinoteOn(makeMidiEvent(60, 1));
       keys.midinoteOff(makeMidiEvent(60, 1));
-      expect(voices.map(v => v.cents)).toEqual([centsOf(61)]);
       vi.advanceTimersByTime(10);
-      expect(voices).toHaveLength(1);
+      expect(voices.map(v => v.cents)).toEqual([centsOf(61)]);
+      // Released after it sounds, it rings on with the pedal.
+      vi.advanceTimersByTime(1);
+      expect(keys.state.sustainedNotes.map(([hex]) => hex.cents)).toEqual([centsOf(61)]);
+      expect(voices[0].noteOff).not.toHaveBeenCalled();
     } finally { keys.deconstruct(); vi.useRealTimers(); }
   });
 

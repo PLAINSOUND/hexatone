@@ -10,7 +10,7 @@
 // plus the OCT shift.
 
 import Point from "./point.js";
-import { snapIncomingNotesInPlace } from "./incoming-snap-drift.js";
+import { followIncomingRetune, snapIncomingNotesInPlace } from "./incoming-snap-drift.js";
 import { moveSustainedHexCoords } from "./sounding-note-runtime.js";
 
 /** A placeholder key for one incoming note, never on the canvas. */
@@ -49,27 +49,43 @@ export function incomingBentCents(keys, hex, norm, rangeCents) {
 
 /**
  * Retune sounding incoming notes after an MTS message. A note keeps any
- * pitch bend it has on top of its new tuning.
+ * pitch bend it has on top of its new tuning. Snapped notes take their new
+ * pitch as if played again (followIncomingRetune), once for the whole message.
  * @param {Map<number, number>} updates  MIDI note → Hz
  */
 export function retuneIncomingNotes(keys, updates) {
-  if (!keys.inputRuntime?.incomingTuning || keys.inputRuntime.mpeInput || !updates?.size) return;
+  const runtime = keys.inputRuntime;
+  if (!(runtime?.incomingTuning || runtime?.incomingSnap) || runtime.mpeInput || !updates?.size) return;
   const hexes = new Set([
     ...(keys.state?.activeMidi?.values?.() ?? []),
     ...(keys.state?.sustainedNotes ?? []).map(([hex]) => hex),
   ]);
+  const retuned = [];
   for (const hex of hexes) {
-    if (!hex || hex.release || !Number.isFinite(hex._incomingNoteHz)) continue;
-    const hz = updates.get((hex._notePlayed ?? -1) % 128);
-    if (!Number.isFinite(hz)) continue;
+    if (!hex || hex.release || hex._notePlayed == null) continue;
+    const hz = updates.get(hex._notePlayed % 128);
+    // A bulk dump resends notes it leaves unchanged.
+    if (!Number.isFinite(hz) || hz === hex._incomingPlayedHz) continue;
+    if (hex._incomingSnap) {
+      const cents = keys._resolveScaleInputPitchCents?.(Math.floor(hex._notePlayed / 128) + 1, hex._notePlayed % 128, hz);
+      if (!Number.isFinite(cents)) continue;
+      hex._incomingPlayedHz = hz;
+      hex._incomingSnapCents = cents;
+      retuned.push({ hex, notePlayed: hex._notePlayed });
+      continue;
+    }
+    if (!Number.isFinite(hex._incomingNoteHz)) continue;
     const cents = incomingTuningCents(keys, hz);
     if (cents == null) continue;
     const base = hex._baseCents ?? hex.cents;
     const bend = Number.isFinite(hex.cents) && Number.isFinite(base) ? hex.cents - base : 0;
     hex._incomingNoteHz = hz;
+    // Switching Snap later places the note from this pitch.
+    hex._incomingPlayedHz = hz;
     hex._baseCents = cents;
     hex.retune?.(cents + bend);
   }
+  if (retuned.length) followIncomingRetune(keys, retuned);
 }
 
 const incomingMode = (runtime) => runtime?.incomingTuning ? "exact" : runtime?.incomingSnap ? "snap" : null;

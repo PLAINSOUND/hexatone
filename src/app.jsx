@@ -189,9 +189,10 @@ import {
   INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH,
   INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_WINDOW_MS,
 } from "./shared/keyboard/incoming-snap-drift.js";
-import { snapFrames } from "./shared/keyboard/incoming-snap-frames.js";
-import { CHORD_RADIUS_HARMONIC, CHORD_SEARCH_MAX_NOTES, CHORD_SEARCH_MAX_SCALE, DEFAULT_CHORD_DRIFT,
-  DEFAULT_CHORD_PROTECT } from "./sequencer_tab/chord-snap.js";
+import { snapFrames } from "./shared/tuning/adaptive/frames.js";
+import { CHORD_RADIUS_HARMONIC } from "./shared/tuning/adaptive/radius.js";
+import { DEFAULT_CHORD_PROTECT } from "./shared/tuning/adaptive/protect.js";
+import { CHORD_SEARCH_MAX_NOTES, CHORD_SEARCH_MAX_SCALE, DEFAULT_CHORD_DRIFT } from "./shared/tuning/adaptive/chord-search.js";
 import { createChordSnapScheduler, chordPrefetchIndices } from "./sequencer_tab/chord-snap-scheduler.js";
 import { noteIdentity as sequenceNoteIdentity } from "./sequencer_tab/value-runtime.js";
 import {

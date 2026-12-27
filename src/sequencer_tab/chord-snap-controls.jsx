@@ -1,8 +1,9 @@
-import { CHORD_PROTECT_OFF, CHORD_PROTECT_QUARTER, CHORD_PROTECT_THIRD, CHORD_RADIUS_HARMONIC, CHORD_RADIUS_PRIME,
-  DEFAULT_CHORD_DRIFT, DEFAULT_CHORD_PROTECT, clampChordDrift, MAX_CHORD_DRIFT } from "./chord-snap.js";
+import { CHORD_RADIUS_HARMONIC, CHORD_RADIUS_PRIME } from "../shared/tuning/adaptive/radius.js";
+import { CHORD_PROTECT_OFF, CHORD_PROTECT_QUARTER, CHORD_PROTECT_THIRD, DEFAULT_CHORD_PROTECT } from "../shared/tuning/adaptive/protect.js";
+import { DEFAULT_CHORD_DRIFT, clampChordDrift, MAX_CHORD_DRIFT } from "../shared/tuning/adaptive/chord-search.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
 
-export const DEVIATION_TOOLTIP = "How far each interval may differ from the one played, so notes can move unequally. 0: the chord moves as a whole.";
+export const DEVIATION_TOOLTIP = "How far each interval may differ from the one played, so notes can move unequally. 0: the chord shifts as a whole, then each note takes its nearest key.";
 export const PROTECT_TOOLTIP = "Intervals played near a simple ratio (odd parts up to 7) stay that near. The window narrows as ratios grow complex.";
 
 // Shared controls: palette and Sequencer must edit the same App-owned values.
@@ -29,25 +30,26 @@ export default function ChordSnapControls({ drift, onDriftChange, radius = CHORD
         <span className="settings-form__range-value settings-form__range-value--short">{Number(deviation).toFixed(1)}¢</span>
       </span>
     </label>
-    <label className={palette ? rowClass : "sequencer-option-row"}
+    {/* The palette keeps only the faders; Radius and Protect are set in the Sequencer. */}
+    {!palette && <label className="sequencer-option-row"
       title="Harmonic: mean log2 of the chord's partials. Prime: each partial also weighted by its largest prime.">
       <span>Radius</span>
-      <select className="sidebar-input" value={radius} disabled={!(drift > 0)} aria-label={palette ? "Palette Chord Radius" : "Chord Radius"}
+      <select className="sidebar-input" value={radius} disabled={!(drift > 0)} aria-label="Chord Radius"
         onChange={event => onRadiusChange?.(event.target.value)}>
         <option value={CHORD_RADIUS_HARMONIC}>Harmonic Radius</option>
         <option value={CHORD_RADIUS_PRIME}>Prime Radius</option>
       </select>
-    </label>
-    <label className={palette ? rowClass : "sequencer-option-row"}
+    </label>}
+    {!palette && <label className="sequencer-option-row"
       title={PROTECT_TOOLTIP}>
       <span>Protect Simple Ratios</span>
       <select className="sidebar-input" value={protect} disabled={!(drift > 0)}
-        aria-label={palette ? "Palette Protect Simple Ratios" : "Protect Simple Ratios"}
+        aria-label="Protect Simple Ratios"
         onChange={event => onProtectChange?.(event.target.value)}>
         <option value={CHORD_PROTECT_OFF}>Off</option>
         <option value={CHORD_PROTECT_QUARTER}>1/4-comma</option>
         <option value={CHORD_PROTECT_THIRD}>1/3-comma</option>
       </select>
-    </label>
+    </label>}
   </div>;
 }

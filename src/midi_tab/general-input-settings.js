@@ -7,8 +7,9 @@ import PropTypes from "prop-types";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { INCOMING_TUNING_TARGET } from "../shared/input/input-mode.js";
 import CustomRangeSlider from "../shared/ui/range-slider.jsx";
-import { CHORD_PROTECT_OFF, CHORD_PROTECT_QUARTER, CHORD_PROTECT_THIRD, CHORD_RADIUS_HARMONIC, CHORD_RADIUS_PRIME,
-  MAX_CHORD_DRIFT, MAX_CHORD_STABILITY } from "../sequencer_tab/chord-snap.js";
+import { CHORD_RADIUS_HARMONIC, CHORD_RADIUS_PRIME } from "../shared/tuning/adaptive/radius.js";
+import { CHORD_PROTECT_OFF, CHORD_PROTECT_QUARTER, CHORD_PROTECT_THIRD } from "../shared/tuning/adaptive/protect.js";
+import { MAX_CHORD_DRIFT, MAX_CHORD_STABILITY } from "../shared/tuning/adaptive/chord-search.js";
 import { DEVIATION_TOOLTIP, PROTECT_TOOLTIP } from "../sequencer_tab/chord-snap-controls.jsx";
 
 const STABILITY_TOOLTIP = "All Notes Adapt: how firmly sounding notes keep the keys they first got. 100% keeps them; 0 places every note afresh.";
@@ -16,7 +17,7 @@ import {
   INCOMING_ADAPT_ALL, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
   INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_MOD_COST,
 } from "../shared/keyboard/incoming-snap-drift.js";
-import { MAX_MODULATION_DEPTH, framesAtDepth, snapFrames } from "../shared/keyboard/incoming-snap-frames.js";
+import { MAX_MODULATION_DEPTH, framesAtDepth, snapFrames } from "../shared/tuning/adaptive/frames.js";
 
 const MOD_DEPTH_TOOLTIP = "Testing. How many transposition frames the chord may use, simplest first; 0 stays at home.";
 const MOD_STEPS_TOOLTIP = "Testing. 1: frames one transposition from home. 2: also two transpositions combined.";

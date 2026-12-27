@@ -4,7 +4,7 @@
 import { spelledHejiLabel } from "../notation/key-label.js";
 import { createReferenceFrame } from "../notation/reference-frame.js";
 import { parseExactInterval } from "../tuning/interval.js";
-import { frameIdentity } from "./incoming-snap-frames.js";
+import { frameIdentity } from "../tuning/adaptive/frames.js";
 import { collectionOf, frameOf, stepCents } from "./incoming-snap-settings.js";
 
 const hejiFrames = new Map();

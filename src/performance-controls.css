@@ -489,10 +489,10 @@ label.dsf-pressure-off {
   padding-bottom: 0;
 }
 
-#snapshot-palette .chord-snap-controls select.sidebar-input {
-  /* The right-hand half, like the Drift fader above it, at palette text size. */
-  margin-left: auto;
-  font: inherit;
+#snapshot-palette .chord-snap-controls .settings-range-slider__thumb {
+  /* A smaller knob, at palette text size. */
+  width: 0.56rem;
+  height: 0.56rem;
 }
 
 #snapshot-palette .snapshot-palette-header .snapshot-palette-snap-toggle {

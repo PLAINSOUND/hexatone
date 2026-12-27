@@ -6,7 +6,9 @@ import { findNearestDegree } from "../shared/input/scale-mapper.js";
 import { noteIdentity } from "./value-runtime.js";
 import { sequenceHejiNameAtMidicents } from "./pitch-frame.js";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../shared/tuning/workspace.js";
-import { CHORD_RADIUS_HARMONIC, DEFAULT_CHORD_PROTECT, chooseChordSteps, clampChordDrift, chordSearchWithinBudget } from "./chord-snap.js";
+import { CHORD_RADIUS_HARMONIC } from "../shared/tuning/adaptive/radius.js";
+import { DEFAULT_CHORD_PROTECT } from "../shared/tuning/adaptive/protect.js";
+import { chooseChordSteps, clampChordDrift, chordSearchWithinBudget } from "../shared/tuning/adaptive/chord-search.js";
 
 const chordCache = new Map();
 const formationMappings = new WeakMap();

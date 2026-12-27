@@ -803,8 +803,8 @@ export function midinoteOn(event) {
 
 export function midinoteOff(event) {
   const notePlayed = event.note.number + 128 * (event.message.channel - 1);
-  // A note released inside the Chord Window never sounded.
-  if (releaseFromChordWindow(this, notePlayed)) return;
+  // A note released inside the Chord Window is released once it has sounded.
+  if (releaseFromChordWindow(this, event, notePlayed)) return;
   // A release ends a note that was accepted, even after its channel left the
   // MPE zone (Lowest/Highest Member Channel changed while it was held).
   const started = this.state.activeMidi.has(notePlayed) || this._suppressedMidiNotes?.has(notePlayed) ||

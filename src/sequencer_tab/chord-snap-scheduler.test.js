@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createChordSnapScheduler, chordPrefetchIndices, CHORD_CACHE_LIMIT, CHORD_QUEUE_LIMIT } from "./chord-snap-scheduler.js";
-import { chordSearchWithinBudget } from "./chord-snap.js";
+import { chordSearchWithinBudget } from "../shared/tuning/adaptive/chord-search.js";
 import { resolveLiveSequencePitch, withSequenceSnapGroup } from "./runtime-pitch-map.js";
 
 const runtime = { scale: [0, 10, 696, 710], equivInterval: 1200, fundamental: 440, referenceDegree: 0 };

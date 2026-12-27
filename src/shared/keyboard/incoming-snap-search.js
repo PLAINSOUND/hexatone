@@ -1,9 +1,10 @@
 // Live Snap Chord Drift: placing the sounding chord and new notes, at home or
 // in a modulation frame (see incoming-snap-drift.js for the behaviour).
 
-import { MAX_CHORD_DRIFT, chooseChordSteps, chordFalseFifthsOctaves, chordHarmonicRadius, chordProtectExcess,
-  chordSearchWithinBudget, clampChordStability } from "../../sequencer_tab/chord-snap.js";
-import { framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "./incoming-snap-frames.js";
+import { chordHarmonicRadius } from "../tuning/adaptive/radius.js";
+import { chordFalseFifthsOctaves, chordProtectExcess } from "../tuning/adaptive/protect.js";
+import { MAX_CHORD_DRIFT, chooseChordSteps, chordSearchWithinBudget, clampChordStability } from "../tuning/adaptive/chord-search.js";
+import { framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import {
   INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf,
@@ -181,10 +182,15 @@ export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
     const context = chord.length
       ? chord.map(entry => soundingMonzo(collection, entry.hex))
       : keys._incomingSnapLastMonzos ?? [];
-    const connected = new Set(context.flatMap(monzo => framesContaining(collection, monzo))
-      .filter(inPool).map(frame => frame.key));
-    const pool = collection.frames.slice(0, count);
-    search: for (const tier of [pool.filter(f => connected.has(f.key)), pool.filter(f => !connected.has(f.key))]) {
+    const connected = [...new Set(context.flatMap(monzo => framesContaining(collection, monzo)).filter(inPool))]
+      .sort((a, b) => a.index - b.index);
+    const connectedKeys = new Set(connected.map(frame => frame.key));
+    // The rest of the pool, read in place: the collection can hold tens of
+    // thousands of frames, and only the budget's worth is ever tried.
+    function* rest() {
+      for (let i = 0, n = Math.min(count, collection.frames.length); i < n; i++) if (!connectedKeys.has(collection.frames[i].key)) yield collection.frames[i];
+    }
+    search: for (const tier of [connected, rest()]) {
       for (const frame of tier) {
         // Sorted by radius from home: nothing later in the tier can win
         // unless it keeps protected pairs or Stability that the best breaks.

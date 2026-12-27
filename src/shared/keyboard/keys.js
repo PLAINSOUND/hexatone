@@ -1,4 +1,4 @@
-import { cancelChordWindow, followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabel,
+import { cancelChordWindow, flushChordWindow, followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabel,
   incomingSnapFrameOffset } from "./incoming-snap-drift.js";
 import { shiftByFrame } from "./incoming-snap-settings.js";
 import { followIncomingSnapChange } from "./incoming-tuning-runtime.js";
@@ -2023,6 +2023,12 @@ class Keys {
       // A held glide-flip pedal stays down across setting changes, not across
       // a new input route (its release may never arrive).
       nextRuntime.hakenPedalGlideFlip = sameRoute && !!this.inputRuntime?.hakenPedalGlideFlip;
+      // Notes waiting in the Chord Window play under the settings they arrived
+      // in, once; a mode change then follows them like any sounding note.
+      if (sameRoute && this._incomingChordWindow) {
+        clearTimeout(this._incomingChordWindow.timer);
+        flushChordWindow(this);
+      }
       const previousRuntime = this.inputRuntime;
       this.inputRuntime = nextRuntime;
       if (this.coordResolver) this.coordResolver.inputRuntime = nextRuntime;

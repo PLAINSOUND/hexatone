@@ -11,7 +11,7 @@ Plainsound Hexatone is an open-source microtonal keyboard and sequencer. Play an
 - customisable keyboard layouts and tunings
 - play with touch, mouse, computer keyboard, and MIDI
 - built-in synths: DSF synthesis, samples, a SoundFont player, and five SuperCollider layers
-- a scale table: any degree as reference note, any pitch at any frequency, scales of any size
+- a scale table: any degree as reference note, any pitch at any frequency, play scales of any size in any octave
 - JI tools: rationalisation, modulation to any scale degree, automatic HEJI notation, and key colours from each ratio’s primes
 - MIDI input from keyboards, MPE devices, and controllers such as Haken Continuum, Exquis, LinnStrument, and Lumatone, with their layouts matched on screen
 - tuning for external synths and DAWs: single-channel MIDI, MTS, MPE, and OSC to SuperCollider
@@ -37,8 +37,8 @@ Plainsound Hexatone is an open-source microtonal keyboard and sequencer. Play an
 - A snapshot is a chord or note collection with its expression. It plays as a whole or arpeggiated. Snapshots are renumbered when reordered.
 - In SEQUENCER, edit each snapshot’s pitches, note positions, and expression.
 - Moving a note’s start or end away from its snapshot position creates a cue. Cues follow one global order, so a cue can combine notes from several snapshots.
-- Compare the built-in sequences: “Seeds of Skies, Alibis” arpeggiates its snapshots; in “FALL”, cues unfold chords into counterpoint, with changing time signatures and tuplets; in “Fleeting flight sleeping woke”, overlapping single notes form the cues, and tempo changes are sudden or gradual.
-- A bar’s time signature is a fraction of a whole note: 6/7 is six beats of 1/7. Bars can be generated only at snapshot boundaries.
+- Compare the built-in sequences: “Seeds of Skies, Alibis” arpeggiates its snapshots; in “FALL”, cues unfold chords into counterpoint, with changing time signatures and tuplets; in “Fleeting flight sleeping woke”, overlapping single note snapshots form cues, and tempo changes are sudden or gradual.
+- Bars can be generated only at snapshot boundaries. A bar’s time signature is a fraction of a whole note: 6/7 is six beats of 1/7 of a whole note, i.e., of a septuplet across four quarters. 
 - A tempo marker can sit anywhere, and includes a beat fraction and tempo, for example 1/4 = 60 bpm. Click its label to connect it to neighbouring tempi (see [Tempo Markers](#manual-tempo-markers)).
 - Repeat markers can sit anywhere. The end marker holds the repeat count (default 2×).
 - Events at one position play in this order: note-offs of earlier notes, repeat end, repeat start, tempo, bar, note-ons, new note-offs. Notes are listed highest first, as in staff notation.
@@ -62,10 +62,10 @@ Buttons along the bottom, with key commands (see [Mouse, Touch, Computer Keyboar
   - the `SNAPSHOTS` palette plays and stops them; drag to reorder, × to delete
   - `Snap to current tuning` plays the chord on the nearest notes of the current scale (see [Edit & Play](#manual-edit-play))
   - edit snapshots in SEQUENCER
-- `OCT` changes the octave, with the on-screen arrows or a binding. Click `OCT` to switch between shifting the next note and shifting all sounding notes at once.
-- `SUSTAIN` (*Shift+Space*) latches sustain; replaying a sustained note releases it
-  - hold *Space* to sustain like a pedal. Releasing *Space* also clears the latch and Shift-latched notes.
-  - *Shift+note key* latches one note; replay it or click its hex to release it
+- `OCT` changes the octave, with the on-screen arrows or a binding. Click `OCT` to toggle immediate shifting of sounding notes.
+- `SUSTAIN` (*Shift+Space*) latches sustain; replaying a sustained note releases it; alternately, *Shift+note key* latches one note; replay it or click its hex to release it
+  - hold *Space* for momentary sustain (like a pedal). Releasing *Space* also clears the latch and Shift-latched notes.
+  
   - a MIDI pedal, *Space*, and the latch combine: notes are released when none holds. Binding a pedal to SUSTAIN makes each press toggle the latch. PANIC clears all three.
 - `MOD` (*Backquote*, or *°* on some keyboards) switches modulation mode on and off; see [Modulation](#manual-modulation)
 - `PANIC` (*Backspace*, *Delete*, or *Shift+Backspace*) stops all notes
@@ -73,13 +73,13 @@ Buttons along the bottom, with key commands (see [Mouse, Touch, Computer Keyboar
 
 ## HEXATONE tab
 
-HEXATONE holds tunings: presets, the scale table, the layout, key colours, and labels.
+HEXATONE holds tunings: presets, the scale table, including pitch-related key colours and labels, and the layout in two dimensions.
 
 `Keep screen awake while playing` (also in SEQUENCER, SOUNDS, and MIDI) asks the browser to stop the screen locking while you play. Locking yourself or power saving settings can still interrupt audio.
 
 ### Mouse, Touch, Computer Keyboard
 
-Click or tap the hexes to play. The computer keyboard plays the canvas as an isomorphic layout, even with the sidebar open; *H* plays the central degree. *Shift+note key* latches or releases a note.
+Click or tap the hexes to play. The computer keyboard plays the canvas; *H* plays the central degree. *Shift+note key* latches or releases a note.
 
 `Computer Keyboard Plays Canvas`, at the bottom of Built-in & User Keybindings in BIND, switches this on and off; *F8* toggles it at any time. With a keyboard attached, a keyboard icon above the snapshot button ◉ shows the state (struck through when off); click to toggle, right-click to bind. The setting is saved with each keybinding setup.
 
@@ -94,7 +94,7 @@ Click or tap the hexes to play. The computer keyboard plays the canvas as an iso
 | *Backspace* | PANIC |
 | *Backquote*, ISO key beside left *Shift* | MOD |
 
-With the switch off, the keyboard plays nothing and is free for user bindings. *F8*, *Shift+Space* (sustain latch), and *Delete* or *Shift+Backspace* (PANIC) always work. A binding on a built-in key overrides it, except for *F8* and *Shift+Backspace*. Function keys may need *Fn*.
+With the switch off, the keyboard plays nothing and is free for user bindings. *F8*, *Shift+Space* (sustain latch), and *Delete* or *Shift+Backspace* (PANIC) always work. A binding on a built-in key overrides it, except for *F8* and *Shift+Backspace*. On some setups to access function keys a user may need to press *Fn*.
 
 With the switch on, certain keystrokes are overridden by sidebar selection. Typing in a field or dialog does not play notes. Controls clicked or touched leave the keyboard playing; reached with *Tab*, they accept *Space*, *Enter*, and the arrows. A focused fader may be set using arrows, *Home*, and *End*. On the workspace tabs, *Left* and *Right* move focus and *Enter* or *Space* opens the tab. *Esc* cancels a field edit or releases focus before it rewinds playback.
 
@@ -299,7 +299,7 @@ Expand `Copy & Insert` to create markers. Tempo and repeat positions can be frac
 `Snap Sequence to Current Hexatone Tuning` plays the stored pitches in the current tuning without changing the data; capturing while it is on stores the retuned notes as new snapshots. It needs a loaded scale. While it is on:
 
 - playing notes light the visible hexes at their register; notes outside the layout are not shown
-- `Chord Drift` (0–66 ¢, default 33) sets how far a snapshot may shift as a whole; within it, the chord with the lowest radius wins, then the one closest to the original intervals. 0 snaps each note to the nearest scale note. The whole snapshot is considered. `Radius` chooses the ranking: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (each partial also weighed by its largest prime). `Interval Deviation` and `Protect Simple Ratios` work as in [Adaptive Tuning](#manual-adaptive-tuning). The palette and SEQUENCER share these controls
+- `Chord Drift` (0–66 ¢, default 33) sets how far a snapshot may shift as a whole; within it, the chord with the lowest radius wins, then the one closest to the original intervals. 0 snaps each note to the nearest scale note. The whole snapshot is considered. `Radius` chooses the ranking: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (each partial also weighed by its largest prime). `Interval Deviation` and `Protect Simple Ratios` work as in [Adaptive Tuning](#manual-adaptive-tuning). The palette and SEQUENCER share these settings; the palette shows only `Chord Drift` and `Interval Deviation`.
 - chords are prepared in the background; if one isn't ready, nearest-note snap keeps playback on time. Moving a fader retunes the sounding chord
 
 A manually triggered snapshot keeps sounding across tabs; the palette highlights it and can stop it. Cue and timed playback continue in SOUNDS and MIDI, which have the same transport controls.
@@ -491,7 +491,7 @@ Experimental. With `Snap to Current Hexatone Tuning` on, incoming notes are plac
 
 - `Chord Window` (0–50 ms, default 8): notes played within this time are placed as one chord. It adds that much latency.
 - `Chord Drift` (0–66 ¢, default 14): how far the chord may shift on average from what is played. Within it, the chord with the lowest radius wins. At 0 each note takes its nearest key and the other controls are off.
-- `Interval Deviation` (0–66 ¢, default 18): how far each interval may differ from the one played, so notes can move by different amounts. At 0 the chord moves only as a whole.
+- `Interval Deviation` (0–66 ¢, default 18): how far each interval may differ from the one played, so notes can move by different amounts. At 0 the chord shifts as a whole, then each note takes its nearest key, so intervals can still change slightly.
 - `Radius`: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (default; each partial also weighed by its largest prime).
 - `Protect Simple Ratios` (`Off`, `1/4-comma` default, `1/3-comma`): an interval played within that distance of a simple ratio stays within it. Simple ratios have odd parts up to 7, so 9/8 is not protected. The window is full for 2/1, 3/2, and 4/3 and narrows as ratios grow more complex, to about 0.7 ¢ for 8/7.
 - `Adaptive Tuning`:
@@ -506,7 +506,7 @@ A moved note retunes in place: its light moves, and pressure, timbre, and bend c
 
 Testing. The chord may also be placed in a frame: the scale transposed by the interval between two of its degrees. In a frame, a key sounds that transposition higher, and HEJI labels show the pitch heard. A frame is used only if its chord stays within `Chord Drift` and `Interval Deviation` of what is played.
 
-- `Modulation Depth` (0–100, default 15): how many frames are available, simplest first; one more per step up to 24, then larger steps up to all. 0 stays at home.
+- `Modulation Depth` (0–100, default 15): how many frames are available, simplest first; one more per step up to 24, then larger steps up to all. 0 stays at home. Each chord tries home, the current frame, and at most 48 others, frames holding a sounding tone first, so the simplest result is not guaranteed at high depths.
 - `Modulation Steps` (1 or 2): 2 adds frames two transpositions from home.
 - `Modulation Cost` (0–4, default 1): how much a frame's distance from home adds to the chord's radius. 0 modulates freely.
 - `Frames` shows how many frames are in use and the current one.

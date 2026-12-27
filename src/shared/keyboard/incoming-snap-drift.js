@@ -14,7 +14,7 @@
 //   always give the same keys, whatever the fader did before.
 // Modulation (testing): with Modulation Depth above 0, the chord may instead be
 // placed in a frame, the scale transposed by an interval between two of its
-// degrees (incoming-snap-frames.js); it lights the keys it is placed on and
+// degrees (shared/tuning/adaptive/frames.js); it lights the keys it is placed on and
 // sounds the transposition higher. Each frame costs Modulation Cost × its
 // radius from home, added to the chord's radius; the lowest total wins.
 // Frames holding a tone of the sounding (or last) chord are tried first,
@@ -22,14 +22,15 @@
 //
 // Modules: incoming-snap-settings.js (defaults, accessors, shared helpers),
 // incoming-snap-search.js (placing a chord, choosing a frame),
-// incoming-snap-labels.js (HEJI labels in a frame), and incoming-snap-frames.js
-// (the frames). This module handles notes: snapping, moving, and the Chord Window.
+// incoming-snap-labels.js (HEJI labels in a frame), and the shared maths in
+// shared/tuning/adaptive/ (chord search, radius, protected ratios, frames).
+// This module handles notes: snapping, moving, and the Chord Window.
 // A moved note is always retuned in place and its light moves. Switching Snap
 // itself retunes sounding notes in place, or rearticulates held ones when
 // `Change patches immediately and rearticulate` is on (followIncomingSnapChange
 // in incoming-tuning-runtime.js).
 
-import { frameIdentity, stepMonzo } from "./incoming-snap-frames.js";
+import { frameIdentity, stepMonzo } from "../tuning/adaptive/frames.js";
 import { incomingSnapFrameLabel } from "./incoming-snap-labels.js";
 import { fixSoundingFifthsOctaves, movesFor, settleFrame, solve, solveNewNotes, soundingChord } from "./incoming-snap-search.js";
 import {
@@ -218,6 +219,42 @@ function replaceAll(keys) {
   applyIncomingSnapMoves(keys, movesFor(chord, result));
 }
 
+/**
+ * MTS retuned the note numbers of sounding snapped notes (`retuned`:
+ * [{ hex, notePlayed }], their played pitch already updated): each is placed
+ * as if played again. All Notes Adapt places every sounding note again; New
+ * Notes and Auto Adapt place the retuned notes against the others, which stay
+ * (Auto may still fix a false octave or fifth). Stability measures a retuned
+ * note from its new key.
+ */
+export function followIncomingRetune(keys, retuned) {
+  const runtime = keys.inputRuntime;
+  if (!runtime?.incomingSnap || !retuned?.length) return;
+  for (const { hex } of retuned) {
+    hex._incomingSnapEntryCents = hex._incomingSnapEntrySteps = hex._incomingSnapEntryMonzo = undefined;
+  }
+  const moved = new Set(retuned.map(note => note.hex));
+  if (driftOf(runtime) <= 0) {
+    const home = collectionOf(keys)?.home ?? null;
+    for (const { hex, notePlayed } of retuned) {
+      const nearest = findNearestDegree(hex._incomingSnapCents, keys.tuning.scale, keys.tuning.equivInterval);
+      if (nearest) moveInPlace(keys, hex, notePlayed, nearest.steps, home);
+    }
+  } else if (adaptsAll(runtime)) {
+    replaceAll(keys);
+  } else {
+    const others = soundingChord(keys, false).filter(entry => !moved.has(entry.hex));
+    const { result, chord: placed } = place(keys, others, retuned.map(note => note.hex._incomingSnapCents));
+    retuned.forEach(({ hex, notePlayed }, i) => {
+      const step = result.steps[others.length + i];
+      if (Number.isFinite(step)) moveInPlace(keys, hex, notePlayed, step, result.frame);
+    });
+    settleFrame(keys, placed, result, retuned.length);
+    applyIncomingSnapMoves(keys, movesFor(placed, result));
+  }
+  for (const { hex } of retuned) recordIncomingSnapEntry(keys, hex, hex._incomingSnapFrame);
+}
+
 /** All Notes Adapt: a changed drift, deviation, stability, radius, protection, modulation, or mode places the sounding notes again. */
 export function followIncomingDriftChange(keys, previousRuntime) {
   const runtime = keys.inputRuntime;
@@ -254,30 +291,29 @@ export function holdForChordWindow(keys, event, notePlayed, pitchOf) {
   }
   const ms = windowOf(runtime);
   if (ms <= 0) return false;
+  // The same note again: the window holding it plays first, so both attacks sound.
+  if (keys._incomingChordWindow?.events.has(notePlayed)) {
+    clearTimeout(keys._incomingChordWindow.timer);
+    flushChordWindow(keys);
+  }
   const pending = keys._incomingChordWindow ??= { events: new Map(), timer: null };
   // The pitch as the note arrives: MTS may retune its note number before the window ends.
   // pitchOf gives { cents, hz }.
   const { cents, hz } = pitchOf(event) ?? {};
-  pending.events.set(notePlayed, { event, pitch: cents, hz });
+  pending.events.set(notePlayed, { event, pitch: cents, hz, at: Date.now(), release: null });
   if (pending.timer == null) pending.timer = setTimeout(() => flushChordWindow(keys), ms);
   return true;
 }
 
 /**
- * A note released inside the window never sounds; returns true when it was
- * dropped. With the sustain pedal down or Latch on, the window plays at once
- * instead, so the release that follows is held as usual.
+ * A note released inside the window still sounds, as long as it was held: it
+ * plays with the window and is released that long after. Returns true when
+ * the release is held back this way.
  */
-export function releaseFromChordWindow(keys, notePlayed) {
-  const pending = keys._incomingChordWindow;
-  if (!pending?.events.has(notePlayed)) return false;
-  if (keys.state.sustain || keys.state.latch) {
-    if (pending.timer != null) clearTimeout(pending.timer);
-    flushChordWindow(keys);
-    return false;
-  }
-  pending.events.delete(notePlayed);
-  if (!pending.events.size) cancelChordWindow(keys);
+export function releaseFromChordWindow(keys, event, notePlayed) {
+  const note = keys._incomingChordWindow?.events.get(notePlayed);
+  if (!note || keys._incomingChordReleasing) return false;
+  note.release ??= { event, held: Date.now() - note.at };
   return true;
 }
 
@@ -285,6 +321,26 @@ export function cancelChordWindow(keys) {
   const pending = keys._incomingChordWindow;
   if (pending?.timer != null) clearTimeout(pending.timer);
   keys._incomingChordWindow = null;
+  for (const timer of keys._incomingChordReleases ?? []) clearTimeout(timer);
+  keys._incomingChordReleases?.clear();
+}
+
+/** Release a note from the Chord Window after `held` ms, unless it was played again meanwhile. */
+function releaseLater(keys, notePlayed, { event, held }) {
+  const hex = keys.state.activeMidi?.get(notePlayed);
+  const release = () => {
+    if (hex && keys.state.activeMidi?.get(notePlayed) !== hex) return;
+    keys._incomingChordReleasing = true;
+    try { keys.midinoteOff(event); } finally { keys._incomingChordReleasing = false; }
+  };
+  // A note that did not sound (a Latch toggle) still clears its bookkeeping at once.
+  if (!hex) { release(); return; }
+  keys._incomingChordReleases ??= new Set();
+  const timer = setTimeout(() => {
+    keys._incomingChordReleases.delete(timer);
+    release();
+  }, Math.max(0, held));
+  keys._incomingChordReleases.add(timer);
 }
 
 /** Place the held notes together with the sounding chord, then play them. */
@@ -293,7 +349,7 @@ export function flushChordWindow(keys) {
   keys._incomingChordWindow = null;
   if (!pending?.events.size) return;
   const group = [...pending.events.entries()]
-    .map(([notePlayed, { event, pitch, hz }]) => ({ notePlayed, event, pitch, hz }))
+    .map(([notePlayed, { event, pitch, hz, release }]) => ({ notePlayed, event, pitch, hz, release }))
     .filter(note => Number.isFinite(note.pitch));
   if (!group.length) return;
   const chord = soundingChord(keys, adaptsAll(keys.inputRuntime));
@@ -310,7 +366,9 @@ export function flushChordWindow(keys) {
     sounded ||= keys.state.activeMidi?.has(note.notePlayed);
   });
   // The frame settles, and held notes move, only for new notes that sound.
-  if (!sounded) return;
-  settleFrame(keys, placed, result, group.length);
-  applyIncomingSnapMoves(keys, movesFor(placed, result));
+  if (sounded) {
+    settleFrame(keys, placed, result, group.length);
+    applyIncomingSnapMoves(keys, movesFor(placed, result));
+  }
+  for (const note of group) if (note.release) releaseLater(keys, note.notePlayed, note.release);
 }

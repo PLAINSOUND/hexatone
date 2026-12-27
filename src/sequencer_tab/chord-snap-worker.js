@@ -1,5 +1,5 @@
 // No audio, clocks or voices here: only bounded, immutable pitch decisions.
-import { chooseChordSteps } from "./chord-snap.js";
+import { chooseChordSteps } from "../shared/tuning/adaptive/chord-search.js";
 
 self.onmessage = ({ data }) => {
   const { id, pitches, runtime, drift, held } = data;

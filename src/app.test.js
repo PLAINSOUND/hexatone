@@ -20,7 +20,7 @@ import { onTestFinished } from "vitest";
 import { parseExactInterval } from "./shared/tuning/interval.js";
 import { SEQUENCE_WORKSPACE_STORAGE_KEY } from "./sequencer_tab/library/session-persistence.js";
 import { CALCULATOR_WORKSPACE_STORAGE_KEY } from "./calc_tab/session-persistence.js";
-import { chooseChordSteps } from "./sequencer_tab/chord-snap.js";
+import { chooseChordSteps } from "./shared/tuning/adaptive/chord-search.js";
 
 let lastKeyboardProps = null;
 let lastUsePresetsOptions = null;

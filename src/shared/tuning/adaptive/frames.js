@@ -1,4 +1,4 @@
-// Chord Drift modulation frames for live Snap (testing).
+// Modulation frames (testing; used by live MIDI Snap's Chord Drift).
 //
 // A frame is the current scale transposed by one interval between two of its
 // degrees (degree j − degree i, octave-reduced), so every frame lies one step
@@ -10,8 +10,8 @@
 // Pitches here are monzos on CANONICAL_MONZO_BASIS; index 0 is the power of 2.
 // Frames need exact ratios on every degree and a 2/1 equave.
 
-import { chordDegreeMonzos, CHORD_RADIUS_PRIME } from "../../sequencer_tab/chord-snap.js";
-import { CANONICAL_MONZO_BASIS, monzoToSafeFractionOnBasis } from "../tuning/interval.js";
+import { chordDegreeMonzos, CHORD_RADIUS_PRIME } from "./radius.js";
+import { CANONICAL_MONZO_BASIS, monzoToSafeFractionOnBasis } from "../interval.js";
 
 const LOG2 = CANONICAL_MONZO_BASIS.map(prime => Math.log2(prime));
 const cache = new WeakMap();

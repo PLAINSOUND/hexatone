@@ -2,8 +2,10 @@
 // the search, labels, and note handling share (incoming-snap-drift.js is the
 // public entry point and re-exports the constants).
 
-import { CHORD_PROTECT_QUARTER, CHORD_RADIUS_PRIME, clampChordDrift, clampChordStability } from "../../sequencer_tab/chord-snap.js";
-import { MAX_MODULATION_DEPTH, snapFrames, stepMonzo } from "./incoming-snap-frames.js";
+import { CHORD_RADIUS_PRIME } from "../tuning/adaptive/radius.js";
+import { CHORD_PROTECT_QUARTER } from "../tuning/adaptive/protect.js";
+import { clampChordDrift, clampChordStability } from "../tuning/adaptive/chord-search.js";
+import { MAX_MODULATION_DEPTH, snapFrames, stepMonzo } from "../tuning/adaptive/frames.js";
 
 export const INCOMING_ADAPT_NEW = "new";
 export const INCOMING_ADAPT_ALL = "all";

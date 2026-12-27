@@ -180,7 +180,7 @@ again, not from the previous snapped result. Source storage stays unchanged.
 
 The chord prototype is App-owned (`chordDrift`) and
 shared by palette and Sequencer; these experimental controls are not persisted.
-[chord-snap.js](../src/sequencer_tab/chord-snap.js) searches shared source shifts on a
+[chord-search.js](../src/shared/tuning/adaptive/chord-search.js) searches shared source shifts on a
 one-cent grid, bounded to 0–66 cents (default 33), scoring original interval
 errors with extra weight for simple intervals and held continuation pairs.
 The fader appears whenever Snap is active; positive drift enables chord search,
