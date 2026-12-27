@@ -11210,6 +11210,29 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); }
   });
 
+  it.each([
+    ["Snap", { incomingTuning: false, incomingSnap: true, incomingSnapDrift: 0, incomingSnapWindowMs: 0 }],
+    ["Nearest Scale Degree", { incomingTuning: false, incomingSnap: false }],
+  ])("%s: an MPE bend moves the note from the bend held at its attack, as without Snap", (_, mode) => {
+    const voices = [];
+    const { keys } = incomingKeys(voices, { mpeInput: true, scaleBendRange: 12, bendRange: null, ...mode });
+    try {
+      const semis = value => Math.round(8192 + value / 12 * 8192);
+      keys._scaleModePreBend.set(2, semis(3));
+      keys._mpeInputBendByChannel.set(2, semis(3));
+      keys.midinoteOn(makeMidiEvent(60, 2));
+      // The attack takes the key nearest its bent pitch.
+      expect(voices[0].cents).toBeCloseTo(centsOf(63), 6);
+      const entry = keys.state.activeMidiByChannel.get(2);
+      keys._applyMpePitchBend(entry, 2, semis(3));
+      expect(voices[0].retune.mock.calls.at(-1)[0]).toBeCloseTo(centsOf(63), 1);
+      keys._applyMpePitchBend(entry, 2, semis(1.5));
+      expect(voices[0].retune.mock.calls.at(-1)[0]).toBeCloseTo(centsOf(61.5), 1);
+      keys._applyMpePitchBend(entry, 2, semis(0));
+      expect(voices[0].retune.mock.calls.at(-1)[0]).toBeCloseTo(centsOf(60), 1);
+    } finally { keys.deconstruct(); }
+  });
+
   it("keeps incoming pitch when the key's scale degree is retuned", () => {
     const voices = [];
     const { keys } = incomingKeys(voices);
@@ -11844,12 +11867,116 @@ describe("MIDI with Incoming Tuning", () => {
       keys.state.sustain = true;
       keys.midinoteOn(makeMidiEvent(60, 1));
       keys.midinoteOff(makeMidiEvent(60, 1));
-      vi.advanceTimersByTime(10);
+      // The pedal is down as it is let go: the window plays at once, and the note rings on.
       expect(voices.map(v => v.cents)).toEqual([centsOf(61)]);
-      // Released after it sounds, it rings on with the pedal.
-      vi.advanceTimersByTime(1);
+      vi.advanceTimersByTime(10);
+      expect(voices).toHaveLength(1);
       expect(keys.state.sustainedNotes.map(([hex]) => hex.cents)).toEqual([centsOf(61)]);
       expect(voices[0].noteOff).not.toHaveBeenCalled();
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  // A note let go 3 ms into a 10 ms window: it plays at 10 ms and ends at 13 ms.
+  const shortNote = keys => {
+    keys.midinoteOn(makeMidiEvent(60, 1));
+    vi.advanceTimersByTime(3);
+    keys.midinoteOff(makeMidiEvent(60, 1));
+  };
+
+  it("Chord Window: a note let go before the pedal goes down still ends", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      tuneChord(listeners);
+      shortNote(keys);
+      keys.sustainOn();
+      vi.advanceTimersByTime(7);
+      expect(voices).toHaveLength(1);
+      vi.advanceTimersByTime(3);
+      expect(keys.state.activeMidi.size).toBe(0);
+      expect(keys.state.sustainedNotes).toHaveLength(0);
+      expect(voices[0].noteOff).toHaveBeenCalled();
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("Chord Window: a note let go under the pedal rings until the pedal goes up, even if that is inside the window", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      tuneChord(listeners);
+      keys.sustainOn();
+      shortNote(keys);
+      expect(voices).toHaveLength(1);
+      keys.sustainOff();
+      expect(voices[0].noteOff).toHaveBeenCalled();
+      vi.advanceTimersByTime(20);
+      expect(keys.state.activeMidi.size).toBe(0);
+      expect(keys.state.sustainedNotes).toHaveLength(0);
+      expect(voices).toHaveLength(1);
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("Chord Window: Latch switched on before a delayed release does not latch the note", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      tuneChord(listeners);
+      shortNote(keys);
+      vi.advanceTimersByTime(8);
+      expect(voices).toHaveLength(1);
+      keys.latchToggle();
+      expect(keys.state.latch).toBe(true);
+      vi.advanceTimersByTime(5);
+      expect(keys.state.activeMidi.size).toBe(0);
+      expect(keys.state.sustainedNotes).toHaveLength(0);
+      expect(voices[0].noteOff).toHaveBeenCalled();
+    } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("Chord Window: switching Snap with rearticulation still ends a note let go inside the window", () => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    localStorage.setItem("hexatone_rearticulate_patch_changes", "true");
+    try {
+      tuneChord(listeners);
+      shortNote(keys);
+      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: true, incomingSnap: false });
+      // It retunes in place rather than restarting: it is no longer held.
+      expect(voices).toHaveLength(1);
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.55), 2);
+      vi.advanceTimersByTime(50);
+      expect(keys.state.activeMidi.size).toBe(0);
+      expect(voices[0].noteOff).toHaveBeenCalled();
+      expect(keys._incomingChordReleases?.size ?? 0).toBe(0);
+    } finally {
+      keys.deconstruct();
+      vi.useRealTimers();
+      localStorage.removeItem("hexatone_rearticulate_patch_changes");
+    }
+  });
+
+  it.each([
+    ["PANIC", keys => keys.panic()],
+    ["a new input device", keys => keys.allnotesOff({ disconnect: true })],
+  ])("Chord Window: %s during a delayed release leaves nothing sounding or pending", (_, reset) => {
+    vi.useFakeTimers();
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { incomingSnapWindowMs: 10 }));
+    try {
+      tuneChord(listeners);
+      shortNote(keys);
+      vi.advanceTimersByTime(8);
+      expect(voices).toHaveLength(1);
+      reset(keys);
+      expect(keys._incomingChordReleases?.size ?? 0).toBe(0);
+      expect(keys.state.activeMidi.size).toBe(0);
+      expect(voices[0].noteOff).toHaveBeenCalled();
+      vi.advanceTimersByTime(20);
+      expect(voices).toHaveLength(1);
     } finally { keys.deconstruct(); vi.useRealTimers(); }
   });
 

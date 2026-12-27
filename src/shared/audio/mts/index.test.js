@@ -890,6 +890,41 @@ describe("mts_synth dynamic map timing", () => {
   });
 });
 
+describe("mts_synth overlapping scheduled maps", () => {
+  const dynamicSynth = (output) => create_mts_synth({
+    outputMode: { output, channel: 0, midiMapping: "MTS_BULK", transportMode: "bulk_dynamic_map",
+      velocity: 72, sysexType: 126, deviceId: 127, mapNumber: 0, mapName: "t", anchorNote: 60 },
+    tuningContext: { fundamental: 440, degree0toRefAsArray: [0, 1], scale: scale12, equivInterval: 1200, name: "t" },
+    legacyInput: { midiin_device: "input-1", midiin_anchor_note: 60 },
+  });
+  const dumps = (output) => output.send.mock.calls.filter(([bytes]) => bytes[0] === 0xf0 && bytes[4] === 0x01);
+  const entry = (bytes, carrier) => bytes.slice(22 + carrier * 3, 25 + carrier * 3);
+
+  it("keeps a live retune in every map already queued, not just the latest", async () => {
+    const output = { send: vi.fn() };
+    const synth = await dynamicSynth(output);
+    const start = performance.now() + 30;
+    // Carriers attacked at staggered times; three more notes steal scheduled ones.
+    const hexes = Array.from({ length: 131 }, (_, i) => {
+      const hex = synth.makeHex({ x: i, y: 0 }, (i % 120 - 60) * 100, i % 120 - 60, 0, 12, 0, 0, i % 128, 72, 0, 1);
+      hex.noteOn(start + (i < 128 ? i * 0.1 : 0));
+      return hex;
+    });
+    const queued = [...new Set(dumps(output).map(([, at]) => at).filter(at => at > performance.now()))];
+    expect(queued.length).toBeGreaterThanOrEqual(3);
+    const retuned = hexes[200 % 131];
+    output.send.mockClear();
+    retuned.sequenceRetune(retuned.cents + 37);
+    vi.runAllTimers();
+    const after = dumps(output);
+    for (const at of queued) {
+      const followUp = after.find(([, sentAt]) => sentAt === at);
+      expect(followUp).toBeDefined();
+      expect(entry(followUp[0], retuned.carrier)).toEqual(retuned.mts.slice(1));
+    }
+  });
+});
+
 describe("mts_synth controller-state replay and the wheel owner", () => {
   const replay = async (isFluidsynthMirror, state) => {
     const output = { send: vi.fn() };

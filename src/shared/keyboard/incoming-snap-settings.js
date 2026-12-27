@@ -20,7 +20,7 @@ export const INCOMING_DEFAULT_DEVIATION = 18;
 export const INCOMING_DEFAULT_MOD_DEPTH = 15;
 export const INCOMING_DEFAULT_WINDOW_MS = 8;
 export const INCOMING_DEFAULT_RADIUS = CHORD_RADIUS_PRIME;
-export const INCOMING_DEFAULT_ADAPT = INCOMING_ADAPT_ALL;
+export const INCOMING_DEFAULT_ADAPT = INCOMING_ADAPT_AUTO;
 export const INCOMING_DEFAULT_PROTECT = CHORD_PROTECT_QUARTER;
 
 // Modulation (testing): Depth selects the simplest frames (framesAtDepth),
@@ -37,7 +37,7 @@ export const INCOMING_FRAME_EVENT = "hexatone:incoming-snap-frame";
 
 export const driftOf = runtime => clampChordDrift(runtime?.incomingSnapDrift ?? INCOMING_DEFAULT_DRIFT);
 export const adaptsAll = runtime => (runtime?.incomingSnapAdapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_ALL;
-export const adaptsAuto = runtime => runtime?.incomingSnapAdapt === INCOMING_ADAPT_AUTO;
+export const adaptsAuto = runtime => (runtime?.incomingSnapAdapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_AUTO;
 export const radiusOf = runtime => runtime?.incomingSnapRadius ?? INCOMING_DEFAULT_RADIUS;
 export const protectOf = runtime => runtime?.incomingSnapProtect ?? INCOMING_DEFAULT_PROTECT;
 export const deviationOf = runtime => clampChordDrift(runtime?.incomingSnapDeviation ?? INCOMING_DEFAULT_DEVIATION);

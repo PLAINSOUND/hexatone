@@ -38,7 +38,7 @@ Plainsound Hexatone is an open-source microtonal keyboard and sequencer. Play an
 - In SEQUENCER, edit each snapshot’s pitches, note positions, and expression.
 - Moving a note’s start or end away from its snapshot position creates a cue. Cues follow one global order, so a cue can combine notes from several snapshots.
 - Compare the built-in sequences: “Seeds of Skies, Alibis” arpeggiates its snapshots; in “FALL”, cues unfold chords into counterpoint, with changing time signatures and tuplets; in “Fleeting flight sleeping woke”, overlapping single note snapshots form cues, and tempo changes are sudden or gradual.
-- Bars can be generated only at snapshot boundaries. A bar’s time signature is a fraction of a whole note: 6/7 is six beats of 1/7 of a whole note, i.e., of a septuplet across four quarters. 
+- Bars can be generated only at snapshot boundaries. A bar’s time signature is a fraction of a whole note: 6/7 is six beats of 1/7 of a whole note, i.e., of a septuplet across four quarters.
 - A tempo marker can sit anywhere, and includes a beat fraction and tempo, for example 1/4 = 60 bpm. Click its label to connect it to neighbouring tempi (see [Tempo Markers](#manual-tempo-markers)).
 - Repeat markers can sit anywhere. The end marker holds the repeat count (default 2×).
 - Events at one position play in this order: note-offs of earlier notes, repeat end, repeat start, tempo, bar, note-ons, new note-offs. Notes are listed highest first, as in staff notation.
@@ -65,7 +65,7 @@ Buttons along the bottom, with key commands (see [Mouse, Touch, Computer Keyboar
 - `OCT` changes the octave, with the on-screen arrows or a binding. Click `OCT` to toggle immediate shifting of sounding notes.
 - `SUSTAIN` (*Shift+Space*) latches sustain; replaying a sustained note releases it; alternately, *Shift+note key* latches one note; replay it or click its hex to release it
   - hold *Space* for momentary sustain (like a pedal). Releasing *Space* also clears the latch and Shift-latched notes.
-  
+
   - a MIDI pedal, *Space*, and the latch combine: notes are released when none holds. Binding a pedal to SUSTAIN makes each press toggle the latch. PANIC clears all three.
 - `MOD` (*Backquote*, or *°* on some keyboards) switches modulation mode on and off; see [Modulation](#manual-modulation)
 - `PANIC` (*Backspace*, *Delete*, or *Shift+Backspace*) stops all notes
@@ -201,9 +201,8 @@ The `HEJI Notation Palette` builds accidentals to paste into the scale table. Th
 The scale table accepts ratios (5/4), cents (386.3), edo steps (`7\12`), frequencies in Hz, and HEJI notation when `Key Labels` is `HEJI`. It also offers rationalisation (see [Rationalisation](#manual-rationalisation)), retuning (see [TuneCell](#manual-tunecell)), and manual key colours.
 
 - `Sort Degrees Ascending` keeps degree 0 and the equave in place
-- drag a degree number to reorder
-- delete a selected degree
-- `Add Scale Degree` adds copies of the equave to edit; to shrink the scale, lower `Scale Size` at the top of `Scale Settings`
+- click a degree to select it; drag to reorder; delete with ×
+- `Add Scale Degree` adds copies of the equave to edit; to shrink or expand the scale to a specific size, change `Scale Size` at the top of `Scale Settings`
 
 ### Rationalisation
 
@@ -232,29 +231,27 @@ An unsaved change is dropped when you type a new value for that degree, collapse
 The sequencer plays snapshots, cues, and timed playback of the whole timeline (see [Sequencing](#manual-sequencing)).
 
 - load a built-in sequence such as “FALL” and scroll to `Edit & Play`
-- it starts at position 1.000000 with a repeat start, a tempo (1/4 = 58 bpm), a bar (1/1), the `Reference` marker (A4 = 441 Hz = 27/16 = HEJI A natural), and snapshot 1
+- it starts at position 1.000000 with a repeat start, a tempo (1/4 = 58 bpm), a bar (1/1), the `Reference` marker (A4 = 441 Hz = 27/16 = HEJI A natural) – toggle to transpose or respell the sequence –, followed by snapshot 1
 - click a snapshot to select it, drag to move, *Option*-drag to duplicate; the selection also appears in `Copy & Insert`
 - in a selected snapshot:
   - edit note timing, pitch, and expression; the arrows show more fields
-  - move a note before or after the snapshot to create cues; pitch and expression edits apply to both its rows
-  - change `Snap` to move a note to another snapshot; *Option*-drag duplicates it
-  - rename it; the reset button restores the `Snapshot Labels` style
-  - play, stop, or arpeggiate it
+  - move a note before or after the snapshot position to create cues; pitch and expression edits apply to both its rows
+  - change the `Snap` number field to move a note to another snapshot number
+  - use `Names` to select one of the built-in snapshot name settings or choose User Labels to enter a custom name; the reset button reverts the User Label to HEJI accidental note names
+  - play, stop, or arpeggiate the snapshot
 - add bars (between snapshots), repeats, and tempo changes; click a tempo label to start, join, or end a ramp
 - step with `PLAY FROM` (see [Transport](#manual-transport)), or play with `TIMED PLAYBACK`, adjusted by `SPEED` and `PITCH`
 - `Snap Sequence to Current Hexatone Tuning` (see [Edit & Play](#manual-edit-play))
 
 ### User Sequences
 
-`User Sequences` saves, loads, copies, and exports sequences. A sequence holds its snapshots, note edits, markers, label mode, name, description, auto-bar preference, and arpeggiation and legato settings. Tuning snap is not saved with it.
+`User Sequences` saves, loads, copies, and exports sequences. A sequence holds its snapshots, note edits, markers, label mode, name, description, auto-bar preference, and arpeggiation and legato settings. Tuning snap is a runtime setting and is not saved.
 
-With `Include Sound` on, `Save`, `Save as copy`, and `Export .json` include the current sound, and refresh (⟳) reloads both. With it off, **Save removes any embedded sound from the sequence**; copies and exports leave it out. The current sound and User Sounds library are not changed.
+With `Include Sound` on, `Save`, `Save as copy`, and `Export .json` embed the current sound, and refresh (⟳) reloads both. With it off, **Save removes any embedded sound from the sequence**; copies and exports leave it out. The current sound and User Sounds library are not changed.
 
 A sequence recalls a built-in sound by ID and keeps a full copy as backup, used if the built-in changes or is missing. SoundFont files are separate.
 
 An imported sequence with a sound opens at once when the current sequence has no unsaved changes; otherwise choose it from the menu. Choosing another sequence with unsaved changes asks once whether to discard them.
-
-Sequences are saved in format version 7 (Hexatone 3.4.0 or later); earlier files still open. The first save in 3.4.0 keeps a copy of the earlier library in this browser.
 
 ### Snapshots
 
@@ -264,14 +261,14 @@ Sequences are saved in format version 7 (Hexatone 3.4.0 or later); earlier files
 
 ### Copy & Insert
 
-- select a range with `Start` and `End` (both included; an end past the sequence means its last snapshot)
-- `Reverse Range` reverses the passage; a descending range (5 to 2) checks it automatically. Note offsets within snapshots stay. Reversed copies mirror bars, complete repeats, and tempo changes; an accelerando becomes a ritardando
+- select a range with `Start` and `End`
+- `Reverse Range` reverses the passage; a descending range may also be selected, and is marked as reversed. Reverse Snapshot are *not* a musical retrograde: note offsets within snapshots remain as composed. Reversed copies mirror bars, complete repeats, and tempo changes; an accelerando becomes a ritardando
 - `Bars`, `Repeats`, and `Tempi` choose which markers to include (disabled when the sequence has none). With Bars included, deleting removes bars inside the range only
 - transformations apply when copying, moving, or applying: `Reset Note Offsets` (starts 0, ends 1), `Snap to Current Tuning` (writes the snapped pitches and reference, kept when playback Snap is off), `Arpeggiation` (chord or arp for all), and `Transposition`
 - `Transposition` takes Scala intervals (`3/2`, `27/28`, `-50.0`); blank is no change. Ratios keep exact reference and HEJI anchor relationships; cents shift the reference frequency. Later snapshots keep their references
 - `Delete Bars/Repeats/Tempi` removes the checked marker types; `Add Bars Before Snapshots` fills missing bars with the meter beside it. To replace meters, select both and include Bars
 - `Apply Changes in Place` edits the selection. `Undo` and `Redo` cover the last range edit; a new edit clears them
-- `Copy` stores the transformed selection until you copy again
+- `Copy` stores the transformed selection until the next Copy
 - choose `Insert at` (snapshot or bar). `Move Selection` moves the selection; `Insert Copy` inserts the stored copy. Ranges with bars need a bar boundary
 - `Delete All Selected Events in Range` asks, then removes the range and checked markers
 - transformations reset after applying, moving, inserting, deleting, or loading; Include choices stay
@@ -284,11 +281,11 @@ Expand `Copy & Insert` to create markers. Tempo and repeat positions can be frac
 
 - **Tempo** — `Add Tempo` sets an immediate tempo. `Initiate Tempo Change` ends a gradual change from the previous tempo. For both endpoints, check `Gradual Transition to` and enter a later end position to enable `Add Ramp`; the end follows the start until edited. Existing markers at those positions are updated.
 - **Bars** — `Add Bar` uses the entered position and meter. The automatic bar checkbox in `Snapshots` applies only to new snapshots.
-- **Repeats** — set `Start Marker`, choose the number of plays (default 2×), and click `End Marker`; or enter a later end and click `Add Repeat` for both. A lone end marker repeats from the beginning or the previous repeat end.
+- **Repeats** — set a `Start Marker` and/or `End Marker` position, choose the *total* number of plays (default 2× plays a passage and then repeats the passage *once*). A lone end marker repeats from the beginning or the previous repeat end.
 
 ### Edit & Play
 
-`Names` labels snapshots as `Note Names`, `Frequencies (Hz)`, `MIDIcents`, `Chord Intervals from Lowest Note (¢)`, `Chord Proportions`, or `Odd Partial Proportions`; each label can be edited, and the reset button restores it.
+`Names` labels snapshots as `User Labels`, `Note Names`, `Frequencies (Hz)`, `MIDIcents`, `Chord Intervals from Lowest Note (¢)`, `Chord Proportions`, or `Odd Partial Proportions`
 
 `Snapshot Arpeggiation` applies to manual stepping by snapshot. It spreads note-ons and note-offs over `Initial Spread`, shaped by `Spread Variation` and `Timing Variation` (how much the notes' timed positions shape the arpeggio). Notes at the same position arpeggiate upward. `Decay` is immediate, timed up to 10 s, or sustained, and starts when the next snapshot is triggered; `Decay Variation` varies it, so arpeggios can overlap.
 
@@ -299,8 +296,10 @@ Expand `Copy & Insert` to create markers. Tempo and repeat positions can be frac
 `Snap Sequence to Current Hexatone Tuning` plays the stored pitches in the current tuning without changing the data; capturing while it is on stores the retuned notes as new snapshots. It needs a loaded scale. While it is on:
 
 - playing notes light the visible hexes at their register; notes outside the layout are not shown
-- `Chord Drift` (0–66 ¢, default 33) sets how far a snapshot may shift as a whole; within it, the chord with the lowest radius wins, then the one closest to the original intervals. 0 snaps each note to the nearest scale note. The whole snapshot is considered. `Radius` chooses the ranking: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (each partial also weighed by its largest prime). `Interval Deviation` and `Protect Simple Ratios` work as in [Adaptive Tuning](#manual-adaptive-tuning). The palette and SEQUENCER share these settings; the palette shows only `Chord Drift` and `Interval Deviation`.
-- chords are prepared in the background; if one isn't ready, nearest-note snap keeps playback on time. Moving a fader retunes the sounding chord
+- `Chord Drift` (0–66 ¢, default 33) sets how far a snapshot may shift as a whole; within it, the chord with the lowest radius wins, then the one closest to the original intervals; 0 snaps each note to the nearest scale note
+- `Radius` chooses the ranking: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (each partial also weighted by its largest prime)
+- `Interval Deviation` and `Protect Simple Ratios` work as in [Adaptive Tuning](#manual-adaptive-tuning)
+- moving a fader retunes the sounding chord
 
 A manually triggered snapshot keeps sounding across tabs; the palette highlights it and can stop it. Cue and timed playback continue in SOUNDS and MIDI, which have the same transport controls.
 
@@ -308,9 +307,9 @@ A manually triggered snapshot keeps sounding across tabs; the palette highlights
 
 ### Transport
 
-In `PLAY FROM`, choose a starting bar, snapshot, or cue; it is highlighted, and a number in brackets marks the queued position. Press Play, or step with the arrows; Play becomes Pause. On a rest, Play/Pause is greyed out and Stop stays available. Pause silences the current item; Play plays it again. Snapshot stepping follows `Snapshot Arpeggiation`.
+In `PLAY FROM`, choose a starting bar, snapshot, or cue; it is highlighted, and a number in brackets marks the queued position. Press Play, or step with the arrows; Play becomes Pause, keeping the transport cued in place. Snapshot stepping follows `Snapshot Arpeggiation`.
 
-In `TIMED PLAYBACK`, Play follows the clock, tempo changes, and enabled repeats; Pause holds the time. `SPEED` scales tempo (0.5× to 2×), `PITCH` transposes (±1200 ¢). At the end, Play starts from the beginning.
+In `TIMED PLAYBACK`, Play follows the clock, tempo changes, and enabled repeats; Pause holds the time. `SPEED` scales tempo (0.5× to 2×), `PITCH` transposes (±1200 ¢).
 
 Stop returns to where you started, or to where you last switched between cue stepping, snapshot stepping, and timed playback:
 
@@ -351,14 +350,14 @@ SOUNDS holds Built-in & User Sounds and four built-in synths, used alone or laye
 
 ### Built-in & User Sounds
 
-The menu's Built-in group holds Off, Built-in Samples, Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, Test Tone, and Soft Sine ISO226; your sounds appear under User. `Off` turns all four engines off, for MIDI output only; switching one back on sounds at once. `Built-in Samples` plays only that engine, with Reed (9 Harmonics). A sound stores each engine's switch, instrument, levels, envelopes, and expression.
+The menu's Built-in group holds Off, Built-in Samples, Default, Reed Organ, Hammond, Baroque Organ, Harpsichord, Test Tone, and Soft Sine ISO226; custom sounds appear under User. `Off` turns all four engines off, for MIDI output only; switching one back on sounds at once. `Built-in Samples` plays only that engine, defaulting to Reed (9 Harmonics). A sound stores each engine's switch, instrument, levels, envelopes, and expression.
 
 - `Save` updates a user sound; `Save as copy` makes a new one (built-in sounds only as copies)
 - an asterisk marks unsaved edits; ⟳, or choosing the sound again, restores it
 - a line below the buttons names a SoundFont the sound uses but isn't playing (FluidSynth off or bank missing)
 - `Open File(s)` imports sound JSON; `Export .json` saves the current sound
 
-Sound files (JSON version 4) name each setting after its engine: `dsf_…`, `samples_…`, `fluidsynth_…`, `sc_…`. Values match the fader readouts. Versions 1 to 3 still open. A SoundFont preset is saved by its bank and program, so the sound opens on another device with that bank (see [Sound File Format](#manual-sound-file-format)).
+Sound files name each setting after its engine: `dsf_…`, `samples_…`, `fluidsynth_…`, `sc_…`. Values match the fader readouts. A SoundFont preset is saved by its bank and program, so the sound opens on another device with that bank (see [Sound File Format](#manual-sound-file-format)).
 
 Each engine has a `Timing` fader (−50 to +50 ms) to line up attacks when engines are layered. Positive values delay that engine. Live playing gains latency equal to the spread between the highest and lowest settings. Releases move with their attacks; pitch bend and expression are not shifted. Timing is saved with the sound.
 
@@ -370,7 +369,7 @@ SoundFont files are stored separately; recall uses the browser copy or asks for 
 
 #### Sound File Format
 
-Each engine has `…_enabled` and `…_timingOffsetMs`; all settings sit in `settings`, including `samples_volume`, `fluidsynth_volume`, `fluidsynth_reverb`, and the three `fluidsynth_…SmoothingMs` times. `soundfont` names only the bank, its preset, and its fallback. Volumes are fader positions: `dsf_volume`, `samples_volume`, and the SuperCollider layers (`sc_pluckVolume` and so on) from 0 to 1, `fluidsynth_volume` and `fluidsynth_reverb` from 0 to 127. Other values use the slider readouts, including the DSF expression profiles: for example, `dsf_pressureToVolumePeakDb` 0 to 12 dB, `dsf_pressureToVolumeCurveExponent` 1 for Linear, `dsf_pressureToTimbreOffset` −0.5 to +0.5 (0 for Off). Velocity to volume uses the magnitude of the ±dB range, velocity to timbre the offset magnitude, and velocity to attack and release the ×/÷ factor (1 for Off). Timbre tilt frequency is in Hz, phase in degrees, envelope times in ms, and percentages as displayed (volume sustain up to 200%, timbre peak/sustain −100% to 100%). Nested mode profiles use the same names without `dsf_`. Shared controls follow the active expression mode on import. In versions 2 and 3, `dsf_volume` holds the output level (0.35 at the top of the fader).
+Each engine has `…_enabled` and `…_timingOffsetMs`; all settings sit in `settings`, including `samples_volume`, `fluidsynth_volume`, `fluidsynth_reverb`, and the three `fluidsynth_…SmoothingMs` times. `soundfont` names only the bank, its preset, and its fallback. Volumes are fader positions: `dsf_volume`, `samples_volume`, and the SuperCollider layers (`sc_pluckVolume` and so on) from 0 to 1, `fluidsynth_volume` and `fluidsynth_reverb` from 0 to 127. Other values use the slider readouts, including the DSF expression profiles: for example, `dsf_pressureToVolumePeakDb` 0 to 12 dB, `dsf_pressureToVolumeCurveExponent` 1 for Linear, `dsf_pressureToTimbreOffset` −0.5 to +0.5 (0 for Off). Velocity to volume uses the magnitude of the ±dB range, velocity to timbre the offset magnitude, and velocity to attack and release the ×/÷ factor (1 for Off). Timbre tilt frequency is in Hz, phase in degrees, envelope times in ms, and percentages as displayed (volume sustain up to 200%, timbre peak/sustain −100% to 100%).
 
 ### Libraries and Workspace Files
 
@@ -392,7 +391,7 @@ MIDI settings, browser preferences, and SoundFonts are not included; load SoundF
 
 `Phase` (0–180°) mixes in a phase-shifted copy of each note's waveform: harmonic n is scaled by |cos(n·phase/2)|. 90° removes the 2nd, 6th, 10th… harmonics; 180° removes the fundamental and odd harmonics, leaving the timbre an octave up. `Phase Random` gives each new note its own phase within that range of the setting. `Pressure → Phase` (±180°) adds pressure × that amount, inactive in Bypass. `Phase Level Compensation` (on by default) restores the loudness lost to cancellation, up to 12 dB.
 
-Below the Timbre ADSR, `Minimum Smoothing` (0–100 ms), `Volume Smoothing`, and `Timbre Smoothing` (0–500 ms, off at 0) smooth continuous changes. Defaults are 20, 80, and 80 ms; double-click restores them. Volume Smoothing covers `Volume` and Pressure → Volume; Timbre Smoothing covers `Timbre`, the tilt faders, Expression Y, and Pressure → Timbre. A full-range move takes the smoothing time, smaller moves less, but never less than the minimum. With both times off, the minimum has no effect. Attacks, ADSRs, note-off, and `Release Amount` accents stay immediate; for pressure, `Timbre Lag` also applies and the longer time wins.
+Below the Timbre ADSR, `Minimum Smoothing` (0–100 ms), `Volume Smoothing`, and `Timbre Smoothing` (0–500 ms, off at 0) smooth continuous changes. Double-click restores defaults. Volume Smoothing covers `Volume` and Pressure → Volume; Timbre Smoothing covers `Timbre`, the tilt faders, Expression Y, and Pressure → Timbre. A full-range move takes the smoothing time, smaller moves less, but never less than the minimum. With both times off, the minimum has no effect. Attacks, ADSRs, note-off, and `Release Amount` accents stay immediate; for pressure, `Timbre Lag` also applies and the longer time wins.
 
 `Expression` sets how a note responds:
 
@@ -431,7 +430,7 @@ Enable `Use Internal Sounds`, choose an `Instrument`, and set `Volume` (0.5 by d
 | (available) | The browser has a copy. `Load` prepares it for smooth switching in performance; selecting it in Current SoundFont plays it. |
 | (loaded) | The bank is in player memory and is chosen at once, even while another bank waits to load. `Unload` releases it when safe; `Remove` also deletes the browser copy. `Save Current SoundFont` saves the playing bank to your device. |
 
-Before a performance, load your banks and check `Memory`. `Unload All` and `Remove All` act on every loaded bank and browser copy. Phones and tablets have a smaller memory budget than desktops; when a new bank needs room, older banks are unloaded once no note sounds.
+Before a performance, load banks and check `Memory`. `Unload All` and `Remove All` act on every loaded bank and browser copy. Phones and tablets have a smaller memory budget than desktops; when a new bank needs room, older banks are unloaded once no note sounds.
 
 If a sound needs a SoundFont this browser doesn't have, a notice offers `Load SoundFonts`, `Don't use FluidSynth`, or `Dismiss`. With `Don't use FluidSynth`, sounds load without their SoundFont layer until `Use FluidSynth Sounds` is turned on again.
 
@@ -487,17 +486,17 @@ Set `MPE Pitch Bend Range` to your controller's range in semitones. For another 
 
 ### Adaptive Tuning
 
-Experimental. With `Snap to Current Hexatone Tuning` on, incoming notes are placed as a chord rather than each on its nearest key.
+Experimental, faders and settings are subject to change. With `Snap to Current Hexatone Tuning` on, incoming notes are placed as a chord rather than each on its nearest key.
 
-- `Chord Window` (0–50 ms, default 8): notes played within this time are placed as one chord. It adds that much latency.
+- `Chord Window` (0–50 ms, default 8): notes played within this time are placed as one chord. It adds that much latency. A note keeps the pitch it arrived with, even if MTS retunes it within the window, and sounds as long as it was held.
 - `Chord Drift` (0–66 ¢, default 14): how far the chord may shift on average from what is played. Within it, the chord with the lowest radius wins. At 0 each note takes its nearest key and the other controls are off.
 - `Interval Deviation` (0–66 ¢, default 18): how far each interval may differ from the one played, so notes can move by different amounts. At 0 the chord shifts as a whole, then each note takes its nearest key, so intervals can still change slightly.
 - `Radius`: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (default; each partial also weighed by its largest prime).
 - `Protect Simple Ratios` (`Off`, `1/4-comma` default, `1/3-comma`): an interval played within that distance of a simple ratio stays within it. Simple ratios have odd parts up to 7, so 9/8 is not protected. The window is full for 2/1, 3/2, and 4/3 and narrows as ratios grow more complex, to about 0.7 ¢ for 8/7.
 - `Adaptive Tuning`:
   - `New Notes Adapt`: each new note fits the notes already sounding; nothing else moves. Octaves and fifths come before the other protected ratios.
-  - `Auto Adapt`: as New Notes Adapt, but when a new note or a release leaves a false octave or fifth (2/1, 3/2, or an octave compound such as 3/1), sounding notes retune by up to a syntonic comma, as few as possible. Fourths are not corrected. Needs `Protect Simple Ratios`.
-  - `All Notes Adapt` (default): every sounding note is placed again from its played pitch when a note is added or released.
+  - `Auto Adapt` (default): as New Notes Adapt, but when a new note or a release leaves a false octave or fifth (2/1, 3/2, or an octave compound such as 3/1), sounding notes retune by up to a syntonic comma, as few as possible. Fourths are not corrected. Needs `Protect Simple Ratios`.
+  - `All Notes Adapt`: every sounding note is placed again from its played pitch when a note is added or released.
 - `Stability` (All Notes Adapt only, 0–100 %): how far a sounding note may move from the key it got when played. 100 % keeps every note there; 0 places every note afresh.
 
 A moved note retunes in place: its light moves, and pressure, timbre, and bend carry over.

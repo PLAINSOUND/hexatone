@@ -536,4 +536,3 @@ it("shows smoothing like FluidSynth: minimum first, times off at 0 or floored at
   expect(slider("Timbre").getAttribute("aria-valuenow")).toBe("100");
   expect(slider("Volume").getAttribute("aria-valuenow")).toBe("0");
 });
-

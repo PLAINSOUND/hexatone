@@ -200,6 +200,22 @@ it("ends the voices of a failed node when it is rebuilt", async () => {
   expect(hex.needsRetainedVoiceRecovery()).toBe(true);
 });
 
+it("ends its voices and frees a node whose processor fails while it plays", async () => {
+  vi.useFakeTimers();
+  try {
+    const synth = await load();
+    hexAt(synth).noteOn();
+    nodes[0].onprocessorerror();
+    // At once: the failed node reports no more ends.
+    expect(synth.hasVoices()).toBe(false);
+    expect(nodes[0].disconnect).toHaveBeenCalled();
+    synth.shutdown();
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(synth.hasVoices()).toBe(false);
+    expect(nodes).toHaveLength(1);
+  } finally { vi.useRealTimers(); }
+});
+
 it("waits for an instrument another engine is still sending, without sending it again", async () => {
   const { create_sample_synth } = await import("./index.js");
   const first = await create_sample_synth("WMRIByzantineST", 440, 0, [0, 100, 200]);

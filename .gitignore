@@ -59,3 +59,7 @@ _claude/
 
 # Novation manuals: kept locally for offline reference, not redistributed.
 docs/Novation LaunchControl XL3/
+
+# Python bytecode.
+__pycache__/
+*.pyc

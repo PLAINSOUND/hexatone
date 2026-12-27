@@ -5,9 +5,10 @@
 // range. While the selection still covers that range, the copy follows the
 // Copy & Insert controls: each change prepares it again from the kept score,
 // so transformations never accumulate. A completed range change, an edit to
-// the copied part of the score, a Copy & Insert operation or loading another
-// sequence unlinks it; it then keeps its last prepared block.
-import { buildSnapshotCopyBlock } from "../snapshot-workspace-runtime.js";
+// the copied part of the score (its snapshots, or a marker that changes what
+// Copy takes), a Copy & Insert operation or loading another sequence unlinks
+// it; it then keeps its last prepared block.
+import { buildSnapshotCopyBlock, copyMarkerSignature } from "../snapshot-workspace-runtime.js";
 import { describeClipboard } from "./copy-summary.js";
 
 // `lower` and `upper` are the selected snapshot positions (1-based) before any
@@ -71,14 +72,19 @@ export function sameCopySettings(a, b) {
 // now cover other snapshots, after an insert or delete before them, are a new
 // selection), and the score it was copied from is unedited there. The
 // workspace replaces what it edits, so an edit shows as a different object:
-// any marker array, or a snapshot within `span` (the prepared copy's range,
-// which full-bar expansion can widen).
+// a snapshot within `span` (the prepared copy's range, which full-bar
+// expansion can widen), or a marker array. A marker edit unlinks only if it
+// changes the markers a Copy of the selection takes (copyMarkerSignature):
+// a tempo or bar edited later in the score leaves the copy linked.
 export function clipboardLinkHolds(link, current, lower, upper, span = null) {
   if (!link || link.startId == null || link.endId == null) return false;
   const { snapshots = [], bars, tempi, repeats } = current ?? {};
   if (snapshots[lower - 1]?.id !== link.startId || snapshots[upper - 1]?.id !== link.endId) return false;
   const kept = link.score;
-  if (bars !== kept.bars || tempi !== kept.tempi || repeats !== kept.repeats) return false;
+  if (bars !== kept.bars || tempi !== kept.tempi || repeats !== kept.repeats) {
+    link.markerSignature ??= copyMarkerSignature(kept, link.lower, link.upper);
+    if (copyMarkerSignature({ snapshots, bars, tempi, repeats }, link.lower, link.upper) !== link.markerSignature) return false;
+  }
   const from = Math.min(lower, span?.startPosition ?? lower);
   const to = Math.max(upper, span?.endPosition ?? upper);
   for (let index = from - 1; index < to; index++) {

@@ -1,5 +1,6 @@
-import { cancelChordWindow, flushChordWindow, followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabel,
+import { followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabel,
   incomingSnapFrameOffset } from "./incoming-snap-drift.js";
+import { cancelChordWindow, flushChordWindow } from "./incoming-chord-window.js";
 import { shiftByFrame } from "./incoming-snap-settings.js";
 import { followIncomingSnapChange } from "./incoming-tuning-runtime.js";
 import { PATCH_REARTICULATION_KEY } from "../persistence/io-reload-policy.js";
@@ -2025,10 +2026,7 @@ class Keys {
       nextRuntime.hakenPedalGlideFlip = sameRoute && !!this.inputRuntime?.hakenPedalGlideFlip;
       // Notes waiting in the Chord Window play under the settings they arrived
       // in, once; a mode change then follows them like any sounding note.
-      if (sameRoute && this._incomingChordWindow) {
-        clearTimeout(this._incomingChordWindow.timer);
-        flushChordWindow(this);
-      }
+      if (sameRoute) flushChordWindow(this);
       const previousRuntime = this.inputRuntime;
       this.inputRuntime = nextRuntime;
       if (this.coordResolver) this.coordResolver.inputRuntime = nextRuntime;

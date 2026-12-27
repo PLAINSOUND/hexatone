@@ -1,6 +1,7 @@
 import { remapSequenceSnapshotsToRuntime } from "./runtime-pitch-map.js";
 import { transposeSnapshotRange } from "./pitch-frame-edit.js";
-import { inspectRangeMarkers, forwardRangeTempi, sampleRangeTempo } from "./editor/range-markers.js";
+import { inspectRangeMarkers, forwardRangeTempi } from "./editor/range-markers.js";
+import { sampleRangeTempo } from "./editor/range-tempo.js";
 // This module owns structural snapshot mutations within a sequence workspace.
 // It appends, duplicates, deletes, moves, and normalizes snapshots while
 // keeping bars, tempi, repeats, and related workspace state aligned.
@@ -297,15 +298,17 @@ function copySelection({
     articulation,
     snapshots: copiedSnapshots,
   };
+  if (range.reversed) copiedSnapshots.reverse();
+  return { ...block, ...copyRangeMarkers(range, { snapshots, bars, tempi, repeats }, { includeTempi, includeRepeats }) };
+}
+
+// The bars, tempi, and repeats Copy takes for a resolved range, in the copy's
+// own positions; markers only, so no note is cloned.
+export function copyRangeMarkers(range, { snapshots = [], bars = [], tempi = [], repeats = [] } = {},
+  { includeTempi = false, includeRepeats = false } = {}) {
   const source = { bars, tempi, snapshots };
   const analysis = inspectRangeMarkers(range, includeRepeats ? repeats : [], includeTempi ? tempi : []);
-  if (range.reversed) {
-    copiedSnapshots.reverse();
-    return {
-      ...block,
-      ...reverseSnapshotMarkers(range, source, analysis),
-    };
-  }
+  if (range.reversed) return reverseSnapshotMarkers(range, source, analysis);
 
   const mapMarkerIntoBlock = (marker) => {
     const position = normalizeMarkerPosition(marker?.position);
@@ -319,11 +322,27 @@ function copySelection({
   const copyMarkers = (type, markers) =>
     sortMarkers(markersInSnapshotRange(markers, range, type).map(mapMarkerIntoBlock));
   return {
-    ...block,
     bars: range.includeBars ? copyMarkers("bars", bars) : [],
     tempi: includeTempi ? forwardRangeTempi(range, analysis, source).map(mapMarkerIntoBlock) : [],
     repeats: analysis.pairs.flat().map(mapMarkerIntoBlock),
   };
+}
+
+// What every Copy of the selection lower–upper could take from the markers
+// (either direction, with or without full bars, all marker types), as one
+// string: two scores give the same copy markers exactly when theirs match.
+export function copyMarkerSignature({ snapshots = [], bars = [], tempi = [], repeats = [] } = {}, lower, upper) {
+  const score = { snapshots, bars, tempi, repeats };
+  const parts = [];
+  for (const reversed of [false, true]) {
+    for (const includeBars of [false, true]) {
+      const range = resolveSnapshotCopyRange({ snapshots, bars, includeBars,
+        startPosition: reversed ? upper : lower, endPosition: reversed ? lower : upper });
+      parts.push(range.valid ? [range.startPosition, range.endPosition,
+        copyRangeMarkers(range, score, { includeTempi: true, includeRepeats: true })] : null);
+    }
+  }
+  return JSON.stringify(parts);
 }
 
 // A gradual endpoint and a jump cannot share a position. Use one tick

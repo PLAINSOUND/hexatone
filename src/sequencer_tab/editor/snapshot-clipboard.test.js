@@ -58,6 +58,20 @@ describe("Copy & Insert clipboard", () => {
     expect(clipboardLinkHolds(link, { ...score(), bars: [{ id: 1, position: 3 }] }, 2, 2)).toBe(false);
   });
 
+  it("stays linked through a marker edit that does not change what Copy takes", () => {
+    const tempi = [{ id: 1, position: 1, bpm: 60 }, { id: 2, position: 4, bpm: 90 }];
+    const link = captureClipboardLink({ ...score(), tempi, lower: 1, upper: 2 });
+    // Later in the score: the copy is unchanged.
+    const later = [tempi[0], { ...tempi[1], bpm: 100 }];
+    expect(clipboardLinkHolds(link, { ...score(), tempi: later }, 1, 2)).toBe(true);
+    // In force in the copied range: Copy would take another tempo.
+    const inRange = [{ ...tempi[0], bpm: 72 }, tempi[1]];
+    expect(clipboardLinkHolds(link, { ...score(), tempi: inRange }, 1, 2)).toBe(false);
+    // A ramp into the range's end now cuts it.
+    const ramp = [tempi[0], { ...tempi[1], mode: "gradual" }];
+    expect(clipboardLinkHolds(link, { ...score(), tempi: ramp }, 1, 2)).toBe(false);
+  });
+
   it("cannot snap without the tuning captured at Copy", () => {
     const link = captureClipboardLink({ snapshots, lower: 1, upper: 1 });
     expect(prepareClipboardBlock(link, settings({ snap: true }))).toBeNull();

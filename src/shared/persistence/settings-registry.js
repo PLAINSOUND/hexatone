@@ -269,7 +269,7 @@ export const SETTINGS_REGISTRY = [
     key: "midiin_incoming_adapt",
     tier: "stored",
     type: "string",
-    default: "all",
+    default: "auto",
     description: "Snapped incoming MIDI: new notes fit the sounding chord (new), held notes move too (all), or move only to fix a false octave or fifth (auto)",
   },
   {

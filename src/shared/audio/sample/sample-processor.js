@@ -74,8 +74,20 @@ class SampleProcessor extends AudioWorkletProcessor {
     const event = { ...data, frame: Number.isFinite(data.frame) ? Math.max(0, Math.round(data.frame)) : this.frame };
     if (this.queue.length >= MAX_QUEUE) {
       this.droppedEvents++;
-      // A full queue may reject attacks, but must not strand a sounding voice.
-      if (event.command === "stop" || event.command === "fade") this.apply(event);
+      // A full queue may reject attacks and automation, never a release.
+      if (event.command === "stop" || event.command === "fade") {
+        const queued = this.queue.length;
+        this.queue = this.queue.filter(queuedEvent => queuedEvent.id !== event.id);
+        // Its attack had not started yet: the note never sounds, and the host is told.
+        if (this.queue.length < queued && !this.voices.has(event.id)) {
+          this.port.postMessage({ type: "ended", ids: [event.id] });
+          return;
+        }
+        this.apply(event);
+      } else if (event.command === "start") {
+        // A rejected attack ends at once, so the host forgets its voice.
+        this.port.postMessage({ type: "ended", ids: [event.id] });
+      }
       return;
     }
     let index = this.queue.length;

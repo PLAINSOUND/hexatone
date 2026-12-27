@@ -58,7 +58,7 @@ const GeneralInputSettings = ({
     exquisPendingSettings?.midiin_mapping_target ?? settings.midiin_mapping_target ?? "hex_layout";
   // Chord Window and Adapts act only while Chord Drift is above 0.
   const driftOn = (settings.midiin_incoming_drift ?? INCOMING_DEFAULT_DRIFT) > 0;
-  // Stability moves sounding notes, so only All Notes Adapt uses it (the default when unset).
+  // Stability moves sounding notes, so only All Notes Adapt uses it (unset: Auto Adapt, the default).
   const adaptsAll = (settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_ALL;
   const radius = settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS;
   const modSteps = Number(settings.midiin_incoming_mod_steps) === 2 ? 2 : 1;
@@ -161,7 +161,7 @@ const GeneralInputSettings = ({
         <span class="sidebar-input settings-form__description-value">
           {mpeInputEnabled
             ? `MPE note and pitch bend (±${settings.midiin_scale_bend_range ?? (controller?.id === "hakenaudio" ? 96 : 48)} semitones)`
-            : "MTS; notes without SysEx tuning play in 12edo"}
+            : "MTS; notes without SysEx tuning play in 12edo. For MPE and its bend range, set Controller Geometry to Generic MPE."}
         </span>
       </label>
     )}

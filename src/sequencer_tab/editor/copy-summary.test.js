@@ -14,7 +14,7 @@ const tempi = [{ id: 1, position: 1, bpm: 60 }, { id: 2, position: 6, bpm: 90 },
 const describe_ = (startPosition, endPosition, include = {}) => {
   const range = resolveSnapshotCopyRange({ snapshots, bars, startPosition, endPosition,
     includeBars: include.includeBars === true });
-  return describeSnapshotSelection(range, inspectSnapshotSelection(range, { bars, tempi, repeats, ...include }));
+  return describeSnapshotSelection(range, inspectSnapshotSelection(range, { bars, tempi, repeats, snapshots, ...include }));
 };
 
 describe("Copy & Insert selection summary", () => {
@@ -31,7 +31,7 @@ describe("Copy & Insert selection summary", () => {
     expect(describe_(5, 12, { includeBars: true }))
       .toBe("Snapshots 5–12 expanded to 4–15 · 12 snapshots · 2 bars");
     expect(describe_(5, 12, { includeBars: true, includeRepeats: true, includeTempi: true }))
-      .toBe("Snapshots 5–12 expanded to 4–15 · 12 snapshots · 2 bars · 1 repeat · 2 tempi");
+      .toBe("Snapshots 5–12 expanded to 4–15 · 12 snapshots · 2 bars · 1 repeat · 3 tempi");
     expect(describe_(12, 5, { includeBars: true }))
       .toBe("Snapshots 12–5 expanded to 15–4 · 12 snapshots · 2 bars");
   });
@@ -43,11 +43,17 @@ describe("Copy & Insert selection summary", () => {
   it.each([[5, 12], [12, 5]])("counts what Copy takes for %i–%i", (startPosition, endPosition) => {
     const include = { includeBars: true, includeRepeats: true, includeTempi: true };
     const range = resolveSnapshotCopyRange({ snapshots, bars, startPosition, endPosition, includeBars: true });
-    const counts = inspectSnapshotSelection(range, { bars, tempi, repeats, ...include });
+    const counts = inspectSnapshotSelection(range, { bars, tempi, repeats, snapshots, ...include });
     const block = buildSnapshotCopyBlock({ snapshots, bars, tempi, repeats, startPosition, endPosition, ...include });
     expect(block.snapshots).toHaveLength(counts.snapshots);
     expect(block.bars).toHaveLength(counts.bars);
     expect(block.repeats).toHaveLength(counts.repeats * 2);
+    // Tempi too: Copy adds the tempo in force where the range starts.
+    expect(block.tempi).toHaveLength(counts.tempi);
+  });
+
+  it("counts the tempo Copy adds at a range start with no stored tempo marker", () => {
+    expect(describe_(10, 12, { includeTempi: true })).toBe("Snapshots 10–12 · 3 snapshots · 1 tempo");
   });
 
   it("lists transformations compactly, in a fixed order", () => {

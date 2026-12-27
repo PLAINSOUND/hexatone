@@ -870,10 +870,10 @@ const Sequencer = ({
   const copySummaryText = useMemo(() => {
     if (!rangeActive) return "";
     return describeSnapshotSelection(resolvedCopyRange, inspectSnapshotSelection(resolvedCopyRange, {
-      bars, tempi, repeats,
+      bars, tempi, repeats, snapshots,
       includeBars: copyIncludeBars, includeTempi: copyIncludeTempi, includeRepeats: copyIncludeRepeats,
     }));
-  }, [rangeActive, resolvedCopyRange, bars, tempi, repeats,
+  }, [rangeActive, resolvedCopyRange, bars, tempi, repeats, snapshots,
     copyIncludeBars, copyIncludeTempi, copyIncludeRepeats]);
   // Deleting never expands to full bars: name its range when it differs.
   // Delete removes the exact range even when Bars widens the others: name it then.

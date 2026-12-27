@@ -119,3 +119,21 @@ it("renders silence cheaply while idle and still starts a note due inside a bloc
   expect(left.slice(0, 72).every(x => x === 0)).toBe(true);
   expect(left[73]).toBeCloseTo(sine[1], 6);
 });
+
+it("a release on a full queue cancels its attack still waiting there", () => {
+  const p = withInstrument();
+  send(p, { command: "start", id: 1, key: "test", zone: 0, rate: 1, gain: 1, frame: 48000 });
+  for (let i = 0; i < 4095; i++) send(p, { command: "rate", id: 2, rate: 1, frame: 1000 + i });
+  expect(p.queue).toHaveLength(4096);
+  send(p, { command: "stop", id: 1, releaseMs: 1, frame: 48001 });
+  expect(p.queue.some(event => event.id === 1)).toBe(false);
+  expect(posted(p, "ended")).toEqual([{ type: "ended", ids: [1] }]);
+});
+
+it("a full queue rejects an attack and reports it ended", () => {
+  const p = withInstrument();
+  for (let i = 0; i < 4096; i++) send(p, { command: "rate", id: 2, rate: 1, frame: 1000 + i });
+  send(p, { command: "start", id: 3, key: "test", zone: 0, rate: 1, gain: 1, frame: 2000 });
+  expect(p.queue.some(event => event.id === 3)).toBe(false);
+  expect(posted(p, "ended")).toEqual([{ type: "ended", ids: [3] }]);
+});

@@ -422,10 +422,16 @@ export function applyMpePitchBend(entry, channel, value14, value21 = null) {
   const continuumPitchBendingMode = isContinuumMpe && hakenXGlideMode === "pitch_bending";
   const baseCents = entry.hex._baseCents ?? entry.baseCents ?? entry.hex.cents;
   const genericMpeRangeCents = channelBendRangeCents(this.inputRuntime);
+  // MIDI to Nearest Scale Degree (and Snap): the attack took the key nearest
+  // its bent pitch, so the bend moves the note from the bend it began with.
+  const scaleAnchored = this.inputRuntime.target === "scale" && entry.hex._scaleModeBendAnchor14 != null;
+  const anchorNorm = !scaleAnchored ? 0 : entry.hex._scaleModeBendAnchor21 != null
+    ? (normalizePitchBend21(entry.hex._scaleModeBendAnchor21) - 1048576) / 1048576
+    : (this._normalizePitchBend14(entry.hex._scaleModeBendAnchor14) - 8192) / 8192;
   const bentCents = continuumPitchBendingMode
     ? computeContinuumPitchBendCents(this, entry, channel, bend14, bend21)
     : baseCents +
-      (bend21 != null ? (bend21 - 1048576) / 1048576 : (bend14 - 8192) / 8192) *
+      ((bend21 != null ? (bend21 - 1048576) / 1048576 : (bend14 - 8192) / 8192) - anchorNorm) *
         genericMpeRangeCents;
   entry.baseCents = baseCents;
   applyInputBend(this, entry.hex, bentCents, { value14: bend14, value21: bend21, mpe: true });

@@ -12,6 +12,7 @@
 import Point from "./point.js";
 import { followIncomingRetune, snapIncomingNotesInPlace } from "./incoming-snap-drift.js";
 import { moveSustainedHexCoords } from "./sounding-note-runtime.js";
+import { awaitsChordWindowRelease } from "./incoming-chord-window.js";
 
 /** A placeholder key for one incoming note, never on the canvas. */
 export function nextIncomingCoords(keys) {
@@ -94,7 +95,9 @@ const incomingMode = (runtime) => runtime?.incomingTuning ? "exact" : runtime?.i
 function soundingIncoming(keys) {
   const held = [...(keys.state.activeMidi?.entries?.() ?? [])]
     .filter(([, hex]) => hex && !hex.release && (hex._incomingTuning || hex._incomingSnap))
-    .map(([notePlayed, hex]) => ({ hex, notePlayed, held: true }));
+    // Let go inside the Chord Window, it is no longer held: it retunes in
+    // place and ends at its delayed release.
+    .map(([notePlayed, hex]) => ({ hex, notePlayed, held: !awaitsChordWindowRelease(keys, hex) }));
   const heldHexes = new Set(held.map(note => note.hex));
   const sustained = (keys.state.sustainedNotes ?? []).map(([hex]) => hex)
     .filter(hex => hex && !hex.release && !heldHexes.has(hex) && (hex._incomingTuning || hex._incomingSnap))

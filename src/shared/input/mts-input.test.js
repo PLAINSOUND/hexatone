@@ -39,6 +39,30 @@ describe("parseMtsInput", () => {
     expect(updates.get(127)).toBeCloseTo(hzOf(127.25), 3);
   });
 
+  it("rejects malformed messages whole", () => {
+    const single = sysex(buildRealtimeSingleNoteMessage(127, 0, 60, centsToMTS(60, 31)));
+    // Truncated: F7 would be read as tuning data.
+    expect(parseMtsInput([...single.slice(0, -2), 0xf7])).toBeNull();
+    expect(parseMtsInput(single.slice(0, -1))).toBeNull();
+    // A status byte inside the data.
+    expect(parseMtsInput(single.map((byte, i) => i === single.length - 2 ? 0x90 : byte))).toBeNull();
+    // A note count that does not match the changes sent.
+    expect(parseMtsInput(single.map((byte, i) => i === 6 ? 2 : byte))).toBeNull();
+    const entries = Array.from({ length: 128 }, (_, note) => [note, 0x20, 0]);
+    const bulk = sysex(buildBulkDumpMessage(127, 4, "Test", entries));
+    expect(parseMtsInput([...bulk.slice(0, 200), 0xf7])).toBeNull();
+    expect(parseMtsInput(bulk.map((byte, i) => i === 100 ? byte ^ 1 : byte))).toBeNull();
+    const octave = sysex([0x7e, 0x7f, 0x08, 0x08, 3, 0x7f, 0x7f, ...Array(11).fill(64)]);
+    expect(parseMtsInput(octave)).toBeNull();
+  });
+
+  it("accepts a bulk dump checksum taken from 7E or from the device ID", () => {
+    const entries = Array.from({ length: 128 }, (_, note) => [note, 0x20, 0]);
+    const bulk = sysex(buildBulkDumpMessage(127, 4, "Test", entries));
+    const standard = bulk.map((byte, i) => i === bulk.length - 2 ? (byte ^ 0x7e) & 0x7f : byte);
+    expect(parseMtsInput(standard)?.size).toBe(128);
+  });
+
   it("reads scale/octave tuning in its 1-byte and 2-byte forms", () => {
     const oneByte = Array.from({ length: 12 }, (_, pc) => 64 + (pc === 4 ? -14 : 0));
     const one = parseMtsInput(sysex([0x7e, 0x7f, 0x08, 0x08, 3, 0x7f, 0x7f, ...oneByte]));

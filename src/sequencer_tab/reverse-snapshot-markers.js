@@ -1,7 +1,7 @@
 // Snapshot numbers identify slots. Structural markers delimit spans, so the
 // right boundary of a source span becomes the left boundary in the copy.
 import { normalizeBarMarkers, normalizeRepeatMarkers } from "./transport/transport.js";
-import { sampleRangeTempo } from "./editor/range-markers.js";
+import { sampleRangeTempo } from "./editor/range-tempo.js";
 
 export function reverseSnapshotMarkers(range, source, { pairs, tempos: markers }) {
   const { bars } = source;

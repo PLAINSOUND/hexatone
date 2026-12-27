@@ -472,9 +472,13 @@ export const create_sample_synth = async (fileName, fundamental, reference_degre
           if (!worklet || worklet.failed || worklet.context !== sharedAudioContext || worklet.destination !== masterGain) {
             disposeWorklet();
             const destination = masterGain;
-            const next = await createSampleWorklet(sharedAudioContext, destination, {
+            let next = null;
+            next = await createSampleWorklet(sharedAudioContext, destination, {
               onEnded: onWorkletEnded,
               onStats: (stats) => { workletStats = stats; },
+              // A failed processor never reports its voices' ends: end them
+              // and free the node now. The next use builds a new one.
+              onFailed: () => { if (next && worklet === next) { cancelDisposal(); disposeWorklet(); } },
             });
             next.destination = destination;
             try { checkEpoch(); }

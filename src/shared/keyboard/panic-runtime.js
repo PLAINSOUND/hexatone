@@ -9,7 +9,7 @@ import { cancelLinnstrumentUfPendingNotes } from "../input/keys-midi-listeners.j
 import { cancelModulation } from "../tuning/modulation-runtime.js";
 import { panicFluidSynth } from "../audio/fluidsynth/index.js";
 import { cancelPressureHandoff } from "../input/pressure-handoff.js";
-import { cancelChordWindow } from "./incoming-snap-drift.js";
+import { cancelChordWindow } from "./incoming-chord-window.js";
 
 export function panic(keys) {
   keys._retuneGlides.clear();

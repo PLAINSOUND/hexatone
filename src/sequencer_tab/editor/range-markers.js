@@ -1,6 +1,7 @@
-import { deriveEffectiveTempoMarkers, deriveTerminalBarlinePosition, normalizeRepeatMarkers } from "../transport/transport.js";
-import { deriveTempoAtSequencePosition } from "../transport/playback-timeline.js";
+import { deriveEffectiveTempoMarkers, normalizeRepeatMarkers } from "../transport/transport.js";
+import { sampleRangeTempo } from "./range-tempo.js";
 import { markersInSnapshotRange } from "./structure-editing.js";
+import { reverseSnapshotMarkers } from "../reverse-snapshot-markers.js";
 
 // Slots own their left edge. Closing signs belong to the preceding slot.
 // Work only with markers here so the live preview never clones a note.
@@ -35,26 +36,25 @@ export function inspectRangeMarkers(range, repeats = [], tempi = []) {
   return { pairs, skipped, tempos, cuts };
 }
 
-// What a selection would copy, counted from markers alone: the stored bars
-// and tempo markers in the range, and the complete repeats (pairs) in it.
+// What a selection would copy, counted from markers alone (no note is
+// cloned): the stored bars in the range, the complete repeats (pairs) in it,
+// and the tempo markers Copy writes, including those it adds where the range
+// starts or cuts a ramp.
 export function inspectSnapshotSelection(range, {
-  bars = [], tempi = [], repeats = [],
+  bars = [], tempi = [], repeats = [], snapshots = [],
   includeBars = false, includeTempi = false, includeRepeats = false,
 } = {}) {
   if (!range?.valid) return null;
-  const { pairs } = inspectRangeMarkers(range, includeRepeats ? repeats : [], []);
+  const analysis = inspectRangeMarkers(range, includeRepeats ? repeats : [], includeTempi ? tempi : []);
+  const source = { bars, tempi, snapshots };
+  const copiedTempi = !includeTempi ? null : range.reversed
+    ? reverseSnapshotMarkers(range, source, analysis).tempi : forwardRangeTempi(range, analysis, source);
   return {
     snapshots: range.length,
     bars: includeBars ? markersInSnapshotRange(bars, range, "bars").length : null,
-    repeats: includeRepeats ? pairs.length : null,
-    tempi: includeTempi ? markersInSnapshotRange(tempi, range, "tempi").length : null,
+    repeats: includeRepeats ? analysis.pairs.length : null,
+    tempi: copiedTempi ? copiedTempi.length : null,
   };
-}
-
-export function sampleRangeTempo(position, { tempi, bars, snapshots }) {
-  const { bpm, beatNumerator, beatDenominator } =
-    deriveTempoAtSequencePosition(position, tempi, bars, deriveTerminalBarlinePosition(snapshots, bars));
-  return { bpm, beatNumerator, beatDenominator, beatLength: 4 * beatNumerator / beatDenominator };
 }
 
 export function forwardRangeTempi(range, analysis, source) {

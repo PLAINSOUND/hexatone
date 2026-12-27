@@ -741,9 +741,10 @@ function createBulkDynamicTransport({
   // Attacks of one output transaction (a chord): one map, then every attack.
   let batch = null;
   const batchKey = {};
-  // Latest time a map is already queued for. A map sent earlier than it would
-  // be overwritten by that older map, so it is repeated just after it.
-  let queuedDumpAt = null;
+  // Times maps are already queued for, still ahead. A map sent earlier than
+  // one of them would be overwritten by that older map, so each is followed,
+  // at its own time, by the current map as it stands then.
+  const queuedDumpAts = new Set();
   // Carriers handed from a scheduled note to its replacement, by carrier:
   // { at, triplet }. A map sent before `at` keeps the earlier note's tuning.
   const handovers = new Map();
@@ -785,12 +786,13 @@ function createBulkDynamicTransport({
     const message = buildDumpFor(sentAt);
     if (at == null) midi_output.send(message);
     else midi_output.send(message, at);
-    // A map already queued for later holds older tuning: follow it with the
-    // current map as it stands at that time.
-    if (queuedDumpAt != null && queuedDumpAt > sentAt) {
-      midi_output.send(buildDumpFor(queuedDumpAt), queuedDumpAt);
+    // Each map already queued for later holds older tuning: follow it with
+    // the current map as it stands at that time.
+    for (const queued of [...queuedDumpAts].sort((a, b) => a - b)) {
+      if (queued <= now) queuedDumpAts.delete(queued);
+      else if (queued > sentAt) midi_output.send(buildDumpFor(queued), queued);
     }
-    if (at != null && at > now) queuedDumpAt = Math.max(queuedDumpAt ?? 0, at);
+    if (at != null && at > now) queuedDumpAts.add(at);
     traceMidiOutput("mtsBulkDumpOut", {
       family: "mts_bulk",
       channel,
