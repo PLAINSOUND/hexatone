@@ -157,7 +157,7 @@ const MidiOutputs = (props) => {
   // macOS FluidSynth creates a new port on each launch; we find it by name.
   const fluidsynthOutput = settings.fluidsynth_out_port
     ? (outputs.find((m) => m.id === settings.fluidsynth_out_port) ?? null)
-    : (outputs.find((m) => m.name.toLowerCase().includes("fluid")) ?? null);
+    : (outputs.find((m) => m.name?.toLowerCase().includes("fluid")) ?? null);
   const fluidsynthFound = !!fluidsynthOutput;
   const fluidsynthId = fluidsynthOutput?.id ?? "";
   // When the FluidSynth port disappears, clear the saved device so the UI

@@ -74,7 +74,9 @@ export function monzoToFractionOnBasis(monzo, basis = CANONICAL_MONZO_BASIS) {
 }
 
 export function monzoFitsSafeIntegerFraction(monzo, basis = CANONICAL_MONZO_BASIS) {
-  const limit = Math.log(Number.MAX_SAFE_INTEGER);
+  // Math.log cannot tell 2^53 from MAX_SAFE_INTEGER (2^53 − 1): keep a margin
+  // so a numerator or denominator of 2^53 fails here, not in Fraction.
+  const limit = Math.log(Number.MAX_SAFE_INTEGER) - 1e-9;
   let numeratorLog = 0;
   let denominatorLog = 0;
   for (let index = 0; index < basis.length; index += 1) {

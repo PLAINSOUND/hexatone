@@ -337,7 +337,7 @@ export const SETTINGS_REGISTRY = [
     tier: "stored",
     type: "float",
     default: 0,
-    description: "Snapped incoming MIDI (testing): Enharmonic Substitution, the window (cents, at most 6 and Chord Drift) in which a note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (49 counts as one), or more than 1 for primes 17 and up, takes the nearest pitch spelled within both limits, else within 3 accidentals, from home or any frame within Modulation Depth; with none in the window it keeps its spelling; 0 turns it off",
+    description: "Snapped incoming MIDI (testing): Enharmonic Substitution, the window (cents, at most 6 and Chord Drift) in which a note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (49 counts as one), or more than 1 for primes 17 and up, takes the nearest pitch spelled within both limits, else within 3 accidentals, from home or any frame within Modulation Depth; with none in the window, or if it would take the chord past Stability, Chord Drift, Interval Deviation, or Protect Simple Ratios, it keeps its spelling; 0 turns it off",
   },
   {
     key: "midiin_incoming_protect",

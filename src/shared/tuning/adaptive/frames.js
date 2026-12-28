@@ -205,70 +205,208 @@ export function spellingTier(monzo) {
   return highAccidentals(monzo) > MAX_HIGH_ACCIDENTALS ? 1 : 0;
 }
 
-const pools = new WeakMap();
-
-/** Pitches of tier 0 and 1 (octave-reduced cents, sorted) of home and the first `count` frames. */
-function substitutePool(collection, count, measure) {
-  let byKey = pools.get(collection);
-  if (!byKey) pools.set(collection, byKey = new Map());
-  const key = `${count}|${measure}`;
-  if (byKey.has(key)) return byKey.get(key);
-  const seen = new Set();
-  const pool = [];
-  for (const frame of [collection.home, ...collection.frames.slice(0, count)]) {
-    collection.degrees.forEach((degree, k) => {
-      const monzo = degree.map((e, p) => e + frame.monzo[p]);
-      const id = oddKey(monzo);
-      const tier = spellingTier(monzo);
-      if (seen.has(id) || tier > 1) return;
-      seen.add(id);
-      const cents = centsOfMonzo(monzo);
-      pool.push({ frame, degree: k, monzo, tier, pc: cents - 1200 * Math.floor(cents / 1200 + 1e-9),
-        radius: transpositionRadius(monzo, measure) });
-    });
+// Spelling tier of degree `degree` in a frame transposed by `shift`, without building the monzo.
+function tierOfSum(degree, shift) {
+  let all = 0, high = 0;
+  for (let p = SEVEN; p < degree.length; p++) {
+    const e = Math.abs(degree[p] + (shift[p] ?? 0));
+    all += p === SEVEN ? Math.ceil(e / 2) : e;
+    if (p >= SEVENTEEN) high += e;
   }
-  pool.sort((a, b) => a.pc - b.pc);
-  byKey.set(key, pool);
-  return pool;
+  return all > MAX_HEJI_ACCIDENTALS ? 2 : high > MAX_HIGH_ACCIDENTALS ? 1 : 0;
+}
+
+const pitchClass = cents => cents - 1200 * Math.floor(cents / 1200 + 1e-9);
+const LOOKUP_CACHE = 4096;
+// The pool of pitches spelled within MAX_HEJI_ACCIDENTALS: buckets this wide (cents).
+const BUCKET_CENTS = 0.05;
+const BUCKETS = Math.round(1200 / BUCKET_CENTS);
+// Pool building outside a lookup: at most this long (ms) at a time.
+const POOL_SLICE_MS = 4;
+const lookups = new WeakMap();
+const now = () => globalThis.performance?.now?.() ?? Date.now();
+
+/**
+ * Per collection, whatever the depth: the pitch class of each degree, a cache
+ * of lookups, the frames sorted by pitch class (sortedFrames), and the pool:
+ * home and the frames added so far (simplest first; `built`, the last index
+ * added), each pitch spelled within MAX_HEJI_ACCIDENTALS once, with the first
+ * frame that has it. It grows in the background up to the depth asked for.
+ */
+function lookupIndex(collection) {
+  let index = lookups.get(collection);
+  if (index) return index;
+  index = { degreePc: collection.degrees.map(degree => pitchClass(centsOfMonzo(degree))), cache: new Map(), sorted: null,
+    pool: { built: -1, target: 0, buckets: new Array(BUCKETS), pc: [], frame: [], degree: [], tier: [], radius: new Map(), timer: null } };
+  addToPool(collection, index, collection.home);
+  lookups.set(collection, index);
+  return index;
+}
+
+const bucketOf = pc => Math.floor(pc / BUCKET_CENTS) % BUCKETS;
+
+function addToPool(collection, index, frame) {
+  const { pool, degreePc } = index;
+  const framePc = pitchClass(frame.cents);
+  collection.degrees.forEach((degree, k) => {
+    const tier = tierOfSum(degree, frame.monzo);
+    if (tier > 1) return;
+    const pc = pitchClass(framePc + degreePc[k]);
+    const b = bucketOf(pc);
+    // A pitch already in the pool keeps its first (simpler) frame.
+    for (const near of [b, (b + 1) % BUCKETS, (b + BUCKETS - 1) % BUCKETS]) {
+      for (const id of pool.buckets[near] ?? []) {
+        const d = Math.abs(pool.pc[id] - pc);
+        if (Math.min(d, 1200 - d) < 1e-7) return;
+      }
+    }
+    const id = pool.pc.length;
+    pool.pc.push(pc);
+    pool.frame.push(frame);
+    pool.degree.push(k);
+    pool.tier.push(tier);
+    (pool.buckets[b] ??= []).push(id);
+  });
+  pool.built = frame.index;
+}
+
+/** Add frames to the pool up to `count`, for at most `budget` ms (Infinity: all). */
+function growPool(collection, index, count, budget = Infinity) {
+  const { pool } = index;
+  const start = now();
+  while (pool.built < count) {
+    addToPool(collection, index, collection.frames[pool.built]);
+    if (now() - start > budget) return false;
+  }
+  return true;
+}
+
+function schedulePool(collection, index, count) {
+  const { pool } = index;
+  pool.target = Math.max(pool.target, count);
+  if (pool.timer != null || pool.built >= pool.target || typeof setTimeout !== "function") return;
+  pool.timer = setTimeout(() => {
+    pool.timer = null;
+    if (!growPool(collection, index, pool.target, POOL_SLICE_MS)) schedulePool(collection, index, pool.target);
+  }, 0);
+}
+
+/** Start building the substitute pool up to `count` frames in the background, ahead of playing. */
+export function warmSubstitutes(collection, count) {
+  if (!collection) return;
+  schedulePool(collection, lookupIndex(collection), Math.min(count, collection.frames.length));
+}
+
+/** Build the substitute pool up to `count` frames now (tests). */
+export function prepareSubstitutes(collection, count) {
+  const index = lookupIndex(collection);
+  growPool(collection, index, Math.min(count, collection.frames.length));
+}
+
+/** The frames by pitch class, sorted when a lookup first searches them. */
+function sortedFrames(collection, index) {
+  if (index.sorted) return index.sorted;
+  const all = [collection.home, ...collection.frames];
+  const pcs = all.map(frame => pitchClass(frame.cents));
+  const order = all.map((_, i) => i).sort((a, b) => pcs[a] - pcs[b]);
+  index.sorted = { frames: order.map(i => all[i]), pc: Float64Array.from(order, i => pcs[i]) };
+  return index.sorted;
 }
 
 /**
  * Enharmonic Substitution for `monzo`: null when its spelling is within both
  * limits, or when no simpler-spelled pitch lies within `window` cents; else
  * { steps, frame, monzo } of the nearest pitch of the best tier below its own,
- * no more complex against 1/1 (ties: the simpler), from home and the first
- * `count` frames (those Modulation Depth allows).
+ * no more complex against 1/1 (ties: the simpler, then the frame nearer
+ * home), from home and the first `count` frames (those Modulation Depth
+ * allows). From the pool as far as it is built, the other frames searched
+ * directly: the same result either way.
  */
 export function enharmonicSubstitute(collection, monzo, window, count, measure) {
   const own = spellingTier(monzo);
   if (own === 0) return null;
-  const pool = substitutePool(collection, count, measure);
+  const index = lookupIndex(collection);
+  const key = `${count}|${measure}|${window}|${monzo.join(",")}`;
+  if (index.cache.has(key)) return index.cache.get(key);
   const cents = centsOfMonzo(monzo);
-  const pc = cents - 1200 * Math.floor(cents / 1200 + 1e-9);
+  const pc = pitchClass(cents);
   const radius = transpositionRadius(monzo, measure);
+  const { degrees } = collection;
   // Nearest of each tier below the pitch's own.
-  const best = [null, null], bestDistance = [Infinity, Infinity];
-  for (const shift of [-1200, 0, 1200]) {
-    // Binary search for the first pitch within the window below, then scan up.
-    let lo = 0, hi = pool.length;
-    const from = pc + shift - window - 1e-9;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (pool[mid].pc < from) lo = mid + 1; else hi = mid; }
-    for (let i = lo; i < pool.length && pool[i].pc <= pc + shift + window + 1e-9; i++) {
-      const candidate = pool[i];
-      const t = candidate.tier;
-      if (t >= own || candidate.radius > radius + 1e-9) continue;
-      const distance = Math.abs(candidate.pc - pc - shift);
-      if (distance < bestDistance[t] - 1e-9 || (Math.abs(distance - bestDistance[t]) <= 1e-9 && candidate.radius < best[t].radius)) {
-        best[t] = candidate;
-        bestDistance[t] = distance;
-      }
+  const best = [null, null];
+  // `tier` and `radiusOf` (a pooled pitch's, cached), when known.
+  const consider = (frame, k, distance, tier = tierOfSum(degrees[k], frame.monzo), radiusOf = null) => {
+    if (distance > window + 1e-9) return;
+    if (tier >= own) return;
+    const current = best[tier];
+    if (current && distance > current.distance + 1e-9) return;
+    const candidate = degrees[k].map((e, p) => e + frame.monzo[p]);
+    const r = radiusOf ? radiusOf(candidate) : transpositionRadius(candidate, measure);
+    if (r > radius + 1e-9) return;
+    if (current && Math.abs(distance - current.distance) <= 1e-9 &&
+      (r > current.radius + 1e-9 || (Math.abs(r - current.radius) <= 1e-9 && frame.index >= current.frame.index))) return;
+    best[tier] = { frame, monzo: candidate, distance, radius: r };
+  };
+  const distanceOf = candidatePc => {
+    const d = Math.abs(candidatePc - pc) % 1200;
+    return Math.min(d, 1200 - d);
+  };
+  const { pool } = index;
+  const pooled = Math.min(count, pool.built);
+  // The pool's buckets within the window, nearest first, until one nearer
+  // than the rest holds a pitch within both limits.
+  let radii = pool.radius.get(measure);
+  if (!radii) pool.radius.set(measure, radii = []);
+  const center = Math.floor(pc / BUCKET_CENTS);
+  const reach = Math.ceil(window / BUCKET_CENTS) + 1;
+  for (let step = 0; step <= 2 * reach; step++) {
+    const offset = step % 2 ? (step + 1) / 2 : -step / 2;
+    // The nearest any pitch in this bucket can lie.
+    if (best[0] && (Math.abs(offset) - 1) * BUCKET_CENTS > best[0].distance + 1e-9) break;
+    const b = center + offset;
+    for (const id of pool.buckets[((b % BUCKETS) + BUCKETS) % BUCKETS] ?? []) {
+      const frame = pool.frame[id];
+      if (frame.index > pooled) continue;
+      consider(frame, pool.degree[id], distanceOf(pool.pc[id]), pool.tier[id],
+        candidate => radii[id] ??= transpositionRadius(candidate, measure));
     }
   }
+  // Frames past the pool: each one when few, else those whose degrees land within the window.
+  if (count > pooled) {
+    const direct = (count - pooled) * degrees.length;
+    const searched = degrees.length * (2 * window + 1) * (collection.frames.length + 1) / 1200;
+    if (direct <= searched) {
+      for (const frame of collection.frames.slice(pooled, count)) {
+        const framePc = pitchClass(frame.cents);
+        degrees.forEach((_, k) => consider(frame, k, distanceOf(framePc + index.degreePc[k])));
+      }
+    } else {
+      const sorted = sortedFrames(collection, index);
+      degrees.forEach((_, k) => {
+        const want = pc - index.degreePc[k];
+        for (const shift of [-1200, 0, 1200]) {
+          const from = want + shift - window - 1e-9, to = want + shift + window + 1e-9;
+          let lo = 0, hi = sorted.pc.length;
+          while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted.pc[mid] < from) lo = mid + 1; else hi = mid; }
+          for (let i = lo; i < sorted.pc.length && sorted.pc[i] <= to; i++) {
+            const frame = sorted.frames[i];
+            if (frame.index > pooled && frame.index <= count) consider(frame, k, Math.abs(sorted.pc[i] - want - shift));
+          }
+        }
+      });
+    }
+    schedulePool(collection, index, count);
+  }
   const chosen = best[0] ?? best[1];
-  if (!chosen) return null;
-  // The substitute in the octave nearest the pitch.
-  const octaves = Math.round((cents - centsOfMonzo(chosen.monzo)) / 1200);
-  const placed = chosen.monzo.map((e, p) => p === 0 ? e + octaves : e);
-  const steps = stepInFrame(collection, chosen.frame, placed);
-  return steps == null ? null : { steps, frame: chosen.frame, monzo: placed };
+  let found = null;
+  if (chosen) {
+    // The substitute in the octave nearest the pitch.
+    const octaves = Math.round((cents - centsOfMonzo(chosen.monzo)) / 1200);
+    const placed = chosen.monzo.map((e, p) => p === 0 ? e + octaves : e);
+    const steps = stepInFrame(collection, chosen.frame, placed);
+    if (steps != null) found = { steps, frame: chosen.frame, monzo: placed };
+  }
+  if (index.cache.size >= LOOKUP_CACHE) index.cache.clear();
+  index.cache.set(key, found);
+  return found;
 }

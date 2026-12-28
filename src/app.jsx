@@ -187,7 +187,7 @@ import {
   INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH,
   INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_SUBSTITUTE, INCOMING_DEFAULT_WINDOW_MS,
 } from "./shared/keyboard/incoming-snap-drift.js";
-import { snapFrames } from "./shared/tuning/adaptive/frames.js";
+import { framesAtDepth, snapFrames, warmSubstitutes } from "./shared/tuning/adaptive/frames.js";
 import { CHORD_RADIUS_HARMONIC } from "./shared/tuning/adaptive/radius.js";
 import { DEFAULT_CHORD_PROTECT } from "./shared/tuning/adaptive/protect.js";
 import { CHORD_SEARCH_MAX_NOTES, CHORD_SEARCH_MAX_SCALE, DEFAULT_CHORD_DRIFT } from "./shared/tuning/adaptive/chord-search.js";
@@ -5039,14 +5039,23 @@ const App = () => {
   );
   // Snap modulation: build the frame collection while idle, so the first
   // note does not wait for it (up to ~0.1 s on large scales with two steps).
+  // With Enharmonic Substitution on, its pool of pitches then grows in the
+  // background (in short slices) up to Modulation Depth.
   const incomingSnapFramesNeeded = inputRuntime.incomingSnap && Number(inputRuntime.incomingSnapModDepth) > 0;
+  const incomingSnapSubstitutes = incomingSnapFramesNeeded && Number(inputRuntime.incomingSnapSubstitute) > 0;
   useEffect(() => {
     if (!incomingSnapFramesNeeded || !tuningRuntime) return undefined;
     const idle = globalThis.requestIdleCallback ?? (callback => setTimeout(callback, 50));
     const cancel = globalThis.cancelIdleCallback ?? clearTimeout;
-    const handle = idle(() => snapFrames(tuningRuntime, inputRuntime.incomingSnapRadius, inputRuntime.incomingSnapModSteps));
+    const handle = idle(() => {
+      const collection = snapFrames(tuningRuntime, inputRuntime.incomingSnapRadius, inputRuntime.incomingSnapModSteps);
+      if (incomingSnapSubstitutes && collection) {
+        warmSubstitutes(collection, framesAtDepth(collection, inputRuntime.incomingSnapModDepth));
+      }
+    });
     return () => cancel(handle);
-  }, [incomingSnapFramesNeeded, tuningRuntime, inputRuntime.incomingSnapRadius, inputRuntime.incomingSnapModSteps]);
+  }, [incomingSnapFramesNeeded, incomingSnapSubstitutes, tuningRuntime, inputRuntime.incomingSnapRadius,
+    inputRuntime.incomingSnapModSteps, inputRuntime.incomingSnapModDepth]);
   const lumatoneAutoSyncEligible =
     inputController?.id === "lumatone" &&
     !settings.midi_passthrough &&

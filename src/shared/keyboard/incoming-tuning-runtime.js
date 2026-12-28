@@ -73,6 +73,9 @@ export function retuneIncomingNotes(keys, updates) {
       if (!Number.isFinite(cents) || !Number.isFinite(previous) || !Number.isFinite(hex.cents)) continue;
       // Switching Snap off, or on again, places the note from this pitch.
       hex._incomingPlayedHz = hz;
+      // Kept apart from the bend (hex.cents − _baseCents), which it is part
+      // of: the played pitch already holds it (unsnapInPlace).
+      hex._incomingMtsBend = (hex._incomingMtsBend ?? 0) + cents - previous;
       hex.retune?.(hex.cents + cents - previous);
       continue;
     }
@@ -113,7 +116,9 @@ function unsnapInPlace(keys, notes) {
     const cents = incomingTuningCents(keys, hz);
     if (cents == null) continue;
     const base = hex._baseCents ?? hex.cents;
-    const bend = Number.isFinite(hex.cents) && Number.isFinite(base) ? hex.cents - base : 0;
+    // The wheel's bend carries over; the MTS changes are in the played pitch.
+    const bend = (Number.isFinite(hex.cents) && Number.isFinite(base) ? hex.cents - base : 0) - (hex._incomingMtsBend ?? 0);
+    hex._incomingMtsBend = undefined;
     const previous = hex.coords;
     hex.coords = nextIncomingCoords(keys);
     hex._incomingSnap = false;

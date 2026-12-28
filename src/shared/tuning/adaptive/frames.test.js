@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../workspace.js";
-import { enharmonicSubstitute, framesAtDepth, hejiAccidentals, highAccidentals, spellingTier, snapFrames, stepInFrame, stepMonzo,
+import { enharmonicSubstitute, framesAtDepth, hejiAccidentals, highAccidentals, prepareSubstitutes, spellingTier, snapFrames, stepInFrame, stepMonzo,
   transpositionRadius } from "./frames.js";
 import tree47 from "../../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json";
 import set55 from "../../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/55-19-limit-256.json";
@@ -113,6 +113,45 @@ describe("snap modulation frames", () => {
     const nineteen = pad([0, 0, 0, 0, 0, 0, -1, 1]);
     expect(enharmonicSubstitute(collection, nineteen, 6, 100, "prime").monzo).toEqual(pad([2, 0, -2, 1]));
     expect(enharmonicSubstitute(collection, nineteen, 6, 24, "prime")).toBeNull();
+  });
+
+  it("finds the same Enharmonic Substitution whether its pool is built or not", () => {
+    // Copies of the tuning: separate collections (each caches its lookups), pools unbuilt, half built, and built.
+    const collection = () => snapFrames(normalizeWorkspaceForKeys(createScaleWorkspace(tree47)), "prime");
+    for (const depth of [30, 100]) {
+      const [fresh, half, full] = [collection(), collection(), collection()];
+      expect(new Set([fresh, half, full]).size).toBe(3);
+      const count = framesAtDepth(fresh, depth);
+      prepareSubstitutes(half, Math.floor(count / 2));
+      prepareSubstitutes(full, count);
+      const messy = [];
+      for (let n = 0; messy.length < 300; n++) {
+        const monzo = stepMonzo(fresh, fresh.frames[(n * 7919) % count], (n * 31) % fresh.size);
+        if (spellingTier(monzo) > 0) messy.push(monzo);
+      }
+      const found = (c, monzo) => {
+        const result = enharmonicSubstitute(c, monzo, 6, count, "prime");
+        return result && [result.frame.index, result.steps];
+      };
+      const expected = messy.map(monzo => found(fresh, monzo));
+      expect(messy.map(monzo => found(half, monzo))).toEqual(expected);
+      expect(messy.map(monzo => found(full, monzo))).toEqual(expected);
+      expect(expected.filter(Boolean).length).toBeGreaterThan(250);
+    }
+  });
+
+  it("builds frames for every built-in tuning", () => {
+    // Frames past the safe integer range (2^53/3^33 in the 53-tone Pythagorean layout) get no ratio text.
+    const presets = import.meta.glob("../../../hexatone_tab/preset-tunings/**/*.json", { eager: true, import: "default" });
+    const tunings = Object.values(presets).flatMap(data => Array.isArray(data) ? data : [data]);
+    expect(tunings.length).toBeGreaterThan(50);
+    for (const preset of tunings) {
+      for (const measure of ["prime", "harmonic"]) {
+        for (const steps of [1, 2]) {
+          expect(() => snapFrames(normalizeWorkspaceForKeys(createScaleWorkspace(preset)), measure, steps)).not.toThrow();
+        }
+      }
+    }
   });
 
   it("needs exact ratios", () => {

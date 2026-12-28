@@ -580,6 +580,7 @@ export function midinoteOn(event) {
   let incomingSnapCents = null;
   let incomingSnapMoves = null;
   let incomingSnapFrame = null;
+  let incomingChordFrame = null;
   let incomingSnapSettle = null;
   // The frequency an incoming note arrives with: switching Snap retunes it from here.
   let incomingPlayedHz = null;
@@ -620,6 +621,8 @@ export function midinoteOn(event) {
       // Held notes move only once the new note is sure to sound (below).
       incomingSnapMoves = snap.moves;
       incomingSnapFrame = snap.frame ?? null;
+      // The chord's frame: a substituted note sounds in its own (snap.frame).
+      incomingChordFrame = snap.chordFrame ?? incomingSnapFrame;
       incomingSnapSettle = snap.settle ?? null;
     }
     const inputAddress = {
@@ -801,7 +804,7 @@ export function midinoteOn(event) {
   incomingSnapSettle?.();
   if (incomingSnapMoves?.length) applyIncomingSnapMoves(this, incomingSnapMoves);
   // A chord shows in one frame: held notes kept in another show in this one.
-  if (incomingSnapSettle) showChordInFrame(this, incomingSnapFrame);
+  if (incomingSnapSettle) showChordInFrame(this, incomingChordFrame);
   if (Number.isFinite(incomingCents)) return;
   this.coordResolver.lastMidiCoords = this.hexCoordsToScreen(coords);
   if (liveInputAddress) this.coordResolver.rememberCoordsForInputAddress(liveInputAddress, coords);

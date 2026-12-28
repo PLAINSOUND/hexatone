@@ -240,6 +240,18 @@ describe("MidiOutputs FluidSynth independence", () => {
     expect(input.selectionEnd).toBe(input.value.length);
   });
 
+  it("keeps rendering and detects FluidSynth after an unnamed MIDI output appears", () => {
+    const props = makeProps();
+    const view = render(<MidiOutputs {...props} midi={null} />);
+    props.midi.outputs = new Map([
+      ["unnamed", { id: "unnamed", name: null }],
+      ...props.midi.outputs,
+    ]);
+    view.rerender(<MidiOutputs {...props} />);
+    expect(screen.getByRole("checkbox", { name: "MTS Real-Time Tuning" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Connect" }).disabled).toBe(false);
+  });
+
   it("shows 127 as the default FluidSynth volume when no preference is stored", () => {
     localStorage.removeItem("fluidsynth_volume_pref");
 

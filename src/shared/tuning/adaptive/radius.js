@@ -78,3 +78,25 @@ export function chordRadiusScorer(runtime, measure = runtime?.chordRadius) {
     return total / steps.length;
   };
 }
+
+/**
+ * Radius of a chord given as monzos over CANONICAL_MONZO_BASIS (notes may
+ * sound in different frames): the same measure as chordHarmonicRadius.
+ */
+export function monzoChordRadius(monzos, measure) {
+  if (!monzos.length || monzos.some(monzo => !monzo)) return null;
+  const length = Math.max(...monzos.map(monzo => monzo.length));
+  const lowest = Array.from({ length }, (_, p) => Math.min(...monzos.map(monzo => monzo[p] ?? 0)));
+  const prime = measure === CHORD_RADIUS_PRIME;
+  let total = 0;
+  for (const monzo of monzos) {
+    let log = 0;
+    let top = 0;
+    for (let p = 0; p < length; p++) {
+      const exponent = (monzo[p] ?? 0) - lowest[p];
+      if (exponent > 0) { log += exponent * LOG2_BASIS[p]; top = LOG2_BASIS[p]; }
+    }
+    total += prime ? (log + top) / 2 : log;
+  }
+  return total / monzos.length;
+}

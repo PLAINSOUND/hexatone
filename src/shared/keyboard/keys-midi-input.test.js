@@ -12433,6 +12433,27 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); }
   });
 
+  it("switching Snap off after MTS bent a snapped note plays the pitch MTS gave it, once", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new"));
+    localStorage.setItem("hexatone_rearticulate_patch_changes", "false");
+    try {
+      listeners.sysex(mtsNote(60, 60.55));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      listeners.sysex(mtsNote(60, 59.6));
+      expect(voices[0].cents).toBeCloseTo(centsOf(61) - 95, 2);
+      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: true, incomingSnap: false });
+      expect(voices).toHaveLength(1);
+      expect(voices[0].cents).toBeCloseTo(centsOf(59.6), 2);
+      // Snapped again, it enters from that pitch.
+      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: false, incomingSnap: true });
+      expect(voices[0].cents).toBe(centsOf(60));
+    } finally {
+      keys.deconstruct();
+      localStorage.removeItem("hexatone_rearticulate_patch_changes");
+    }
+  });
+
   it("MTS retuning one note bends only that note, in All Notes Adapt too", () => {
     const voices = [];
     const { keys, listeners } = incomingKeys(voices, snapRuntime("all"));

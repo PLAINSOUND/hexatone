@@ -1,7 +1,7 @@
 // Live Snap Chord Drift: placing the sounding chord and new notes, at home or
 // in a modulation frame (see incoming-snap-drift.js for the behaviour).
 
-import { chordHarmonicRadius } from "../tuning/adaptive/radius.js";
+import { chordHarmonicRadius, monzoChordRadius } from "../tuning/adaptive/radius.js";
 import { chordFalseFifthsOctaves, chordProtectExcess } from "../tuning/adaptive/protect.js";
 import { MAX_CHORD_DRIFT, chooseChordSteps, chordSearchWithinBudget, clampChordStability } from "../tuning/adaptive/chord-search.js";
 import { enharmonicSubstitute, framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
@@ -60,11 +60,13 @@ function playedLimits(keys, played, searched, drift = driftOf(keys.inputRuntime)
   const maxOf = moves => Math.max(0, ...moves.filter((_, i) => searched[i]).map(Math.abs));
   const mean = Math.max(drift, Math.abs(meanOf(homeMoves)));
   const note = Math.max(drift + deviationOf(runtime), maxOf(homeMoves));
-  const within = (steps, offset) => {
-    const moves = steps.map((step, i) => stepCents(keys.tuning, step) + offset - played[i]);
+  // `cents`: what each note sounds (its key plus its own frame).
+  const withinCents = cents => {
+    const moves = cents.map((value, i) => value - played[i]);
     return Math.abs(meanOf(moves)) <= mean + 1e-6 && maxOf(moves) <= note + 1e-6;
   };
-  return { mean, note, within };
+  const within = (steps, offset) => withinCents(steps.map(step => stepCents(keys.tuning, step) + offset));
+  return { mean, note, within, withinCents };
 }
 
 /**
@@ -146,20 +148,59 @@ function frameWithoutCollection(chord) {
 }
 
 /**
- * Enharmonic Substitution: in a frame away from home, each note placed anew
- * (a new note, or a sounding one that changes pitch) whose spelling is too
- * complex takes its substitute's key and frame (result.frames), if one lies
- * within the window; the chord stays in its frame. Protect Simple Ratios is
- * weighed again on the pitches that sound. `count`: the frames Modulation Depth allows.
+ * Enharmonic Substitution: in a frame away from home, each movable note
+ * placed anew (a new note, or a sounding one that changes pitch) whose
+ * spelling is too complex takes
+ * its substitute's key and frame (result.frames), if one lies within the
+ * window and the chord, as it then sounds, still keeps every limit the frame's
+ * chord kept: Stability (or `hold`, Auto Adapt), Chord Drift (`limits`),
+ * Interval Deviation, no new crossing, and no more Protect Simple Ratios
+ * excess. Where the frame's chord was already past a limit, no worse. The
+ * chord stays in its frame; its radius is that of the pitches that sound.
+ * `count`: the frames Modulation Depth allows.
  */
-function substituted(keys, collection, chord, played, result, count) {
+function substituted(keys, collection, chord, played, result, count, { limits = null, hold = null } = {}) {
   const runtime = keys.inputRuntime;
   const window = substituteOf(runtime);
   if (!(window > 0) || result.frame === collection.home) return result;
   const measure = radiusOf(runtime);
+  const protect = protectOf(runtime), fifthsFirst = !adaptsAll(runtime);
+  const deviation = deviationOf(runtime);
+  const stability = stabilityOf(runtime);
+  const stableLimit = (1 - clampChordStability(stability)) * MAX_CHORD_DRIFT;
   const steps = [...result.steps];
-  let frames = null;
+  const frames = steps.map(() => result.frame);
+  const original = steps.map(step => stepCents(keys.tuning, step) + frameCentsOf(result.frame));
+  const cents = [...original];
+  const moveOf = (values, i) => values[i] - played[i];
+  // Where a sounding note must stay near, and how near: Auto Adapt's hold
+  // from where it sounds now; else Stability from where it entered.
+  const anchorOf = i => {
+    if (i >= chord.length) return null;
+    const hex = chord[i].hex;
+    if (hold != null) return { at: soundingCents(keys, collection, hex), limit: hold };
+    if (stability > 0 && Number.isFinite(hex._incomingSnapEntryCents)) return { at: hex._incomingSnapEntryCents, limit: stableLimit };
+    return null;
+  };
+  const fits = (i, next) => {
+    const anchor = anchorOf(i);
+    if (anchor && Math.abs(next[i] - anchor.at) > Math.max(anchor.limit, Math.abs(original[i] - anchor.at)) + 1e-7) return false;
+    if (limits && !limits.withinCents(next)) return false;
+    for (let j = 0; j < next.length; j++) {
+      if (j === i) continue;
+      const moved = Math.abs(moveOf(next, i) - moveOf(next, j));
+      if (moved > Math.max(deviation, Math.abs(moveOf(original, i) - moveOf(original, j))) + 1e-7) return false;
+      // Distinct played pitches keep their order.
+      const order = Math.sign(original[i] - original[j]);
+      if (order && Math.sign(next[i] - next[j]) !== order) return false;
+    }
+    return true;
+  };
+  let excess = result.excess;
+  let changed = false;
   for (let i = 0; i < steps.length; i++) {
+    // A note kept where it sounds keeps its pitch.
+    if (i < chord.length && !chord[i].movable) continue;
     const monzo = stepMonzo(collection, result.frame, steps[i]);
     if (i < chord.length) {
       const now = soundingMonzo(collection, chord[i].hex);
@@ -167,14 +208,21 @@ function substituted(keys, collection, chord, played, result, count) {
     }
     const substitute = enharmonicSubstitute(collection, monzo, window, count, measure);
     if (!substitute) continue;
-    frames ??= steps.map(() => result.frame);
+    const next = [...cents];
+    next[i] = stepCents(keys.tuning, substitute.steps) + frameCentsOf(substitute.frame);
+    if (!fits(i, next)) continue;
+    const nextExcess = chordProtectExcess(played, next, protect, fifthsFirst);
+    if (nextExcess > excess + 1e-7) continue;
     steps[i] = substitute.steps;
     frames[i] = substitute.frame;
+    cents[i] = next[i];
+    excess = nextExcess;
+    changed = true;
   }
-  if (!frames) return result;
-  const cents = steps.map((step, i) => stepCents(keys.tuning, step) + frameCentsOf(frames[i]));
-  return { ...result, steps, frames,
-    excess: chordProtectExcess(played, cents, protectOf(runtime), !adaptsAll(runtime)) };
+  if (!changed) return result;
+  const radius = result.radius == null ? null
+    : monzoChordRadius(steps.map((step, i) => stepMonzo(collection, frames[i], step)), measure);
+  return { ...result, steps, frames, excess, radius };
 }
 
 /**
@@ -213,7 +261,8 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
     const away = frame !== home;
     const inFrame = solveInFrame(keys, chord, newPitches, collection, frame, away ? limits : null, hold);
     if (!inFrame || (hold != null && !inFrame.holds) || (away && !limits.within(inFrame.steps, frame.cents))) return;
-    const result = substituted(keys, collection, chord, played, inFrame, count);
+    const result = substituted(keys, collection, chord, played, inFrame, count,
+      { limits: away ? limits : null, hold });
     result.score = (result.radius ?? Infinity) + cost * frame.radius;
     if (!best || better(result, best)) best = result;
   };
@@ -260,7 +309,37 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
   // New Notes Adapt may hold notes only the current frame can sound.
   // Then the current frame regardless of the limits: better than misplacing them.
   if (!best && current !== home) best = solveInFrame(keys, chord, newPitches, collection, current);
+  // Held notes in frames no one frame holds (Enharmonic Substitution).
+  if (!best && chord.length && chord.every(entry => !entry.movable)) best = solveAcrossFrames(keys, chord, newPitches, collection, current);
   return best ?? solveInFrame(keys, chord, newPitches, null, frameWithoutCollection(chord));
+}
+
+/**
+ * Held notes no one frame holds keep their keys and frames; the new notes are
+ * placed in the current frame, a held note's, or home, each against the held
+ * notes it can sound, and the one with the least Protect Simple Ratios
+ * excess, then the lowest radius, over every pitch that sounds, wins.
+ */
+function solveAcrossFrames(keys, chord, newPitches, collection, current) {
+  const runtime = keys.inputRuntime;
+  const played = playedOf(chord, newPitches);
+  const heldFrames = chord.map(entry => frameOf(collection, entry.hex));
+  const candidates = [...new Map([current, ...heldFrames, collection.home]
+    .filter(Boolean).map(frame => [frame.key, frame])).values()];
+  let best = null;
+  for (const frame of candidates) {
+    const kept = chord.filter(entry => stepInFrame(collection, frame, soundingMonzo(collection, entry.hex)) != null);
+    const inFrame = solveInFrame(keys, kept, newPitches, collection, frame);
+    if (!inFrame) continue;
+    const steps = [...chord.map(entry => entry.hex._incomingSnapSteps), ...inFrame.steps.slice(kept.length)];
+    const frames = [...heldFrames, ...newPitches.map(() => frame)];
+    const cents = steps.map((step, i) => stepCents(keys.tuning, step) + frameCentsOf(frames[i]));
+    const excess = chordProtectExcess(played, cents, protectOf(runtime), !adaptsAll(runtime));
+    const radius = monzoChordRadius(steps.map((step, i) => stepMonzo(collection, frames[i], step)), radiusOf(runtime));
+    const result = { steps, frame, frames, radius, excess, holds: true, score: radius ?? Infinity };
+    if (!best || scoresBetter(result, best)) best = result;
+  }
+  return best;
 }
 
 /** False octaves and fifths among played pitches, given the cents each note sounds at. */

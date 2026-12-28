@@ -77,6 +77,10 @@ describe("tuning/interval", () => {
     expect(monzoToSafeFractionOnBasis(stackedSeptimalCommas)).toBeNull();
     expect(monzoToCentsOnBasis(stackedSeptimalCommas)).toBeCloseTo(-272.640918, 6);
     expect(monzoFitsSafeIntegerFraction([-6, 2, 0, 1])).toBe(true);
+    // 2^53/3^33 (a frame of the 53-tone Pythagorean layout): 2^53 is one past MAX_SAFE_INTEGER.
+    expect(monzoFitsSafeIntegerFraction([53, -33])).toBe(false);
+    expect(monzoToSafeFractionOnBasis([53, -33])).toBeNull();
+    expect(monzoFitsSafeIntegerFraction([52, -32])).toBe(true);
     expect(monzoToSafeFractionOnBasis([-6, 2, 0, 1]).toFraction()).toBe("63/64");
   });
 

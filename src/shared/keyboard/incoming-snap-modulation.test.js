@@ -199,7 +199,7 @@ describe("live Snap modulation", () => {
   });
 
   // Three voices, each in turn moving a few Tree degrees; one note held over each change.
-  const treeWalk = async (runtime = {}, afterChord = null) => {
+  const treeWalk = async (runtime = {}, afterChord = null, onSnap = null) => {
     const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
     const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
     const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18,
@@ -224,6 +224,7 @@ describe("live Snap modulation", () => {
       keys.state.activeMidi.set(t, hex);
       recordIncomingSnapEntry(keys, hex, snap.frame);
       snap.settle?.();
+      onSnap?.(snap, keys);
       applyIncomingSnapMoves(keys, snap.moves);
       order.push(t);
       afterChord?.(keys);
@@ -254,7 +255,7 @@ describe("live Snap modulation", () => {
     expect(Math.max(...wide.retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
   });
 
-  it("Enharmonic Substitution keeps every sounding note spelled with at most 3 accidentals, 1 for primes 17 and up; 0 turns it off", async () => {
+  it("Enharmonic Substitution spells nearly every sounding note with at most 3 accidentals, 1 for primes 17 and up; 0 turns it off", async () => {
     const { spellingTier } = await import("../tuning/adaptive/frames.js");
     const { frameOf } = await import("./incoming-snap-settings.js");
     const messy = async runtime => {
@@ -270,10 +271,83 @@ describe("live Snap modulation", () => {
       return { count, error };
     };
     // Modulating freely, The Tree lands on notes like 1573/896 (frame 11/7).
-    expect((await messy({})).count).toBeGreaterThan(10);
+    const off = await messy({});
+    expect(off.count).toBeGreaterThan(100);
+    // A few keep their spelling: substituting would take the chord past a limit (mostly Interval Deviation).
     const substituted = await messy({ incomingSnapSubstitute: 2 });
-    expect(substituted.count).toBe(0);
+    expect(substituted.count).toBeLessThan(off.count / 10);
     expect(substituted.error).toBeLessThanOrEqual(14 + 18 + 1e-6);
+  });
+
+  it("Enharmonic Substitution keeps Stability, Chord Drift, and the chord's radius true to what sounds", async () => {
+    const { solve, soundingChord } = await import("./incoming-snap-search.js");
+    const { frameAt } = await import("./incoming-snap-settings.js");
+    const { monzoChordRadius } = await import("../tuning/adaptive/radius.js");
+    let results = 0, substitutions = 0;
+    const check = (keys, chord, newPitches, result) => {
+      const collection = collectionOf(keys);
+      results++;
+      if (result.frames) substitutions++;
+      const cents = result.steps.map((steps, i) => tuningStepCents(keys.tuning, steps) + frameCentsOf(frameAt(result, i)));
+      const played = [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
+      // Within Chord Drift plus Interval Deviation of what is played.
+      cents.forEach((value, i) => expect(Math.abs(value - played[i])).toBeLessThanOrEqual(14 + 18 + 1e-6));
+      if (result.radius != null) {
+        const monzos = result.steps.map((steps, i) => stepMonzo(collection, frameAt(result, i), steps));
+        expect(result.radius).toBeCloseTo(monzoChordRadius(monzos, "prime"), 9);
+      }
+      return cents;
+    };
+    await treeWalk({ incomingSnapAdapt: "new", incomingSnapModCost: 0, incomingSnapHomeward: 0, incomingSnapSubstitute: 2 }, keys => {
+      const chord = soundingChord(keys, false);
+      if (!chord.length) return;
+      // A new note a major third above the lowest held one.
+      const pitch = chord[0].hex._incomingSnapCents + 386;
+      check(keys, chord, [pitch], solve(keys, chord, [pitch]));
+      // All Notes Adapt at 100 % Stability: a placement that keeps it leaves every note on its entry pitch.
+      const runtime = keys.inputRuntime;
+      keys.inputRuntime = { ...runtime, incomingSnapAdapt: "all", incomingSnapStability: 100, incomingSnapSubstitute: 6 };
+      const movable = soundingChord(keys, true);
+      const result = solve(keys, movable);
+      keys.inputRuntime = runtime;
+      const cents = check(keys, movable, [], result);
+      if (result.holds) movable.forEach((entry, i) => expect(Math.abs(cents[i] - entry.hex._incomingSnapEntryCents)).toBeLessThan(1e-6));
+    });
+    expect(results).toBeGreaterThan(500);
+    expect(substitutions).toBeGreaterThan(10);
+  });
+
+  it("a substituted new note reports the chord's frame apart from its own", async () => {
+    let substituted = 0, chords = 0;
+    await treeWalk({ incomingSnapModCost: 0, incomingSnapHomeward: 0, incomingSnapSubstitute: 2 }, null, (snap, keys) => {
+      if (!snap.chordFrame) return;
+      chords++;
+      // The chord's frame is the one that settles (the Chord Window shows the same).
+      expect(snap.chordFrame.key).toBe(keys._incomingSnapFrame.key);
+      if (snap.frame.key !== snap.chordFrame.key) substituted++;
+    });
+    expect(chords).toBeGreaterThan(200);
+    expect(substituted).toBeGreaterThan(0);
+  });
+
+  it("New Notes Adapt: held notes in frames no one frame holds stay put, and new notes fit what they sound", async () => {
+    const { frameAt, frameOf } = await import("./incoming-snap-settings.js");
+    const { solve, soundingChord } = await import("./incoming-snap-search.js");
+    let mixed = 0;
+    await treeWalk({ incomingSnapAdapt: "new", incomingSnapModCost: 0, incomingSnapHomeward: 0, incomingSnapSubstitute: 2 }, keys => {
+      const collection = collectionOf(keys);
+      const chord = soundingChord(keys, false);
+      if (new Set(chord.map(entry => frameOf(collection, entry.hex).key)).size < 2) return;
+      // A new note a fifth above the lowest held one.
+      const pitch = chord[0].hex._incomingSnapCents + 702;
+      const result = solve(keys, chord, [pitch]);
+      const sounds = result.steps.map((steps, i) => tuningStepCents(keys.tuning, steps) + frameCentsOf(frameAt(result, i)));
+      // Held notes keep the pitch they sound.
+      chord.forEach((entry, i) => expect(sounds[i]).toBeCloseTo(entry.hex.cents, 6));
+      expect(Math.abs(sounds.at(-1) - pitch)).toBeLessThanOrEqual(14 + 18 + 1e-6);
+      if (chord.some((entry, i) => frameAt(result, i).key !== result.frame.key)) mixed++;
+    });
+    expect(mixed).toBeGreaterThan(0);
   });
 
   it("the pull home only tries frames simpler than the chord's", async () => {

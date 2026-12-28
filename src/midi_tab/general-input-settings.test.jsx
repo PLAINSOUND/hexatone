@@ -38,10 +38,10 @@ describe("General MIDI input settings", () => {
     };
     const shared = ["Snap to Current Hexatone Tuning", "Adaptive Tuning", "Radius", "Protect Simple Ratios",
       "Chord Window", "Chord Drift", "Interval Deviation", "First Note Pull"];
-    const frames = ["Modulation Depth", "Modulation Steps", "Modulation Cost", "Enharmonic Substitution"];
-    expect(labels("new")).toEqual([...shared, ...frames, "Frames"]);
-    expect(labels("all")).toEqual([...shared, "Stability", ...frames, "Frames"]);
-    expect(labels("auto")).toEqual([...shared, ...frames, "Pull Home", "Frames"]);
+    const frames = ["Modulation Depth", "Modulation Steps", "Modulation Cost"];
+    expect(labels("new")).toEqual([...shared, ...frames, "Enharmonic Substitution", "Frames"]);
+    expect(labels("all")).toEqual([...shared, "Stability", ...frames, "Enharmonic Substitution", "Frames"]);
+    expect(labels("auto")).toEqual([...shared, ...frames, "Pull Home", "Enharmonic Substitution", "Frames"]);
   });
 
   it("shows the frame live Snap is in when the panel opens after it was announced", () => {

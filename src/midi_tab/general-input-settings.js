@@ -25,8 +25,8 @@ const MOD_DEPTH_TOOLTIP = "Testing. How many transposition frames the chord may 
 const MOD_STEPS_TOOLTIP = "Testing. 1: frames one transposition from home. 2: also two transpositions combined.";
 const MOD_COST_TOOLTIP = "Testing. How much a frame's distance from home weighs against chord radius. 0 modulates freely.";
 const FIRST_PULL_TOOLTIP = "Testing. A note played alone, before any chord of the phrase, takes the pitch simplest against 1/1 within this many cents of it (up to Chord Drift), at home or in a frame Modulation Depth allows. A note within 1¢ of a home key keeps it. 0 turns it off.";
-const SUBSTITUTE_TOOLTIP = "Testing. A note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (49 counts as one), or more than 1 for primes 17 and up, takes the nearest pitch within this many cents (up to 6¢ and Chord Drift) spelled within both limits, else within 3 accidentals, from home or any frame within Modulation Depth. With none that near, it keeps its spelling. 0 turns it off.";
-const HOMEWARD_TOOLTIP = "Testing. Auto Adapt: how far sounding notes may retune in place to bring the chord home or into a simpler frame. 0 turns it off.";
+const SUBSTITUTE_TOOLTIP = "Testing. A note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (49 counts as one), or more than 1 for primes 17 and up, takes the nearest pitch within this many cents (up to 6¢ and Chord Drift) spelled within both limits, else within 3 accidentals, from home or any frame within Modulation Depth. With none that near, or if it would take the chord past Stability, Chord Drift, Interval Deviation, or Protect Simple Ratios, it keeps its spelling. 0 turns it off.";
+const HOMEWARD_TOOLTIP = "Testing. Auto Adapt: how far sounding notes may retune in place to bring the chord home or into a simpler frame. Needs Modulation Cost above 0: at 0, frames are free and nothing pulls home. 0 turns it off.";
 
 /** The frame live Snap is in, as the keyboard announces it. */
 function useIncomingFrame() {
@@ -328,21 +328,6 @@ const GeneralInputSettings = ({
             </span>
           </span>
         </label>
-        <label title={SUBSTITUTE_TOOLTIP}>
-          Enharmonic Substitution
-          <span class="sidebar-input settings-form__range-row">
-            <CustomRangeSlider
-              bindingTarget="midiin_incoming_substitute" ariaLabel="Incoming MIDI Enharmonic Substitution"
-              defaultValue={INCOMING_DEFAULT_SUBSTITUTE} min={0} max={substituteMax} step={0.1} fineDrag
-              disabled={!modOn || !(modDepth > 0)}
-              value={substitute}
-              onInputValue={(value) => onChange("midiin_incoming_substitute", Number(value))}
-              onCommitValue={(value) => onChange("midiin_incoming_substitute", Number(value))} />
-            <span class="settings-form__range-value settings-form__range-value--short">
-              {substitute.toFixed(1)}¢
-            </span>
-          </span>
-        </label>
         {adaptsAuto && (
           <label title={HOMEWARD_TOOLTIP}>
             Pull Home
@@ -360,6 +345,21 @@ const GeneralInputSettings = ({
             </span>
           </label>
         )}
+        <label title={SUBSTITUTE_TOOLTIP}>
+          Enharmonic Substitution
+          <span class="sidebar-input settings-form__range-row">
+            <CustomRangeSlider
+              bindingTarget="midiin_incoming_substitute" ariaLabel="Incoming MIDI Enharmonic Substitution"
+              defaultValue={INCOMING_DEFAULT_SUBSTITUTE} min={0} max={substituteMax} step={0.1} fineDrag
+              disabled={!modOn || !(modDepth > 0)}
+              value={substitute}
+              onInputValue={(value) => onChange("midiin_incoming_substitute", Number(value))}
+              onCommitValue={(value) => onChange("midiin_incoming_substitute", Number(value))} />
+            <span class="settings-form__range-value settings-form__range-value--short">
+              {substitute.toFixed(1)}¢
+            </span>
+          </span>
+        </label>
         <label class="settings-form__feedback">
           Frames
           <span class="sidebar-input settings-form__description-value" data-testid="incoming-mod-frames">

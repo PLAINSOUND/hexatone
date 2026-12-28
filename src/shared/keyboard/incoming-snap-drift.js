@@ -99,8 +99,9 @@ export function snapIncomingNote(keys, notePlayed, pitchCents) {
     return { steps, frame, moves: [], settle };
   }
   const { result, chord: placed } = place(keys, chord, [pitchCents]);
-  return { steps: result.steps.at(-1), frame: frameAt(result, result.steps.length - 1), moves: movesFor(placed, result),
-    settle: () => settleFrame(keys, placed, result, 1) };
+  // `frame`: the note's own (a substitute's); `chordFrame`: the chord's, as the Chord Window shows it.
+  return { steps: result.steps.at(-1), frame: frameAt(result, result.steps.length - 1), chordFrame: result.frame,
+    moves: movesFor(placed, result), settle: () => settleFrame(keys, placed, result, 1) };
 }
 
 /**
