@@ -10,7 +10,7 @@
 // plus the OCT shift.
 
 import Point from "./point.js";
-import { followIncomingRetune, snapIncomingNotesInPlace } from "./incoming-snap-drift.js";
+import { snapIncomingNotesInPlace } from "./incoming-snap-drift.js";
 import { moveSustainedHexCoords } from "./sounding-note-runtime.js";
 import { awaitsChordWindowRelease } from "./incoming-chord-window.js";
 
@@ -50,8 +50,8 @@ export function incomingBentCents(keys, hex, norm, rangeCents) {
 
 /**
  * Retune sounding incoming notes after an MTS message. A note keeps any
- * pitch bend it has on top of its new tuning. Snapped notes take their new
- * pitch as if played again (followIncomingRetune), once for the whole message.
+ * pitch bend it has on top of its new tuning. A snapped note keeps its key and
+ * frame and bends by the change, as an MTS pitch bend does; no other note moves.
  * @param {Map<number, number>} updates  MIDI note → Hz
  */
 export function retuneIncomingNotes(keys, updates) {
@@ -61,18 +61,19 @@ export function retuneIncomingNotes(keys, updates) {
     ...(keys.state?.activeMidi?.values?.() ?? []),
     ...(keys.state?.sustainedNotes ?? []).map(([hex]) => hex),
   ]);
-  const retuned = [];
   for (const hex of hexes) {
     if (!hex || hex.release || hex._notePlayed == null) continue;
     const hz = updates.get(hex._notePlayed % 128);
     // A bulk dump resends notes it leaves unchanged.
     if (!Number.isFinite(hz) || hz === hex._incomingPlayedHz) continue;
     if (hex._incomingSnap) {
-      const cents = keys._resolveScaleInputPitchCents?.(Math.floor(hex._notePlayed / 128) + 1, hex._notePlayed % 128, hz);
-      if (!Number.isFinite(cents)) continue;
+      const resolve = value => keys._resolveScaleInputPitchCents?.(Math.floor(hex._notePlayed / 128) + 1, hex._notePlayed % 128, value);
+      const cents = resolve(hz);
+      const previous = resolve(hex._incomingPlayedHz);
+      if (!Number.isFinite(cents) || !Number.isFinite(previous) || !Number.isFinite(hex.cents)) continue;
+      // Switching Snap off, or on again, places the note from this pitch.
       hex._incomingPlayedHz = hz;
-      hex._incomingSnapCents = cents;
-      retuned.push({ hex, notePlayed: hex._notePlayed });
+      hex.retune?.(hex.cents + cents - previous);
       continue;
     }
     if (!Number.isFinite(hex._incomingNoteHz)) continue;
@@ -86,7 +87,6 @@ export function retuneIncomingNotes(keys, updates) {
     hex._baseCents = cents;
     hex.retune?.(cents + bend);
   }
-  if (retuned.length) followIncomingRetune(keys, retuned);
 }
 
 const incomingMode = (runtime) => runtime?.incomingTuning ? "exact" : runtime?.incomingSnap ? "snap" : null;

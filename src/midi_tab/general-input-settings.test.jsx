@@ -37,7 +37,7 @@ describe("General MIDI input settings", () => {
       return found.slice(found.indexOf("Snap to Current Hexatone Tuning"));
     };
     const shared = ["Snap to Current Hexatone Tuning", "Adaptive Tuning", "Radius", "Protect Simple Ratios",
-      "Chord Window", "Chord Drift", "Interval Deviation"];
+      "Chord Window", "Chord Drift", "Interval Deviation", "First Note Pull"];
     const frames = ["Modulation Depth", "Modulation Steps", "Modulation Cost"];
     expect(labels("new")).toEqual([...shared, ...frames, "Frames"]);
     expect(labels("all")).toEqual([...shared, "Stability", ...frames, "Frames"]);
@@ -55,5 +55,22 @@ describe("General MIDI input settings", () => {
       midiin_mapping_target: INCOMING_TUNING_TARGET, midiin_incoming_snap: true, midiin_incoming_mod_depth: 100 }} />);
     expect(screen.getByTestId("incoming-mod-frames").textContent).toContain("now 3/2");
     settleFrame(keys, [], { frame: snapFrames(tuning, "harmonic", 1).home, steps: [] });
+  });
+
+  it("First Note Pull's fader ends at Chord Drift", () => {
+    const fader = (pull, drift) => {
+      render(<GeneralInputSettings {...props} hasBasicMidi tuningRuntime={null} settings={{ ...props.settings,
+        midiin_mapping_target: INCOMING_TUNING_TARGET, midiin_incoming_snap: true, midiin_incoming_first_pull: pull,
+        midiin_incoming_drift: drift }} />);
+      const input = screen.getByLabelText("Incoming MIDI First Note Pull");
+      const found = { max: Number(input.max ?? input.getAttribute("aria-valuemax")),
+        text: input.closest("label").textContent };
+      cleanup();
+      return found;
+    };
+    expect(fader(40, 14)).toMatchObject({ max: 14 });
+    expect(fader(40, 14).text).toContain("14.0¢");
+    expect(fader(40, 14).text).not.toContain("40.0");
+    expect(fader(10, 14).text).toContain("10.0¢");
   });
 });

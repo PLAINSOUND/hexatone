@@ -11488,17 +11488,18 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); }
   });
 
-  it("Auto Adapt retunes a sounding note in place, by at most a comma, when a new note cannot avoid a false fifth", () => {
+  it("Auto Adapt retunes a sounding note in place, by at most a comma and within Chord Drift, when a new note cannot avoid a false fifth", () => {
     // 5-limit JI on A with both 10/9 and 9/8. 12edo B then F#: B takes 9/8 and
-    // F# 5/3, a 40/27; no key makes 3/2 above 9/8, but B can drop a comma to 10/9.
+    // F# 5/3, a 40/27; no key makes 3/2 above 9/8, but B can drop a comma to
+    // 10/9, 17.6¢ below the B played: Chord Drift 18 allows it, 14 does not.
     const ji13 = normalizeWorkspaceForKeys(createScaleWorkspace({
       scale: ["16/15", "10/9", "9/8", "6/5", "5/4", "4/3", "45/32", "3/2", "8/5", "5/3", "9/5", "15/8", "2/1"],
       equivSteps: 13, fundamental: 440,
     }));
     const cents = ratio => 1200 * Math.log2(ratio);
-    const heard = adapt => {
+    const heard = (adapt, drift = 18) => {
       const voices = [];
-      const { keys } = incomingKeys(voices, snapRuntime(adapt, { incomingSnapDrift: 14, incomingSnapDeviation: 18,
+      const { keys } = incomingKeys(voices, snapRuntime(adapt, { incomingSnapDrift: drift, incomingSnapDeviation: 18,
         incomingSnapRadius: "harmonic", incomingSnapProtect: "quarter", incomingSnapModDepth: 0 }), { equivSteps: 13 }, ji13);
       try {
         keys.midinoteOn(makeMidiEvent(71, 1));
@@ -11513,6 +11514,7 @@ describe("MIDI with Incoming Tuning", () => {
     expect(auto.count).toBe(2);
     expect(auto.pitches[0]).toBeCloseTo(cents(10 / 9), 6);
     expect(auto.pitches[1]).toBeCloseTo(cents(5 / 3), 6);
+    expect(heard("auto", 14).pitches[0]).toBeCloseTo(cents(9 / 8), 6);
   });
 
   it("Auto Adapt ends 31-Vicentino's meantone fifth on 3/2 in the 55-tone 19-limit set (fifths before thirds)", async () => {
@@ -12159,6 +12161,49 @@ describe("MIDI with Incoming Tuning", () => {
           const fifth = keys.state.activeMidi.get(70).cents - keys.state.activeMidi.get(63).cents;
           expect(Math.abs(fifth - cents(3 / 2))).toBeLessThanOrEqual(tolerance);
         } finally { keys.deconstruct(); }
+      }
+    });
+
+    it("First Note Pull: an empty pedal or Latch release does not end a phrase, and an MTS retune is no first note", async () => {
+      const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+      const C = 440 / 2 ** (9 / 12);
+      const tuning = normalizeWorkspaceForKeys(createScaleWorkspace({ ...tree, fundamental: C, reference_degree: 0 }));
+      const names = ["1/1", ...tree.scale];
+      const runtime = snapRuntime("auto", { incomingSnapDrift: 14, incomingSnapDeviation: 18, incomingSnapRadius: "prime",
+        incomingSnapModDepth: 100, incomingSnapModCost: 1, incomingSnapFirstPull: 14 });
+      const setup = () => incomingKeys([], runtime, { scale: tree.scale, equivSteps: 81, fundamental: C, reference_degree: 0 }, tuning);
+      const nameOf = hex => names[((hex._incomingSnapSteps % 81) + 81) % 81];
+      for (const release of ["sustainOff", "latchToggle"]) {
+        const { keys, listeners } = setup();
+        try {
+          keys[release]();
+          if (release === "latchToggle") keys.latchToggle();
+          listeners.sysex(mtsNote(64, 64));
+          keys.midinoteOn(makeMidiEvent(64, 1));
+          expect(nameOf(keys.state.activeMidi.get(64))).toBe("5/4");
+        } finally { keys.deconstruct(); }
+      }
+      const { keys, listeners } = setup();
+      try {
+        listeners.sysex(mtsNote(60, 60));
+        keys.midinoteOn(makeMidiEvent(60, 1));
+        const hex = keys.state.activeMidi.get(60);
+        expect(nameOf(hex)).toBe("1/1");
+        // The held note retuned to 400¢ keeps the nearest key, as any retune.
+        listeners.sysex(mtsNote(60, 64));
+        expect(nameOf(hex)).toBe("161/128");
+      } finally { keys.deconstruct(); }
+      // A chord ends First Note Pull for the phrase, Modulation Depth 0 too.
+      for (const depth of [0, 15]) {
+        const { keys: k, listeners: l } = incomingKeys([], { ...runtime, incomingSnapModDepth: depth },
+          { scale: tree.scale, equivSteps: 81, fundamental: C, reference_degree: 0 }, tuning);
+        try {
+          [[60, 60], [67, 67.02]].forEach(([note, value]) => { l.sysex(mtsNote(note, value)); k.midinoteOn(makeMidiEvent(note, 1)); });
+          [60, 67].forEach(note => k.midinoteOff(makeMidiEvent(note, 1)));
+          l.sysex(mtsNote(64, 64));
+          k.midinoteOn(makeMidiEvent(64, 1));
+          expect(nameOf(k.state.activeMidi.get(64))).not.toBe("5/4");
+        } finally { k.deconstruct(); }
       }
     });
 

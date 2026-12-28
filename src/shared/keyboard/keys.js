@@ -1,4 +1,4 @@
-import { followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabel,
+import { followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabel, incomingSnapSoundingCount,
   incomingSnapFrameOffset } from "./incoming-snap-drift.js";
 import { cancelChordWindow, flushChordWindow } from "./incoming-chord-window.js";
 import { shiftByFrame } from "./incoming-snap-settings.js";
@@ -2429,9 +2429,11 @@ class Keys {
   }
 
   sustainOff(force = false, options = {}) {
+    const sounding = incomingSnapSoundingCount(this);
     const result = LiveHexRuntime.sustainOff(this, force, options);
-    // All Notes Adapt: notes the pedal let go change the chord.
-    followIncomingRelease(this);
+    // All Notes Adapt: notes the pedal let go change the chord. Letting go of
+    // nothing is no release (it would restart the phrase timer).
+    if (incomingSnapSoundingCount(this) < sounding) followIncomingRelease(this);
     return result;
   }
 
@@ -2440,8 +2442,9 @@ class Keys {
   }
 
   latchToggle() {
+    const sounding = incomingSnapSoundingCount(this);
     const result = LiveHexRuntime.latchToggle(this);
-    followIncomingRelease(this);
+    if (incomingSnapSoundingCount(this) < sounding) followIncomingRelease(this);
     return result;
   }
 

@@ -19,6 +19,11 @@ export const INCOMING_AUTO_MAX_MOVE = 1200 * Math.log2(64 / 63);
 // Default about 1/3 syntonic comma; at most 64/63; 0 turns it off.
 export const INCOMING_DEFAULT_HOMEWARD = 7.2;
 export const MAX_INCOMING_HOMEWARD = INCOMING_AUTO_MAX_MOVE;
+// First Note Pull: the first note of a phrase takes, within this many cents of
+// its pitch (and within Chord Drift), the home key simplest against 1/1. A
+// note within FIRST_NOTE_EXACT of a key keeps it. 0 turns it off.
+export const INCOMING_DEFAULT_FIRST_PULL = 0;
+export const FIRST_NOTE_EXACT = 1;
 // Silence this long (ms, from the last release) ends a phrase: the next notes
 // start at home, with no last chord as their context.
 export const INCOMING_PAUSE_MS = 300;
@@ -61,6 +66,11 @@ export const costOf = runtime => {
 export const homewardOf = runtime => {
   const cents = Number(runtime?.incomingSnapHomeward ?? INCOMING_DEFAULT_HOMEWARD);
   return Number.isFinite(cents) ? Math.max(0, Math.min(MAX_INCOMING_HOMEWARD, cents)) : INCOMING_DEFAULT_HOMEWARD;
+};
+/** First Note Pull's window in cents: never wider than Chord Drift. */
+export const firstPullOf = runtime => {
+  const cents = Number(runtime?.incomingSnapFirstPull ?? INCOMING_DEFAULT_FIRST_PULL);
+  return Number.isFinite(cents) ? Math.max(0, Math.min(driftOf(runtime), cents)) : INCOMING_DEFAULT_FIRST_PULL;
 };
 export const stepsOf = runtime => Number(runtime?.incomingSnapModSteps) === 2 ? 2 : 1;
 export const windowOf = runtime => {

@@ -248,6 +248,7 @@ function fixFifthsOctaves(keys, chord, newPitches, breaks) {
   const collection = collectionOf(keys);
   const now = chord.map(entry => soundingCents(keys, collection, entry.hex));
   const played = playedOf(chord, newPitches);
+  const drift = driftOf(keys.inputRuntime) + 1e-6;
   const involved = [...new Set(breaks.flat().filter(i => i < chord.length))].sort((a, b) => a - b);
   const all = chord.map((_, i) => i);
   const stages = [involved.map(i => [i]), involved.length > 1 ? [involved] : [], involved.length < all.length ? [all] : []];
@@ -259,6 +260,10 @@ function fixFifthsOctaves(keys, chord, newPitches, breaks) {
       const fixed = solve(keys, trial, newPitches, { hold: INCOMING_AUTO_MAX_MOVE });
       if (!fixed) continue;
       const values = resultCents(keys, fixed);
+      // A note moved in place, and each new note, stays within Chord Drift of
+      // what is played (the search allows 64/63 here; home keys may lie further).
+      const strays = (value, i) => (i >= now.length || Math.abs(value - now[i]) > 1e-6) && !(Math.abs(value - played[i]) <= drift);
+      if (values.some(strays)) continue;
       const left = falseFifthsOctaves(keys, played, values).length;
       if (left >= breaks.length) continue;
       const move = now.reduce((sum, cents, i) => sum + Math.abs(values[i] - cents), 0);
@@ -308,7 +313,14 @@ function homeward(keys, chord, newPitches, placed) {
     !(reach > 0)) return null;
   const movable = chord.map(entry => ({ ...entry, movable: true }));
   const result = solve(keys, movable, newPitches, { hold: reach, simplerThan: frame });
-  return result && scoresBetter(result, placed.result) ? { result, chord: movable } : null;
+  if (!result || !scoresBetter(result, placed.result)) return null;
+  // Home keys may lie further than Chord Drift from what is played (a home
+  // chord always passes); the pull home never goes there.
+  const drift = driftOf(keys.inputRuntime) + 1e-6;
+  const played = [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
+  const offset = frameCentsOf(result.frame);
+  if (played.some((pitch, i) => !(Math.abs(stepCents(keys.tuning, result.steps[i]) + offset - pitch) <= drift))) return null;
+  return { result, chord: movable };
 }
 
 /**
@@ -341,6 +353,8 @@ export function fixSoundingFifthsOctaves(keys, chord) {
  * the end of the result.
  */
 export function settleFrame(keys, chord, result, newCount = 0) {
+  // A chord sounded in this phrase (First Note Pull then stops), with or without frames.
+  if (chord.length + newCount >= 2) keys._incomingSnapPhraseChord = true;
   const collection = collectionOf(keys);
   if (!collection || !result?.frame) return;
   const previous = keys._incomingSnapFrame?.key;
@@ -375,6 +389,7 @@ export function startCleanAfterPause(keys) {
  */
 export function forgetSnapContext(keys) {
   keys._incomingSnapLastChord = null;
+  keys._incomingSnapPhraseChord = false;
   keys._incomingSnapLastMonzos = null;
   const home = collectionOf(keys)?.home ?? null;
   if (keys._incomingSnapFrame && keys._incomingSnapFrame !== home) {

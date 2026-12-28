@@ -503,9 +503,10 @@ Experimental, faders and settings are subject to change. With `Snap to Current H
 - `Chord Window` (0–50 ms, default 8): notes played within this time are placed as one chord. It adds that much latency. A note keeps the pitch it arrived with, even if MTS retunes it within the window, and sounds as long as it was held.
 - `Chord Drift` (0–66 ¢, default 14): how far the chord may shift on average from what is played. Within it, the chord with the lowest radius wins. At 0 each note takes its nearest key and the other controls are off.
 - `Interval Deviation` (0–66 ¢, default 18): how far each interval may differ from the one played, so notes can move by different amounts. At 0 the chord shifts as a whole, then each note takes its nearest key, so intervals can still change slightly.
+- `First Note Pull` (0 up to `Chord Drift`, default 0): a note played alone, before any chord of the phrase, takes the pitch simplest against 1/1 (by the chosen `Radius`) within this many cents of it, as if 1/1 sounded with it. It may sound in a frame `Modulation Depth` allows: in The Tree, 12edo F takes 4/3. Repeated single notes get the same pitch. A note within 1¢ of a home key keeps it. 10.8–14¢ suits meantone or equal-tempered input. 0 turns it off.
 - `Stability` (All Notes Adapt only, 0–100 %): how far a sounding note may move from the key it got when played. 100 % keeps every note there; 0 places every note afresh.
 
-A note played alone takes the nearest key in the home tuning. If that key is more than half a syntonic comma (10.8¢) away and an allowed modulation frame has a key more than 1¢ nearer, Snap tries the last chord’s harmony, then the nearest such key, within Chord Drift. After 300 ms of silence, Snap forgets the last chord.
+A note played alone takes the nearest key in the home tuning. If that key is more than half a syntonic comma (10.8¢) away and an allowed modulation frame has a key more than 1¢ nearer, Snap tries the last chord’s harmony, then the nearest such key, within Chord Drift. After 300 ms of silence, Snap forgets the last chord, and the next note starts a phrase.
 
 A moved note retunes in place: its light moves, and pressure, timbre, and bend carry over.
 

@@ -33,21 +33,22 @@
 // itself retunes every sounding note in place, whatever the rearticulation
 // setting (followIncomingSnapChange in incoming-tuning-runtime.js).
 
-import { frameIdentity, framesAtDepth, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
+import { frameIdentity, framesAtDepth, stepInFrame, stepMonzo, transpositionRadius } from "../tuning/adaptive/frames.js";
 import { incomingSnapFrameLabel } from "./incoming-snap-labels.js";
 import { MAX_FRAMES_TRIED, fixSoundingFifthsOctaves, movesFor, settleFrame, solve, solveNewNotes, soundingChord,
   startCleanAfterPause } from "./incoming-snap-search.js";
 import {
-  adaptsAll, adaptsAuto, collectionOf, depthOf, driftOf, frameCentsOf, frameOf, placementKey, shiftByFrame, soundingMonzo,
-  stepCents,
+  FIRST_NOTE_EXACT, adaptsAll, adaptsAuto, collectionOf, depthOf, driftOf, firstPullOf, frameCentsOf, frameOf, placementKey,
+  radiusOf, shiftByFrame, soundingMonzo, stepCents,
 } from "./incoming-snap-settings.js";
+import { chordRadiusScorer } from "../tuning/adaptive/radius.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import { scaleIdentityForDegree } from "./live-hex-runtime.js";
 import { moveSustainedHexCoords } from "./sounding-note-runtime.js";
 
 export {
   INCOMING_ADAPT_ALL, INCOMING_ADAPT_AUTO, INCOMING_ADAPT_NEW, INCOMING_AUTO_MAX_MOVE, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT,
-  INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
+  INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
   INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_HOMEWARD, MAX_INCOMING_MOD_COST,
   incomingSnapFrameOffset,
 } from "./incoming-snap-settings.js";
@@ -138,6 +139,11 @@ function placeLone(keys, pitch, nearest = findNearestDegree(pitch, keys.tuning.s
   const drift = driftOf(runtime);
   const collection = collectionOf(keys);
   const home = { steps: nearest.steps, frame: collection?.home ?? null };
+  // A note played alone before any chord of the phrase: First
+  // Note Pull takes the simplest pitch against 1/1 near it, the same each time.
+  if (firstPullOf(runtime) > 0 && !keys._incomingSnapPhraseChord) {
+    return pulledFirstNote(keys, pitch, nearest.steps);
+  }
   const count = collection && drift > 0 ? framesAtDepth(collection, depthOf(runtime)) : 0;
   if (!count) return home;
   const limit = drift + 1e-7;
@@ -164,6 +170,50 @@ function placeLone(keys, pitch, nearest = findNearestDegree(pitch, keys.tuning.s
         distanceOf(steps, frame) <= limit && distanceOf(steps, frame) < homeDistance) return { steps, frame };
   }
   return best;
+}
+
+/**
+ * First Note Pull: within the window around the played pitch, the key whose
+ * sounding pitch is simplest against 1/1 (the chosen radius measure, octave
+ * reduced), at home or in a frame Modulation Depth allows (at most
+ * MAX_FRAMES_TRIED). Ties go to the simpler frame, then the nearer key. A
+ * pitch within FIRST_NOTE_EXACT of its home key keeps that key.
+ */
+function pulledFirstNote(keys, pitch, nearestSteps) {
+  const runtime = keys.inputRuntime;
+  const window = firstPullOf(runtime);
+  const collection = collectionOf(keys);
+  const home = collection?.home ?? null;
+  const distanceOf = (steps, frame) => Math.abs(stepCents(keys.tuning, steps) + frameCentsOf(frame) - pitch);
+  const kept = { steps: nearestSteps, frame: home };
+  if (!(distanceOf(nearestSteps, home) > FIRST_NOTE_EXACT)) return kept;
+  const measure = radiusOf(runtime);
+  let radiusOf1 = null;
+  if (collection) {
+    radiusOf1 = (steps, frame) => transpositionRadius(stepMonzo(collection, frame, steps), measure);
+  } else {
+    const size = keys.tuning.scale.length;
+    const scorer = chordRadiusScorer(keys.tuning, measure);
+    radiusOf1 = steps => scorer([0, ((steps % size) + size) % size]);
+  }
+  const frames = [home];
+  if (collection) frames.push(...collection.frames.slice(0, Math.min(framesAtDepth(collection, depthOf(runtime)), MAX_FRAMES_TRIED)));
+  // Only keys within the window compete; with none, the note keeps its nearest home key.
+  let best = null, bestRadius = Infinity, bestIndex = 0;
+  frames.forEach((frame, index) => {
+    const found = findNearestDegree(pitch - frameCentsOf(frame), keys.tuning.scale, keys.tuning.equivInterval);
+    if (!found) return;
+    for (const direction of [-1, 1]) {
+      for (let steps = direction < 0 ? found.steps : found.steps + 1; distanceOf(steps, frame) <= window + 1e-9; steps += direction) {
+        const radius = radiusOf1(steps, frame);
+        if (radius == null) continue;
+        const better = radius < bestRadius - 1e-9 || (Math.abs(radius - bestRadius) <= 1e-9 &&
+          (index < bestIndex || (index === bestIndex && best && distanceOf(steps, frame) < distanceOf(best.steps, best.frame) - 1e-9)));
+        if (better) { best = { steps, frame }; bestRadius = radius; bestIndex = index; }
+      }
+    }
+  });
+  return best ?? kept;
 }
 
 /** The sounding chord with new pitches, by the Adapt mode: { result, chord } (chord marks notes that may move). */
@@ -332,43 +382,6 @@ function replaceAll(keys) {
   showChordInFrame(keys, result.frame);
 }
 
-/**
- * MTS retuned the note numbers of sounding snapped notes (`retuned`:
- * [{ hex, notePlayed }], their played pitch already updated): each is placed
- * as if played again. All Notes Adapt places every sounding note again; New
- * Notes and Auto Adapt place the retuned notes against the others, which stay
- * (Auto may still fix a false octave or fifth). Stability measures a retuned
- * note from its new key.
- */
-export function followIncomingRetune(keys, retuned) {
-  const runtime = keys.inputRuntime;
-  if (!runtime?.incomingSnap || !retuned?.length) return;
-  for (const { hex } of retuned) {
-    hex._incomingSnapEntryCents = hex._incomingSnapEntrySteps = hex._incomingSnapEntryMonzo = undefined;
-  }
-  const moved = new Set(retuned.map(note => note.hex));
-  if (driftOf(runtime) <= 0) {
-    const home = collectionOf(keys)?.home ?? null;
-    for (const { hex, notePlayed } of retuned) {
-      const nearest = findNearestDegree(hex._incomingSnapCents, keys.tuning.scale, keys.tuning.equivInterval);
-      if (nearest) moveInPlace(keys, hex, notePlayed, nearest.steps, home);
-    }
-  } else if (adaptsAll(runtime)) {
-    replaceAll(keys);
-  } else {
-    const others = soundingChord(keys, false).filter(entry => !moved.has(entry.hex));
-    const { result, chord: placed } = place(keys, others, retuned.map(note => note.hex._incomingSnapCents));
-    retuned.forEach(({ hex, notePlayed }, i) => {
-      const step = result.steps[others.length + i];
-      if (Number.isFinite(step)) moveInPlace(keys, hex, notePlayed, step, result.frame);
-    });
-    settleFrame(keys, placed, result, retuned.length);
-    applyIncomingSnapMoves(keys, movesFor(placed, result));
-    showChordInFrame(keys, result.frame);
-  }
-  for (const { hex } of retuned) recordIncomingSnapEntry(keys, hex, hex._incomingSnapFrame);
-}
-
 /** All Notes Adapt: a changed drift, deviation, stability, radius, protection, modulation, or mode places the sounding notes again. */
 export function followIncomingDriftChange(keys, previousRuntime) {
   const runtime = keys.inputRuntime;
@@ -382,6 +395,9 @@ export function followIncomingDriftChange(keys, previousRuntime) {
  * notes still sounding again; Auto Adapt fixes a false octave or fifth among
  * them, if a small move can.
  */
+/** How many snapped notes sound (held or sustained, any modulation): a pedal or Latch release counts only if it drops. */
+export const incomingSnapSoundingCount = keys => soundingChord(keys, false, { everyModulation: true }).length;
+
 export function followIncomingRelease(keys) {
   const runtime = keys.inputRuntime;
   if (!runtime?.incomingSnap) return;

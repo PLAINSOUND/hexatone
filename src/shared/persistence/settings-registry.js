@@ -326,6 +326,13 @@ export const SETTINGS_REGISTRY = [
     description: "Snapped incoming MIDI (testing), Auto Adapt: Pull Home, the most sounding notes retune in place (cents, 0 to 64/63) to bring the chord home or into a simpler frame; 0 turns it off",
   },
   {
+    key: "midiin_incoming_first_pull",
+    tier: "stored",
+    type: "float",
+    default: 0,
+    description: "Snapped incoming MIDI (testing): First Note Pull, the window (cents, at most Chord Drift) in which the first note of a phrase takes the home key simplest against 1/1; a note within 1 cent of a key keeps it; 0 turns it off",
+  },
+  {
     key: "midiin_incoming_protect",
     tier: "stored",
     type: "string",

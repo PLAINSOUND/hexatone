@@ -31,7 +31,7 @@ function nearOctave(monzo) {
 }
 
 /** Radius of the dyad 1 : T, T octave-reduced into [1, 2), in the chord search's units. */
-function transpositionRadius(monzo, measure) {
+export function transpositionRadius(monzo, measure) {
   const reduced = [...monzo];
   reduced[0] -= Math.floor(centsOfMonzo(monzo) / 1200 + 1e-9);
   let numerator = 0, denominator = 0, topN = 0, topD = 0;

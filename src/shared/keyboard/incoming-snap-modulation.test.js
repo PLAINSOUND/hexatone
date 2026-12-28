@@ -4,7 +4,7 @@ import { findNearestDegree } from "../input/scale-mapper.js";
 import { snapFrames } from "../tuning/adaptive/frames.js";
 import { applyIncomingSnapMoves, followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, place,
   snapIncomingNote } from "./incoming-snap-drift.js";
-import { INCOMING_AUTO_MAX_MOVE, INCOMING_PAUSE_MS, frameCentsOf, resolveFrame, stepCents as tuningStepCents } from "./incoming-snap-settings.js";
+import { INCOMING_AUTO_MAX_MOVE, INCOMING_PAUSE_MS, collectionOf, frameCentsOf, resolveFrame, stepCents as tuningStepCents } from "./incoming-snap-settings.js";
 import set55 from "../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/55-19-limit-256.json";
 
 // 12-tone 5-limit JI on 1/1.
@@ -248,9 +248,9 @@ describe("live Snap modulation", () => {
     // Off: the chord stays in frames holding its notes (as before the pull home).
     expect(off.home).toBeLessThan(0.6);
     expect(off.longest).toBeGreaterThan(40);
-    // Up to 64/63: home nearly always.
-    expect(wide.home).toBeGreaterThan(0.95);
-    expect(wide.longest).toBeLessThanOrEqual(3);
+    // Up to 64/63: home nearly always (never past Chord Drift from what is played).
+    expect(wide.home).toBeGreaterThanOrEqual(0.95);
+    expect(wide.longest).toBeLessThanOrEqual(10);
     expect(Math.max(...wide.retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
   });
 
@@ -265,6 +265,65 @@ describe("live Snap modulation", () => {
       checked++;
     });
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it("First Note Pull puts a phrase's first note on the simplest pitch near it, in a frame if need be; exact input and lone notes after a chord are left alone", async () => {
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    const names = ["1/1", ...tree.scale];
+    const keysWith = runtime => ({ ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18,
+      incomingSnapRadius: "prime", incomingSnapModDepth: 100, incomingSnapModCost: 1, ...runtime }), tuning });
+    const first = (runtime, pitch) => {
+      const snap = snapIncomingNote(keysWith(runtime), 60, pitch);
+      return { name: names[((snap.steps % 81) + 81) % 81], home: (snap.frame?.index ?? 0) === 0, frame: snap.frame,
+        cents: tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame) };
+    };
+    // 12edo E, B, and A.
+    expect(first({}, 400).name).toBe("161/128");
+    expect(first({ incomingSnapFirstPull: 14 }, 400)).toMatchObject({ name: "5/4", home: true });
+    // 12edo F: The Tree has no 4/3 at home (171/128, +1.4¢); a frame sounds it.
+    const f = first({ incomingSnapFirstPull: 14 }, 500);
+    expect(f.home).toBe(false);
+    expect(f.cents).toBeCloseTo(1200 * Math.log2(4 / 3), 6);
+    // Modulation Depth 0: home only.
+    expect(first({ incomingSnapFirstPull: 14, incomingSnapModDepth: 0 }, 500)).toMatchObject({ name: "43/32", home: true });
+    expect(first({ incomingSnapFirstPull: 14 }, 1100).name).toBe("15/8");
+    expect(first({ incomingSnapFirstPull: 14 }, 900).name).toBe("27/16");
+    // Never wider than Chord Drift: at 10¢ B cannot reach 15/8 (11.7¢ away); it takes 17/9 (+1¢) in a frame.
+    const b = first({ incomingSnapFirstPull: 14, incomingSnapDrift: 10 }, 1100);
+    expect(b.cents).toBeCloseTo(1200 * Math.log2(17 / 9), 6);
+    // Exact input keeps its key.
+    expect(first({ incomingSnapFirstPull: 14 }, tuningStepCents(tuning, names.indexOf("161/128"))).name).toBe("161/128");
+    // Repeated single notes, however close together, get the same pitch.
+    const keys = keysWith({ incomingSnapFirstPull: 14 });
+    const repeated = [];
+    for (let i = 0; i < 4; i++) {
+      const snap = snapIncomingNote(keys, 60, 500);
+      snap.settle?.();
+      keys._incomingSnapReleasedAt = Date.now();
+      repeated.push(tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame));
+    }
+    repeated.forEach(value => expect(value).toBeCloseTo(1200 * Math.log2(4 / 3), 6));
+    // After a chord of the phrase, a lone note follows it: First Note Pull does not apply.
+    const home = collectionOf(keys).home;
+    const withChord = runtime => {
+      const k = keysWith(runtime);
+      k._incomingSnapLastChord = { collection: collectionOf(k), notes: [{ steps: 0, frame: home }, { steps: names.indexOf("171/128"), frame: home }] };
+      k._incomingSnapPhraseChord = true;
+      const snap = snapIncomingNote(k, 60, 400);
+      return tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame);
+    };
+    expect(withChord({ incomingSnapFirstPull: 14 })).toBe(withChord({}));
+  });
+
+  it("First Note Pull takes a key within its window over a simpler one outside it", () => {
+    // 15¢ above 1/1: 1/1 lies outside a 14¢ window, 81/80 (in a frame) 6.5¢ away.
+    const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapModDepth: 100,
+      incomingSnapFirstPull: 14 }) };
+    const snap = snapIncomingNote(keys, 60, 15);
+    const sounding = stepCents(snap.steps) + frameCentsOf(snap.frame);
+    expect(Math.abs(sounding - 15)).toBeLessThanOrEqual(14);
+    expect(sounding).toBeCloseTo(1200 * Math.log2(81 / 80), 6);
   });
 
   it("a note's frame outside the current collection still places it", () => {
