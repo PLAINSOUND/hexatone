@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../tuning/workspace.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import { snapFrames, stepMonzo } from "../tuning/adaptive/frames.js";
+import { MAX_CHORD_DRIFT } from "../tuning/adaptive/chord-search.js";
 import { applyIncomingSnapMoves, followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, place,
   snapIncomingNote } from "./incoming-snap-drift.js";
 import { INCOMING_AUTO_MAX_MOVE, INCOMING_PAUSE_MS, collectionOf, frameCentsOf, resolveFrame, stepCents as tuningStepCents } from "./incoming-snap-settings.js";
@@ -54,6 +55,20 @@ describe("live Snap modulation", () => {
       followIncomingDriftChange(keys, { ...homeRuntime, incomingSnapModDepth: 100 });
       expect(sounding(keys)).toEqual(home);
     }
+  });
+
+  it("a keyboard taken down no longer shows its frame; another keyboard's leaves it", async () => {
+    const { forgetAnnouncedFrame, incomingSnapFrameNow } = await import("./incoming-snap-search.js");
+    const keys = fakeKeys({ incomingSnapModDepth: 0 });
+    play(keys, [200, 600, 900]);
+    const homeRuntime = keys.inputRuntime;
+    keys.inputRuntime = { ...homeRuntime, incomingSnapModDepth: 100, incomingSnapModCost: 1 };
+    followIncomingDriftChange(keys, homeRuntime);
+    expect(incomingSnapFrameNow()?.ratioText).toBe("3/2");
+    forgetAnnouncedFrame(fakeKeys({}));
+    expect(incomingSnapFrameNow()?.ratioText).toBe("3/2");
+    forgetAnnouncedFrame(keys);
+    expect(incomingSnapFrameNow()).toBeNull();
   });
 
   it("stays home when Cost outweighs the chord's gain, unless home breaks a protected fifth", () => {
@@ -233,6 +248,22 @@ describe("live Snap modulation", () => {
     return { home: home / 300, longest, retunes };
   };
 
+  it("All Notes Adapt: Stability is absolute on every chord of a walk", async () => {
+    for (const stability of [100, 70]) {
+      const limit = (1 - stability / 100) * MAX_CHORD_DRIFT + 1e-6;
+      let worst = 0, checked = 0;
+      await treeWalk({ incomingSnapAdapt: "all", incomingSnapStability: stability }, keys => {
+        for (const hex of keys.state.activeMidi.values()) {
+          worst = Math.max(worst, Math.abs(hex.cents - hex._incomingSnapEntryCents));
+          checked++;
+        }
+      });
+      // Before: 57 of 897 notes moved at 100 %, up to 43.8¢.
+      expect(checked).toBeGreaterThan(800);
+      expect(worst).toBeLessThanOrEqual(limit);
+    }
+  });
+
   it("Auto Adapt keeps coming home in legato playing, retuning held notes only a little", async () => {
     const { home, longest, retunes } = await treeWalk();
     // Before the pull home: 59% at home, 80 chords away at a stretch.
@@ -317,6 +348,56 @@ describe("live Snap modulation", () => {
     expect(substitutions).toBeGreaterThan(10);
   });
 
+  it("past the search budget, notes of a chord in mixed frames keep their pitches, in All Notes Adapt too", async () => {
+    const { frameAt, frameOf } = await import("./incoming-snap-settings.js");
+    const { solve, soundingChord } = await import("./incoming-snap-search.js");
+    let checked = 0;
+    await treeWalk({ incomingSnapAdapt: "new", incomingSnapModCost: 0, incomingSnapHomeward: 0, incomingSnapSubstitute: 2 }, keys => {
+      const collection = collectionOf(keys);
+      const chord = soundingChord(keys, false);
+      if (new Set(chord.map(entry => frameOf(collection, entry.hex).key)).size < 2) return;
+      // The chord again in octaves up and down: 33 notes, over the search budget.
+      const size = keys.tuning.scale.length;
+      const big = [];
+      for (let octave = -5; big.length < 33; octave++) {
+        for (const { hex } of chord) {
+          if (big.length >= 33) break;
+          big.push({ hex: { ...hex, _incomingSnapSteps: hex._incomingSnapSteps + octave * size,
+            _incomingSnapCents: hex._incomingSnapCents + octave * 1200, cents: hex.cents + octave * 1200 }, notePlayed: null, movable: true });
+        }
+      }
+      big.sort((x, y) => x.hex._incomingSnapCents - y.hex._incomingSnapCents);
+      const runtime = keys.inputRuntime;
+      keys.inputRuntime = { ...runtime, incomingSnapAdapt: "all" };
+      const result = solve(keys, big);
+      keys.inputRuntime = runtime;
+      checked++;
+      big.forEach(({ hex }, i) => expect(tuningStepCents(keys.tuning, result.steps[i]) + frameCentsOf(frameAt(result, i))).toBeCloseTo(hex.cents, 6));
+    });
+    expect(checked).toBeGreaterThan(10);
+  });
+
+  it("First Note Pull takes Enharmonic Substitution as any lone note does", async () => {
+    const { spellingTier } = await import("../tuning/adaptive/frames.js");
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    // A narrow pull: near some pitches only keys spelled with many accidentals lie within it.
+    const messy = substitute => {
+      let count = 0;
+      for (let pitch = 0; pitch < 1200; pitch += 0.5) {
+        const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18, incomingSnapRadius: "prime",
+          incomingSnapModDepth: 100, incomingSnapFirstPull: 3, incomingSnapSubstitute: substitute }), tuning };
+        const snap = snapIncomingNote(keys, 1, pitch);
+        expect(Math.abs(tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame) - pitch)).toBeLessThanOrEqual(3 + 1e-6);
+        if (spellingTier(stepMonzo(collectionOf(keys), snap.frame, snap.steps)) > 0) count++;
+      }
+      return count;
+    };
+    const off = messy(0);
+    expect(off).toBeGreaterThan(10);
+    expect(messy(6)).toBeLessThan(off / 5);
+  });
+
   it("a substituted new note reports the chord's frame apart from its own", async () => {
     let substituted = 0, chords = 0;
     await treeWalk({ incomingSnapModCost: 0, incomingSnapHomeward: 0, incomingSnapSubstitute: 2 }, null, (snap, keys) => {
@@ -345,7 +426,16 @@ describe("live Snap modulation", () => {
       // Held notes keep the pitch they sound.
       chord.forEach((entry, i) => expect(sounds[i]).toBeCloseTo(entry.hex.cents, 6));
       expect(Math.abs(sounds.at(-1) - pitch)).toBeLessThanOrEqual(14 + 18 + 1e-6);
-      if (chord.some((entry, i) => frameAt(result, i).key !== result.frame.key)) mixed++;
+      if (!chord.some((entry, i) => frameAt(result, i).key !== result.frame.key)) return;
+      mixed++;
+      // Scored as in any frame: the radius plus Modulation Cost times the frame's.
+      const runtime = keys.inputRuntime;
+      keys.inputRuntime = { ...runtime, incomingSnapModCost: 1 };
+      const costed = solve(keys, chord, [pitch]);
+      keys.inputRuntime = runtime;
+      if (chord.some((entry, i) => frameAt(costed, i).key !== costed.frame.key)) {
+        expect(costed.score).toBeCloseTo((costed.radius ?? Infinity) + costed.frame.radius, 9);
+      }
     });
     expect(mixed).toBeGreaterThan(0);
   });

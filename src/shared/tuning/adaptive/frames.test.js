@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../workspace.js";
-import { enharmonicSubstitute, framesAtDepth, hejiAccidentals, highAccidentals, prepareSubstitutes, spellingTier, snapFrames, stepInFrame, stepMonzo,
+import { enharmonicSubstitute, framesAtDepth, hejiAccidentals, highAccidentals, prepareSubstitutes, spellingTier,
+  stopSubstitutes, substitutePoolState, warmSubstitutes, snapFrames, stepInFrame, stepMonzo,
   transpositionRadius } from "./frames.js";
 import tree47 from "../../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json";
 import set55 from "../../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/55-19-limit-256.json";
@@ -151,6 +152,36 @@ describe("snap modulation frames", () => {
           expect(() => snapFrames(normalizeWorkspaceForKeys(createScaleWorkspace(preset)), measure, steps)).not.toThrow();
         }
       }
+    }
+  });
+
+  it("grows one substitute pool at a time in the background, toward the latest depth, until stopped", () => {
+    vi.useFakeTimers();
+    // Each clock reading 1 ms on: a slice adds a few frames.
+    let clock = 0;
+    const now = vi.spyOn(performance, "now").mockImplementation(() => (clock += 1));
+    try {
+      const collection = () => snapFrames(normalizeWorkspaceForKeys(createScaleWorkspace(tree47)), "prime");
+      const [a, b] = [collection(), collection()];
+      warmSubstitutes(a, framesAtDepth(a, 100));
+      expect(substitutePoolState(a)).toMatchObject({ built: 0, growing: true });
+      vi.advanceTimersByTime(0);
+      // Depth lowered: the target follows.
+      warmSubstitutes(a, 30);
+      expect(substitutePoolState(a).target).toBe(30);
+      vi.runAllTimers();
+      expect(substitutePoolState(a)).toMatchObject({ built: 30, growing: false });
+      // Another tuning: the first pool stops growing.
+      warmSubstitutes(a, framesAtDepth(a, 100));
+      warmSubstitutes(b, 40);
+      expect(substitutePoolState(a).growing).toBe(false);
+      stopSubstitutes();
+      expect(substitutePoolState(b).growing).toBe(false);
+      vi.runAllTimers();
+      expect(substitutePoolState(b).built).toBe(0);
+    } finally {
+      now.mockRestore();
+      vi.useRealTimers();
     }
   });
 

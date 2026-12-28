@@ -169,8 +169,9 @@ function substituted(keys, collection, chord, played, result, count, { limits = 
   const stability = stabilityOf(runtime);
   const stableLimit = (1 - clampChordStability(stability)) * MAX_CHORD_DRIFT;
   const steps = [...result.steps];
-  const frames = steps.map(() => result.frame);
-  const original = steps.map(step => stepCents(keys.tuning, step) + frameCentsOf(result.frame));
+  // Each note's own frame: held notes of a mixed chord (solveAcrossFrames) keep theirs.
+  const frames = steps.map((_, i) => frameAt(result, i));
+  const original = steps.map((step, i) => stepCents(keys.tuning, step) + frameCentsOf(frames[i]));
   const cents = [...original];
   const moveOf = (values, i) => values[i] - played[i];
   // Where a sounding note must stay near, and how near: Auto Adapt's hold
@@ -201,7 +202,7 @@ function substituted(keys, collection, chord, played, result, count, { limits = 
   for (let i = 0; i < steps.length; i++) {
     // A note kept where it sounds keeps its pitch.
     if (i < chord.length && !chord[i].movable) continue;
-    const monzo = stepMonzo(collection, result.frame, steps[i]);
+    const monzo = stepMonzo(collection, frames[i], steps[i]);
     if (i < chord.length) {
       const now = soundingMonzo(collection, chord[i].hex);
       if (now && now.every((e, p) => e === monzo[p])) continue;
@@ -238,6 +239,16 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
     return hold != null && !result?.holds ? null : result;
   }
   const runtime = keys.inputRuntime;
+  // Past the search budget sounding notes stay where they sound, in every
+  // frame and fallback below (solveInFrame decides the same for each frame).
+  const notes = chord.length + newPitches.length;
+  if (driftOf(runtime) > 0 && notes >= 2 && chord.some(entry => entry.movable) &&
+    !chordSearchWithinBudget(notes, keys.tuning.scale.length, driftOf(runtime), keys.tuning.equivInterval ?? 1200)) {
+    chord = chord.map(entry => ({ ...entry, movable: false }));
+  }
+  // Stability (All Notes Adapt) is absolute: a frame whose chord moves a
+  // sounding note past its limit is not a choice (see the end).
+  const stable = hold == null && stabilityOf(runtime) > 0 && chord.some(entry => entry.movable);
   const cost = costOf(runtime);
   const count = driftOf(runtime) > 0 ? framesAtDepth(collection, depthOf(runtime)) : 0;
   // Only this collection's own frames: a note's frame left over from other
@@ -249,8 +260,8 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
   const played = [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
   const limits = playedLimits(keys, played, played.map((_, i) => i >= chord.length || chord[i].movable),
     hold != null ? Math.max(driftOf(runtime), hold) : driftOf(runtime));
-  // As in the chord search: Protect Simple Ratios first, then Stability, then
-  // radius plus the frame's cost.
+  // As in the chord search: Protect Simple Ratios first, then Auto Adapt's
+  // hold, then radius plus the frame's cost.
   const better = (a, b) => Math.abs(a.excess - b.excess) > 1e-7 ? a.excess < b.excess
     : a.holds !== b.holds ? a.holds : a.score < b.score - 1e-9;
   let best = null;
@@ -260,7 +271,7 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
     tried.add(frame.key);
     const away = frame !== home;
     const inFrame = solveInFrame(keys, chord, newPitches, collection, frame, away ? limits : null, hold);
-    if (!inFrame || (hold != null && !inFrame.holds) || (away && !limits.within(inFrame.steps, frame.cents))) return;
+    if (!inFrame || ((hold != null || stable) && !inFrame.holds) || (away && !limits.within(inFrame.steps, frame.cents))) return;
     const result = substituted(keys, collection, chord, played, inFrame, count,
       { limits: away ? limits : null, hold });
     result.score = (result.radius ?? Infinity) + cost * frame.radius;
@@ -305,22 +316,28 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
       }
     }
   }
+  // No frame keeps Stability's limit: the sounding notes stay where they sound.
+  if (!best && stable) return solve(keys, chord.map(entry => ({ ...entry, movable: false })), newPitches, { simplerThan });
   if (hold != null || simplerThan) return best;
   // New Notes Adapt may hold notes only the current frame can sound.
   // Then the current frame regardless of the limits: better than misplacing them.
   if (!best && current !== home) best = solveInFrame(keys, chord, newPitches, collection, current);
   // Held notes in frames no one frame holds (Enharmonic Substitution).
-  if (!best && chord.length && chord.every(entry => !entry.movable)) best = solveAcrossFrames(keys, chord, newPitches, collection, current);
+  if (!best && chord.length && chord.every(entry => !entry.movable)) {
+    best = solveAcrossFrames(keys, chord, newPitches, collection, current, { limits, cost, count });
+  }
   return best ?? solveInFrame(keys, chord, newPitches, null, frameWithoutCollection(chord));
 }
 
 /**
  * Held notes no one frame holds keep their keys and frames; the new notes are
  * placed in the current frame, a held note's, or home, each against the held
- * notes it can sound, and the one with the least Protect Simple Ratios
- * excess, then the lowest radius, over every pitch that sounds, wins.
+ * notes it can sound. As in any frame: away from home within Chord Drift and
+ * Interval Deviation of what is played (`limits`), Enharmonic Substitution for
+ * the new notes, and the least Protect Simple Ratios excess, then the lowest
+ * radius (of every pitch that sounds) plus `cost` times the frame's, wins.
  */
-function solveAcrossFrames(keys, chord, newPitches, collection, current) {
+function solveAcrossFrames(keys, chord, newPitches, collection, current, { limits, cost, count }) {
   const runtime = keys.inputRuntime;
   const played = playedOf(chord, newPitches);
   const heldFrames = chord.map(entry => frameOf(collection, entry.hex));
@@ -334,9 +351,13 @@ function solveAcrossFrames(keys, chord, newPitches, collection, current) {
     const steps = [...chord.map(entry => entry.hex._incomingSnapSteps), ...inFrame.steps.slice(kept.length)];
     const frames = [...heldFrames, ...newPitches.map(() => frame)];
     const cents = steps.map((step, i) => stepCents(keys.tuning, step) + frameCentsOf(frames[i]));
+    const away = frame !== collection.home;
+    if (away && !limits.withinCents(cents)) continue;
     const excess = chordProtectExcess(played, cents, protectOf(runtime), !adaptsAll(runtime));
     const radius = monzoChordRadius(steps.map((step, i) => stepMonzo(collection, frames[i], step)), radiusOf(runtime));
-    const result = { steps, frame, frames, radius, excess, holds: true, score: radius ?? Infinity };
+    const result = substituted(keys, collection, chord, played, { steps, frame, frames, radius, excess, holds: true },
+      count, { limits: away ? limits : null });
+    result.score = (result.radius ?? Infinity) + cost * frame.radius;
     if (!best || scoresBetter(result, best)) best = result;
   }
   return best;
@@ -515,18 +536,32 @@ export function forgetSnapContext(keys) {
   }
 }
 
-// The frame last announced, for a settings panel opened later.
+// The frame last announced, for a settings panel opened later, and the keyboard that announced it.
 let announcedFrame = null;
+let announcedBy = null;
 /** The frame live Snap is in now, as last announced (null: none yet). */
 export const incomingSnapFrameNow = () => announcedFrame;
+
+const dispatchFrame = () => {
+  if (typeof globalThis.dispatchEvent !== "function" || typeof CustomEvent !== "function") return;
+  globalThis.dispatchEvent(new CustomEvent(INCOMING_FRAME_EVENT, { detail: announcedFrame }));
+};
 
 /** Tell the settings panel which frame live Snap is in. */
 function announceFrame(keys) {
   const frame = keys._incomingSnapFrame;
   // Cents as the ratio reads, in [0, 1200).
   announcedFrame = frame ? { ratioText: frame.ratioText, cents: ((frame.cents % 1200) + 1200) % 1200, index: frame.index } : null;
-  if (typeof globalThis.dispatchEvent !== "function" || typeof CustomEvent !== "function") return;
-  globalThis.dispatchEvent(new CustomEvent(INCOMING_FRAME_EVENT, { detail: announcedFrame }));
+  announcedBy = keys;
+  dispatchFrame();
+}
+
+/** A keyboard taken down: its frame is no longer shown (a new keyboard starts with none). */
+export function forgetAnnouncedFrame(keys) {
+  if (announcedBy !== keys) return;
+  announcedFrame = null;
+  announcedBy = null;
+  dispatchFrame();
 }
 
 /** The sounding notes whose key or frame the result changes (a note without a frame is at home). */

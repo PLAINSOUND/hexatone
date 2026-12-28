@@ -12,7 +12,7 @@ import { CHORD_PROTECT_OFF, CHORD_PROTECT_QUARTER, CHORD_PROTECT_THIRD } from ".
 import { MAX_CHORD_DRIFT, MAX_CHORD_STABILITY } from "../shared/tuning/adaptive/chord-search.js";
 import { DEVIATION_TOOLTIP, PROTECT_TOOLTIP } from "../sequencer_tab/chord-snap-controls.jsx";
 
-const STABILITY_TOOLTIP = "All Notes Adapt: how firmly sounding notes keep the keys they first got. 100% keeps them; 0 places every note afresh.";
+const STABILITY_TOOLTIP = "All Notes Adapt: how far a sounding note may move from the pitch it got when played: (100% − Stability) of 66¢. A hard limit, ahead of Chord Drift and Protect Simple Ratios. 100% keeps every note; 0 places every note afresh.";
 import {
   INCOMING_ADAPT_ALL, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
   INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_MOD_COST,

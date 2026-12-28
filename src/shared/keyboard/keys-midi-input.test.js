@@ -10458,7 +10458,7 @@ describe("Keys MIDI input integration", () => {
     });
     const hex = {
       coords: new Point(1, 0),
-      cents: 100,
+      cents: 2500,
       retune: vi.fn(),
       noteOff: vi.fn(),
       mts: [61, 61, 0, 0],
@@ -12147,7 +12147,7 @@ describe("MIDI with Incoming Tuning", () => {
       } finally { keys.deconstruct(); }
     });
 
-    it("keeps played fifths within 1/4-comma of 3/2 when a chord can", async () => {
+    it("keeps played fifths within 1/4-comma of 3/2 when a chord can, Stability first", async () => {
       const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
       const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
       const tolerance = cents(81 / 80) / 4 + 1e-6;
@@ -12158,8 +12158,14 @@ describe("MIDI with Incoming Tuning", () => {
           incomingSnapModDepth: depth, incomingSnapStability: stability }), {}, tuning);
         try {
           [63, 66, 70, 73].forEach(note => keys.midinoteOn(makeMidiEvent(note, 1)));
-          const fifth = keys.state.activeMidi.get(70).cents - keys.state.activeMidi.get(63).cents;
-          expect(Math.abs(fifth - cents(3 / 2))).toBeLessThanOrEqual(tolerance);
+          const hexes = [63, 66, 70, 73].map(note => keys.state.activeMidi.get(note));
+          const fifth = hexes[2].cents - hexes[0].cents;
+          // Stability is absolute: no note moves past (1 − 0.78)·66¢ from its entry pitch.
+          for (const hex of hexes)
+            expect(Math.abs(hex.cents - hex._incomingSnapEntryCents)).toBeLessThanOrEqual((1 - stability / 100) * 66 + 1e-6);
+          // At depth 0 the only pure fifth would move note 63 by 19¢: Stability wins.
+          if (depth === 0 && stability) expect(Math.abs(fifth - cents(3 / 2))).toBeGreaterThan(tolerance);
+          else expect(Math.abs(fifth - cents(3 / 2))).toBeLessThanOrEqual(tolerance);
         } finally { keys.deconstruct(); }
       }
     });
@@ -12430,6 +12436,64 @@ describe("MIDI with Incoming Tuning", () => {
       const retunes = voices[0].retune.mock.calls.length;
       listeners.sysex(mtsNote(60, 59.6));
       expect(voices[0].retune.mock.calls.length).toBe(retunes);
+    } finally { keys.deconstruct(); }
+  });
+
+  it.each([false, true])("an MTS change to a snapped note survives the wheel (Most Recent Note: %s) and Snap off", (wheelToRecent) => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { wheelSemitones: 2, wheelRange: "9/8", wheelToRecent }));
+    localStorage.setItem("hexatone_rearticulate_patch_changes", "false");
+    try {
+      listeners.sysex(mtsNote(60, 60.55));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      listeners.sysex(mtsNote(60, 59.6));
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05), 2);
+      // Half the wheel: 100¢ (2 semitones), or half of 9/8 (Most Recent Note).
+      const up = wheelToRecent ? 1200 * Math.log2(9 / 8) / 2 : 100;
+      listeners.pitchbend(makePitchBendEvent(8192 + 4096, 1));
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05) + up, 2);
+      listeners.pitchbend(makePitchBendEvent(8192, 1));
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05), 2);
+      keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: true, incomingSnap: false });
+      expect(voices[0].cents).toBeCloseTo(centsOf(59.6), 2);
+    } finally {
+      keys.deconstruct();
+      localStorage.removeItem("hexatone_rearticulate_patch_changes");
+    }
+  });
+
+  it("an MTS change to a snapped note survives OCT up and down", () => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new"));
+    try {
+      listeners.sysex(mtsNote(60, 60.55));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      listeners.sysex(mtsNote(60, 59.6));
+      keys.shiftOctave(1);
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05) + 1200, 2);
+      keys.shiftOctave(-1);
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05), 2);
+    } finally { keys.deconstruct(); }
+  });
+
+  it.each([false, true])("a held wheel bend survives OCT up and down (Most Recent Note: %s)", (wheelToRecent) => {
+    const voices = [];
+    const { keys, listeners } = incomingKeys(voices, snapRuntime("new", { wheelSemitones: 2, wheelRange: "9/8", wheelToRecent }));
+    try {
+      listeners.sysex(mtsNote(60, 60.55));
+      keys.midinoteOn(makeMidiEvent(60, 1));
+      listeners.sysex(mtsNote(60, 59.6));
+      const up = wheelToRecent ? 1200 * Math.log2(9 / 8) / 2 : 100;
+      listeners.pitchbend(makePitchBendEvent(8192 + 4096, 1));
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05) + up, 2);
+      keys.shiftOctave(1);
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05) + up + 1200, 2);
+      keys.shiftOctave(-1);
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05) + up, 2);
+      // Released, the wheel returns to the base the octave moved.
+      keys.shiftOctave(1);
+      listeners.pitchbend(makePitchBendEvent(8192, 1));
+      expect(voices[0].cents).toBeCloseTo(centsOf(60.05) + 1200, 2);
     } finally { keys.deconstruct(); }
   });
 

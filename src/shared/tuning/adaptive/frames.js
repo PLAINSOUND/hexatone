@@ -281,20 +281,51 @@ function growPool(collection, index, count, budget = Infinity) {
   return true;
 }
 
-function schedulePool(collection, index, count) {
+// The one pool growing in the background: a newer request (another tuning,
+// or settings) replaces it.
+let growing = null;
+
+function stopGrowing() {
+  if (growing?.pool.timer != null) clearTimeout(growing.pool.timer);
+  if (growing) growing.pool.timer = null;
+  growing = null;
+}
+
+/** Grow `index`'s pool toward `count` frames in slices; `exact`: the target is `count`, lower or not. */
+function schedulePool(collection, index, count, exact = false) {
   const { pool } = index;
-  pool.target = Math.max(pool.target, count);
+  if (growing && growing !== index) stopGrowing();
+  pool.target = exact ? count : Math.max(pool.target, count);
   if (pool.timer != null || pool.built >= pool.target || typeof setTimeout !== "function") return;
+  growing = index;
   pool.timer = setTimeout(() => {
     pool.timer = null;
-    if (!growPool(collection, index, pool.target, POOL_SLICE_MS)) schedulePool(collection, index, pool.target);
+    if (growPool(collection, index, pool.target, POOL_SLICE_MS)) growing = null;
+    else schedulePool(collection, index, pool.target, true);
   }, 0);
 }
 
-/** Start building the substitute pool up to `count` frames in the background, ahead of playing. */
+/**
+ * Ahead of playing (while idle): sort the frames for lookups and start
+ * growing the substitute pool up to `count` frames in the background, in
+ * place of any other pool growing.
+ */
 export function warmSubstitutes(collection, count) {
   if (!collection) return;
-  schedulePool(collection, lookupIndex(collection), Math.min(count, collection.frames.length));
+  const index = lookupIndex(collection);
+  sortedFrames(collection, index);
+  schedulePool(collection, index, Math.min(count, collection.frames.length), true);
+}
+
+/** How far `collection`'s substitute pool is built, and toward what (tests). */
+export function substitutePoolState(collection) {
+  const pool = lookups.get(collection)?.pool;
+  return pool ? { built: pool.built, target: pool.target, growing: pool.timer != null } : null;
+}
+
+/** Stop growing any substitute pool (its settings or tuning no longer apply). */
+export function stopSubstitutes() {
+  stopGrowing();
 }
 
 /** Build the substitute pool up to `count` frames now (tests). */

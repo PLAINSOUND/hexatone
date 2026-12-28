@@ -187,7 +187,7 @@ import {
   INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH,
   INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_SUBSTITUTE, INCOMING_DEFAULT_WINDOW_MS,
 } from "./shared/keyboard/incoming-snap-drift.js";
-import { framesAtDepth, snapFrames, warmSubstitutes } from "./shared/tuning/adaptive/frames.js";
+import { framesAtDepth, snapFrames, stopSubstitutes, warmSubstitutes } from "./shared/tuning/adaptive/frames.js";
 import { CHORD_RADIUS_HARMONIC } from "./shared/tuning/adaptive/radius.js";
 import { DEFAULT_CHORD_PROTECT } from "./shared/tuning/adaptive/protect.js";
 import { CHORD_SEARCH_MAX_NOTES, CHORD_SEARCH_MAX_SCALE, DEFAULT_CHORD_DRIFT } from "./shared/tuning/adaptive/chord-search.js";
@@ -5053,7 +5053,10 @@ const App = () => {
         warmSubstitutes(collection, framesAtDepth(collection, inputRuntime.incomingSnapModDepth));
       }
     });
-    return () => cancel(handle);
+    return () => {
+      cancel(handle);
+      stopSubstitutes();
+    };
   }, [incomingSnapFramesNeeded, incomingSnapSubstitutes, tuningRuntime, inputRuntime.incomingSnapRadius,
     inputRuntime.incomingSnapModSteps, inputRuntime.incomingSnapModDepth]);
   const lumatoneAutoSyncEligible =

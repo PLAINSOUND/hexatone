@@ -2,7 +2,7 @@ import { followIncomingDriftChange, followIncomingRelease, incomingSnapFrameLabe
   incomingSnapFrameOffset } from "./incoming-snap-drift.js";
 import { cancelChordWindow, flushChordWindow } from "./incoming-chord-window.js";
 import { shiftByFrame } from "./incoming-snap-settings.js";
-import { forgetSnapContext } from "./incoming-snap-search.js";
+import { forgetAnnouncedFrame, forgetSnapContext } from "./incoming-snap-search.js";
 import { followIncomingSnapChange } from "./incoming-tuning-runtime.js";
 import { controllerDegreeFilter } from "../controllers/active-degree-filter.js";
 import { isTextEntryElement } from "../ui/text-entry.js";
@@ -1347,19 +1347,22 @@ class Keys {
     }
 
     if (!skipRetune) {
-      // Retune all sounding and sustained notes immediately
-      for (const hex of this._allActiveHexes()) {
-        const newCents = (hex._baseCents ?? hex.cents) + dir * this.tuning.equivInterval;
+      // Retune all sounding and sustained notes immediately. A note keeps
+      // its bend from its base (wheel, Most Recent Note, MPE): the octave
+      // moves both.
+      const shift = dir * this.tuning.equivInterval;
+      const shiftHex = (hex) => {
+        const base = hex._baseCents ?? hex.cents;
+        const bend = Number.isFinite(hex.cents) && Number.isFinite(base) ? hex.cents - base : 0;
+        const newCents = base + shift;
         if ("fundamental" in hex) hex.fundamental = this.settings.fundamental;
-        if (hex.retune) hex.retune(newCents);
+        if (hex.retune) hex.retune(newCents + bend);
         hex._baseCents = newCents;
-      }
-      for (const [hex] of this.state.sustainedNotes) {
-        const newCents = (hex._baseCents ?? hex.cents) + dir * this.tuning.equivInterval;
-        if ("fundamental" in hex) hex.fundamental = this.settings.fundamental;
-        if (hex.retune) hex.retune(newCents);
-        hex._baseCents = newCents;
-      }
+        const entry = this.state.activeMidiByChannel?.get(hex._inputChannel);
+        if (entry?.hex === hex && Number.isFinite(entry.baseCents)) entry.baseCents += shift;
+      };
+      for (const hex of this._allActiveHexes()) shiftHex(hex);
+      for (const [hex] of this.state.sustainedNotes) shiftHex(hex);
       if (this._wheelBaseCents !== null) {
         this._wheelBaseCents += dir * this.tuning.equivInterval;
       }
@@ -2091,6 +2094,7 @@ class Keys {
     this._resetAudibleWheelState();
     cancelPressureHandoff(this);
     cancelChordWindow(this);
+    forgetAnnouncedFrame(this);
     if (this._deferredBulkMapTimer != null) {
       clearTimeout(this._deferredBulkMapTimer);
       this._deferredBulkMapTimer = null;

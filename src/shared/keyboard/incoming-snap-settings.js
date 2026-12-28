@@ -92,7 +92,8 @@ export const windowOf = runtime => {
 /** Every setting that places sounding notes, as one comparable key. */
 export const placementKey = runtime => [driftOf(runtime), radiusOf(runtime), protectOf(runtime), deviationOf(runtime),
   stabilityOf(runtime), depthOf(runtime), costOf(runtime), stepsOf(runtime), adaptsAll(runtime), adaptsAuto(runtime),
-  homewardOf(runtime), substituteOf(runtime)].join("|");
+  // Pull Home acts only in Auto Adapt.
+  adaptsAuto(runtime) ? homewardOf(runtime) : null, substituteOf(runtime)].join("|");
 
 /** Cents of scale step `step` (equaves included). */
 export const stepCents = (tuning, step) => {

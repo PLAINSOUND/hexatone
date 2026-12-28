@@ -91,12 +91,13 @@ export function chordSearchWithinBudget(noteCount, scaleLength, drift, equave = 
 // is the step note i sounds on now. Above 0, no sounding note may move more
 // than (1 − stability)·MAX_CHORD_DRIFT cents from its key: 66¢ at 0.01, none
 // at 1. `stay`, when given, is the chord that moves none of them (New Notes
-// Adapt's choice); it is always a candidate. Protect Simple Ratios outranks
-// Stability: a chord keeping protected pairs within tolerance wins even if it
-// moves a sounding note further. `soundingCents`, when given,
+// Adapt's choice); it is always a candidate. The limit is absolute: a chord
+// keeping it beats any that breaks it, whatever Chord Drift's `limits` or
+// Protect Simple Ratios prefer. `soundingCents`, when given,
 // names each note's anchor in cents instead (null: not anchored), for anchors
 // that lie off the scale's keys. `holdCents`, when given, is the limit in
-// cents instead of Stability's (live Auto Adapt). Over the search budget (or for one note)
+// cents instead of Stability's (live Auto Adapt), ranked after `limits` and
+// Protect Simple Ratios. Over the search budget (or for one note)
 // the nearest keys are returned, or `stay` when they break Stability's limit.
 //
 // `limits` ({ mean, note }, cents; live modulation frames): the searched
@@ -121,6 +122,8 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
     : Number.isFinite(sounding[i]) ? cents(sounding[i]) : null);
   const holds = candidate => candidate.every((step, i) => anchors[i] == null ||
     Math.abs(cents(step) - anchors[i]) <= holdLimit);
+  // Stability (not Auto's holdCents) is absolute: it outranks everything else.
+  const holdsFirst = !Number.isFinite(holdCents) && stability > 0;
   const n = pitches.length;
   const stays = Array.isArray(stay) && stay.length === n && stay.every(Number.isFinite);
   // Bound cold-cache work on large chords/scales; ordinary Snap is the fallback.
@@ -180,8 +183,8 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
     return cost;
   };
   const radiusOf = chordRadiusScorer(runtime);
-  // Ranking: `limits` first, then protected pairs within tolerance (Protect
-  // Simple Ratios outranks Stability and radius), then Stability's limit,
+  // Ranking: Stability's limit first (absolute), then `limits`, then
+  // protected pairs within tolerance, then Auto Adapt's `holdCents` limit,
   // then the lowest radius, then the interval-matching cost.
   // As chordProtectExcess, from the pairs found above.
   const fifthsFirst = !!runtime?.chordFifthsFirst;
@@ -201,14 +204,17 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
   let bestHolds = holds(baseline);
   const seen = new Set([baseline.join(",")]);
   const consider = (candidate, values) => {
-    const fits = fitsLimits(values);
-    if (bestFits && !fits) return;
-    const excess = excessOf(values);
-    if (fits === bestFits && excess > bestExcess + 1e-7) return;
     const held = holds(candidate);
+    if (holdsFirst && bestHolds && !held) return;
+    // Stability's limit first: a chord keeping it beats any that breaks it.
+    const first = holdsFirst && held && !bestHolds;
+    const fits = fitsLimits(values);
+    if (!first && bestFits && !fits) return;
+    const excess = excessOf(values);
+    if (!first && fits === bestFits && excess > bestExcess + 1e-7) return;
     const cost = score(values);
     const radius = radiusOf(candidate);
-    const wins = fits !== bestFits ? fits : excess < bestExcess - 1e-7 ? true
+    const wins = first ? true : fits !== bestFits ? fits : excess < bestExcess - 1e-7 ? true
       : held !== bestHolds ? held
         // A chord with a radius outranks one without (a cents-only degree), so
         // mixed tunings rank the same whatever order candidates come in.

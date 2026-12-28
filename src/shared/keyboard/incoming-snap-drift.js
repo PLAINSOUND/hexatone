@@ -221,7 +221,16 @@ function pulledFirstNote(keys, pitch, nearestSteps) {
       }
     }
   });
-  return best ?? kept;
+  if (!best) return kept;
+  // Enharmonic Substitution, as for any lone note: a pitch spelled too
+  // complex takes its substitute, if that too lies within the window.
+  const substitute = substituteOf(runtime);
+  if (collection && substitute > 0) {
+    const count = framesAtDepth(collection, depthOf(runtime));
+    const found = enharmonicSubstitute(collection, stepMonzo(collection, best.frame, best.steps), substitute, count, measure);
+    if (found && distanceOf(found.steps, found.frame) <= window + 1e-9) return { steps: found.steps, frame: found.frame };
+  }
+  return best;
 }
 
 /** The sounding chord with new pitches, by the Adapt mode: { result, chord } (chord marks notes that may move). */
@@ -249,11 +258,11 @@ function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true
       ? keys._placeScaleSteps(targetSteps, address)
       : { steps: targetSteps, coords: keys.coordResolver?.coordForSteps(targetSteps, address) };
   const { steps, coords } = placed;
-  if (!coords) return;
+  if (!coords) return false;
   // Shown in another frame (keepPitch): exactly this step's key. A raster
   // filter may substitute another degree, which would sound another pitch;
   // then the note keeps its key and identity.
-  if (keepPitch && steps !== targetSteps) return;
+  if (keepPitch && steps !== targetSteps) return false;
   const previous = sameKey ? null : hex.coords;
   const [keyCents, , , , , keyPrev, keyNext] = typeof keys.hexCoordsToLiveCents === "function"
     ? keys.hexCoordsToLiveCents(coords) : keys.hexCoordsToCents(coords);
@@ -263,11 +272,13 @@ function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true
   const centsPrev = shiftByFrame(keyPrev, offset);
   const centsNext = shiftByFrame(keyNext, offset);
   const base = hex._baseCents ?? hex.cents;
+  // An MTS change since the note was played (in its base) moves with it to the new key.
+  const mts = hex._incomingMtsBend ?? 0;
   // The key must sound the note's pitch; if not, it keeps its identity.
-  if (keepPitch && !(Math.abs(cents - base) < 1e-6)) return;
+  if (keepPitch && !(Math.abs(cents + mts - base) < 1e-6)) return false;
   const bend = Number.isFinite(hex.cents) && Number.isFinite(base) ? hex.cents - base : 0;
   hex.coords = coords;
-  hex._baseCents = cents;
+  hex._baseCents = cents + mts;
   hex._incomingSnapSteps = steps;
   hex._incomingSnapFrame = frame ?? null;
   hex.cents_prev = centsPrev;
@@ -290,14 +301,15 @@ function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true
     hex._rasterSteps = steps;
   }
   // A note shown in another frame sounds as before: nothing to retune.
-  if (!keepPitch) hex.retune?.(cents + bend);
+  if (!keepPitch) hex.retune?.(cents + mts + bend);
   const entry = keys.state.activeMidiByChannel?.get(hex._inputChannel);
-  if (entry?.hex === hex) entry.baseCents = cents;
+  if (entry?.hex === hex) entry.baseCents = cents + mts;
   // A sustained voice's old key must no longer count as sounding.
   moveSustainedHexCoords(keys.state, hex, previous);
   if (previous && unlight) keys.hexOff(previous);
   if (hex._liveInputAddress) keys.coordResolver?.rememberCoordsForInputAddress?.(hex._liveInputAddress, coords);
   keys._drawSoundingHex?.(hex);
+  return true;
 }
 
 /**
@@ -318,8 +330,8 @@ export function showChordInFrame(keys, frame) {
     if (hex.release || frameOf(collection, hex).key === target.key) continue;
     const steps = stepInFrame(collection, target, soundingMonzo(collection, hex));
     if (steps == null) continue;
-    moveInPlace(keys, hex, notePlayed ?? hex._notePlayed, steps, target, { keepPitch: true });
-    moved = true;
+    // A raster filter may keep it where it is: then nothing needs drawing again.
+    if (moveInPlace(keys, hex, notePlayed ?? hex._notePlayed, steps, target, { keepPitch: true })) moved = true;
   }
   // A note that shared a key with a moved one was unlit with it: draw them all again.
   if (moved) for (const { hex } of chord) keys._drawSoundingHex?.(hex);

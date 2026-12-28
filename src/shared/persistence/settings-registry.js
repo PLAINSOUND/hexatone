@@ -295,7 +295,7 @@ export const SETTINGS_REGISTRY = [
     tier: "stored",
     type: "int",
     default: 0,
-    description: "Snapped incoming MIDI, All Notes Adapt: how firmly sounding notes keep the keys they got when played, in percent (each % lowers how far they may move from them by 0.66¢; 0 places every note afresh)",
+    description: "Snapped incoming MIDI, All Notes Adapt: how far sounding notes may move from the pitches they got when played, in percent (each % lowers the limit by 0.66¢; a hard limit, ahead of Chord Drift and Protect Simple Ratios; 0 places every note afresh)",
   },
   {
     key: "midiin_incoming_mod_depth",
