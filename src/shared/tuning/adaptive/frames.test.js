@@ -141,16 +141,22 @@ describe("snap modulation frames", () => {
     }
   });
 
-  it("builds frames for every built-in tuning", () => {
-    // Frames past the safe integer range (2^53/3^33 in the 53-tone Pythagorean layout) get no ratio text.
-    const presets = import.meta.glob("../../../hexatone_tab/preset-tunings/**/*.json", { eager: true, import: "default" });
-    const tunings = Object.values(presets).flatMap(data => Array.isArray(data) ? data : [data]);
+  const presets = import.meta.glob([
+    "../../../hexatone_tab/preset-tunings/**/*.json",
+    "!../../../hexatone_tab/preset-tunings/preset-registry.json",
+  ], { eager: true, import: "default" });
+  const tunings = Object.values(presets).flat();
+
+  it("discovers the built-in tuning library", () => {
     expect(tunings.length).toBeGreaterThan(50);
-    for (const preset of tunings) {
-      for (const measure of ["prime", "harmonic"]) {
-        for (const steps of [1, 2]) {
-          expect(() => snapFrames(normalizeWorkspaceForKeys(createScaleWorkspace(preset)), measure, steps)).not.toThrow();
-        }
+  });
+
+  it.each(tunings)("builds frames for $name", (preset) => {
+    // Frames past the safe integer range (2^53/3^33 in the 53-tone Pythagorean layout) get no ratio text.
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(preset));
+    for (const measure of ["prime", "harmonic"]) {
+      for (const steps of [1, 2]) {
+        expect(() => snapFrames(tuning, measure, steps)).not.toThrow();
       }
     }
   });
