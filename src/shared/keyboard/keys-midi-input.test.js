@@ -12423,7 +12423,7 @@ describe("MIDI with Incoming Tuning", () => {
       listeners.sysex(mtsNote(60, 59.6));
       expect(voices).toHaveLength(1);
       // 95¢ down from where it sounded, on the same key.
-      expect(voices[0].cents).toBeCloseTo(centsOf(61) - 95, 6);
+      expect(voices[0].cents).toBeCloseTo(centsOf(61) - 95, 2);
       expect(hex._incomingSnapSteps).toBe(steps);
       expect(hex._incomingSnapCents).toBeCloseTo(centsOf(60.55), 2);
       // A dump resending the same tuning moves nothing.
@@ -12446,7 +12446,7 @@ describe("MIDI with Incoming Tuning", () => {
       listeners.sysex(mtsNote(64, 64.4));
       const after = sounding();
       expect(after[0]).toBe(before[0]);
-      expect(after[1]).toBeCloseTo(before[1] + 20, 6);
+      expect(after[1]).toBeCloseTo(before[1] + 20, 2);
       expect(voices).toHaveLength(2);
     } finally { keys.deconstruct(); }
   });

@@ -316,6 +316,21 @@ describe("live Snap modulation", () => {
     expect(withChord({ incomingSnapFirstPull: 14 })).toBe(withChord({}));
   });
 
+  it("a chord at Modulation Depth 0 replaces the last chord, so an older one does not return with frames", () => {
+    const keys = fakeKeys({ incomingSnapModDepth: 100, incomingSnapModCost: 1 });
+    play(keys, [200, 600, 900]);
+    followIncomingDriftChange(keys, { ...keys.inputRuntime, incomingSnapModDepth: 0 });
+    expect(keys._incomingSnapLastChord).not.toBeNull();
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapModDepth: 0 };
+    keys._incomingSnapFrame = null;
+    snapIncomingNote(keys, 70, 400).settle?.();
+    keys.state.activeMidi.clear();
+    play(keys, [0, 400]);
+    const snap = snapIncomingNote(keys, 72, 700);
+    snap.settle?.();
+    expect(keys._incomingSnapLastChord).toBeNull();
+  });
+
   it("First Note Pull takes a key within its window over a simpler one outside it", () => {
     // 15¢ above 1/1: 1/1 lies outside a 14¢ window, 81/80 (in a frame) 6.5¢ away.
     const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapModDepth: 100,

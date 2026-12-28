@@ -330,7 +330,7 @@ export const SETTINGS_REGISTRY = [
     tier: "stored",
     type: "float",
     default: 0,
-    description: "Snapped incoming MIDI (testing): First Note Pull, the window (cents, at most Chord Drift) in which the first note of a phrase takes the home key simplest against 1/1; a note within 1 cent of a key keeps it; 0 turns it off",
+    description: "Snapped incoming MIDI (testing): First Note Pull, the window (cents, at most Chord Drift) in which a note played alone, before any chord of the phrase, takes the pitch simplest against 1/1, at home or in a frame Modulation Depth allows; a note within 1 cent of a home key keeps it; 0 turns it off",
   },
   {
     key: "midiin_incoming_protect",

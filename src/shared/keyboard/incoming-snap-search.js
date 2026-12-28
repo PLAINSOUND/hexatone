@@ -356,6 +356,12 @@ export function settleFrame(keys, chord, result, newCount = 0) {
   // A chord sounded in this phrase (First Note Pull then stops), with or without frames.
   if (chord.length + newCount >= 2) keys._incomingSnapPhraseChord = true;
   const collection = collectionOf(keys);
+  // A chord placed without frames (Modulation Depth 0) replaces the last
+  // chord too: an older one must not come back when frames return.
+  if (!collection && chord.length + newCount >= 2) {
+    keys._incomingSnapLastChord = null;
+    keys._incomingSnapLastMonzos = null;
+  }
   if (!collection || !result?.frame) return;
   const previous = keys._incomingSnapFrame?.key;
   keys._incomingSnapFrame = result.frame;
