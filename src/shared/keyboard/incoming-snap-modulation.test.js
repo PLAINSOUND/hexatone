@@ -264,6 +264,23 @@ describe("live Snap modulation", () => {
     }
   });
 
+  it("every note, in each Adapt mode, sounds within Chord Drift and Interval Deviation of what is played", async () => {
+    // A guard against gross misplacement (a wrong frame or key), not a test of any one limit.
+    for (const adapt of ["new", "auto", "all"]) {
+      for (const substitute of [0, 2]) {
+        let worst = 0, notes = 0;
+        await treeWalk({ incomingSnapAdapt: adapt, incomingSnapSubstitute: substitute }, keys => {
+          for (const hex of keys.state.activeMidi.values()) worst = Math.max(worst, Math.abs(hex.cents - hex._incomingSnapCents));
+          notes++;
+        });
+        expect(notes).toBe(300);
+        // Drift 14 + Deviation 18 (the walk plays scale degrees: home's nearest key is exact).
+        expect(worst).toBeLessThanOrEqual(32 + 1e-6);
+        expect(worst).toBeGreaterThan(10);
+      }
+    }
+  });
+
   it("Auto Adapt keeps coming home in legato playing, retuning held notes only a little", async () => {
     const { home, longest, retunes } = await treeWalk();
     // Before the pull home: 59% at home, 80 chords away at a stretch.
