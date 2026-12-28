@@ -13,6 +13,7 @@ export const midiSettingBindings = {
   midiin_incoming_stability: { label: "Incoming MIDI Stability", fallback: 0 },
   midiin_incoming_mod_depth: { label: "Incoming MIDI Modulation Depth", fallback: 15 },
   midiin_incoming_mod_cost: { label: "Incoming MIDI Modulation Cost", fallback: 1 },
+  midiin_incoming_homeward: { label: "Incoming MIDI Pull Home", fallback: 7.2 },
   midiin_incoming_window: { label: "Incoming MIDI Chord Window", fallback: 8 },
   mono_portamento_time: { label: "Monophonic MIDI Portamento Time", fallback: 80 },
 };

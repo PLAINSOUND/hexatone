@@ -1,6 +1,10 @@
-import { render, screen } from "@testing-library/preact";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+import { INCOMING_TUNING_TARGET } from "../shared/input/input-mode.js";
 import GeneralInputSettings from "./general-input-settings.js";
+import { settleFrame } from "../shared/keyboard/incoming-snap-search.js";
+import { snapFrames } from "../shared/tuning/adaptive/frames.js";
+import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../shared/tuning/workspace.js";
 
 const props = {
   hasBasicMidi: false,
@@ -21,5 +25,35 @@ describe("General MIDI input settings", () => {
     render(<GeneralInputSettings {...props} />);
     expect(screen.getByLabelText("Controller Geometry").disabled).toBe(true);
     expect(screen.getByLabelText("Input Mode").disabled).toBe(true);
+  });
+
+  afterEach(cleanup);
+  it("orders Snap's controls method first, then amounts, each Adapt mode showing its own", () => {
+    const labels = adapt => {
+      render(<GeneralInputSettings {...props} hasBasicMidi tuningRuntime={null} settings={{ ...props.settings,
+        midiin_mapping_target: INCOMING_TUNING_TARGET, midiin_incoming_snap: true, midiin_incoming_adapt: adapt }} />);
+      const found = [...document.querySelectorAll("label")].map(label => label.firstChild?.textContent?.trim());
+      cleanup();
+      return found.slice(found.indexOf("Snap to Current Hexatone Tuning"));
+    };
+    const shared = ["Snap to Current Hexatone Tuning", "Adaptive Tuning", "Radius", "Protect Simple Ratios",
+      "Chord Window", "Chord Drift", "Interval Deviation"];
+    const frames = ["Modulation Depth", "Modulation Steps", "Modulation Cost"];
+    expect(labels("new")).toEqual([...shared, ...frames, "Frames"]);
+    expect(labels("all")).toEqual([...shared, "Stability", ...frames, "Frames"]);
+    expect(labels("auto")).toEqual([...shared, ...frames, "Pull Home", "Frames"]);
+  });
+
+  it("shows the frame live Snap is in when the panel opens after it was announced", () => {
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace({
+      scale: ["16/15", "9/8", "6/5", "5/4", "4/3", "45/32", "3/2", "8/5", "5/3", "9/5", "15/8", "2/1"], equivSteps: 12 }));
+    const runtime = { incomingSnap: true, incomingSnapDrift: 12.8, incomingSnapRadius: "harmonic", incomingSnapModDepth: 100 };
+    const frame = snapFrames(tuning, "harmonic", 1).frames.find(candidate => candidate.ratioText === "3/2");
+    const keys = { tuning, inputRuntime: runtime };
+    settleFrame(keys, [], { frame, steps: [] });
+    render(<GeneralInputSettings {...props} hasBasicMidi tuningRuntime={tuning} settings={{ ...props.settings,
+      midiin_mapping_target: INCOMING_TUNING_TARGET, midiin_incoming_snap: true, midiin_incoming_mod_depth: 100 }} />);
+    expect(screen.getByTestId("incoming-mod-frames").textContent).toContain("now 3/2");
+    settleFrame(keys, [], { frame: snapFrames(tuning, "harmonic", 1).home, steps: [] });
   });
 });

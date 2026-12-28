@@ -57,6 +57,7 @@ import { instruments } from "./shared/audio/sample/instruments.js";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "./shared/tuning/workspace.js";
 import {
   deriveActiveHejiFrame,
+  deriveBaseHejiFrame,
   deriveCurrentFundamentalSummary,
   deriveHejiLabelsForFrame,
   deriveModulationSummaryText,
@@ -183,7 +184,7 @@ import { reverseCueNotes } from "./sequencer_tab/trigger-groups.js";
 import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./sequencer_tab/legato.js";
 import ChordSnapControls from "./sequencer_tab/chord-snap-controls.jsx";
 import {
-  INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH,
+  INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH,
   INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_WINDOW_MS,
 } from "./shared/keyboard/incoming-snap-drift.js";
 import { snapFrames } from "./shared/tuning/adaptive/frames.js";
@@ -4925,6 +4926,7 @@ const App = () => {
       incomingSnapStability: settings.midiin_incoming_stability ?? 0,
       incomingSnapModDepth: settings.midiin_incoming_mod_depth ?? INCOMING_DEFAULT_MOD_DEPTH,
       incomingSnapModCost: settings.midiin_incoming_mod_cost ?? INCOMING_DEFAULT_MOD_COST,
+      incomingSnapHomeward: settings.midiin_incoming_homeward ?? INCOMING_DEFAULT_HOMEWARD,
       incomingSnapModSteps: settings.midiin_incoming_mod_steps ?? 1,
       incomingSnapWindowMs: settings.midiin_incoming_window ?? INCOMING_DEFAULT_WINDOW_MS,
       layoutMode:
@@ -4993,6 +4995,7 @@ const App = () => {
       settings.midiin_incoming_stability,
       settings.midiin_incoming_mod_depth,
       settings.midiin_incoming_mod_cost,
+      settings.midiin_incoming_homeward,
       settings.midiin_incoming_mod_steps,
       settings.midiin_incoming_window,
       lumatoneSequentialInput,
@@ -5596,6 +5599,22 @@ const App = () => {
     });
   }, [modulationHistory, structuralSettings, tuningWorkspace, settings.heji_tempered_only, settings.heji_anchor_offset]);
 
+  // The frame the keys are spelled in, at home too: Snap modulation spells
+  // the pitches it sounds in it.
+  const keyboardSpellingFrame = useMemo(
+    () =>
+      keyboardHejiFrame ??
+      deriveBaseHejiFrame(tuningWorkspace, {
+        hejiEnabled: structuralSettings.heji,
+        hejiSupported: structuralSettings.heji_supported,
+        anchorLabel: structuralSettings.heji_anchor_label_effective,
+        anchorRatioText: structuralSettings.heji_anchor_ratio_effective,
+        referenceDegree: structuralSettings.reference_degree ?? 0,
+        anchorCentsOffset: settings.heji_anchor_offset,
+      }),
+    [keyboardHejiFrame, structuralSettings, tuningWorkspace, settings.heji_anchor_offset],
+  );
+
   const activeHejiFrame = useMemo(() => {
     return deriveActiveHejiFrame(tuningWorkspace, deferredModulationHistory, {
       hejiEnabled: structuralSettings.heji,
@@ -5660,6 +5679,7 @@ const App = () => {
       // Snap modulation spells sounding pitches as the key labels are spelled.
       heji_show_cents: hejiShowCents,
       heji_tempered_only: hejiTemperedOnly,
+      heji_frame: keyboardSpellingFrame,
       scale: structuralSettings.scale,
       reference_degree: structuralSettings.reference_degree,
     };
@@ -5667,6 +5687,7 @@ const App = () => {
     structuralSettings,
     tuningWorkspace,
     keyboardHejiFrame,
+    keyboardSpellingFrame,
     hasActiveKeyboardModulation,
     settings.heji_show_cents,
     settings.heji_tempered_only,

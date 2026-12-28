@@ -16,16 +16,19 @@ const STABILITY_TOOLTIP = "All Notes Adapt: how firmly sounding notes keep the k
 import {
   INCOMING_ADAPT_ALL, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
   INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_MOD_COST,
+  INCOMING_ADAPT_AUTO, INCOMING_DEFAULT_HOMEWARD, MAX_INCOMING_HOMEWARD, incomingSnapFrameNow,
 } from "../shared/keyboard/incoming-snap-drift.js";
 import { MAX_MODULATION_DEPTH, framesAtDepth, snapFrames } from "../shared/tuning/adaptive/frames.js";
 
 const MOD_DEPTH_TOOLTIP = "Testing. How many transposition frames the chord may use, simplest first; 0 stays at home.";
 const MOD_STEPS_TOOLTIP = "Testing. 1: frames one transposition from home. 2: also two transpositions combined.";
 const MOD_COST_TOOLTIP = "Testing. How much a frame's distance from home weighs against chord radius. 0 modulates freely.";
+const HOMEWARD_TOOLTIP = "Testing. Auto Adapt: how far sounding notes may retune in place to bring the chord home or into a simpler frame. 0 turns it off.";
 
 /** The frame live Snap is in, as the keyboard announces it. */
 function useIncomingFrame() {
-  const [frame, setFrame] = useState(null);
+  // Opened after a frame change: start from the frame live Snap is in now.
+  const [frame, setFrame] = useState(incomingSnapFrameNow);
   useEffect(() => {
     const listener = event => setFrame(event.detail ?? null);
     globalThis.addEventListener?.(INCOMING_FRAME_EVENT, listener);
@@ -58,7 +61,7 @@ const GeneralInputSettings = ({
     exquisPendingSettings?.midiin_mapping_target ?? settings.midiin_mapping_target ?? "hex_layout";
   // Chord Window and Adapts act only while Chord Drift is above 0.
   const driftOn = (settings.midiin_incoming_drift ?? INCOMING_DEFAULT_DRIFT) > 0;
-  // Stability moves sounding notes, so only All Notes Adapt uses it (unset: Auto Adapt, the default).
+  // Stability moves sounding notes, so only All Notes Adapt shows it (unset: Auto Adapt, the default).
   const adaptsAll = (settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_ALL;
   const radius = settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS;
   const modSteps = Number(settings.midiin_incoming_mod_steps) === 2 ? 2 : 1;
@@ -69,6 +72,8 @@ const GeneralInputSettings = ({
   const modDepth = settings.midiin_incoming_mod_depth ?? INCOMING_DEFAULT_MOD_DEPTH;
   const modCost = settings.midiin_incoming_mod_cost ?? INCOMING_DEFAULT_MOD_COST;
   const modOn = driftOn && !!frames;
+  const adaptsAuto = (settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_AUTO;
+  const homeward = settings.midiin_incoming_homeward ?? INCOMING_DEFAULT_HOMEWARD;
   const liveFrame = useIncomingFrame();
   return (
   <>
@@ -176,6 +181,36 @@ const GeneralInputSettings = ({
     )}
     {mappingTarget === INCOMING_TUNING_TARGET && !!settings.midiin_incoming_snap && (
       <>
+        {/* The method first (which notes may move, how chords are measured,
+            which ratios are protected), then the amounts: grouping, the
+            limits on where notes go, Stability, then the frames. A control
+            only one Adapt mode uses shows only in that mode. */}
+        <label title="New Notes: only new notes adapt. Auto: also retunes sounding notes, up to a comma, to fix a false fifth or octave. All Notes: every note is placed again.">
+          Adaptive Tuning
+          <select class="sidebar-input" disabled={!driftOn} value={settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT}
+            onChange={(e) => onChange("midiin_incoming_adapt", e.target.value)}>
+            <option value="new">New Notes Adapt</option>
+            <option value="auto">Auto Adapt</option>
+            <option value="all">All Notes Adapt</option>
+          </select>
+        </label>
+        <label title="Harmonic: mean log2 of the chord's partials. Prime: each partial also weighted by its largest prime.">
+          Radius
+          <select class="sidebar-input" disabled={!driftOn} value={settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS}
+            onChange={(e) => onChange("midiin_incoming_radius", e.target.value)}>
+            <option value={CHORD_RADIUS_HARMONIC}>Harmonic Radius</option>
+            <option value={CHORD_RADIUS_PRIME}>Prime Radius</option>
+          </select>
+        </label>
+        <label title={PROTECT_TOOLTIP}>
+          Protect Simple Ratios
+          <select class="sidebar-input" disabled={!driftOn} value={settings.midiin_incoming_protect ?? INCOMING_DEFAULT_PROTECT}
+            onChange={(e) => onChange("midiin_incoming_protect", e.target.value)}>
+            <option value={CHORD_PROTECT_OFF}>Off</option>
+            <option value={CHORD_PROTECT_QUARTER}>1/4-comma</option>
+            <option value={CHORD_PROTECT_THIRD}>1/3-comma</option>
+          </select>
+        </label>
         <label title="Notes played within this time form one chord, adding that much latency. 0 plays each note at once.">
           Chord Window
           <span class="sidebar-input settings-form__range-row">
@@ -218,46 +253,22 @@ const GeneralInputSettings = ({
             </span>
           </span>
         </label>
-        <label title={STABILITY_TOOLTIP}>
-          Stability
-          <span class="sidebar-input settings-form__range-row">
-            <CustomRangeSlider
-              bindingTarget="midiin_incoming_stability" ariaLabel="Incoming MIDI Stability"
-              defaultValue={0} min={0} max={MAX_CHORD_STABILITY * 100} step={1} disabled={!driftOn || !adaptsAll}
-              value={settings.midiin_incoming_stability ?? 0}
-              onInputValue={(value) => onChange("midiin_incoming_stability", Number(value))}
-              onCommitValue={(value) => onChange("midiin_incoming_stability", Number(value))} />
-            <span class="settings-form__range-value settings-form__range-value--short">
-              {settings.midiin_incoming_stability ?? 0}%
+        {adaptsAll && (
+          <label title={STABILITY_TOOLTIP}>
+            Stability
+            <span class="sidebar-input settings-form__range-row">
+              <CustomRangeSlider
+                bindingTarget="midiin_incoming_stability" ariaLabel="Incoming MIDI Stability"
+                defaultValue={0} min={0} max={MAX_CHORD_STABILITY * 100} step={1} disabled={!driftOn}
+                value={settings.midiin_incoming_stability ?? 0}
+                onInputValue={(value) => onChange("midiin_incoming_stability", Number(value))}
+                onCommitValue={(value) => onChange("midiin_incoming_stability", Number(value))} />
+              <span class="settings-form__range-value settings-form__range-value--short">
+                {settings.midiin_incoming_stability ?? 0}%
+              </span>
             </span>
-          </span>
-        </label>
-        <label title="Harmonic: mean log2 of the chord's partials. Prime: each partial also weighted by its largest prime.">
-          Radius
-          <select class="sidebar-input" disabled={!driftOn} value={settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS}
-            onChange={(e) => onChange("midiin_incoming_radius", e.target.value)}>
-            <option value={CHORD_RADIUS_HARMONIC}>Harmonic Radius</option>
-            <option value={CHORD_RADIUS_PRIME}>Prime Radius</option>
-          </select>
-        </label>
-        <label title={PROTECT_TOOLTIP}>
-          Protect Simple Ratios
-          <select class="sidebar-input" disabled={!driftOn} value={settings.midiin_incoming_protect ?? INCOMING_DEFAULT_PROTECT}
-            onChange={(e) => onChange("midiin_incoming_protect", e.target.value)}>
-            <option value={CHORD_PROTECT_OFF}>Off</option>
-            <option value={CHORD_PROTECT_QUARTER}>1/4-comma</option>
-            <option value={CHORD_PROTECT_THIRD}>1/3-comma</option>
-          </select>
-        </label>
-        <label title="New Notes: only new notes adapt. Auto: also retunes sounding notes, up to a comma, to fix a false fifth or octave. All Notes: every note is placed again.">
-          Adaptive Tuning
-          <select class="sidebar-input" disabled={!driftOn} value={settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT}
-            onChange={(e) => onChange("midiin_incoming_adapt", e.target.value)}>
-            <option value="new">New Notes Adapt</option>
-            <option value="auto">Auto Adapt</option>
-            <option value="all">All Notes Adapt</option>
-          </select>
-        </label>
+          </label>
+        )}
         <label title={MOD_DEPTH_TOOLTIP}>
           Modulation Depth
           <span class="sidebar-input settings-form__range-row">
@@ -295,6 +306,23 @@ const GeneralInputSettings = ({
             </span>
           </span>
         </label>
+        {adaptsAuto && (
+          <label title={HOMEWARD_TOOLTIP}>
+            Pull Home
+            <span class="sidebar-input settings-form__range-row">
+              <CustomRangeSlider
+                bindingTarget="midiin_incoming_homeward" ariaLabel="Incoming MIDI Pull Home"
+                defaultValue={INCOMING_DEFAULT_HOMEWARD} min={0} max={Number(MAX_INCOMING_HOMEWARD.toFixed(1))} step={0.1} fineDrag
+                disabled={!modOn || !(modDepth > 0) || !(modCost > 0)}
+                value={homeward}
+                onInputValue={(value) => onChange("midiin_incoming_homeward", Number(value))}
+                onCommitValue={(value) => onChange("midiin_incoming_homeward", Number(value))} />
+              <span class="settings-form__range-value settings-form__range-value--short">
+                {Number(homeward).toFixed(1)}¢
+              </span>
+            </span>
+          </label>
+        )}
         <label class="settings-form__feedback">
           Frames
           <span class="sidebar-input settings-form__description-value" data-testid="incoming-mod-frames">

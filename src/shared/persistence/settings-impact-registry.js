@@ -64,6 +64,7 @@ export const SETTINGS_IMPACT_FIELDS = {
     "midiin_incoming_stability",
     "midiin_incoming_mod_depth",
     "midiin_incoming_mod_cost",
+    "midiin_incoming_homeward",
     "midiin_incoming_mod_steps",
     "midiin_incoming_window",
     "midiin_mpe_input",

@@ -12067,6 +12067,29 @@ describe("MIDI with Incoming Tuning", () => {
       }
     });
 
+    it("a held note shown in another frame keeps its key when the raster would substitute another degree", async () => {
+      const { showChordInFrame } = await import("./incoming-snap-drift.js");
+      const { collectionOf } = await import("./incoming-snap-settings.js");
+      const voices = [];
+      const { keys } = incomingKeys(voices, modRuntime("auto"), { equivSteps: 12 }, ji12);
+      try {
+        [71, 75, 78].forEach(note => keys.midinoteOn(makeMidiEvent(note, 1)));
+        const held = [71, 75, 78].map(note => keys.state.activeMidi.get(note));
+        expect(held.every(hex => hex._incomingSnapFrame.index !== 0)).toBe(true);
+        const before = held.map(hex => ({ coords: hex.coords, steps: hex._incomingSnapSteps,
+          frame: hex._incomingSnapFrame.key, cents: hex.cents }));
+        // A raster that always lands on the next degree.
+        keys._placeScaleSteps = steps => ({ steps: steps + 1, coords: { x: 99, y: 99 } });
+        showChordInFrame(keys, collectionOf(keys).home);
+        held.forEach((hex, i) => {
+          expect(hex.coords).toBe(before[i].coords);
+          expect(hex._incomingSnapSteps).toBe(before[i].steps);
+          expect(hex._incomingSnapFrame.key).toBe(before[i].frame);
+          expect(hex.cents).toBe(before[i].cents);
+        });
+      } finally { keys.deconstruct(); }
+    });
+
     it("HEJI labels show a modulated note's sounding pitch, and the key's own at home", async () => {
       const { spelledHejiLabel } = await import("../notation/key-label.js");
       const { createReferenceFrame } = await import("../notation/reference-frame.js");
@@ -12094,6 +12117,31 @@ describe("MIDI with Incoming Tuning", () => {
         expect(lone._incomingSnapFrame.index).toBe(0);
         expect(lone.cents).toBeCloseTo(cents(9 / 8), 6);
         expect(labelOf(71)).toBe(keys.getDisplayLabelAtCoords(lone.coords));
+      } finally { keys.deconstruct(); }
+    });
+
+    it("HEJI labels of modulated notes follow the keyboard's spelling frame and its anchor offset", async () => {
+      const { deriveBaseHejiFrame } = await import("../tuning/modulation-frame-runtime.js");
+      const { spellSlotForFrame } = await import("../notation/notation-frame-runtime.js");
+      const workspace = createScaleWorkspace({ scale: ji12.scale ?? ["16/15", "9/8", "6/5", "5/4", "4/3", "45/32",
+        "3/2", "8/5", "5/3", "9/5", "15/8", "2/1"], equivSteps: 12, fundamental: 440 });
+      const frameFor = offset => deriveBaseHejiFrame(workspace, { hejiEnabled: true, anchorLabel: "nA",
+        anchorRatioText: "1/1", anchorCentsOffset: offset });
+      const shifted = frameFor(30);
+      const labels = { heji: true, heji_anchor_label_eff: "nA", heji_anchor_ratio_eff: "1/1",
+        heji_show_cents: true, heji_frame: shifted };
+      const voices = [];
+      const { keys } = incomingKeys(voices, modRuntime("all"), { equivSteps: 12, ...labels }, ji12);
+      try {
+        [71, 75, 78].forEach(note => keys.midinoteOn(makeMidiEvent(note, 1)));
+        const hex = keys.state.activeMidi.get(78);
+        expect(hex._incomingSnapFrame.index).not.toBe(0);
+        const spell = frame => spellSlotForFrame({ cents: cents(27 / 16), sourceText: "27/16" }, frame,
+          { suppressDeviation: false }).label;
+        expect(spell(shifted)).not.toBe(spell(frameFor(0)));
+        expect(hex._noteContext.displayLabel).toBe(spell(shifted));
+        keys.updateLabels({ ...labels, heji_frame: frameFor(0) });
+        expect(hex._noteContext.displayLabel).toBe(spell(frameFor(0)));
       } finally { keys.deconstruct(); }
     });
 

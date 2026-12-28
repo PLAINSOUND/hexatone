@@ -319,6 +319,13 @@ export const SETTINGS_REGISTRY = [
     description: "Snapped incoming MIDI (testing): Modulation Cost, the weight of a frame's radius from home against the chord's radius",
   },
   {
+    key: "midiin_incoming_homeward",
+    tier: "stored",
+    type: "float",
+    default: 7.2,
+    description: "Snapped incoming MIDI (testing), Auto Adapt: Pull Home, the most sounding notes retune in place (cents, 0 to 64/63) to bring the chord home or into a simpler frame; 0 turns it off",
+  },
+  {
     key: "midiin_incoming_protect",
     tier: "stored",
     type: "string",

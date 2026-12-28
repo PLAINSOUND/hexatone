@@ -288,18 +288,12 @@ export function deriveCurrentFundamentalSummary(workspace, history = [], options
   };
 }
 
-export function deriveActiveHejiFrame(workspace, history = [], options = {}) {
-  if (
-    !workspace ||
-    !hasActiveModulationHistory(history) ||
-    !options.hejiEnabled ||
-    options.hejiSupported === false ||
-    !options.anchorLabel
-  ) {
+/** The HEJI frame at home: the scale's anchor, with its cents offset; null when HEJI is off. */
+export function deriveBaseHejiFrame(workspace, options = {}) {
+  if (!workspace || !options.hejiEnabled || options.hejiSupported === false || !options.anchorLabel) {
     return null;
   }
-
-  const baseFrame = createHarmonicFrame(workspace, {
+  return createHarmonicFrame(workspace, {
     anchorDegree: options.referenceDegree ?? workspace?.baseScale?.referenceDegree ?? 0,
     anchorLabel: options.anchorLabel,
     anchorRatioText: options.anchorRatioText,
@@ -309,7 +303,12 @@ export function deriveActiveHejiFrame(workspace, history = [], options = {}) {
     strategy: "anchor_substitution",
     generation: 0,
   });
+}
 
+export function deriveActiveHejiFrame(workspace, history = [], options = {}) {
+  if (!hasActiveModulationHistory(history)) return null;
+  const baseFrame = deriveBaseHejiFrame(workspace, options);
+  if (!baseFrame) return null;
   return replayModulationHistoryForFrame(workspace, baseFrame, history, {
     suppressDeviation: true,
     temperedOnly: options.temperedOnly === true,

@@ -198,18 +198,18 @@ describe("live Snap modulation", () => {
     expect([...keys.state.activeMidi.values()].every(hex => hex._incomingSnapFrame.index === 0)).toBe(true);
   });
 
-  it("Auto Adapt keeps coming home in legato playing, retuning held notes only a little", async () => {
+  // Three voices, each in turn moving a few Tree degrees; one note held over each change.
+  const treeWalk = async (runtime = {}, afterChord = null) => {
     const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
     const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
     const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18,
-      incomingSnapRadius: "prime", incomingSnapModDepth: 100, incomingSnapModCost: 1 }), tuning,
+      incomingSnapRadius: "prime", incomingSnapModDepth: 100, incomingSnapModCost: 1, ...runtime }), tuning,
     hexCoordsToCents: coords => [tuningStepCents(tuning, coords.steps), null, coords.steps, 0, 81,
       tuningStepCents(tuning, coords.steps - 1), tuningStepCents(tuning, coords.steps + 1)] };
     let seed = 1;
     const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     const retunes = [];
     const retune = function (value) { retunes.push(Math.abs(value - this.cents)); this.cents = value; };
-    // Three voices, each in turn moving a few Tree degrees; one note held over each change.
     const voices = [0, 32, 61];
     const order = [];
     let away = 0, longest = 0, home = 0;
@@ -226,14 +226,45 @@ describe("live Snap modulation", () => {
       snap.settle?.();
       applyIncomingSnapMoves(keys, snap.moves);
       order.push(t);
+      afterChord?.(keys);
       if ((keys._incomingSnapFrame?.index ?? 0) === 0) { home++; away = 0; } else longest = Math.max(longest, ++away);
     }
+    return { home: home / 300, longest, retunes };
+  };
+
+  it("Auto Adapt keeps coming home in legato playing, retuning held notes only a little", async () => {
+    const { home, longest, retunes } = await treeWalk();
     // Before the pull home: 59% at home, 80 chords away at a stretch.
-    expect(home / 300).toBeGreaterThan(0.9);
+    expect(home).toBeGreaterThan(0.9);
     expect(longest).toBeLessThanOrEqual(10);
     expect(Math.max(...retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
     // About one note in seven moves (Auto's fifth and octave fixes included).
     expect(retunes.length).toBeLessThan(50);
+  });
+
+  it("Pull Home sets how far held notes may retune to go home; 0 turns it off", async () => {
+    const off = await treeWalk({ incomingSnapHomeward: 0 });
+    const wide = await treeWalk({ incomingSnapHomeward: 27.3 });
+    // Off: the chord stays in frames holding its notes (as before the pull home).
+    expect(off.home).toBeLessThan(0.6);
+    expect(off.longest).toBeGreaterThan(40);
+    // Up to 64/63: home nearly always.
+    expect(wide.home).toBeGreaterThan(0.95);
+    expect(wide.longest).toBeLessThanOrEqual(3);
+    expect(Math.max(...wide.retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
+  });
+
+  it("the pull home only tries frames simpler than the chord's", async () => {
+    const { solve, soundingChord } = await import("./incoming-snap-search.js");
+    let checked = 0;
+    await treeWalk({ incomingSnapHomeward: 27.3 }, keys => {
+      const current = keys._incomingSnapFrame;
+      if (!current || current.index === 0) return;
+      const result = solve(keys, soundingChord(keys, true), [], { hold: 27.3, simplerThan: current });
+      if (result) expect(result.frame.radius).toBeLessThan(current.radius);
+      checked++;
+    });
+    expect(checked).toBeGreaterThan(0);
   });
 
   it("a note's frame outside the current collection still places it", () => {

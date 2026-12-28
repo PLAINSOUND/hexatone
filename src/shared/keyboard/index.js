@@ -30,7 +30,10 @@ const labelsMatchSettings = (labels, settings) => {
     sameArray(labels.heji_names, settings.heji_names) &&
     labels.heji_anchor_label_eff === settings.heji_anchor_label_eff &&
     labels.heji_anchor_ratio_eff === settings.heji_anchor_ratio_eff &&
-    labels.reference_degree === settings.reference_degree
+    labels.reference_degree === settings.reference_degree &&
+    labels.heji_show_cents === settings.heji_show_cents &&
+    labels.heji_tempered_only === settings.heji_tempered_only &&
+    (labels.heji_frame?.id ?? null) === (settings.heji_frame?.id ?? null)
   );
 };
 

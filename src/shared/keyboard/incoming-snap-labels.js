@@ -2,6 +2,7 @@
 // shows the pitch heard, not the scale degree under it.
 
 import { spelledHejiLabel } from "../notation/key-label.js";
+import { spellSlotForFrame } from "../notation/notation-frame-runtime.js";
 import { createReferenceFrame } from "../notation/reference-frame.js";
 import { parseExactInterval } from "../tuning/interval.js";
 import { frameIdentity } from "../tuning/adaptive/frames.js";
@@ -28,15 +29,20 @@ export function incomingSnapFrameLabel(keys, hex) {
   const collection = collectionOf(keys);
   const frame = collection ? frameOf(collection, hex) : null;
   if (!frame || frame === collection.home || !settings.heji_anchor_label_eff) return null;
-  const reference = hejiReference(settings.heji_anchor_label_eff, settings.heji_anchor_ratio_eff || "1/1");
-  if (!reference) return null;
   const { ratioText } = frameIdentity(collection, frame, hex._incomingSnapSteps);
   const cents = stepCents(keys.tuning, hex._incomingSnapSteps) + frame.cents;
-  const fromAnchor = (((cents - reference.cents) % 1200) + 1200) % 1200;
   // As the scale's key labels (heji_names_keys).
   const showCents = settings.heji_show_cents !== false;
   const temperedOnly = settings.heji_tempered_only === true;
-  return spelledHejiLabel(reference.frame, ratioText, fromAnchor, {
+  const options = {
     temperedOnly, suppressDeviation: !showCents || temperedOnly, forceShowZeroDeviation: temperedOnly && showCents,
-  });
+  };
+  // The keyboard's own spelling frame: its anchor offset and any modulation.
+  if (settings.heji_frame) {
+    return spellSlotForFrame({ cents, sourceText: ratioText }, settings.heji_frame, options).label;
+  }
+  const reference = hejiReference(settings.heji_anchor_label_eff, settings.heji_anchor_ratio_eff || "1/1");
+  if (!reference) return null;
+  const fromAnchor = (((cents - reference.cents) % 1200) + 1200) % 1200;
+  return spelledHejiLabel(reference.frame, ratioText, fromAnchor, options);
 }

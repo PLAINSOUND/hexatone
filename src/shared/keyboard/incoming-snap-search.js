@@ -7,7 +7,7 @@ import { MAX_CHORD_DRIFT, chooseChordSteps, chordSearchWithinBudget, clampChordS
 import { framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import {
-  INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, INCOMING_HOMEWARD_MAX_MOVE, INCOMING_PAUSE_MS, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf,
+  INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, INCOMING_PAUSE_MS, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf, homewardOf,
   frameOf, protectOf, radiusOf, resolveFrame, soundingMonzo, stabilityOf, stepCents,
 } from "./incoming-snap-settings.js";
 
@@ -204,8 +204,14 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
     const connectedKeys = new Set(connected.map(frame => frame.key));
     // The rest of the pool, read in place: the collection can hold tens of
     // thousands of frames, and only the budget's worth is ever tried.
+    // Pull Home's limit holds here too: frames are sorted by radius, so the
+    // first one as far from home as `simplerThan` ends the tier.
     function* rest() {
-      for (let i = 0, n = Math.min(count, collection.frames.length); i < n; i++) if (!connectedKeys.has(collection.frames[i].key)) yield collection.frames[i];
+      for (let i = 0, n = Math.min(count, collection.frames.length); i < n; i++) {
+        const frame = collection.frames[i];
+        if (simplerThan && !(frame.radius < simplerThan.radius - 1e-9)) return;
+        if (!connectedKeys.has(frame.key) && inPool(frame)) yield frame;
+      }
     }
     search: for (const tier of [connected, rest()]) {
       for (const frame of tier) {
@@ -286,7 +292,7 @@ const scoresBetter = (a, b) => Math.abs(a.excess - b.excess) > 1e-7 ? a.excess <
 
 /**
  * Auto Adapt's pull home: with the chord away from home, every sounding note
- * may retune in place by up to INCOMING_HOMEWARD_MAX_MOVE, if that places it
+ * may retune in place by up to Pull Home (homewardOf), if that places it
  * at home or in a simpler frame with a better result. Otherwise notes kept
  * from a frame would keep the chord in frames holding them. No extra charge:
  * staying away already pays Modulation Cost × the frame's distance from home.
@@ -296,10 +302,12 @@ const scoresBetter = (a, b) => Math.abs(a.excess - b.excess) > 1e-7 ? a.excess <
 function homeward(keys, chord, newPitches, placed) {
   const collection = collectionOf(keys);
   const frame = placed.result?.frame;
-  // At Cost 0 frames are free: nothing pulls home.
-  if (!collection || !chord.length || !frame || frame === collection.home || !(costOf(keys.inputRuntime) > 0)) return null;
+  // At Cost 0 frames are free: nothing pulls home. Pull Home 0 turns it off.
+  const reach = homewardOf(keys.inputRuntime);
+  if (!collection || !chord.length || !frame || frame === collection.home || !(costOf(keys.inputRuntime) > 0) ||
+    !(reach > 0)) return null;
   const movable = chord.map(entry => ({ ...entry, movable: true }));
-  const result = solve(keys, movable, newPitches, { hold: INCOMING_HOMEWARD_MAX_MOVE, simplerThan: frame });
+  const result = solve(keys, movable, newPitches, { hold: reach, simplerThan: frame });
   return result && scoresBetter(result, placed.result) ? { result, chord: movable } : null;
 }
 
@@ -315,6 +323,9 @@ export function fixSoundingFifthsOctaves(keys, chord) {
   const breaks = chord.length < 2 ? []
     : falseFifthsOctaves(keys, playedOf(chord, []), chord.map(entry => soundingCents(keys, collection, entry.hex)));
   const fixed = breaks.length ? fixFifthsOctaves(keys, chord, [], breaks) : null;
+  // At home already, nothing pulls: skip the searches.
+  const current = keys._incomingSnapFrame;
+  if (!fixed && (!collection || !current || current.index === 0)) return null;
   // The notes left, where they sound: the pull home starts from there.
   const stay = fixed ?? { result: solve(keys, chord.map(entry => ({ ...entry, movable: false }))), chord };
   const home = collection?.home;
@@ -372,14 +383,18 @@ export function forgetSnapContext(keys) {
   }
 }
 
+// The frame last announced, for a settings panel opened later.
+let announcedFrame = null;
+/** The frame live Snap is in now, as last announced (null: none yet). */
+export const incomingSnapFrameNow = () => announcedFrame;
+
 /** Tell the settings panel which frame live Snap is in. */
 function announceFrame(keys) {
   const frame = keys._incomingSnapFrame;
+  // Cents as the ratio reads, in [0, 1200).
+  announcedFrame = frame ? { ratioText: frame.ratioText, cents: ((frame.cents % 1200) + 1200) % 1200, index: frame.index } : null;
   if (typeof globalThis.dispatchEvent !== "function" || typeof CustomEvent !== "function") return;
-  globalThis.dispatchEvent(new CustomEvent(INCOMING_FRAME_EVENT, {
-    // Cents as the ratio reads, in [0, 1200).
-    detail: frame ? { ratioText: frame.ratioText, cents: ((frame.cents % 1200) + 1200) % 1200, index: frame.index } : null,
-  }));
+  globalThis.dispatchEvent(new CustomEvent(INCOMING_FRAME_EVENT, { detail: announcedFrame }));
 }
 
 /** The sounding notes whose key or frame the result changes (a note without a frame is at home). */

@@ -494,15 +494,15 @@ Set `MPE Pitch Bend Range` to your controller's range in semitones. For another 
 
 Experimental, faders and settings are subject to change. With `Snap to Current Hexatone Tuning` on, incoming notes are placed as a chord rather than each on its nearest key.
 
-- `Chord Window` (0–50 ms, default 8): notes played within this time are placed as one chord. It adds that much latency. A note keeps the pitch it arrived with, even if MTS retunes it within the window, and sounds as long as it was held.
-- `Chord Drift` (0–66 ¢, default 14): how far the chord may shift on average from what is played. Within it, the chord with the lowest radius wins. At 0 each note takes its nearest key and the other controls are off.
-- `Interval Deviation` (0–66 ¢, default 18): how far each interval may differ from the one played, so notes can move by different amounts. At 0 the chord shifts as a whole, then each note takes its nearest key, so intervals can still change slightly.
-- `Radius`: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (default; each partial also weighed by its largest prime).
-- `Protect Simple Ratios` (`Off`, `1/4-comma` default, `1/3-comma`): an interval played within that distance of a simple ratio stays within it. Simple ratios have odd parts up to 7, so 9/8 is not protected. The window is full for 2/1, 3/2, and 4/3 and narrows as ratios grow more complex, to about 0.7 ¢ for 8/7.
 - `Adaptive Tuning`:
   - `New Notes Adapt`: each new note fits the notes already sounding; nothing else moves. Octaves and fifths come before the other protected ratios.
   - `Auto Adapt` (default): as New Notes Adapt, but when a new note or a release leaves a false octave or fifth (2/1, 3/2, or an octave compound such as 3/1), sounding notes retune by up to a septimal comma (64/63, 27.3¢), as few as possible. Fourths are not corrected. Needs `Protect Simple Ratios`.
   - `All Notes Adapt`: every sounding note is placed again from its played pitch when a note is added or released.
+- `Radius`: `Harmonic Radius` (mean log2 of the chord's partials) or `Prime Radius` (default; each partial also weighed by its largest prime).
+- `Protect Simple Ratios` (`Off`, `1/4-comma` default, `1/3-comma`): an interval played within that distance of a simple ratio stays within it. Simple ratios have odd parts up to 7, so 9/8 is not protected. The window is full for 2/1, 3/2, and 4/3 and narrows as ratios grow more complex, to about 0.7 ¢ for 8/7.
+- `Chord Window` (0–50 ms, default 8): notes played within this time are placed as one chord. It adds that much latency. A note keeps the pitch it arrived with, even if MTS retunes it within the window, and sounds as long as it was held.
+- `Chord Drift` (0–66 ¢, default 14): how far the chord may shift on average from what is played. Within it, the chord with the lowest radius wins. At 0 each note takes its nearest key and the other controls are off.
+- `Interval Deviation` (0–66 ¢, default 18): how far each interval may differ from the one played, so notes can move by different amounts. At 0 the chord shifts as a whole, then each note takes its nearest key, so intervals can still change slightly.
 - `Stability` (All Notes Adapt only, 0–100 %): how far a sounding note may move from the key it got when played. 100 % keeps every note there; 0 places every note afresh.
 
 A note played alone takes the nearest key in the home tuning. If that key is more than half a syntonic comma (10.8¢) away and an allowed modulation frame has a key more than 1¢ nearer, Snap tries the last chord’s harmony, then the nearest such key, within Chord Drift. After 300 ms of silence, Snap forgets the last chord.
@@ -515,7 +515,8 @@ Testing. The chord may also be placed in a frame: the scale transposed by the in
 
 - `Modulation Depth` (0–100, default 15): how many frames are available, simplest first; one more per step up to 24, then larger steps up to all. 0 stays at home. Each chord tries home, the current frame, and at most 48 others, frames holding a sounding tone first, so the simplest result is not guaranteed at high depths.
 - `Modulation Steps` (1 or 2): 2 adds frames two transpositions from home.
-- `Modulation Cost` (0–4, default 1): how much a frame's distance from home adds to the chord's radius. 0 modulates freely. Away from home, `Auto Adapt` may also retune sounding notes in place by up to 1/3 syntonic comma (7.2¢) when that brings the chord home or into a simpler frame with a lower total; Cost sets how strongly it pulls. A release that leaves only notes home has takes the chord home.
+- `Modulation Cost` (0–4, default 1): how much a frame's distance from home adds to the chord's radius. 0 modulates freely. A release that leaves only notes home has takes the chord home.
+- `Pull Home` (`Auto Adapt` only, 0–27.3¢, default 7.2¢, about 1/3 syntonic comma): away from home, sounding notes may retune in place by up to this when that brings the chord home or into a simpler frame with a lower total. Cost sets how strongly it pulls. Up to 64/63 (27.3¢): larger moves are rare, but each is larger. 0 turns it off; held notes then keep the chord in frames that hold them.
 - `Frames` shows how many frames are in use and the current one.
 
 #### Tunings Without Exact Ratios

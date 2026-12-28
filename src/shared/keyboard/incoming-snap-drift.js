@@ -47,11 +47,11 @@ import { moveSustainedHexCoords } from "./sounding-note-runtime.js";
 
 export {
   INCOMING_ADAPT_ALL, INCOMING_ADAPT_AUTO, INCOMING_ADAPT_NEW, INCOMING_AUTO_MAX_MOVE, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT,
-  INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
-  INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_MOD_COST,
+  INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
+  INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_HOMEWARD, MAX_INCOMING_MOD_COST,
   incomingSnapFrameOffset,
 } from "./incoming-snap-settings.js";
-export { MAX_FRAMES_TRIED } from "./incoming-snap-search.js";
+export { MAX_FRAMES_TRIED, incomingSnapFrameNow } from "./incoming-snap-search.js";
 export { incomingSnapFrameLabel };
 
 /** Record where a new note sounds: its frame, and its entry pitch for Stability. */
@@ -192,6 +192,10 @@ function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true
       : { steps: targetSteps, coords: keys.coordResolver?.coordForSteps(targetSteps, address) };
   const { steps, coords } = placed;
   if (!coords) return;
+  // Shown in another frame (keepPitch): exactly this step's key. A raster
+  // filter may substitute another degree, which would sound another pitch;
+  // then the note keeps its key and identity.
+  if (keepPitch && steps !== targetSteps) return;
   const previous = sameKey ? null : hex.coords;
   const [keyCents, , , , , keyPrev, keyNext] = typeof keys.hexCoordsToLiveCents === "function"
     ? keys.hexCoordsToLiveCents(coords) : keys.hexCoordsToCents(coords);
@@ -201,6 +205,8 @@ function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true
   const centsPrev = shiftByFrame(keyPrev, offset);
   const centsNext = shiftByFrame(keyNext, offset);
   const base = hex._baseCents ?? hex.cents;
+  // The key must sound the note's pitch; if not, it keeps its identity.
+  if (keepPitch && !(Math.abs(cents - base) < 1e-6)) return;
   const bend = Number.isFinite(hex.cents) && Number.isFinite(base) ? hex.cents - base : 0;
   hex.coords = coords;
   hex._baseCents = cents;

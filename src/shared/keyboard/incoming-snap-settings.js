@@ -14,10 +14,11 @@ export const INCOMING_ADAPT_ALL = "all";
 export const INCOMING_ADAPT_AUTO = "auto";
 // 64/63 (27.3¢), a little more than a syntonic comma.
 export const INCOMING_AUTO_MAX_MOVE = 1200 * Math.log2(64 / 63);
-// Auto Adapt, away from home: sounding notes may retune in place by at most
-// this (1/3 syntonic comma, 7.2¢) when that brings the chord home or into a
-// simpler frame.
-export const INCOMING_HOMEWARD_MAX_MOVE = 1200 * Math.log2(81 / 80) / 3;
+// Pull Home (Auto Adapt, away from home): sounding notes may retune in place
+// by at most this when that brings the chord home or into a simpler frame.
+// Default about 1/3 syntonic comma; at most 64/63; 0 turns it off.
+export const INCOMING_DEFAULT_HOMEWARD = 7.2;
+export const MAX_INCOMING_HOMEWARD = INCOMING_AUTO_MAX_MOVE;
 // Silence this long (ms, from the last release) ends a phrase: the next notes
 // start at home, with no last chord as their context.
 export const INCOMING_PAUSE_MS = 300;
@@ -57,6 +58,10 @@ export const costOf = runtime => {
   const cost = Number(runtime?.incomingSnapModCost ?? INCOMING_DEFAULT_MOD_COST);
   return Number.isFinite(cost) ? Math.max(0, Math.min(MAX_INCOMING_MOD_COST, cost)) : INCOMING_DEFAULT_MOD_COST;
 };
+export const homewardOf = runtime => {
+  const cents = Number(runtime?.incomingSnapHomeward ?? INCOMING_DEFAULT_HOMEWARD);
+  return Number.isFinite(cents) ? Math.max(0, Math.min(MAX_INCOMING_HOMEWARD, cents)) : INCOMING_DEFAULT_HOMEWARD;
+};
 export const stepsOf = runtime => Number(runtime?.incomingSnapModSteps) === 2 ? 2 : 1;
 export const windowOf = runtime => {
   const ms = Number(runtime?.incomingSnapWindowMs ?? INCOMING_DEFAULT_WINDOW_MS);
@@ -65,7 +70,8 @@ export const windowOf = runtime => {
 
 /** Every setting that places sounding notes, as one comparable key. */
 export const placementKey = runtime => [driftOf(runtime), radiusOf(runtime), protectOf(runtime), deviationOf(runtime),
-  stabilityOf(runtime), depthOf(runtime), costOf(runtime), stepsOf(runtime), adaptsAll(runtime), adaptsAuto(runtime)].join("|");
+  stabilityOf(runtime), depthOf(runtime), costOf(runtime), stepsOf(runtime), adaptsAll(runtime), adaptsAuto(runtime),
+  homewardOf(runtime)].join("|");
 
 /** Cents of scale step `step` (equaves included). */
 export const stepCents = (tuning, step) => {
