@@ -12164,7 +12164,7 @@ describe("MIDI with Incoming Tuning", () => {
       }
     });
 
-    it("First Note Pull: an empty pedal or Latch release does not end a phrase, and an MTS retune is no first note", async () => {
+    it("First Note Pull: an empty pedal or Latch release does not end a phrase, and an MTS retune only bends", async () => {
       const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
       const C = 440 / 2 ** (9 / 12);
       const tuning = normalizeWorkspaceForKeys(createScaleWorkspace({ ...tree, fundamental: C, reference_degree: 0 }));
@@ -12189,9 +12189,10 @@ describe("MIDI with Incoming Tuning", () => {
         keys.midinoteOn(makeMidiEvent(60, 1));
         const hex = keys.state.activeMidi.get(60);
         expect(nameOf(hex)).toBe("1/1");
-        // The held note retuned to 400¢ keeps the nearest key, as any retune.
+        // The held note retuned to 400¢ bends there on its key.
         listeners.sysex(mtsNote(60, 64));
-        expect(nameOf(hex)).toBe("161/128");
+        expect(nameOf(hex)).toBe("1/1");
+        expect(hex.cents).toBeCloseTo(400, 6);
       } finally { keys.deconstruct(); }
       // A chord ends First Note Pull for the phrase, Modulation Depth 0 too.
       for (const depth of [0, 15]) {
@@ -12410,17 +12411,21 @@ describe("MIDI with Incoming Tuning", () => {
     }
   });
 
-  it("MTS retuning a sounding snapped note places it again in place", () => {
+  it("MTS retuning a sounding snapped note bends it on its key", () => {
     const voices = [];
     const { keys, listeners } = incomingKeys(voices, snapRuntime("new"));
     try {
       listeners.sysex(mtsNote(60, 60.55));
       keys.midinoteOn(makeMidiEvent(60, 1));
       expect(voices[0].cents).toBe(centsOf(61));
+      const hex = keys.state.activeMidi.get(60);
+      const steps = hex._incomingSnapSteps;
       listeners.sysex(mtsNote(60, 59.6));
       expect(voices).toHaveLength(1);
-      expect(voices[0].cents).toBe(centsOf(60));
-      expect(keys.state.activeMidi.get(60)._incomingSnapCents).toBeCloseTo(centsOf(59.6), 2);
+      // 95¢ down from where it sounded, on the same key.
+      expect(voices[0].cents).toBeCloseTo(centsOf(61) - 95, 6);
+      expect(hex._incomingSnapSteps).toBe(steps);
+      expect(hex._incomingSnapCents).toBeCloseTo(centsOf(60.55), 2);
       // A dump resending the same tuning moves nothing.
       const retunes = voices[0].retune.mock.calls.length;
       listeners.sysex(mtsNote(60, 59.6));
@@ -12428,7 +12433,7 @@ describe("MIDI with Incoming Tuning", () => {
     } finally { keys.deconstruct(); }
   });
 
-  it("All Notes Adapt places the chord again when MTS retunes one of its notes", () => {
+  it("MTS retuning one note bends only that note, in All Notes Adapt too", () => {
     const voices = [];
     const { keys, listeners } = incomingKeys(voices, snapRuntime("all"));
     try {
@@ -12438,11 +12443,11 @@ describe("MIDI with Incoming Tuning", () => {
       keys.midinoteOn(makeMidiEvent(64, 1));
       const sounding = () => [...keys.state.activeMidi.values()].map(hex => hex.cents).sort((a, b) => a - b);
       const before = sounding();
-      // 64 now arrives 385¢ above 60.55: the pair places as tuneChord's does.
       listeners.sysex(mtsNote(64, 64.4));
-      expect(sounding()).toEqual([centsOf(60), centsOf(64)]);
+      const after = sounding();
+      expect(after[0]).toBe(before[0]);
+      expect(after[1]).toBeCloseTo(before[1] + 20, 6);
       expect(voices).toHaveLength(2);
-      expect(before).toHaveLength(2);
     } finally { keys.deconstruct(); }
   });
 
