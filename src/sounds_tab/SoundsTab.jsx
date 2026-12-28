@@ -32,6 +32,8 @@ export default function SoundsTab({
   onOscBrightnessChange,
   onOscReleaseRasterOnlyChange,
   onSaveAudioReport,
+  onRestartFluidSynth,
+  onRebuildAudio,
 }) {
   const revision = useSoundRecallState(soundRecall, recallRevision);
   const [workingSoundChanges] = useState(() => new EventTarget());
@@ -39,7 +41,8 @@ export default function SoundsTab({
   return <div hidden={!visible}>
       {/* Pages is a production-optimised preview build, so DEV alone is false.
           Opt in at build time only; normal production builds keep this hidden. */}
-      {visible && (import.meta.env.DEV || import.meta.env.VITE_AUDIO_DIAGNOSTICS === "true") && <AudioDiagnostics keysRef={keysRef} onSaveReport={onSaveAudioReport} />}
+      {visible && (import.meta.env.DEV || import.meta.env.VITE_AUDIO_DIAGNOSTICS === "true") && <AudioDiagnostics keysRef={keysRef} onSaveReport={onSaveAudioReport}
+        onRestartFluidSynth={onRestartFluidSynth} onRebuildAudio={onRebuildAudio} />}
       {visible && <RestoreOnReload />}
       <UserSounds preferences={visible && <IOPreferences />} nameVisible={soundNameVisible} settings={settings} soundSession={soundSession} workingSoundChanges={workingSoundChanges} soundRecall={soundRecall}>
         <DsfSettings settings={settings} onChange={onChange} soundSession={soundSession} />

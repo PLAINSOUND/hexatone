@@ -1016,6 +1016,8 @@ const App = () => {
   const audioRecovery = useAudioRecovery(synthRef, keysRef, settings, initialiseAudioRef, engineLifecycleRef);
   const stopInterruptedManualPlaybackRef = useRef(null);
   const restoreAudioEngines = audioRecovery.restore;
+  // Diagnostics: a new shared audio context and every engine on it.
+  const rebuildAllAudio = useCallback(() => restoreAudioEngines({ forceRecreate: true }), [restoreAudioEngines]);
   audioStillStartingRef.current = audioRecovery.needsStart;
   audioAttemptRecordRef.current = audioRecovery.record;
   const restoreBuiltInAudio = useCallback((options) => {
@@ -6072,6 +6074,8 @@ const App = () => {
         panel={showingIO ? workspaceTab : null}
         exquisPendingSettings={exquisPendingSettings}
         onSaveAudioReport={audioRecovery.save}
+        onRestartFluidSynth={audioRecovery.restartFluidSynthWorklet}
+        onRebuildAudio={rebuildAllAudio}
         cancelStartupRestore={cancelStartupSoundfontRestore}
         showSoundfontLoader={showSoundfontLoader}
         setShowSoundfontLoader={setShowSoundfontLoader}

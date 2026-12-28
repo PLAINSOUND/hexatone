@@ -13,7 +13,7 @@ export function eventToSoundSummary(result) {
 }
 
 // Development builds only (see SoundsTab).
-export default function AudioDiagnostics({ keysRef, onSaveReport }) {
+export default function AudioDiagnostics({ keysRef, onSaveReport, onRestartFluidSynth, onRebuildAudio }) {
   const [mode, setMode] = useState(getTouchInputMode);
   const [measureLatency, setMeasureLatency] = useState(getLatencyMeasurementEnabled);
   const [collapsed, setCollapsed] = useState(true);
@@ -21,6 +21,20 @@ export default function AudioDiagnostics({ keysRef, onSaveReport }) {
   const [probeStatus, setProbeStatus] = useState("");
   const [listening, setListening] = useState(false);
   const listenRef = useRef(null);
+  const [repairing, setRepairing] = useState(false);
+  const [repairStatus, setRepairStatus] = useState("");
+  // Restart FluidSynth resolves when done and throws on failure; Rebuild all
+  // audio resolves true when every engine came back, else the banner says why.
+  const repair = async (action, succeeded, done) => {
+    setRepairing(true);
+    setRepairStatus("");
+    try {
+      const result = await action();
+      setRepairStatus(succeeded(result) ? done : "Audio did not come back. See the audio banner.");
+    } catch (error) {
+      setRepairStatus(`${error.message ?? error}`);
+    } finally { setRepairing(false); }
+  };
   useEffect(() => () => listenRef.current?.abort(), []);
   const listen = async () => {
     if (listenRef.current) { listenRef.current.abort(); return; }
@@ -93,6 +107,16 @@ export default function AudioDiagnostics({ keysRef, onSaveReport }) {
     <div class="preset-actions audio-diagnostics__actions">
       <button type="button" class="preset-action-btn" onClick={onSaveReport}>Save audio report</button>
     </div>
+    <div class="preset-actions audio-diagnostics__actions">
+      <button type="button" class="preset-action-btn" disabled={repairing || !onRestartFluidSynth}
+        title="New FluidSynth engine with the same bank, preset, and volume; other engines keep playing"
+        onClick={() => repair(onRestartFluidSynth, () => true, "FluidSynth restarted.")}>Restart FluidSynth</button>
+      <button type="button" class="preset-action-btn" disabled={repairing || !onRebuildAudio}
+        title="New audio context for every built-in engine: a short break in all sound"
+        onClick={() => repair(onRebuildAudio, result => result === true, "All audio rebuilt.")}>Rebuild all audio</button>
+    </div>
+    <p class="settings-form__helper-text">Restart FluidSynth replaces only its engine. Rebuild all audio starts every built-in engine again, with a short break in sound.</p>
+    {repairStatus && <p role="status" class="settings-form__feedback">{repairStatus}</p>}
     </>}
   </fieldset>;
 }

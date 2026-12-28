@@ -242,6 +242,8 @@ const nodeWaits = new WeakMap();
 const retiringNodes = new WeakSet();
 // Retired: their waits have ended, and a new one fails at once.
 const retiredNodes = new WeakSet();
+// Blocks each worklet has rendered, from its render-stats reports.
+const renderedBlocks = new WeakMap();
 function markFluidNodeRetiring(node) {
   if (node) retiringNodes.add(node);
 }
@@ -374,6 +376,18 @@ async function createWorkletNode(context) {
   if (processorLifecycle.size > 24) processorLifecycle.delete(processorLifecycle.keys().next().value);
   recordAudioRuntime("fluidsynth-processor-created", { processorId });
   node.port.addEventListener("message", ({ data }) => {
+    // From ready, recovery waits for this count to advance before it reports
+    // FluidSynth recovered.
+    if (data?.type === "ready") renderedBlocks.set(node, 0);
+    if (data?.type === "render-stats") renderedBlocks.set(node, data.blocks);
+    if (data?.type === "render-failed") {
+      // The worklet still runs but renders silence: treat it as failed, so the
+      // watchdog offers recovery and a wake-up replaces it.
+      failedNodes.add(node);
+      warnLog("FluidSynth stopped rendering", data.reason);
+      recordAudioRuntime("fluidsynth-render-failed", { processorId, reason: data.reason,
+        result: data.result ?? null, frames: data.frames ?? null, frame: data.frame ?? null });
+    }
     if (data?.type === "soundfont-commit-ready") commitStagedBank(node, context, data.requestId);
     const active = engine?.node === node ? engine : null;
     if (data?.type === "attack-rejected") {
@@ -616,6 +630,9 @@ async function rebindEngineNow(context, signal) {
   signal?.removeEventListener("abort", discard);
 
   engine.setSmoothing?.(engine.smoothing);
+  // The output as it is wanted now, not as it was when the rebind began: a
+  // mute or a fade-up may have come while the new worklet loaded.
+  syncOutputGate(engine, { durationMs: 40 });
   try {
     oldNode?.port?.close?.();
   } catch {
@@ -637,6 +654,7 @@ export async function ensureFluidSynthEngineAwake() {
     if (engine.soundfontSource && engine.soundfontId == null) {
       await installSoundFont(engine, engine.soundfontSource, engine.selectedPreset);
     }
+    reopenFluidSynthOutputIfWanted();
     return true;
   }
   await rebindEngineToContext(context);
@@ -715,7 +733,12 @@ export function getFluidSynthAudioDiagnostics() {
   soundfontCache: engine?.soundfontCache ?? null,
   pendingSoundfont: engine?.pendingSoundfont?.source.name ?? null,
   lastRejectedAttack: engine?.lastRejectedAttack ?? null,
-  processorFailed: engine?.node ? failedNodes.has(engine.node) : false };
+  processorFailed: engine?.node ? failedNodes.has(engine.node) : false,
+  // The watchdog and recovery check this count advances.
+  ...(renderedBlocks.has(engine?.node)
+    ? { engine: { metrics: { engineProcessCount: renderedBlocks.get(engine.node) } } } : {}),
+  outputOpen: engine?.node ? recoveryGates.get(engine.node)?.isOpen() ?? false : null,
+  outputWanted: engine ? !!engine.outputWanted : null };
 }
 
 // PANIC must reach this persistent engine even after its output was disabled.
@@ -729,12 +752,43 @@ export function getFluidSynthAudioContext() {
   return engine?.context ?? null;
 }
 
+// Whether the engine's output should reach the speakers: the last request,
+// kept on the engine rather than on one worklet's gate, so a worklet built in
+// the meantime takes it over. Off until the first note; a parked output and a
+// recovery mute set it off, until their resume or fade-up.
 export function muteFluidSynthForRecovery(durationMs) {
-  if (engine?.node) return recoveryGates.get(engine.node)?.mute(durationMs);
+  if (!engine) return;
+  engine.outputWanted = false;
+  if (engine.node) return recoveryGates.get(engine.node)?.mute(durationMs);
 }
 
 export function fadeFluidSynthAfterRecovery(options) {
-  if (engine?.node) return recoveryGates.get(engine.node)?.fadeIn(options);
+  if (!engine) return;
+  engine.outputWanted = true;
+  if (engine.node) return recoveryGates.get(engine.node)?.fadeIn(options);
+}
+
+/**
+ * Bring the current worklet's gate to the wanted state, if it differs (a new
+ * worklet starts muted). Returns whether it changed anything.
+ */
+function syncOutputGate(active, fade = { fromCurrent: true, durationMs: 40 }) {
+  const gate = active?.node && recoveryGates.get(active.node);
+  if (!gate || gate.isOpen() === !!active.outputWanted) return false;
+  if (active.outputWanted) gate.fadeIn(fade);
+  else gate.mute();
+  return true;
+}
+
+/**
+ * The watchdog's repair for an output that should sound but is cut off from
+ * the speakers while its worklet runs: open it, without a rebuild.
+ */
+export function reopenFluidSynthOutputIfWanted() {
+  if (!engine?.outputWanted || !engine.node || failedNodes.has(engine.node)) return false;
+  const reopened = syncOutputGate(engine);
+  if (reopened) recordAudioRuntime("fluidsynth-output-reopened");
+  return reopened;
 }
 
 // Finish the output envelope before publishing a new voice owner. Otherwise a

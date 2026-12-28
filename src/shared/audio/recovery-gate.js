@@ -21,6 +21,9 @@ export function createRecoveryGate(context, muted = false) {
     : node.gain.value;
   return {
     node,
+    // Joined to the speakers and not fading out: a replacement worklet takes
+    // this state over, so a rebind cannot leave a playing engine muted.
+    isOpen: () => !disconnected && ramp?.to !== 0,
     mute(durationMs = 0) {
       clearTimeout(fadeTimer);
       if (durationMs > 0 && context.state === "running" && !disconnected) {

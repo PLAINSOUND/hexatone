@@ -75,3 +75,21 @@ it("listens for event-to-sound delays until stopped, only while measuring", asyn
   await screen.findByText("Event to sound: MIDI: median 21.0 ms (20.0–22.0 ms), 2 notes.");
   expect(resolve).toBeTypeOf("function");
 });
+
+it("restarts FluidSynth or rebuilds all audio, and says how it went", async () => {
+  const restart = vi.fn(async () => {});
+  const rebuild = vi.fn(async () => false);
+  render(<AudioDiagnostics keysRef={{ current: null }} onRestartFluidSynth={restart} onRebuildAudio={rebuild} />);
+  fireEvent.click(screen.getByRole("button", { name: "Show Diagnostics settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restart FluidSynth" }));
+  expect(await screen.findByText("FluidSynth restarted.")).toBeTruthy();
+  expect(restart).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "Rebuild all audio" }));
+  expect(await screen.findByText("Audio did not come back. See the audio banner.")).toBeTruthy();
+  rebuild.mockResolvedValueOnce(true);
+  fireEvent.click(screen.getByRole("button", { name: "Rebuild all audio" }));
+  expect(await screen.findByText("All audio rebuilt.")).toBeTruthy();
+  restart.mockRejectedValueOnce(new Error("Load and enable FluidSynth with running audio first"));
+  fireEvent.click(screen.getByRole("button", { name: "Restart FluidSynth" }));
+  expect(await screen.findByText("Load and enable FluidSynth with running audio first")).toBeTruthy();
+});

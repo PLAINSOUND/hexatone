@@ -44,6 +44,12 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     this.latencyDiagnostics = !!options.processorOptions.latencyDiagnostics;
     this.diagnosticSilentFrames = 0;
     this.diagnosticOnsets = [];
+    // Health for the page's watchdog: rendered blocks, reported every 32
+    // blocks (as DSF does), and one report when rendering fails, which would
+    // otherwise be silence the page cannot tell from a quiet passage.
+    this.renderedBlocks = 0;
+    this.renderFailures = 0;
+    this.renderFailureReported = false;
     this.port.onmessage = ({ data }) => this.handleMessage(data);
     this.initialize(options.processorOptions.wasmBytes);
   }
@@ -689,6 +695,13 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     this.upsampled[side] = previous;
   }
 
+  // Once per processor: the page marks it failed and offers recovery.
+  reportRenderFailure(reason, detail) {
+    if (this.renderFailureReported) return;
+    this.renderFailureReported = true;
+    this.port.postMessage({ type: "render-failed", reason, ...detail, frame: currentFrame });
+  }
+
   process(_inputs, outputs) {
     if (this.disposed) {
       if (!this.stopReported) {
@@ -703,6 +716,7 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     const frames = channels[0].length;
     if (!this.module || !this.synth || frames !== this.blockSize) {
       channels.forEach((channel) => channel.fill(0));
+      if (this.module && this.synth) this.reportRenderFailure("block-size", { frames });
       return true;
     }
     if (this.smoothingPending && !this.releasing && currentFrame >= (this.nextSmoothingFrame ?? 0)) {
@@ -771,8 +785,12 @@ class FluidSynthProcessor extends AudioWorkletProcessor {
     const result = this.module._ps_render(this.synth, this.leftPointer, this.rightPointer, synthFrames);
     if (result !== 0) {
       channels.forEach((channel) => channel.fill(0));
+      if (++this.renderFailures >= 32) this.reportRenderFailure("render", { result });
       return true;
     }
+    this.renderFailures = 0;
+    if (++this.renderedBlocks % 32 === 0)
+      this.port.postMessage({ type: "render-stats", blocks: this.renderedBlocks, frame: currentFrame });
     try { this.collectRetiredSoundfonts(); }
     catch (error) { this.port.postMessage({ type: "error", message: String(error) }); }
     // Reuse the heap views; WASM memory growth replaces the buffer.

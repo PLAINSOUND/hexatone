@@ -10,6 +10,7 @@ import {
   resumeFluidSynthAfterAudioRestart,
   muteFluidSynthForRecovery,
   fadeFluidSynthAfterRecovery,
+  reopenFluidSynthOutputIfWanted,
   prepareFluidSynthOutput,
   clearFluidSynthRecoveryEvents,
   peekFluidSynthEngine,
@@ -33,6 +34,7 @@ export async function createFluidSynth({ outputMode, tuningContext }) {
     if (!synth.isOutputPaused?.()) return fadeFluidSynthAfterRecovery(...args);
   };
   synth.clearRecoveryEvents = clearFluidSynthRecoveryEvents;
+  synth.reopenOutputIfWanted = () => !synth.isOutputPaused?.() && ownsEngine() && reopenFluidSynthOutputIfWanted();
   synth.getDiagnostics = getFluidSynthAudioDiagnostics;
   // A retired wrapper must never mute a newly loaded FluidSynth instance.
   const ownsEngine = () => peekFluidSynthEngine()?.output === outputMode.output;

@@ -447,3 +447,28 @@ it("tells the requester once that a staged bank waits for other engines to fall 
   expect(processor.port.postMessage.mock.calls).toEqual([[{ type: "soundfont-waiting", requestId: 4 }]]);
   expect(processor.pendingSoundfont).toMatchObject({ commitRequested: false, nextCommitFrame: 1000 + 2400 });
 });
+
+it("reports rendered blocks, and reports once when rendering keeps failing", () => {
+  let Processor;
+  const scope = { sampleRate: 48000, currentFrame: 0, AudioWorkletProcessor: class {},
+    registerProcessor: (_, processor) => { Processor = processor; } };
+  runInNewContext(readFileSync("vendor/fluidsynth/processor.js", "utf8").replace(/^import[^\n]*\n/, ""), scope);
+  const processor = Object.create(Processor.prototype);
+  Object.assign(processor, { synth: 1, blockSize: 128, leftPointer: 0, rightPointer: 512, midiQueue: [],
+    renderedBlocks: 0, renderFailures: 0, renderFailureReported: false,
+    port: { postMessage: vi.fn() }, module: { _ps_render: vi.fn(() => 0), HEAPF32: new Float32Array(256) } });
+  const outputs = [[new Float32Array(128), new Float32Array(128)]];
+  const sent = type => processor.port.postMessage.mock.calls.map(([message]) => message).filter(m => m.type === type);
+  for (let i = 0; i < 64; i++) processor.process([], outputs);
+  expect(sent("render-stats").map(message => message.blocks)).toEqual([32, 64]);
+  processor.module._ps_render.mockImplementation(() => -1);
+  for (let i = 0; i < 31; i++) processor.process([], outputs);
+  expect(sent("render-failed")).toEqual([]);
+  for (let i = 0; i < 100; i++) expect(processor.process([], outputs)).toBe(true);
+  expect(sent("render-failed")).toEqual([expect.objectContaining({ reason: "render", result: -1 })]);
+  expect(sent("render-stats")).toHaveLength(2);
+  // A render quantum it cannot render is reported too.
+  processor.renderFailureReported = false;
+  processor.process([], [[new Float32Array(256), new Float32Array(256)]]);
+  expect(sent("render-failed")[1]).toEqual(expect.objectContaining({ reason: "block-size", frames: 256 }));
+});

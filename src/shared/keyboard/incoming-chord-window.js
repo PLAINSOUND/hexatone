@@ -13,7 +13,7 @@
 // goes through them as usual; with both off, the note plays for as long as
 // it was held and then ends, whatever the pedal or Latch do meanwhile.
 
-import { applyIncomingSnapMoves, place } from "./incoming-snap-drift.js";
+import { applyIncomingSnapMoves, place, showChordInFrame } from "./incoming-snap-drift.js";
 import { movesFor, settleFrame, soundingChord } from "./incoming-snap-search.js";
 import { adaptsAll, driftOf, windowOf } from "./incoming-snap-settings.js";
 
@@ -137,6 +137,7 @@ export function flushChordWindow(keys) {
     if (sounded) {
       settleFrame(keys, placed, result, placeable.length);
       applyIncomingSnapMoves(keys, movesFor(placed, result));
+      showChordInFrame(keys, result.frame);
     }
   }
   for (const note of group) if (note.release) releaseLater(keys, note.notePlayed, note.release);

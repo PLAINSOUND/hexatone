@@ -5,6 +5,7 @@
 
 import {
   applyIncomingSnapMoves,
+  showChordInFrame,
   followIncomingRelease,
   recordIncomingSnapEntry,
   snapIncomingNote,
@@ -799,6 +800,8 @@ export function midinoteOn(event) {
   // The note sounds: its chord's frame becomes the current one.
   incomingSnapSettle?.();
   if (incomingSnapMoves?.length) applyIncomingSnapMoves(this, incomingSnapMoves);
+  // A chord shows in one frame: held notes kept in another show in this one.
+  if (incomingSnapSettle) showChordInFrame(this, incomingSnapFrame);
   if (Number.isFinite(incomingCents)) return;
   this.coordResolver.lastMidiCoords = this.hexCoordsToScreen(coords);
   if (liveInputAddress) this.coordResolver.rememberCoordsForInputAddress(liveInputAddress, coords);

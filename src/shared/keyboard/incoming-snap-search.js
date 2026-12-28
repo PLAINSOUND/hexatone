@@ -7,7 +7,7 @@ import { MAX_CHORD_DRIFT, chooseChordSteps, chordSearchWithinBudget, clampChordS
 import { framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import {
-  INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, INCOMING_PAUSE_MS, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf,
+  INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, INCOMING_HOMEWARD_MAX_MOVE, INCOMING_PAUSE_MS, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf,
   frameOf, protectOf, radiusOf, resolveFrame, soundingMonzo, stabilityOf, stepCents,
 } from "./incoming-snap-settings.js";
 
@@ -148,9 +148,10 @@ function frameWithoutCollection(chord) {
 /**
  * Steps (and frame) for the sounding chord followed by the new pitches.
  * `hold` (cents, Auto Adapt): only results keeping movable notes within it of
- * where they sound now; null when there is none.
+ * where they sound now; null when there is none. `simplerThan` (a frame):
+ * only home and frames nearer home than it.
  */
-export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
+export function solve(keys, chord, newPitches = [], { hold = null, simplerThan = null } = {}) {
   const collection = collectionOf(keys);
   if (!collection) {
     const result = solveInFrame(keys, chord, newPitches, null, frameWithoutCollection(chord), null, hold);
@@ -161,7 +162,8 @@ export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
   const count = driftOf(runtime) > 0 ? framesAtDepth(collection, depthOf(runtime)) : 0;
   // Only this collection's own frames: a note's frame left over from other
   // Modulation Steps is not part of the pool.
-  const inPool = frame => frame.index <= count && collection.byKey.get(frame.key) === frame;
+  const inPool = frame => frame.index <= count && collection.byKey.get(frame.key) === frame &&
+    (!simplerThan || frame.radius < simplerThan.radius - 1e-9);
   const home = collection.home;
   const current = resolveFrame(collection, keys._incomingSnapFrame);
   const played = [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
@@ -188,9 +190,9 @@ export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
     consider(home);
     if (best?.holds) return best;
   }
-  // The current frame first for chords, so a tie keeps it.
-  if (current !== home && inPool(current)) consider(current);
+  // Home first, so a tie goes home rather than staying away.
   consider(home);
+  if (current !== home && inPool(current)) consider(current);
   if (count > 0) {
     let budget = MAX_FRAMES_TRIED;
     // Frames holding a tone of the chord now (or the last chord) come first.
@@ -215,7 +217,7 @@ export function solve(keys, chord, newPitches = [], { hold = null } = {}) {
       }
     }
   }
-  if (hold != null) return best;
+  if (hold != null || simplerThan) return best;
   // New Notes Adapt may hold notes only the current frame can sound.
   // Then the current frame regardless of the limits: better than misplacing them.
   if (!best && current !== home) best = solveInFrame(keys, chord, newPitches, collection, current);
@@ -274,20 +276,52 @@ export function solveNewNotes(keys, chord, newPitches, auto = false) {
   const result = solve(keys, fixedChord, newPitches);
   if (!auto || !chord.length || !result) return { result, chord: fixedChord };
   const breaks = falseFifthsOctaves(keys, playedOf(fixedChord, newPitches), resultCents(keys, result));
-  if (!breaks.length) return { result, chord: fixedChord };
-  return fixFifthsOctaves(keys, chord, newPitches, breaks) ?? { result, chord: fixedChord };
+  const placed = (breaks.length && fixFifthsOctaves(keys, chord, newPitches, breaks)) || { result, chord: fixedChord };
+  return homeward(keys, chord, newPitches, placed) ?? placed;
+}
+
+/** Protect Simple Ratios first, then the score (radius plus the frame's cost). */
+const scoresBetter = (a, b) => Math.abs(a.excess - b.excess) > 1e-7 ? a.excess < b.excess
+  : a.score < (Number.isFinite(b.score) ? b.score : Infinity) - 1e-9;
+
+/**
+ * Auto Adapt's pull home: with the chord away from home, every sounding note
+ * may retune in place by up to INCOMING_HOMEWARD_MAX_MOVE, if that places it
+ * at home or in a simpler frame with a better result. Otherwise notes kept
+ * from a frame would keep the chord in frames holding them. No extra charge:
+ * staying away already pays Modulation Cost × the frame's distance from home.
+ * `placed`: { result, chord } as placed without it. Returns the homeward
+ * placement, or null.
+ */
+function homeward(keys, chord, newPitches, placed) {
+  const collection = collectionOf(keys);
+  const frame = placed.result?.frame;
+  // At Cost 0 frames are free: nothing pulls home.
+  if (!collection || !chord.length || !frame || frame === collection.home || !(costOf(keys.inputRuntime) > 0)) return null;
+  const movable = chord.map(entry => ({ ...entry, movable: true }));
+  const result = solve(keys, movable, newPitches, { hold: INCOMING_HOMEWARD_MAX_MOVE, simplerThan: frame });
+  return result && scoresBetter(result, placed.result) ? { result, chord: movable } : null;
 }
 
 /**
  * Auto Adapt, after a release: the notes still sounding may hold a false
  * octave or fifth the released note forced; fix it in place if a small move
- * can. Returns { result, chord } or null when nothing is false or no fix exists.
+ * can. Away from home, they may then move home (homeward). Returns
+ * { result, chord } or null when nothing changes.
  */
 export function fixSoundingFifthsOctaves(keys, chord) {
-  if (chord.length < 2) return null;
+  if (!chord.length) return null;
   const collection = collectionOf(keys);
-  const breaks = falseFifthsOctaves(keys, playedOf(chord, []), chord.map(entry => soundingCents(keys, collection, entry.hex)));
-  return breaks.length ? fixFifthsOctaves(keys, chord, [], breaks) : null;
+  const breaks = chord.length < 2 ? []
+    : falseFifthsOctaves(keys, playedOf(chord, []), chord.map(entry => soundingCents(keys, collection, entry.hex)));
+  const fixed = breaks.length ? fixFifthsOctaves(keys, chord, [], breaks) : null;
+  // The notes left, where they sound: the pull home starts from there.
+  const stay = fixed ?? { result: solve(keys, chord.map(entry => ({ ...entry, movable: false }))), chord };
+  const home = collection?.home;
+  // The notes left all sound at home already: the chord goes home with them.
+  const returned = !fixed && stay.result?.frame === home && keys._incomingSnapFrame && keys._incomingSnapFrame !== home
+    ? stay : null;
+  return homeward(keys, chord, [], stay) ?? fixed ?? returned;
 }
 
 /**

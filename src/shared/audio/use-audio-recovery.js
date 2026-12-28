@@ -1,13 +1,13 @@
 import { TAP_TO_RESTART } from "./audio-banner-state.js";
 import { useCallback, useEffect, useReducer, useRef, useState } from "preact/hooks";
-import { createAudioRecovery, saveAudioReport } from "./recovery.js";
+import { createAudioRecovery, saveAudioReport, verifyEngineProgress } from "./recovery.js";
 import { getPendingSuperSonicDiagnostics } from "./supersonic/startup-diagnostics.js";
 import { createOutputOnsetMonitor } from "./output-onset.js";
 import { setOutputOnsetMonitor, recordTouchRender, recordRenderTiming, audioRuntimeReport, recordAudioRuntime, captureInputTiming, recordEventLoopGap,
   getLatencyMeasurementEnabled, subscribeLatencyMeasurement } from "./runtime-diagnostics.js";
 import { blockAudioAttacks, allowAudioAttacks } from "./attack-gate.js";
-import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, muteFluidSynthForRecovery,
-  panicFluidSynth, peekFluidSynthEngine } from "./fluidsynth/index.js";
+import { fadeFluidSynthAfterRecovery, forceFluidSynthEngineRebuild, getFluidSynthAudioDiagnostics,
+  muteFluidSynthForRecovery, panicFluidSynth, peekFluidSynthEngine } from "./fluidsynth/index.js";
 import { needsMobileBackgroundRecovery } from "./background-policy.js";
 import { serviceWorkerDiagnostics } from "./report-environment.js";
 import { audioSuspensionFor, isWebKitAudio, onAudioResumeFailed, registerAudioContextProvider, registerSilenceCheck } from "./audio-suspension.js";
@@ -314,6 +314,10 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       let failedContexts = new Set();
       const failedEngines = [];
       for (const [index, output] of outputs.entries()) {
+        // Rendering, wanted at the speakers, but its gate is shut (no mute or
+        // recovery asked for that): open it, without a rebuild.
+        if (output.outputWanted && output.outputOpen === false && children[index].reopenOutputIfWanted?.())
+          log.record("output-reopened", { backend: output.backend });
         const context = output.audioContext ?? output.engine?.audioContext;
         if (!context) { allHealthy = false; continue; }
         const suspension = audioSuspensionFor(children[index].getAudioContext?.());
@@ -573,6 +577,8 @@ export default function useAudioRecovery(synthRef, keysRef, settings = {}, initi
       if (!ok || recoveredContext !== context || context.state !== "running")
         throw new Error("FluidSynth did not restart on the original running context");
       await output?.clearRecoveryEvents?.();
+      // Recovered only once the new worklet renders (its own block count).
+      await verifyEngineProgress(output ?? { getDiagnostics: getFluidSynthAudioDiagnostics, getAudioContext: () => context });
       if (output) recorder.current.unmuteOutput(output, { durationMs: 80 });
       else fadeFluidSynthAfterRecovery({ durationMs: 80 });
       allowAudioAttacks(context);

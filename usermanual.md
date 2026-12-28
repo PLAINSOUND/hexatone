@@ -63,8 +63,10 @@ Buttons along the bottom, with key commands (see [Mouse, Touch, Computer Keyboar
   - `Snap to current tuning` plays the chord on the nearest notes of the current scale (see [Edit & Play](#manual-edit-play))
   - edit snapshots in SEQUENCER
 - `OCT` changes the octave, with the on-screen arrows or a binding. Click `OCT` to toggle immediate shifting of sounding notes.
-- `SUSTAIN` (*Shift+Space*) latches sustain; replaying a sustained note releases it; alternately, *Shift+note key* latches one note; replay it or click its hex to release it
-  - hold *Space* for momentary sustain (like a pedal). Releasing *Space* also clears the latch and Shift-latched notes.
+- `SUSTAIN` (*Shift+Space*) latches sustain; replaying a sustained note releases it
+  - *Shift+note key* latches one note; replay it or click its hex to release it
+  - hold *Space* for momentary sustain (like a pedal)
+  - releasing *Space* also clears the latch and Shift-latched notes
 
   - a MIDI pedal, *Space*, and the latch combine: notes are released when none holds. Binding a pedal to SUSTAIN makes each press toggle the latch. PANIC clears all three.
 - `MOD` (*Backquote*, or *°* on some keyboards) switches modulation mode on and off; see [Modulation](#manual-modulation)
@@ -503,17 +505,17 @@ Experimental, faders and settings are subject to change. With `Snap to Current H
   - `All Notes Adapt`: every sounding note is placed again from its played pitch when a note is added or released.
 - `Stability` (All Notes Adapt only, 0–100 %): how far a sounding note may move from the key it got when played. 100 % keeps every note there; 0 places every note afresh.
 
-A note played alone takes the nearest key in the home tuning. If that key is more than half a syntonic comma (10.8¢) away and an allowed modulation frame has a key more than 1¢ nearer, Snap tries the last chord’s harmony, then the nearest such key, within Chord Drift. After 1 s of silence, Snap forgets the last chord.
+A note played alone takes the nearest key in the home tuning. If that key is more than half a syntonic comma (10.8¢) away and an allowed modulation frame has a key more than 1¢ nearer, Snap tries the last chord’s harmony, then the nearest such key, within Chord Drift. After 300 ms of silence, Snap forgets the last chord.
 
 A moved note retunes in place: its light moves, and pressure, timbre, and bend carry over.
 
 #### Modulation
 
-Testing. The chord may also be placed in a frame: the scale transposed by the interval between two of its degrees. In a frame, a key sounds that transposition higher, and HEJI labels show the pitch heard. A frame is used only if its chord stays within `Chord Drift` and `Interval Deviation` of what is played.
+Testing. The chord may also be placed in a frame: the scale transposed by the interval between two of its degrees. In a frame, a key sounds that transposition higher, and HEJI labels show the pitch heard. A chord shows in one frame: when a new note moves it to another, held notes move to the keys that sound them there, spelled in that frame, without changing pitch. A frame is used only if its chord stays within `Chord Drift` and `Interval Deviation` of what is played.
 
 - `Modulation Depth` (0–100, default 15): how many frames are available, simplest first; one more per step up to 24, then larger steps up to all. 0 stays at home. Each chord tries home, the current frame, and at most 48 others, frames holding a sounding tone first, so the simplest result is not guaranteed at high depths.
 - `Modulation Steps` (1 or 2): 2 adds frames two transpositions from home.
-- `Modulation Cost` (0–4, default 1): how much a frame's distance from home adds to the chord's radius. 0 modulates freely.
+- `Modulation Cost` (0–4, default 1): how much a frame's distance from home adds to the chord's radius. 0 modulates freely. Away from home, `Auto Adapt` may also retune sounding notes in place by up to 1/3 syntonic comma (7.2¢) when that brings the chord home or into a simpler frame with a lower total; Cost sets how strongly it pulls. A release that leaves only notes home has takes the chord home.
 - `Frames` shows how many frames are in use and the current one.
 
 #### Tunings Without Exact Ratios

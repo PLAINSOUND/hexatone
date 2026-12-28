@@ -26,16 +26,20 @@
 // shared/tuning/adaptive/ (chord search, radius, protected ratios, frames).
 // This module handles notes: snapping and moving them; incoming-chord-window.js
 // holds new notes back for the Chord Window.
-// A moved note is always retuned in place and its light moves. Switching Snap
+// A moved note is always retuned in place and its light moves. Notes kept
+// where they sound (New Notes and Auto Adapt) are shown in the chord's frame
+// all the same (showChordInFrame), so a chord never shows two frames at once.
+// Switching Snap
 // itself retunes every sounding note in place, whatever the rearticulation
 // setting (followIncomingSnapChange in incoming-tuning-runtime.js).
 
-import { frameIdentity, framesAtDepth, stepMonzo } from "../tuning/adaptive/frames.js";
+import { frameIdentity, framesAtDepth, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
 import { incomingSnapFrameLabel } from "./incoming-snap-labels.js";
 import { MAX_FRAMES_TRIED, fixSoundingFifthsOctaves, movesFor, settleFrame, solve, solveNewNotes, soundingChord,
   startCleanAfterPause } from "./incoming-snap-search.js";
 import {
-  adaptsAll, adaptsAuto, collectionOf, depthOf, driftOf, frameCentsOf, frameOf, placementKey, shiftByFrame, stepCents,
+  adaptsAll, adaptsAuto, collectionOf, depthOf, driftOf, frameCentsOf, frameOf, placementKey, shiftByFrame, soundingMonzo,
+  stepCents,
 } from "./incoming-snap-settings.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import { scaleIdentityForDegree } from "./live-hex-runtime.js";
@@ -177,7 +181,7 @@ export function place(keys, chord, pitches) {
 const inputAddressOf = (hex, notePlayed) => hex._liveInputAddress ??
   (notePlayed != null ? { channel: Math.floor(notePlayed / 128) + 1, note: notePlayed % 128 } : null);
 
-function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true } = {}) {
+function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true, keepPitch = false } = {}) {
   // The same placement a new note gets: raster filter and distinct hexes.
   const address = inputAddressOf(hex, notePlayed);
   // Same key, new frame: it stays where it is (placement would see its own key as taken).
@@ -221,7 +225,8 @@ function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true
     hex._rasterOnsetSteps = steps;
     hex._rasterSteps = steps;
   }
-  hex.retune?.(cents + bend);
+  // A note shown in another frame sounds as before: nothing to retune.
+  if (!keepPitch) hex.retune?.(cents + bend);
   const entry = keys.state.activeMidiByChannel?.get(hex._inputChannel);
   if (entry?.hex === hex) entry.baseCents = cents;
   // A sustained voice's old key must no longer count as sounding.
@@ -229,6 +234,31 @@ function moveInPlace(keys, hex, notePlayed, targetSteps, frame, { unlight = true
   if (previous && unlight) keys.hexOff(previous);
   if (hex._liveInputAddress) keys.coordResolver?.rememberCoordsForInputAddress?.(hex._liveInputAddress, coords);
   keys._drawSoundingHex?.(hex);
+}
+
+/**
+ * Show every sounding snapped note of the current modulation in the chord's
+ * `frame`: a note kept in another frame (New Notes and Auto Adapt keep
+ * sounding notes where they are) moves to the key that sounds its pitch in
+ * `frame`, spelled there. Only its light and label change, not its pitch, so
+ * a new note never shares a key with a note of another frame. A frame without
+ * the note's pitch leaves it where it is.
+ */
+export function showChordInFrame(keys, frame) {
+  const collection = collectionOf(keys);
+  if (!collection || !frame) return;
+  const target = collection.byKey.get(frame.key) ?? frame;
+  const chord = soundingChord(keys, false);
+  let moved = false;
+  for (const { hex, notePlayed } of chord) {
+    if (hex.release || frameOf(collection, hex).key === target.key) continue;
+    const steps = stepInFrame(collection, target, soundingMonzo(collection, hex));
+    if (steps == null) continue;
+    moveInPlace(keys, hex, notePlayed ?? hex._notePlayed, steps, target, { keepPitch: true });
+    moved = true;
+  }
+  // A note that shared a key with a moved one was unlit with it: draw them all again.
+  if (moved) for (const { hex } of chord) keys._drawSoundingHex?.(hex);
 }
 
 /** Move held notes to their new keys, retuning in place (pressure, timbre, and bend stay). */
@@ -280,7 +310,10 @@ export function snapIncomingNotesInPlace(keys, notes) {
       moveInPlace(keys, entry.hex, entry.notePlayed, steps, frame);
     }
   }
-  if (result) settleFrame(keys, chord, result);
+  if (result) {
+    settleFrame(keys, chord, result);
+    showChordInFrame(keys, result.frame);
+  }
 }
 
 /** All Notes Adapt: place every sounding note again from its played pitch. */
@@ -290,6 +323,7 @@ function replaceAll(keys) {
   const result = solve(keys, chord);
   settleFrame(keys, chord, result);
   applyIncomingSnapMoves(keys, movesFor(chord, result));
+  showChordInFrame(keys, result.frame);
 }
 
 /**
@@ -324,6 +358,7 @@ export function followIncomingRetune(keys, retuned) {
     });
     settleFrame(keys, placed, result, retuned.length);
     applyIncomingSnapMoves(keys, movesFor(placed, result));
+    showChordInFrame(keys, result.frame);
   }
   for (const { hex } of retuned) recordIncomingSnapEntry(keys, hex, hex._incomingSnapFrame);
 }
@@ -352,4 +387,5 @@ export function followIncomingRelease(keys) {
   if (!fix) return;
   settleFrame(keys, fix.chord, fix.result);
   applyIncomingSnapMoves(keys, movesFor(fix.chord, fix.result));
+  showChordInFrame(keys, fix.result.frame);
 }

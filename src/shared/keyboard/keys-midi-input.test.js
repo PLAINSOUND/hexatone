@@ -12041,6 +12041,32 @@ describe("MIDI with Incoming Tuning", () => {
       } finally { keys.deconstruct(); }
     });
 
+    it("New Notes and Auto Adapt show held notes in the new note's frame, sounding as before", () => {
+      for (const adapt of ["new", "auto"]) {
+        const voices = [];
+        const { keys } = incomingKeys(voices, modRuntime(adapt), { equivSteps: 12 }, ji12);
+        try {
+          [71, 75].forEach(note => keys.midinoteOn(makeMidiEvent(note, 1)));
+          const held = [71, 75].map(note => keys.state.activeMidi.get(note));
+          const before = held.map(hex => hex.cents);
+          expect(held.every(hex => hex._incomingSnapFrame.index === 0)).toBe(true);
+          const retunes = held.map(hex => vi.spyOn(hex, "retune"));
+          keys.midinoteOn(makeMidiEvent(78, 1));
+          const fresh = keys.state.activeMidi.get(78);
+          expect(fresh.cents).toBeCloseTo(cents(27 / 16), 6);
+          expect(fresh._incomingSnapFrame.ratioText).toBe("3/2");
+          // One frame for the chord: the held notes show on the keys that sound them there.
+          const all = [...held, fresh];
+          expect(all.every(hex => hex._incomingSnapFrame.key === fresh._incomingSnapFrame.key)).toBe(true);
+          expect(all.map(hex => hex._incomingSnapSteps).sort((a, b) => a - b)).toEqual([7, 11, 14]);
+          expect(new Set(all.map(hex => `${hex.coords.x},${hex.coords.y}`)).size).toBe(3);
+          held.forEach((hex, i) => expect(hex.cents).toBe(before[i]));
+          retunes.forEach(spy => expect(spy).not.toHaveBeenCalled());
+          expect(voices).toHaveLength(3);
+        } finally { keys.deconstruct(); }
+      }
+    });
+
     it("HEJI labels show a modulated note's sounding pitch, and the key's own at home", async () => {
       const { spelledHejiLabel } = await import("../notation/key-label.js");
       const { createReferenceFrame } = await import("../notation/reference-frame.js");

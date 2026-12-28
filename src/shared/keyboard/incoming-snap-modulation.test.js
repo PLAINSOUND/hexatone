@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../tuning/workspace.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import { snapFrames } from "../tuning/adaptive/frames.js";
-import { followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, place, snapIncomingNote } from "./incoming-snap-drift.js";
-import { INCOMING_PAUSE_MS, frameCentsOf, resolveFrame, stepCents as tuningStepCents } from "./incoming-snap-settings.js";
+import { applyIncomingSnapMoves, followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, place,
+  snapIncomingNote } from "./incoming-snap-drift.js";
+import { INCOMING_AUTO_MAX_MOVE, INCOMING_PAUSE_MS, frameCentsOf, resolveFrame, stepCents as tuningStepCents } from "./incoming-snap-settings.js";
 import set55 from "../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/55-19-limit-256.json";
 
 // 12-tone 5-limit JI on 1/1.
@@ -180,6 +181,59 @@ describe("live Snap modulation", () => {
     keys.inputRuntime = { ...previous, incomingSnapDeviation: 30 };
     followIncomingDriftChange(keys, previous);
     expect([...keys.state.activeMidi.values()].map(note => note._incomingSnapSteps)).toEqual(before);
+  });
+
+  it("Auto Adapt: a release that leaves only home pitches takes the chord home", () => {
+    const keys = fakeKeys({ incomingSnapModDepth: 0 });
+    play(keys, [200, 600, 900]);
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapModDepth: 100, incomingSnapModCost: 1 };
+    followIncomingDriftChange(keys, { ...keys.inputRuntime, incomingSnapModDepth: 0 });
+    expect(keys._incomingSnapFrame.ratioText).toBe("3/2");
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapAdapt: "auto" };
+    // A (27/16 in the 3/2 frame) goes; D and F# sound 9/8 and 45/32, home pitches.
+    keys.state.activeMidi.delete(64);
+    followIncomingRelease(keys);
+    expect(keys._incomingSnapFrame.index).toBe(0);
+    expect(sounding(keys)).toEqual([cents(9 / 8), cents(45 / 32)]);
+    expect([...keys.state.activeMidi.values()].every(hex => hex._incomingSnapFrame.index === 0)).toBe(true);
+  });
+
+  it("Auto Adapt keeps coming home in legato playing, retuning held notes only a little", async () => {
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18,
+      incomingSnapRadius: "prime", incomingSnapModDepth: 100, incomingSnapModCost: 1 }), tuning,
+    hexCoordsToCents: coords => [tuningStepCents(tuning, coords.steps), null, coords.steps, 0, 81,
+      tuningStepCents(tuning, coords.steps - 1), tuningStepCents(tuning, coords.steps + 1)] };
+    let seed = 1;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const retunes = [];
+    const retune = function (value) { retunes.push(Math.abs(value - this.cents)); this.cents = value; };
+    // Three voices, each in turn moving a few Tree degrees; one note held over each change.
+    const voices = [0, 32, 61];
+    const order = [];
+    let away = 0, longest = 0, home = 0;
+    for (let t = 0; t < 300; t++) {
+      if (order.length >= 3) { keys.state.activeMidi.delete(order.shift()); followIncomingRelease(keys); }
+      voices[t % 3] += Math.round((random() - 0.5) * 14);
+      const pitch = tuningStepCents(tuning, voices[t % 3]);
+      const snap = snapIncomingNote(keys, t, pitch);
+      const hex = { _incomingSnap: true, release: false, _incomingSnapCents: pitch, _incomingSnapSteps: snap.steps,
+        cents: tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame), coords: { steps: snap.steps }, retune };
+      hex._baseCents = hex.cents;
+      keys.state.activeMidi.set(t, hex);
+      recordIncomingSnapEntry(keys, hex, snap.frame);
+      snap.settle?.();
+      applyIncomingSnapMoves(keys, snap.moves);
+      order.push(t);
+      if ((keys._incomingSnapFrame?.index ?? 0) === 0) { home++; away = 0; } else longest = Math.max(longest, ++away);
+    }
+    // Before the pull home: 59% at home, 80 chords away at a stretch.
+    expect(home / 300).toBeGreaterThan(0.9);
+    expect(longest).toBeLessThanOrEqual(10);
+    expect(Math.max(...retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
+    // About one note in seven moves (Auto's fifth and octave fixes included).
+    expect(retunes.length).toBeLessThan(50);
   });
 
   it("a note's frame outside the current collection still places it", () => {
