@@ -14,7 +14,7 @@ import { DEVIATION_TOOLTIP, PROTECT_TOOLTIP } from "../sequencer_tab/chord-snap-
 
 const STABILITY_TOOLTIP = "All Notes Adapt: how far a sounding note may move from the pitch it got when played: (100% − Stability) of 66¢. A hard limit, ahead of Chord Drift and Protect Simple Ratios. 100% keeps every note; 0 places every note afresh.";
 import {
-  INCOMING_ADAPT_ALL, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
+  INCOMING_ADAPT_ALL, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_MOD_STEPS, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
   INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_MOD_COST,
   INCOMING_ADAPT_AUTO, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_SUBSTITUTE, MAX_INCOMING_HOMEWARD,
   MAX_INCOMING_SUBSTITUTE, incomingSnapFrameNow,
@@ -68,7 +68,7 @@ const GeneralInputSettings = ({
   // Stability moves sounding notes, so only All Notes Adapt shows it (unset: Auto Adapt, the default).
   const adaptsAll = (settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_ALL;
   const radius = settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS;
-  const modSteps = Number(settings.midiin_incoming_mod_steps) === 2 ? 2 : 1;
+  const modSteps = Number(settings.midiin_incoming_mod_steps ?? INCOMING_DEFAULT_MOD_STEPS) === 2 ? 2 : 1;
   // Frames are built only while Snap is on (large scales take a moment).
   const snapOn = !!settings.midiin_incoming_snap;
   const frames = useMemo(() => snapOn ? snapFrames(tuningRuntime, radius, modSteps) : null,

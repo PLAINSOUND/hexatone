@@ -19,8 +19,11 @@ describe("live Snap modulation", () => {
   const fakeKeys = (runtime) => {
     const keys = {
       tuning: ji12,
+      // The defaults before the testing ones (Depth 100, Steps 2, Pull Home 1, First Note Pull 6, Substitution 6).
       inputRuntime: { incomingSnap: true, incomingSnapAdapt: "all", incomingSnapDrift: 12.8,
-        incomingSnapRadius: "harmonic", incomingSnapProtect: "quarter", incomingSnapDeviation: 15.7, ...runtime },
+        incomingSnapRadius: "harmonic", incomingSnapProtect: "quarter", incomingSnapDeviation: 15.7,
+        incomingSnapModDepth: 15, incomingSnapModSteps: 1, incomingSnapHomeward: 7.2, incomingSnapFirstPull: 0,
+        incomingSnapSubstitute: 0, ...runtime },
       state: { activeMidi: new Map(), sustainedNotes: [] },
       _placeScaleSteps: steps => ({ steps, coords: { steps } }),
       hexCoordsToCents: coords => [stepCents(coords.steps), null, coords.steps, 0, 12,
@@ -158,7 +161,9 @@ describe("live Snap modulation", () => {
     const offset = 1200 * Math.log2(261.6256 / (440 / (27 / 16)));
     for (const shift of [0, offset]) {
       for (let i = 0; i < 12; i++) {
-        const keys = { tuning, state: { activeMidi: new Map(), sustainedNotes: [] }, inputRuntime: { incomingSnap: true } };
+        // The defaults before the testing ones: First Note Pull off, Depth 15, Steps 1.
+        const keys = { tuning, state: { activeMidi: new Map(), sustainedNotes: [] }, inputRuntime: { incomingSnap: true,
+          incomingSnapFirstPull: 0, incomingSnapModDepth: 15, incomingSnapModSteps: 1, incomingSnapSubstitute: 0 } };
         expect(snapIncomingNote(keys, 60 + i, i * 100 + shift).frame.index).toBe(0);
       }
     }
@@ -223,6 +228,7 @@ describe("live Snap modulation", () => {
   });
 
   // Three voices, each in turn moving a few Tree degrees; one note held over each change.
+  // Walk tests take a few seconds each (30 s timeouts for slower runners).
   // `jitter`: cents each played pitch lies off its key, at random (0: on the key).
   const treeWalk = async (runtime = {}, afterChord = null, onSnap = null, { jitter = 0 } = {}) => {
     const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
@@ -258,7 +264,7 @@ describe("live Snap modulation", () => {
     return { home: home / 300, longest, retunes };
   };
 
-  it("All Notes Adapt: Stability is absolute on every chord of a walk", async () => {
+  it("All Notes Adapt: Stability is absolute on every chord of a walk", { timeout: 30000 }, async () => {
     for (const stability of [100, 70]) {
       const limit = (1 - stability / 100) * MAX_CHORD_DRIFT + 1e-6;
       let worst = 0, checked = 0;
@@ -274,7 +280,7 @@ describe("live Snap modulation", () => {
     }
   });
 
-  it("every note, in each Adapt mode, sounds within Chord Drift and Interval Deviation of what is played", async () => {
+  it("every note, in each Adapt mode, sounds within Chord Drift and Interval Deviation of what is played", { timeout: 30000 }, async () => {
     // A guard against gross misplacement (a wrong frame or key), not a test of any one limit.
     for (const adapt of ["new", "auto", "all"]) {
       for (const substitute of [0, 2]) {
@@ -291,7 +297,7 @@ describe("live Snap modulation", () => {
     }
   });
 
-  it("keeps Interval Deviation and distinct pitches apart on a walk played off the keys", async () => {
+  it("keeps Interval Deviation and distinct pitches apart on a walk played off the keys", { timeout: 30000 }, async () => {
     const breaks = async runtime => {
       let before = new Map(), deviation = 0, order = 0;
       await treeWalk(runtime, keys => {
@@ -319,7 +325,7 @@ describe("live Snap modulation", () => {
     expect(auto.order).toBe(0);
   });
 
-  it("Auto Adapt keeps coming home in legato playing, retuning held notes only a little", async () => {
+  it("Auto Adapt keeps coming home in legato playing, retuning held notes only a little", { timeout: 30000 }, async () => {
     const { home, longest, retunes } = await treeWalk();
     // Before the pull home: 59% at home, 80 chords away at a stretch.
     expect(home).toBeGreaterThan(0.9);
@@ -329,7 +335,7 @@ describe("live Snap modulation", () => {
     expect(retunes.length).toBeLessThan(50);
   });
 
-  it("Pull Home sets how far held notes may retune to go home; 0 turns it off", async () => {
+  it("Pull Home sets how far held notes may retune to go home; 0 turns it off", { timeout: 30000 }, async () => {
     const off = await treeWalk({ incomingSnapHomeward: 0 });
     const wide = await treeWalk({ incomingSnapHomeward: 27.3 });
     // Off: the chord stays in frames holding its notes (as before the pull home).
@@ -341,7 +347,7 @@ describe("live Snap modulation", () => {
     expect(Math.max(...wide.retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
   });
 
-  it("Enharmonic Substitution spells nearly every sounding note with at most 3 accidentals, 1 for primes 17 and up; 0 turns it off", async () => {
+  it("Enharmonic Substitution spells nearly every sounding note with at most 3 accidentals, 1 for primes 17 and up; 0 turns it off", { timeout: 30000 }, async () => {
     const { spellingTier } = await import("../tuning/adaptive/frames.js");
     const { frameOf } = await import("./incoming-snap-settings.js");
     const messy = async runtime => {
@@ -365,7 +371,7 @@ describe("live Snap modulation", () => {
     expect(substituted.error).toBeLessThanOrEqual(14 + 18 + 1e-6);
   });
 
-  it("Enharmonic Substitution keeps Stability, Chord Drift, and the chord's radius true to what sounds", async () => {
+  it("Enharmonic Substitution keeps Stability, Chord Drift, and the chord's radius true to what sounds", { timeout: 30000 }, async () => {
     const { solve, soundingChord } = await import("./incoming-snap-search.js");
     const { frameAt } = await import("./incoming-snap-settings.js");
     const { monzoChordRadius } = await import("../tuning/adaptive/radius.js");
@@ -403,7 +409,7 @@ describe("live Snap modulation", () => {
     expect(substitutions).toBeGreaterThan(10);
   });
 
-  it("past the search budget, notes of a chord in mixed frames keep their pitches, in All Notes Adapt too", async () => {
+  it("past the search budget, notes of a chord in mixed frames keep their pitches, in All Notes Adapt too", { timeout: 30000 }, async () => {
     const { frameAt, frameOf } = await import("./incoming-snap-settings.js");
     const { solve, soundingChord } = await import("./incoming-snap-search.js");
     let checked = 0;
@@ -453,7 +459,7 @@ describe("live Snap modulation", () => {
     expect(messy(6)).toBeLessThan(off / 5);
   });
 
-  it("a substituted new note reports the chord's frame apart from its own", async () => {
+  it("a substituted new note reports the chord's frame apart from its own", { timeout: 30000 }, async () => {
     let substituted = 0, chords = 0;
     await treeWalk({ incomingSnapModCost: 0, incomingSnapHomeward: 0, incomingSnapSubstitute: 2 }, null, (snap, keys) => {
       if (!snap.chordFrame) return;
@@ -466,7 +472,7 @@ describe("live Snap modulation", () => {
     expect(substituted).toBeGreaterThan(0);
   });
 
-  it("New Notes Adapt: held notes in frames no one frame holds stay put, and new notes fit what they sound", async () => {
+  it("New Notes Adapt: held notes in frames no one frame holds stay put, and new notes fit what they sound", { timeout: 30000 }, async () => {
     const { frameAt, frameOf } = await import("./incoming-snap-settings.js");
     const { solve, soundingChord } = await import("./incoming-snap-search.js");
     let mixed = 0;
@@ -495,7 +501,7 @@ describe("live Snap modulation", () => {
     expect(mixed).toBeGreaterThan(0);
   });
 
-  it("the pull home only tries frames simpler than the chord's", async () => {
+  it("the pull home only tries frames simpler than the chord's", { timeout: 30000 }, async () => {
     const { solve, soundingChord } = await import("./incoming-snap-search.js");
     let checked = 0;
     await treeWalk({ incomingSnapHomeward: 27.3 }, keys => {

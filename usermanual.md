@@ -1,6 +1,6 @@
 # User Manual
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 
 ## About
 
@@ -503,7 +503,7 @@ Experimental, faders and settings are subject to change. With `Snap to Current H
 - `Chord Window` (0–50 ms, default 8): notes played within this time are placed as one chord. It adds that much latency. A note keeps the pitch it arrived with, even if MTS retunes it within the window, and sounds as long as it was held.
 - `Chord Drift` (0–66 ¢, default 14): how far the chord may shift on average from what is played. Within it, the chord with the lowest radius wins. At 0 each note takes its nearest key and the other controls are off.
 - `Interval Deviation` (0–66 ¢, default 18): how far each interval may differ from the one played, so notes can move by different amounts. At 0 the chord shifts as a whole, then each note takes its nearest key, so intervals can still change slightly. Distinct played pitches stay apart and in order. Where no key within `Chord Drift` keeps both rules, the chord that breaks them least is used.
-- `First Note Pull` (0 up to `Chord Drift`, default 0): a note played alone, before any chord of the phrase, takes the pitch simplest against 1/1 (by the chosen `Radius`) within this many cents of it, as if 1/1 sounded with it. It may sound in a frame `Modulation Depth` allows: in The Tree, 12edo F takes 4/3. Repeated single notes get the same pitch. A note within 1¢ of a home key keeps it. 10.8–14¢ suits meantone or equal-tempered input. 0 turns it off.
+- `First Note Pull` (0 up to `Chord Drift`, default 6): a note played alone, before any chord of the phrase, takes the pitch simplest against 1/1 (by the chosen `Radius`) within this many cents of it, as if 1/1 sounded with it. It may sound in a frame `Modulation Depth` allows: in The Tree, 12edo F takes 4/3. Repeated single notes get the same pitch. A note within 1¢ of a home key keeps it. 10.8–14¢ suits meantone or equal-tempered input. 0 turns it off.
 - `Stability` (All Notes Adapt only, 0–100 %): how far a sounding note may move from the pitch it got when played: at most (100 % − `Stability`) of 66¢. This is a hard limit, ahead of `Chord Drift` and `Protect Simple Ratios`: when no chord keeps it, the sounding notes stay and only new notes are placed. 100 % keeps every note there; 0 places every note afresh.
 
 A note played alone takes the nearest key in the home tuning. If that key is more than half a syntonic comma (10.8¢) away and an allowed modulation frame has a key more than 1¢ nearer, Snap tries the last chord’s harmony, then the nearest such key, within Chord Drift. After 300 ms of silence, Snap forgets the last chord, and the next note starts a phrase.
@@ -514,11 +514,11 @@ A moved note retunes in place: its light moves, and pressure, timbre, and bend c
 
 Testing. The chord may also be placed in a frame: the scale transposed by the interval between two of its degrees. In a frame, a key sounds that transposition higher, and HEJI labels show the pitch heard. A chord shows in one frame: when a new note moves it to another, held notes move to the keys that sound them there, spelled in that frame, without changing pitch. A frame is used only if its chord stays within `Chord Drift` and `Interval Deviation` of what is played.
 
-- `Modulation Depth` (0–100, default 15): how many frames are available, simplest first; one more per step up to 24, then larger steps up to all. 0 stays at home. Each chord tries home, the current frame, and at most 48 others, frames holding a sounding tone first, so the simplest result is not guaranteed at high depths.
-- `Modulation Steps` (1 or 2): 2 adds frames two transpositions from home.
+- `Modulation Depth` (0–100, default 100): how many frames are available, simplest first; one more per step up to 24, then larger steps up to all. 0 stays at home. Each chord tries home, the current frame, and at most 48 others, frames holding a sounding tone first, so the simplest result is not guaranteed at high depths.
+- `Modulation Steps` (1 or 2, default 2): 2 adds frames two transpositions from home.
 - `Modulation Cost` (0–4, default 1): how much a frame's distance from home adds to the chord's radius. 0 modulates freely. A release that leaves only notes home has takes the chord home.
-- `Pull Home` (`Auto Adapt` only, 0–27.3¢, default 7.2¢, about 1/3 syntonic comma): away from home, sounding notes may retune in place by up to this when that brings the chord home or into a simpler frame with a lower total. Cost sets how strongly it pulls. Up to 64/63 (27.3¢): larger moves are rare, but each is larger. 0 turns it off; held notes then keep the chord in frames that hold them.
-- `Enharmonic Substitution` (0–6¢, at most `Chord Drift`, default 0): a note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (7² counts as one; 3 and 5 count none), or more than 1 for primes 17 and up, takes the nearest pitch within this many cents spelled within both limits, else within 3 accidentals, and no more complex against 1/1. It comes from home or any frame within `Modulation Depth`. The chord stays in its frame. With no such pitch that near, or if it would take the chord past `Stability`, `Chord Drift`, `Interval Deviation`, or `Protect Simple Ratios`, the note keeps its spelling. In The Tree, 2¢ substitutes nearly every such note. 0 turns it off.
+- `Pull Home` (`Auto Adapt` only, 0–27.3¢, default 1¢): away from home, sounding notes may retune in place by up to this when that brings the chord home or into a simpler frame with a lower total. Cost sets how strongly it pulls. Up to 64/63 (27.3¢): larger moves are rare, but each is larger. 0 turns it off; held notes then keep the chord in frames that hold them.
+- `Enharmonic Substitution` (0–6¢, at most `Chord Drift`, default 6): a note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (7² counts as one; 3 and 5 count none), or more than 1 for primes 17 and up, takes the nearest pitch within this many cents spelled within both limits, else within 3 accidentals, and no more complex against 1/1. It comes from home or any frame within `Modulation Depth`. The chord stays in its frame. With no such pitch that near, or if it would take the chord past `Stability`, `Chord Drift`, `Interval Deviation`, or `Protect Simple Ratios`, the note keeps its spelling. In The Tree, 2¢ substitutes nearly every such note. 0 turns it off.
 - `Frames` shows how many frames are in use and the current one.
 
 #### Tunings Without Exact Ratios

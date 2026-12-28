@@ -16,19 +16,19 @@ export const INCOMING_ADAPT_AUTO = "auto";
 export const INCOMING_AUTO_MAX_MOVE = 1200 * Math.log2(64 / 63);
 // Pull Home (Auto Adapt, away from home): sounding notes may retune in place
 // by at most this when that brings the chord home or into a simpler frame.
-// Default about 1/3 syntonic comma; at most 64/63; 0 turns it off.
-export const INCOMING_DEFAULT_HOMEWARD = 7.2;
+// Default 1¢ (testing); at most 64/63; 0 turns it off.
+export const INCOMING_DEFAULT_HOMEWARD = 1;
 export const MAX_INCOMING_HOMEWARD = INCOMING_AUTO_MAX_MOVE;
 // First Note Pull: the first note of a phrase takes, within this many cents of
 // its pitch (and within Chord Drift), the home key simplest against 1/1. A
 // note within FIRST_NOTE_EXACT of a key keeps it. 0 turns it off.
-export const INCOMING_DEFAULT_FIRST_PULL = 0;
+export const INCOMING_DEFAULT_FIRST_PULL = 6;
 export const FIRST_NOTE_EXACT = 1;
 // Enharmonic Substitution: a note in a frame whose HEJI spelling is too
 // complex (enharmonicSubstitute in frames.js) takes a simpler pitch within
 // this many cents (at most MAX_INCOMING_SUBSTITUTE and Chord Drift), if there
 // is one. 0 turns it off.
-export const INCOMING_DEFAULT_SUBSTITUTE = 0;
+export const INCOMING_DEFAULT_SUBSTITUTE = 6;
 export const MAX_INCOMING_SUBSTITUTE = 6;
 // Silence this long (ms, from the last release) ends a phrase: the next notes
 // start at home, with no last chord as their context.
@@ -37,7 +37,8 @@ export const INCOMING_PAUSE_MS = 300;
 // Live defaults (the Sequencer keeps 33¢ drift and Harmonic Radius).
 export const INCOMING_DEFAULT_DRIFT = 14;
 export const INCOMING_DEFAULT_DEVIATION = 18;
-export const INCOMING_DEFAULT_MOD_DEPTH = 15;
+export const INCOMING_DEFAULT_MOD_DEPTH = 100;
+export const INCOMING_DEFAULT_MOD_STEPS = 2;
 export const INCOMING_DEFAULT_WINDOW_MS = 8;
 export const INCOMING_DEFAULT_RADIUS = CHORD_RADIUS_PRIME;
 export const INCOMING_DEFAULT_ADAPT = INCOMING_ADAPT_AUTO;
@@ -83,7 +84,7 @@ export const substituteOf = runtime => {
   const cents = Number(runtime?.incomingSnapSubstitute ?? INCOMING_DEFAULT_SUBSTITUTE);
   return Number.isFinite(cents) ? Math.max(0, Math.min(MAX_INCOMING_SUBSTITUTE, driftOf(runtime), cents)) : INCOMING_DEFAULT_SUBSTITUTE;
 };
-export const stepsOf = runtime => Number(runtime?.incomingSnapModSteps) === 2 ? 2 : 1;
+export const stepsOf = runtime => Number(runtime?.incomingSnapModSteps ?? INCOMING_DEFAULT_MOD_STEPS) === 2 ? 2 : 1;
 export const windowOf = runtime => {
   const ms = Number(runtime?.incomingSnapWindowMs ?? INCOMING_DEFAULT_WINDOW_MS);
   return Number.isFinite(ms) ? Math.max(0, Math.min(MAX_INCOMING_CHORD_WINDOW_MS, ms)) : 0;
