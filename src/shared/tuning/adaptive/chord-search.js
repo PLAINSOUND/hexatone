@@ -57,6 +57,8 @@ export const CHORD_SEARCH_MAX_NOTES = 32;
 export const CHORD_SEARCH_MAX_SCALE = 512;
 // Interval Deviation search: placements tried before keeping the shared shift's choice.
 const CHORD_DEVIATION_VISITS = 150000;
+// A crossing or collapse of distinct played pitches outweighs any Interval Deviation excess.
+export const PITCH_ORDER_BREAK = 1e6;
 export function chordSearchWithinBudget(noteCount, scaleLength, drift, equave = 1200) {
   const allowance = clampChordDrift(drift);
   if (!(allowance > 0) || noteCount < 2 || noteCount > CHORD_SEARCH_MAX_NOTES ||
@@ -93,7 +95,11 @@ export function chordSearchWithinBudget(noteCount, scaleLength, drift, equave = 
 // at 1. `stay`, when given, is the chord that moves none of them (New Notes
 // Adapt's choice); it is always a candidate. The limit is absolute: a chord
 // keeping it beats any that breaks it, whatever Chord Drift's `limits` or
-// Protect Simple Ratios prefer. `soundingCents`, when given,
+// Protect Simple Ratios prefer. Next, Interval Deviation and pitch order: a
+// chord keeping every interval with a searched note within the deviation, and
+// distinct played pitches apart and in order, beats one that does not (the
+// nearest keys and a shared shift can break them); with none, the least
+// violation. `soundingCents`, when given,
 // names each note's anchor in cents instead (null: not anchored), for anchors
 // that lie off the scale's keys. `holdCents`, when given, is the limit in
 // cents instead of Stability's (live Auto Adapt), ranked after `limits` and
@@ -168,6 +174,22 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
   };
   const allowed = values => Math.abs(meanMove(values)) <= meanLimit &&
     pairs.every(pair => pairFits(pair, values));
+  const deviation = clampChordDrift(runtime?.chordIntervalDeviation ?? 0);
+  // How far a chord breaks Interval Deviation and pitch order, over the pairs
+  // with a searched note: each crossing or collapse of distinct played pitches
+  // counts PITCH_ORDER_BREAK, each interval its cents past the deviation (off at 0).
+  const violationOf = values => {
+    let total = 0;
+    for (const { i, j, rising } of pairs) {
+      const interval = values[j] - values[i];
+      if ((rising > 0 && interval <= 1e-7) || (rising < 0 && interval >= -1e-7)) total += PITCH_ORDER_BREAK;
+      if (deviation > 0) {
+        const past = Math.abs((values[j] - pitches[j]) - (values[i] - pitches[i])) - deviation;
+        if (past > 1e-7) total += past;
+      }
+    }
+    return total;
+  };
   const score = values => {
     const movements = values.map((value, i) => value - pitches[i]);
     const mean = movements.reduce((sum, value) => sum + value, 0) / n;
@@ -183,7 +205,8 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
     return cost;
   };
   const radiusOf = chordRadiusScorer(runtime);
-  // Ranking: Stability's limit first (absolute), then `limits`, then
+  // Ranking: Stability's limit first (absolute), then Interval Deviation and
+  // pitch order (violationOf), then `limits`, then
   // protected pairs within tolerance, then Auto Adapt's `holdCents` limit,
   // then the lowest radius, then the interval-matching cost.
   // As chordProtectExcess, from the pairs found above.
@@ -202,12 +225,16 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
   let bestRadius = radiusOf(baseline);
   let bestExcess = excessOf(baseCents);
   let bestHolds = holds(baseline);
+  let bestViolation = violationOf(baseCents);
   const seen = new Set([baseline.join(",")]);
   const consider = (candidate, values) => {
     const held = holds(candidate);
     if (holdsFirst && bestHolds && !held) return;
     // Stability's limit first: a chord keeping it beats any that breaks it.
-    const first = holdsFirst && held && !bestHolds;
+    // Then Interval Deviation and pitch order (the least violation).
+    const violation = violationOf(values);
+    if (!(holdsFirst && held && !bestHolds) && violation > bestViolation + 1e-7) return;
+    const first = (holdsFirst && held && !bestHolds) || violation < bestViolation - 1e-7;
     const fits = fitsLimits(values);
     if (!first && bestFits && !fits) return;
     const excess = excessOf(values);
@@ -223,6 +250,7 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
             ? radius < bestRadius : cost < bestScore - 1e-7;
     if (wins) {
       best = [...candidate]; bestScore = cost; bestRadius = radius; bestExcess = excess; bestHolds = held; bestFits = fits;
+      bestViolation = violation;
     }
   };
   if (stays && stay.join(",") !== baseline.join(",")) {
@@ -254,7 +282,6 @@ export function chooseChordSteps(pitches, runtime, drift = DEFAULT_CHORD_DRIFT, 
     const values = candidate.map(cents);
     if (allowed(values)) consider(candidate, values);
   }
-  const deviation = clampChordDrift(runtime?.chordIntervalDeviation ?? 0);
   if (!(deviation > 0) || !free.length) return best;
   // Interval Deviation: notes placed one at a time, each key within
   // drift + deviation of its played pitch; a branch ends as soon as two notes'

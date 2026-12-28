@@ -65,18 +65,18 @@ function playedLimits(keys, played, searched, drift = driftOf(keys.inputRuntime)
     const moves = cents.map((value, i) => value - played[i]);
     return Math.abs(meanOf(moves)) <= mean + 1e-6 && maxOf(moves) <= note + 1e-6;
   };
-  const within = (steps, offset) => withinCents(steps.map(step => stepCents(keys.tuning, step) + offset));
-  return { mean, note, within, withinCents };
+  return { mean, note, withinCents };
 }
 
 /**
  * The chord placed in one frame: steps are keys of the scale, sounding the
- * frame's transposition higher. Null when the frame cannot hold a note that
- * keeps its pitch. `holds`: Stability's limit is kept. `limits` (frames away
- * from home): passed to the chord search. `hold` (cents, Auto Adapt): movable
- * sounding notes stay within it of the pitch they sound now, in place of Stability.
+ * frame's transposition higher, measured by the evaluator. Null when the frame
+ * cannot hold a note that keeps its pitch. `limits` (frames away from home):
+ * passed to the chord search, and give the result's `fits`. `hold` (cents,
+ * Auto Adapt): movable sounding notes stay within it of the pitch they sound
+ * now, in place of Stability. `ev`: the caller's evaluator for this chord, reused.
  */
-function solveInFrame(keys, chord, newPitches, collection, frame, limits = null, hold = null) {
+function solveInFrame(keys, chord, newPitches, collection, frame, { limits = null, hold = null, ev: given = null } = {}) {
   const runtime = keys.inputRuntime;
   const drift = driftOf(runtime);
   // New Notes and Auto Adapt keep fifths and octaves before the other protected ratios.
@@ -98,9 +98,11 @@ function solveInFrame(keys, chord, newPitches, collection, frame, limits = null,
   if (chord.some((_, i) => !movable[i] && fixed[i] == null)) return null;
   // Notes that stay where they are count as held pairs, as in the Sequencer.
   const held = fixed.map(step => step != null);
-  // Measured as the notes sound (see incoming-snap-evaluate.js).
-  const ev = evaluator(keys, collection, chord.map((entry, i) => ({ ...entry, movable: movable[i] })), newPitches, { hold });
-  const result = steps => { const { radius, excess, holds } = ev.evaluate({ steps, frame }); return { steps, frame, radius, excess, holds }; };
+  // Measured as the notes sound (see incoming-snap-evaluate.js); the caller's
+  // evaluator, unless the search budget fixed notes it counts as movable.
+  const ev = given && !(overBudget && chord.some(entry => entry.movable)) ? given
+    : evaluator(keys, collection, chord.map((entry, i) => ({ ...entry, movable: movable[i] })), newPitches, { hold });
+  const result = steps => ev.evaluate({ steps, frame }, limits);
   if (hold != null && movable.some(Boolean)) {
     // Auto Adapt: anchored where the notes sound now; keeping them all is a choice.
     // Chord Drift's mean limit widens to the move allowed, or it would forbid the fix.
@@ -182,9 +184,7 @@ function substituted(keys, collection, chord, ev, result, count, limits = null) 
     excess = nextExcess;
     changed = true;
   }
-  if (!changed) return result;
-  const radius = result.radius == null ? null : ev.radiusOf({ steps, frames });
-  return { ...result, steps, frames, excess, radius };
+  return changed ? ev.evaluate({ steps, frame: result.frame, frames }, limits) : result;
 }
 
 /**
@@ -196,7 +196,7 @@ function substituted(keys, collection, chord, ev, result, count, limits = null) 
 export function solve(keys, chord, newPitches = [], { hold = null, simplerThan = null } = {}) {
   const collection = collectionOf(keys);
   if (!collection) {
-    const result = solveInFrame(keys, chord, newPitches, null, frameWithoutCollection(chord), null, hold);
+    const result = solveInFrame(keys, chord, newPitches, null, frameWithoutCollection(chord), { hold });
     return hold != null && !result?.holds ? null : result;
   }
   const runtime = keys.inputRuntime;
@@ -228,10 +228,9 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
     if (tried.has(frame.key)) return;
     tried.add(frame.key);
     const away = frame !== home;
-    const inFrame = solveInFrame(keys, chord, newPitches, collection, frame, away ? limits : null, hold);
-    if (!inFrame || ((hold != null || stable) && !inFrame.holds) || (away && !limits.within(inFrame.steps, frame.cents))) return;
+    const inFrame = solveInFrame(keys, chord, newPitches, collection, frame, { limits: away ? limits : null, hold, ev });
+    if (!inFrame || ((hold != null || stable) && !inFrame.holds) || !inFrame.fits) return;
     const result = substituted(keys, collection, chord, ev, inFrame, count, away ? limits : null);
-    result.score = ev.scoreOf(result);
     if (!best || better(result, best)) best = result;
   };
   // A single movable survivor has no intervals to optimise. Prefer home
@@ -266,8 +265,9 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
     search: for (const tier of [connected, rest()]) {
       for (const frame of tier) {
         // Sorted by radius from home: nothing later in the tier can win
-        // unless it keeps protected pairs or Stability that the best breaks.
-        if (best && best.excess <= 1e-7 && best.holds && cost * frame.radius >= best.score) break;
+        // unless it keeps Interval Deviation, protected pairs, or Stability
+        // that the best breaks.
+        if (best && best.violation <= 1e-7 && best.excess <= 1e-7 && best.holds && cost * frame.radius >= best.score) break;
         if (budget-- <= 0) break search;
         consider(frame);
       }
@@ -280,8 +280,11 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
   // Then the current frame regardless of the limits: better than misplacing them.
   if (!best && current !== home) best = solveInFrame(keys, chord, newPitches, collection, current);
   // Held notes in frames no one frame holds (Enharmonic Substitution).
-  if (!best && chord.length && chord.every(entry => !entry.movable)) {
-    best = solveAcrossFrames(keys, chord, newPitches, collection, current, { limits, cost, count });
+  // Also when the best chord breaks Interval Deviation or pitch order: the
+  // new notes may keep them against held notes that sound in other frames.
+  if ((!best || best.violation > 1e-7) && chord.length && chord.every(entry => !entry.movable)) {
+    const across = solveAcrossFrames(keys, chord, newPitches, collection, current, { limits, cost, count });
+    if (across && (!best || better(across, best))) best = across;
   }
   return best ?? solveInFrame(keys, chord, newPitches, null, frameWithoutCollection(chord));
 }
@@ -307,11 +310,9 @@ function solveAcrossFrames(keys, chord, newPitches, collection, current, { limit
     const steps = [...chord.map(entry => entry.hex._incomingSnapSteps), ...inFrame.steps.slice(kept.length)];
     const frames = [...heldFrames, ...newPitches.map(() => frame)];
     const away = frame !== collection.home;
-    const { radius, excess, holds, fits } = ev.evaluate({ steps, frame, frames }, away ? limits : null);
-    if (!fits) continue;
-    const result = substituted(keys, collection, chord, ev, { steps, frame, frames, radius, excess, holds }, count,
-      away ? limits : null);
-    result.score = ev.scoreOf(result);
+    const measured = ev.evaluate({ steps, frame, frames }, away ? limits : null);
+    if (!measured.fits) continue;
+    const result = substituted(keys, collection, chord, ev, measured, count, away ? limits : null);
     if (!best || better(result, best)) best = result;
   }
   return best;
@@ -327,13 +328,17 @@ const playedOf = (chord, newPitches) => [...chord.map(entry => entry.hex._incomi
  * INCOMING_AUTO_MAX_MOVE from where it sounds now (a frame may come nearer).
  * First one of the notes in a false pair (fewest moved), then all of those
  * notes, then every sounding note; within a stage, fewest false pairs left,
- * then the smallest total move. `breaks`: the false pairs now. Returns
- * { result, chord } (chord marks the notes that move), or null.
+ * then the smallest total move. No fix may make Interval Deviation or pitch
+ * order worse than `before` (cents, without the fix), over every pair of notes.
+ * `breaks`: the false pairs now. Returns { result, chord } (chord marks the
+ * notes that move), or null.
  */
-function fixFifthsOctaves(keys, chord, newPitches, breaks) {
+function fixFifthsOctaves(keys, chord, newPitches, breaks, before) {
   const collection = collectionOf(keys);
   const now = chord.map(entry => soundingCents(keys, collection, entry.hex));
   const played = playedOf(chord, newPitches);
+  const every = evaluator(keys, collection, chord.map(entry => ({ ...entry, movable: true })), newPitches);
+  const violation = every.violationOf(before) + 1e-7;
   const drift = driftOf(keys.inputRuntime) + 1e-6;
   const involved = [...new Set(breaks.flat().filter(i => i < chord.length))].sort((a, b) => a - b);
   const all = chord.map((_, i) => i);
@@ -349,7 +354,7 @@ function fixFifthsOctaves(keys, chord, newPitches, breaks) {
       // A note moved in place, and each new note, stays within Chord Drift of
       // what is played (the search allows 64/63 here; home keys may lie further).
       const strays = (value, i) => (i >= now.length || Math.abs(value - now[i]) > 1e-6) && !(Math.abs(value - played[i]) <= drift);
-      if (values.some(strays)) continue;
+      if (values.some(strays) || every.violationOf(values) > violation) continue;
       const left = falseFifthsOctaves(keys, played, values).length;
       if (left >= breaks.length) continue;
       const move = now.reduce((sum, cents, i) => sum + Math.abs(values[i] - cents), 0);
@@ -373,7 +378,7 @@ export function solveNewNotes(keys, chord, newPitches, auto = false) {
   const result = solve(keys, fixedChord, newPitches);
   if (!auto || !chord.length || !result) return { result, chord: fixedChord };
   const breaks = falseFifthsOctaves(keys, playedOf(fixedChord, newPitches), resultCents(keys, result));
-  const placed = (breaks.length && fixFifthsOctaves(keys, chord, newPitches, breaks)) || { result, chord: fixedChord };
+  const placed = (breaks.length && fixFifthsOctaves(keys, chord, newPitches, breaks, resultCents(keys, result))) || { result, chord: fixedChord };
   return homeward(keys, chord, newPitches, placed) ?? placed;
 }
 
@@ -415,7 +420,8 @@ export function fixSoundingFifthsOctaves(keys, chord) {
   const collection = collectionOf(keys);
   const breaks = chord.length < 2 ? []
     : falseFifthsOctaves(keys, playedOf(chord, []), chord.map(entry => soundingCents(keys, collection, entry.hex)));
-  const fixed = breaks.length ? fixFifthsOctaves(keys, chord, [], breaks) : null;
+  const fixed = breaks.length
+    ? fixFifthsOctaves(keys, chord, [], breaks, chord.map(entry => soundingCents(keys, collection, entry.hex))) : null;
   // At home already, nothing pulls: skip the searches.
   const current = keys._incomingSnapFrame;
   if (!fixed && (!collection || !current || current.index === 0)) return null;

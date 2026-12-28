@@ -7,7 +7,7 @@
 
 import { chordHarmonicRadius, monzoChordRadius } from "../tuning/adaptive/radius.js";
 import { chordProtectExcess } from "../tuning/adaptive/protect.js";
-import { MAX_CHORD_DRIFT, clampChordStability } from "../tuning/adaptive/chord-search.js";
+import { MAX_CHORD_DRIFT, PITCH_ORDER_BREAK, clampChordStability } from "../tuning/adaptive/chord-search.js";
 import { stepMonzo } from "../tuning/adaptive/frames.js";
 import {
   adaptsAll, deviationOf, frameAt, frameCentsOf, frameOf, protectOf, radiusOf, stabilityOf, stepCents,
@@ -22,23 +22,26 @@ export const resultCents = (keys, result) =>
   result.steps.map((step, i) => stepCents(keys.tuning, step) + frameCentsOf(frameAt(result, i)));
 
 /**
- * The ranking, for results of one chord: the least Protect Simple Ratios
- * excess, then Stability's limit (or Auto Adapt's hold) kept, then the lowest
- * score (radius plus Modulation Cost times the frame's distance from home; none
+ * The ranking, for results of one chord: the least Interval Deviation and
+ * pitch-order violation, then the least Protect Simple Ratios excess, then
+ * Stability's limit (or Auto Adapt's hold) kept, then the lowest score
+ * (radius plus Modulation Cost times the frame's distance from home; none
  * counts as worst). Where Stability is absolute, callers drop results that
  * break it before ranking.
  */
-export const better = (a, b) => Math.abs(a.excess - b.excess) > 1e-7 ? a.excess < b.excess
-  : a.holds !== b.holds ? !!a.holds
-    : (Number.isFinite(a.score) ? a.score : Infinity) < (Number.isFinite(b.score) ? b.score : Infinity) - 1e-9;
+export const better = (a, b) => Math.abs((a.violation ?? 0) - (b.violation ?? 0)) > 1e-7 ? (a.violation ?? 0) < (b.violation ?? 0)
+  : Math.abs(a.excess - b.excess) > 1e-7 ? a.excess < b.excess
+    : a.holds !== b.holds ? !!a.holds
+      : (Number.isFinite(a.score) ? a.score : Infinity) < (Number.isFinite(b.score) ? b.score : Infinity) - 1e-9;
 
 /**
  * Measures for one chord: `chord` the sounding notes (entry.movable: may
  * move), then `newPitches`. `hold` (cents, Auto Adapt): movable sounding notes
  * stay within it of where they sound now; else Stability (All Notes Adapt)
- * keeps them within its limit of their entry pitch. `cost`: Modulation Cost.
+ * keeps them within its limit of their entry pitch. `cost`: Modulation Cost;
+ * null gives no score (a fallback result, which ranks last on score).
  */
-export function evaluator(keys, collection, chord, newPitches = [], { hold = null, cost = 0 } = {}) {
+export function evaluator(keys, collection, chord, newPitches = [], { hold = null, cost = null } = {}) {
   const runtime = keys.inputRuntime;
   const played = [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
   const measure = radiusOf(runtime);
@@ -56,26 +59,48 @@ export function evaluator(keys, collection, chord, newPitches = [], { hold = nul
     return null;
   });
   const excessOf = cents => chordProtectExcess(played, cents, protect, fifthsFirst);
+  // Notes kept where they sound: their intervals with each other are not this placement's.
+  const kept = played.map((_, i) => i < chord.length && !chord[i].movable);
+  // As the chord search's: each crossing or collapse of distinct played pitches
+  // counts PITCH_ORDER_BREAK, each interval its cents past Interval Deviation (off at 0).
+  const violationOf = cents => {
+    let total = 0;
+    for (let j = 1; j < cents.length; j++) {
+      for (let i = 0; i < j; i++) {
+        if (kept[i] && kept[j]) continue;
+        const playedInterval = played[j] - played[i], interval = cents[j] - cents[i];
+        if ((playedInterval > 1e-7 && interval <= 1e-7) || (playedInterval < -1e-7 && interval >= -1e-7)) total += PITCH_ORDER_BREAK;
+        if (deviation > 0) {
+          const past = Math.abs(interval - playedInterval) - deviation;
+          if (past > 1e-7) total += past;
+        }
+      }
+    }
+    return total;
+  };
   const holdsAt = cents => anchors.every((anchor, i) => !anchor || Math.abs(cents[i] - anchor.at) <= anchor.limit + 1e-7);
   // A single frame's radius is its keys' (frame-invariant); notes in several frames count by their monzos.
   const radiusOfResult = result => result.frames
     ? (collection ? monzoChordRadius(result.steps.map((step, i) => stepMonzo(collection, frameAt(result, i), step)), measure) : null)
     : chordHarmonicRadius(result.steps, { ...keys.tuning, chordRadius: measure });
-  const scoreOf = result => (result.radius ?? Infinity) + cost * (result.frame?.radius ?? 0);
+  const scoreOf = result => cost == null ? undefined : (result.radius ?? Infinity) + cost * (result.frame?.radius ?? 0);
   return {
     played,
     excessOf,
-    scoreOf,
+    violationOf,
     /**
-     * A candidate ({ steps, frame, frames? }) with its measures: cents,
-     * excess, radius, holds, score, and `fits` (`limits`, Chord Drift and
-     * Interval Deviation from what is played, frames away from home).
+     * A candidate ({ steps, frame, frames? }) with its measures: excess,
+     * violation, radius, holds, score, and `fits` (`limits`, Chord Drift and
+     * Interval Deviation from what is played, frames away from home). The
+     * only place a result's measures are made.
      */
-    evaluate(candidate, limits = null) {
-      const cents = resultCents(keys, candidate);
-      const result = { ...candidate, excess: excessOf(cents), holds: holdsAt(cents) };
+    evaluate({ steps, frame, frames }, limits = null) {
+      const cents = resultCents(keys, { steps, frame, frames });
+      const result = { steps, frame, ...(frames ? { frames } : {}),
+        excess: excessOf(cents), violation: violationOf(cents), holds: holdsAt(cents) };
       result.radius = radiusOfResult(result);
-      result.score = scoreOf(result);
+      const score = scoreOf(result);
+      if (score !== undefined) result.score = score;
       result.fits = !limits || limits.withinCents(cents);
       return result;
     },
@@ -99,6 +124,5 @@ export function evaluator(keys, collection, chord, newPitches = [], { hold = nul
       }
       return true;
     },
-    radiusOf: radiusOfResult,
   };
 }

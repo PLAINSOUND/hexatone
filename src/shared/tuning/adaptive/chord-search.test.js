@@ -26,6 +26,30 @@ describe("chord drift prototype", () => {
     expect(chordHarmonicRadius([0, 4], { scale: [0, 100], equivInterval: 1200 })).toBeNull();
   });
 
+  it("keeps Interval Deviation and distinct pitches against a held note when a key within the drift can", () => {
+    const t = normalizeWorkspaceForKeys(createScaleWorkspace(tree47));
+    const runtime = { ...t, chordRadius: "prime", chordProtect: "quarter", chordIntervalDeviation: 18 };
+    const cents = step => Math.floor(step / 81) * 1200 + t.scale[((step % 81) + 81) % 81];
+    const intervalChange = (pitches, steps) => Math.abs((cents(steps[1]) - cents(steps[0])) - (pitches[1] - pitches[0]));
+    // Held on 1/1, played 12¢ low. The new note's nearest key is 1/1 too:
+    // a unison, and an interval 18.5¢ from the one played.
+    let pitches = [-12, 6.5];
+    let steps = chooseChordSteps(pitches, runtime, 14, [true, false], [0, null]);
+    expect(steps[1]).not.toBe(0);
+    expect(intervalChange(pitches, steps)).toBeLessThanOrEqual(18);
+    // 1123.97¢ held on its key; 1131.02¢ nearest the same key.
+    const held = findNearestDegree(1123.97, t.scale, 1200).steps;
+    pitches = [1123.97, 1131.02];
+    steps = chooseChordSteps(pitches, runtime, 14, [true, false], [held, null]);
+    expect(cents(steps[1])).toBeGreaterThan(cents(held));
+    expect(intervalChange(pitches, steps)).toBeLessThanOrEqual(18);
+    // With no such key within the drift, the least violation: 26.84¢ for 33¢
+    // (the interval 18.16¢ off; the next key up is past Chord Drift).
+    pitches = [-12, 33];
+    steps = chooseChordSteps(pitches, runtime, 14, [true, false], [0, null]);
+    expect(cents(steps[1])).toBeCloseTo(26.84, 2);
+  });
+
   it("reaches chords whose breakpoints lie less than a cent apart", () => {
     // Note A changes key at a +1.3¢ shift, note B at +1.6¢. Only between the
     // two do they make the simple chord (degrees 1 and 4, a 3/2); 1¢ steps

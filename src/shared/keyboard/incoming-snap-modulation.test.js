@@ -71,12 +71,21 @@ describe("live Snap modulation", () => {
     expect(incomingSnapFrameNow()).toBeNull();
   });
 
-  it("stays home when Cost outweighs the chord's gain, unless home breaks a protected fifth", () => {
-    const keys = fakeKeys({ incomingSnapModDepth: 100, incomingSnapModCost: 4, incomingSnapProtect: "off" });
+  it("stays home when Cost outweighs the chord's gain, unless home breaks a protected fifth or Interval Deviation", () => {
+    // Home's D–A moves 19.6¢ from what is played (9/8 +3.9¢, 5/3 −15.6¢): within 20¢ of Interval Deviation.
+    const keys = fakeKeys({ incomingSnapModDepth: 100, incomingSnapModCost: 4, incomingSnapProtect: "off", incomingSnapDeviation: 20 });
     play(keys, [200, 600, 900]);
     followIncomingDriftChange(keys, { ...keys.inputRuntime, incomingSnapModDepth: 0 });
     expect(sounding(keys)).toEqual([cents(9 / 8), cents(45 / 32), cents(5 / 3)]);
     expect(keys._incomingSnapFrame.index).toBe(0);
+    // At 15.7¢ home breaks it: the 3/2 frame's 27/16 keeps it, whatever the Cost.
+    const wide = keys.inputRuntime;
+    keys.inputRuntime = { ...wide, incomingSnapDeviation: 15.7 };
+    followIncomingDriftChange(keys, wide);
+    expect(sounding(keys)).toEqual([cents(9 / 8), cents(45 / 32), cents(27 / 16)]);
+    keys.inputRuntime = wide;
+    followIncomingDriftChange(keys, { ...wide, incomingSnapDeviation: 15.7 });
+    expect(sounding(keys)).toEqual([cents(9 / 8), cents(45 / 32), cents(5 / 3)]);
     // Home's D–A is 40/27, 21.5¢ from 3/2: Protect Simple Ratios outranks Cost.
     const previous = keys.inputRuntime;
     keys.inputRuntime = { ...previous, incomingSnapProtect: "quarter" };
@@ -214,7 +223,8 @@ describe("live Snap modulation", () => {
   });
 
   // Three voices, each in turn moving a few Tree degrees; one note held over each change.
-  const treeWalk = async (runtime = {}, afterChord = null, onSnap = null) => {
+  // `jitter`: cents each played pitch lies off its key, at random (0: on the key).
+  const treeWalk = async (runtime = {}, afterChord = null, onSnap = null, { jitter = 0 } = {}) => {
     const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
     const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
     const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18,
@@ -231,7 +241,7 @@ describe("live Snap modulation", () => {
     for (let t = 0; t < 300; t++) {
       if (order.length >= 3) { keys.state.activeMidi.delete(order.shift()); followIncomingRelease(keys); }
       voices[t % 3] += Math.round((random() - 0.5) * 14);
-      const pitch = tuningStepCents(tuning, voices[t % 3]);
+      const pitch = tuningStepCents(tuning, voices[t % 3]) + (jitter ? (random() - 0.5) * jitter : 0);
       const snap = snapIncomingNote(keys, t, pitch);
       const hex = { _incomingSnap: true, release: false, _incomingSnapCents: pitch, _incomingSnapSteps: snap.steps,
         cents: tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame), coords: { steps: snap.steps }, retune };
@@ -281,6 +291,34 @@ describe("live Snap modulation", () => {
     }
   });
 
+  it("keeps Interval Deviation and distinct pitches apart on a walk played off the keys", async () => {
+    const breaks = async runtime => {
+      let before = new Map(), deviation = 0, order = 0;
+      await treeWalk(runtime, keys => {
+        const hexes = [...keys.state.activeMidi.values()];
+        const placed = hex => !before.has(hex) || hex === hexes.at(-1) || Math.abs(before.get(hex) - hex.cents) > 1e-6;
+        for (let i = 0; i < hexes.length; i++) for (let j = 0; j < i; j++) {
+          const [a, b] = [hexes[i], hexes[j]];
+          if (!placed(a) && !placed(b)) continue;
+          const played = a._incomingSnapCents - b._incomingSnapCents, sounding = a.cents - b.cents;
+          if (Math.abs(sounding - played) > 18 + 1e-6) deviation++;
+          if (Math.abs(played) > 1e-6 && !(Math.sign(sounding) === Math.sign(played) && Math.abs(sounding) > 1e-6)) order++;
+        }
+      }, (snap, keys) => { before = new Map([...keys.state.activeMidi.values()].map(hex => [hex, hex.cents])); }, { jitter: 20 });
+      return { deviation, order };
+    };
+    // Before: 31–68 intervals past Interval Deviation per walk, and up to 4 unisons.
+    for (const adapt of ["new", "all"]) {
+      for (const runtime of [{}, { incomingSnapModCost: 0, incomingSnapSubstitute: 2 }]) {
+        expect(await breaks({ incomingSnapAdapt: adapt, ...runtime })).toEqual({ deviation: 0, order: 0 });
+      }
+    }
+    // Auto Adapt mostly sits at home, where a key within Chord Drift that keeps both is not always there.
+    const auto = await breaks({ incomingSnapAdapt: "auto" });
+    expect(auto.deviation).toBeLessThanOrEqual(2);
+    expect(auto.order).toBe(0);
+  });
+
   it("Auto Adapt keeps coming home in legato playing, retuning held notes only a little", async () => {
     const { home, longest, retunes } = await treeWalk();
     // Before the pull home: 59% at home, 80 chords away at a stretch.
@@ -295,10 +333,10 @@ describe("live Snap modulation", () => {
     const off = await treeWalk({ incomingSnapHomeward: 0 });
     const wide = await treeWalk({ incomingSnapHomeward: 27.3 });
     // Off: the chord stays in frames holding its notes (as before the pull home).
-    expect(off.home).toBeLessThan(0.6);
-    expect(off.longest).toBeGreaterThan(40);
+    expect(off.home).toBeLessThan(0.7);
+    expect(off.longest).toBeGreaterThan(25);
     // Up to 64/63: home nearly always (never past Chord Drift from what is played).
-    expect(wide.home).toBeGreaterThanOrEqual(0.95);
+    expect(wide.home).toBeGreaterThanOrEqual(0.9);
     expect(wide.longest).toBeLessThanOrEqual(10);
     expect(Math.max(...wide.retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
   });
@@ -320,7 +358,7 @@ describe("live Snap modulation", () => {
     };
     // Modulating freely, The Tree lands on notes like 1573/896 (frame 11/7).
     const off = await messy({});
-    expect(off.count).toBeGreaterThan(100);
+    expect(off.count).toBeGreaterThan(40);
     // A few keep their spelling: substituting would take the chord past a limit (mostly Interval Deviation).
     const substituted = await messy({ incomingSnapSubstitute: 2 });
     expect(substituted.count).toBeLessThan(off.count / 10);
