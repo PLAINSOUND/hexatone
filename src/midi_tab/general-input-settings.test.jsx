@@ -38,7 +38,7 @@ describe("General MIDI input settings", () => {
     };
     const shared = ["Snap to Current Hexatone Tuning", "Adaptive Tuning", "Radius", "Protect Simple Ratios",
       "Chord Window", "Chord Drift", "Interval Deviation", "First Note Pull"];
-    const frames = ["Modulation Depth", "Modulation Steps", "Modulation Cost"];
+    const frames = ["Modulation Depth", "Modulation Steps", "Modulation Cost", "Enharmonic Substitution"];
     expect(labels("new")).toEqual([...shared, ...frames, "Frames"]);
     expect(labels("all")).toEqual([...shared, "Stability", ...frames, "Frames"]);
     expect(labels("auto")).toEqual([...shared, ...frames, "Pull Home", "Frames"]);
@@ -72,5 +72,21 @@ describe("General MIDI input settings", () => {
     expect(fader(40, 14).text).toContain("14.0¢");
     expect(fader(40, 14).text).not.toContain("40.0");
     expect(fader(10, 14).text).toContain("10.0¢");
+  });
+
+  it("Enharmonic Substitution's fader ends at 6¢, or at Chord Drift below that", () => {
+    const fader = (cents, drift) => {
+      render(<GeneralInputSettings {...props} hasBasicMidi tuningRuntime={null} settings={{ ...props.settings,
+        midiin_mapping_target: INCOMING_TUNING_TARGET, midiin_incoming_snap: true, midiin_incoming_substitute: cents,
+        midiin_incoming_drift: drift }} />);
+      const input = screen.getByLabelText("Incoming MIDI Enharmonic Substitution");
+      const found = { max: Number(input.max ?? input.getAttribute("aria-valuemax")), text: input.closest("label").textContent };
+      cleanup();
+      return found;
+    };
+    expect(fader(2, 14)).toMatchObject({ max: 6 });
+    expect(fader(2, 14).text).toContain("2.0¢");
+    expect(fader(6, 4)).toMatchObject({ max: 4 });
+    expect(fader(6, 4).text).toContain("4.0¢");
   });
 });

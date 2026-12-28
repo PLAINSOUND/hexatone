@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../workspace.js";
-import { framesAtDepth, snapFrames, stepInFrame, stepMonzo } from "./frames.js";
+import { enharmonicSubstitute, framesAtDepth, hejiAccidentals, highAccidentals, spellingTier, snapFrames, stepInFrame, stepMonzo,
+  transpositionRadius } from "./frames.js";
 import tree47 from "../../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json";
 import set55 from "../../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/55-19-limit-256.json";
 
@@ -75,6 +76,43 @@ describe("snap modulation frames", () => {
     expect(two.frames.filter(frame => !oneKeys.has(frame.key)).every(frame => frame.steps === 2)).toBe(true);
     const radii = two.frames.map(frame => frame.radius);
     expect(radii).toEqual([...radii].sort((x, y) => x - y));
+  });
+
+  it("counts HEJI accidentals for primes 7 and up, 7² as one", () => {
+    // Monzos on 2, 3, 5, 7, 11, 13, …
+    expect(hejiAccidentals([-4, 4, -1])).toBe(0);
+    expect(hejiAccidentals([-5, 0, 0, 2])).toBe(1);
+    expect(hejiAccidentals([0, 0, 0, 3])).toBe(2);
+    // 1573/896 = 11² · 13 / (2⁷ · 7).
+    expect(hejiAccidentals([-7, 0, 0, -1, 2, 1])).toBe(4);
+    expect(spellingTier([-7, 0, 0, -1, 2, 1])).toBe(2);
+    // 19/17: two accidentals, both for primes 17 and up.
+    expect(highAccidentals([0, 0, 0, 0, 0, 0, -1, 1])).toBe(2);
+    expect(spellingTier([0, 0, 0, 0, 0, 0, -1, 1])).toBe(1);
+    expect(spellingTier([-4, 0, 0, 0, 0, 0, 1])).toBe(0);
+  });
+
+  it("finds an Enharmonic Substitution: the nearest clean pitch, no more complex, from home or the frames within depth", () => {
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree47));
+    const collection = snapFrames(tuning, "prime");
+    const cents = monzo => monzo.reduce((sum, e, p) => sum + e * Math.log2([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47][p] ?? 1), 0) * 1200;
+    const pad = monzo => Array.from({ length: collection.length }, (_, p) => monzo[p] ?? 0);
+    // 1573/896, in frame 11/7.
+    const messy = pad([-7, 0, 0, -1, 2, 1]);
+    const found = enharmonicSubstitute(collection, messy, 6, 100, "prime");
+    expect(found.steps).not.toBeNull();
+    expect(spellingTier(found.monzo)).toBe(0);
+    expect(Math.abs(cents(found.monzo) - cents(messy))).toBeLessThan(6);
+    expect(transpositionRadius(found.monzo, "prime")).toBeLessThanOrEqual(transpositionRadius(messy, "prime"));
+    expect(found.frame.index).toBeLessThanOrEqual(100);
+    expect(stepMonzo(collection, found.frame, found.steps)).toEqual(found.monzo);
+    // A clean pitch needs none; with none within the window the pitch keeps its spelling.
+    expect(enharmonicSubstitute(collection, pad([-2, 0, 1]), 6, 100, "prime")).toBeNull();
+    expect(enharmonicSubstitute(collection, messy, 0.1, 100, "prime")).toBeNull();
+    // 19/17 takes 28/25 (3.6¢), found only in a deeper frame; with depth 24, none within 6¢.
+    const nineteen = pad([0, 0, 0, 0, 0, 0, -1, 1]);
+    expect(enharmonicSubstitute(collection, nineteen, 6, 100, "prime").monzo).toEqual(pad([2, 0, -2, 1]));
+    expect(enharmonicSubstitute(collection, nineteen, 6, 24, "prime")).toBeNull();
   });
 
   it("needs exact ratios", () => {

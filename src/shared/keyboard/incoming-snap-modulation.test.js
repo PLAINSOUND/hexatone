@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../tuning/workspace.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
-import { snapFrames } from "../tuning/adaptive/frames.js";
+import { snapFrames, stepMonzo } from "../tuning/adaptive/frames.js";
 import { applyIncomingSnapMoves, followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, place,
   snapIncomingNote } from "./incoming-snap-drift.js";
 import { INCOMING_AUTO_MAX_MOVE, INCOMING_PAUSE_MS, collectionOf, frameCentsOf, resolveFrame, stepCents as tuningStepCents } from "./incoming-snap-settings.js";
@@ -252,6 +252,28 @@ describe("live Snap modulation", () => {
     expect(wide.home).toBeGreaterThanOrEqual(0.95);
     expect(wide.longest).toBeLessThanOrEqual(10);
     expect(Math.max(...wide.retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
+  });
+
+  it("Enharmonic Substitution keeps every sounding note spelled with at most 3 accidentals, 1 for primes 17 and up; 0 turns it off", async () => {
+    const { spellingTier } = await import("../tuning/adaptive/frames.js");
+    const { frameOf } = await import("./incoming-snap-settings.js");
+    const messy = async runtime => {
+      let count = 0, error = 0;
+      await treeWalk({ incomingSnapModCost: 0, incomingSnapHomeward: 0, ...runtime }, keys => {
+        const collection = collectionOf(keys);
+        for (const hex of keys.state.activeMidi.values()) {
+          const frame = frameOf(collection, hex);
+          if (spellingTier(stepMonzo(collection, frame, hex._incomingSnapSteps)) > 0) count++;
+          error = Math.max(error, Math.abs(tuningStepCents(keys.tuning, hex._incomingSnapSteps) + frameCentsOf(frame) - hex._incomingSnapCents));
+        }
+      });
+      return { count, error };
+    };
+    // Modulating freely, The Tree lands on notes like 1573/896 (frame 11/7).
+    expect((await messy({})).count).toBeGreaterThan(10);
+    const substituted = await messy({ incomingSnapSubstitute: 2 });
+    expect(substituted.count).toBe(0);
+    expect(substituted.error).toBeLessThanOrEqual(14 + 18 + 1e-6);
   });
 
   it("the pull home only tries frames simpler than the chord's", async () => {

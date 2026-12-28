@@ -169,3 +169,106 @@ export function frameIdentity(collection, frame, step) {
   const text = ratio?.toFraction?.();
   return { ratioText: text ? (text.includes("/") ? text : `${text}/1`) : null, monzo };
 }
+
+// Enharmonic Substitution: a pitch whose HEJI spelling needs more than
+// MAX_HEJI_ACCIDENTALS accidentals for primes 7 and up (7² counts as one;
+// powers of 3 and 5 count none), or more than MAX_HIGH_ACCIDENTALS for primes
+// 17 and up, takes the nearest pitch within the window spelled within both
+// limits, else (when over the first) within the first; no more complex
+// against 1/1, from home or any frame Modulation Depth allows. With
+// neither in the window it keeps its spelling.
+export const MAX_HEJI_ACCIDENTALS = 3;
+export const MAX_HIGH_ACCIDENTALS = 1;
+const SEVEN = CANONICAL_MONZO_BASIS.indexOf(7);
+const SEVENTEEN = CANONICAL_MONZO_BASIS.indexOf(17);
+
+/** HEJI accidentals for primes 7 and up in a pitch (7² is one). */
+export function hejiAccidentals(monzo) {
+  let count = 0;
+  for (let p = SEVEN; p < monzo.length; p++) {
+    const e = Math.abs(monzo[p] ?? 0);
+    count += p === SEVEN ? Math.ceil(e / 2) : e;
+  }
+  return count;
+}
+
+/** HEJI accidentals for primes 17 and up in a pitch. */
+export function highAccidentals(monzo) {
+  let count = 0;
+  for (let p = SEVENTEEN; p < monzo.length; p++) count += Math.abs(monzo[p] ?? 0);
+  return count;
+}
+
+/** 0: within both limits; 1: within MAX_HEJI_ACCIDENTALS only; 2: over it. */
+export function spellingTier(monzo) {
+  if (hejiAccidentals(monzo) > MAX_HEJI_ACCIDENTALS) return 2;
+  return highAccidentals(monzo) > MAX_HIGH_ACCIDENTALS ? 1 : 0;
+}
+
+const pools = new WeakMap();
+
+/** Pitches of tier 0 and 1 (octave-reduced cents, sorted) of home and the first `count` frames. */
+function substitutePool(collection, count, measure) {
+  let byKey = pools.get(collection);
+  if (!byKey) pools.set(collection, byKey = new Map());
+  const key = `${count}|${measure}`;
+  if (byKey.has(key)) return byKey.get(key);
+  const seen = new Set();
+  const pool = [];
+  for (const frame of [collection.home, ...collection.frames.slice(0, count)]) {
+    collection.degrees.forEach((degree, k) => {
+      const monzo = degree.map((e, p) => e + frame.monzo[p]);
+      const id = oddKey(monzo);
+      const tier = spellingTier(monzo);
+      if (seen.has(id) || tier > 1) return;
+      seen.add(id);
+      const cents = centsOfMonzo(monzo);
+      pool.push({ frame, degree: k, monzo, tier, pc: cents - 1200 * Math.floor(cents / 1200 + 1e-9),
+        radius: transpositionRadius(monzo, measure) });
+    });
+  }
+  pool.sort((a, b) => a.pc - b.pc);
+  byKey.set(key, pool);
+  return pool;
+}
+
+/**
+ * Enharmonic Substitution for `monzo`: null when its spelling is within both
+ * limits, or when no simpler-spelled pitch lies within `window` cents; else
+ * { steps, frame, monzo } of the nearest pitch of the best tier below its own,
+ * no more complex against 1/1 (ties: the simpler), from home and the first
+ * `count` frames (those Modulation Depth allows).
+ */
+export function enharmonicSubstitute(collection, monzo, window, count, measure) {
+  const own = spellingTier(monzo);
+  if (own === 0) return null;
+  const pool = substitutePool(collection, count, measure);
+  const cents = centsOfMonzo(monzo);
+  const pc = cents - 1200 * Math.floor(cents / 1200 + 1e-9);
+  const radius = transpositionRadius(monzo, measure);
+  // Nearest of each tier below the pitch's own.
+  const best = [null, null], bestDistance = [Infinity, Infinity];
+  for (const shift of [-1200, 0, 1200]) {
+    // Binary search for the first pitch within the window below, then scan up.
+    let lo = 0, hi = pool.length;
+    const from = pc + shift - window - 1e-9;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (pool[mid].pc < from) lo = mid + 1; else hi = mid; }
+    for (let i = lo; i < pool.length && pool[i].pc <= pc + shift + window + 1e-9; i++) {
+      const candidate = pool[i];
+      const t = candidate.tier;
+      if (t >= own || candidate.radius > radius + 1e-9) continue;
+      const distance = Math.abs(candidate.pc - pc - shift);
+      if (distance < bestDistance[t] - 1e-9 || (Math.abs(distance - bestDistance[t]) <= 1e-9 && candidate.radius < best[t].radius)) {
+        best[t] = candidate;
+        bestDistance[t] = distance;
+      }
+    }
+  }
+  const chosen = best[0] ?? best[1];
+  if (!chosen) return null;
+  // The substitute in the octave nearest the pitch.
+  const octaves = Math.round((cents - centsOfMonzo(chosen.monzo)) / 1200);
+  const placed = chosen.monzo.map((e, p) => p === 0 ? e + octaves : e);
+  const steps = stepInFrame(collection, chosen.frame, placed);
+  return steps == null ? null : { steps, frame: chosen.frame, monzo: placed };
+}

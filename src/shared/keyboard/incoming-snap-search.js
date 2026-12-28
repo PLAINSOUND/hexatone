@@ -4,11 +4,11 @@
 import { chordHarmonicRadius } from "../tuning/adaptive/radius.js";
 import { chordFalseFifthsOctaves, chordProtectExcess } from "../tuning/adaptive/protect.js";
 import { MAX_CHORD_DRIFT, chooseChordSteps, chordSearchWithinBudget, clampChordStability } from "../tuning/adaptive/chord-search.js";
-import { framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
+import { enharmonicSubstitute, framesAtDepth, framesContaining, stepInFrame, stepMonzo } from "../tuning/adaptive/frames.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
 import {
   INCOMING_AUTO_MAX_MOVE, INCOMING_FRAME_EVENT, INCOMING_PAUSE_MS, adaptsAll, collectionOf, costOf, depthOf, deviationOf, driftOf, frameCentsOf, homewardOf,
-  frameOf, protectOf, radiusOf, resolveFrame, soundingMonzo, stabilityOf, stepCents,
+  frameAt, frameOf, protectOf, radiusOf, resolveFrame, soundingMonzo, stabilityOf, stepCents, substituteOf,
 } from "./incoming-snap-settings.js";
 
 // At most this many frames are tried per chord besides home and the current
@@ -146,6 +146,38 @@ function frameWithoutCollection(chord) {
 }
 
 /**
+ * Enharmonic Substitution: in a frame away from home, each note placed anew
+ * (a new note, or a sounding one that changes pitch) whose spelling is too
+ * complex takes its substitute's key and frame (result.frames), if one lies
+ * within the window; the chord stays in its frame. Protect Simple Ratios is
+ * weighed again on the pitches that sound. `count`: the frames Modulation Depth allows.
+ */
+function substituted(keys, collection, chord, played, result, count) {
+  const runtime = keys.inputRuntime;
+  const window = substituteOf(runtime);
+  if (!(window > 0) || result.frame === collection.home) return result;
+  const measure = radiusOf(runtime);
+  const steps = [...result.steps];
+  let frames = null;
+  for (let i = 0; i < steps.length; i++) {
+    const monzo = stepMonzo(collection, result.frame, steps[i]);
+    if (i < chord.length) {
+      const now = soundingMonzo(collection, chord[i].hex);
+      if (now && now.every((e, p) => e === monzo[p])) continue;
+    }
+    const substitute = enharmonicSubstitute(collection, monzo, window, count, measure);
+    if (!substitute) continue;
+    frames ??= steps.map(() => result.frame);
+    steps[i] = substitute.steps;
+    frames[i] = substitute.frame;
+  }
+  if (!frames) return result;
+  const cents = steps.map((step, i) => stepCents(keys.tuning, step) + frameCentsOf(frames[i]));
+  return { ...result, steps, frames,
+    excess: chordProtectExcess(played, cents, protectOf(runtime), !adaptsAll(runtime)) };
+}
+
+/**
  * Steps (and frame) for the sounding chord followed by the new pitches.
  * `hold` (cents, Auto Adapt): only results keeping movable notes within it of
  * where they sound now; null when there is none. `simplerThan` (a frame):
@@ -179,8 +211,9 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
     if (tried.has(frame.key)) return;
     tried.add(frame.key);
     const away = frame !== home;
-    const result = solveInFrame(keys, chord, newPitches, collection, frame, away ? limits : null, hold);
-    if (!result || (hold != null && !result.holds) || (away && !limits.within(result.steps, frame.cents))) return;
+    const inFrame = solveInFrame(keys, chord, newPitches, collection, frame, away ? limits : null, hold);
+    if (!inFrame || (hold != null && !inFrame.holds) || (away && !limits.within(inFrame.steps, frame.cents))) return;
+    const result = substituted(keys, collection, chord, played, inFrame, count);
     result.score = (result.radius ?? Infinity) + cost * frame.radius;
     if (!best || better(result, best)) best = result;
   };
@@ -233,7 +266,7 @@ export function solve(keys, chord, newPitches = [], { hold = null, simplerThan =
 /** False octaves and fifths among played pitches, given the cents each note sounds at. */
 const falseFifthsOctaves = (keys, played, values) => chordFalseFifthsOctaves(played, values, protectOf(keys.inputRuntime));
 const playedOf = (chord, newPitches) => [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
-const resultCents = (keys, result) => result.steps.map(step => stepCents(keys.tuning, step) + frameCentsOf(result.frame));
+const resultCents = (keys, result) => result.steps.map((step, i) => stepCents(keys.tuning, step) + frameCentsOf(frameAt(result, i)));
 
 /**
  * Auto Adapt's fix: sounding notes (and the new pitches, placed again) move
@@ -318,8 +351,7 @@ function homeward(keys, chord, newPitches, placed) {
   // chord always passes); the pull home never goes there.
   const drift = driftOf(keys.inputRuntime) + 1e-6;
   const played = [...chord.map(entry => entry.hex._incomingSnapCents), ...newPitches];
-  const offset = frameCentsOf(result.frame);
-  if (played.some((pitch, i) => !(Math.abs(stepCents(keys.tuning, result.steps[i]) + offset - pitch) <= drift))) return null;
+  if (resultCents(keys, result).some((cents, i) => !(Math.abs(cents - played[i]) <= drift))) return null;
   return { result, chord: movable };
 }
 
@@ -370,10 +402,10 @@ export function settleFrame(keys, chord, result, newCount = 0) {
   if (count >= 2) {
     const kept = i => i < chord.length && !chord[i].movable;
     keys._incomingSnapLastMonzos = result.steps.slice(0, count)
-      .map((step, i) => kept(i) ? soundingMonzo(collection, chord[i].hex) : stepMonzo(collection, result.frame, step));
+      .map((step, i) => kept(i) ? soundingMonzo(collection, chord[i].hex) : stepMonzo(collection, frameAt(result, i), step));
     keys._incomingSnapLastChord = { collection, notes: result.steps.slice(0, count).map((step, i) => kept(i)
       ? { steps: chord[i].hex._incomingSnapSteps, frame: chord[i].hex._incomingSnapFrame ?? null }
-      : { steps: step, frame: result.frame }) };
+      : { steps: step, frame: frameAt(result, i) }) };
   }
   if (previous !== result.frame.key) announceFrame(keys);
 }
@@ -420,7 +452,7 @@ function announceFrame(keys) {
 
 /** The sounding notes whose key or frame the result changes (a note without a frame is at home). */
 export const movesFor = (chord, result) => chord
-  .map((entry, i) => ({ ...entry, steps: result.steps[i], frame: result.frame }))
+  .map((entry, i) => ({ ...entry, steps: result.steps[i], frame: frameAt(result, i) }))
   .filter(({ movable, steps, frame, hex }) => movable && (steps !== hex._incomingSnapSteps ||
     Math.abs(frameCentsOf(frame) - frameCentsOf(hex._incomingSnapFrame)) > 1e-9 ||
     (hex._incomingSnapFrame != null && hex._incomingSnapFrame.key !== frame?.key)));

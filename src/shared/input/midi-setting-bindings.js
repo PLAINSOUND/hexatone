@@ -15,6 +15,7 @@ export const midiSettingBindings = {
   midiin_incoming_mod_cost: { label: "Incoming MIDI Modulation Cost", fallback: 1 },
   midiin_incoming_homeward: { label: "Incoming MIDI Pull Home", fallback: 7.2 },
   midiin_incoming_first_pull: { label: "Incoming MIDI First Note Pull", fallback: 0 },
+  midiin_incoming_substitute: { label: "Incoming MIDI Enharmonic Substitution", fallback: 0 },
   midiin_incoming_window: { label: "Incoming MIDI Chord Window", fallback: 8 },
   mono_portamento_time: { label: "Monophonic MIDI Portamento Time", fallback: 80 },
 };

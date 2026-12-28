@@ -24,6 +24,12 @@ export const MAX_INCOMING_HOMEWARD = INCOMING_AUTO_MAX_MOVE;
 // note within FIRST_NOTE_EXACT of a key keeps it. 0 turns it off.
 export const INCOMING_DEFAULT_FIRST_PULL = 0;
 export const FIRST_NOTE_EXACT = 1;
+// Enharmonic Substitution: a note in a frame whose HEJI spelling is too
+// complex (enharmonicSubstitute in frames.js) takes a simpler pitch within
+// this many cents (at most MAX_INCOMING_SUBSTITUTE and Chord Drift), if there
+// is one. 0 turns it off.
+export const INCOMING_DEFAULT_SUBSTITUTE = 0;
+export const MAX_INCOMING_SUBSTITUTE = 6;
 // Silence this long (ms, from the last release) ends a phrase: the next notes
 // start at home, with no last chord as their context.
 export const INCOMING_PAUSE_MS = 300;
@@ -72,6 +78,11 @@ export const firstPullOf = runtime => {
   const cents = Number(runtime?.incomingSnapFirstPull ?? INCOMING_DEFAULT_FIRST_PULL);
   return Number.isFinite(cents) ? Math.max(0, Math.min(driftOf(runtime), cents)) : INCOMING_DEFAULT_FIRST_PULL;
 };
+/** Enharmonic Substitution's window in cents: at most MAX_INCOMING_SUBSTITUTE and Chord Drift. */
+export const substituteOf = runtime => {
+  const cents = Number(runtime?.incomingSnapSubstitute ?? INCOMING_DEFAULT_SUBSTITUTE);
+  return Number.isFinite(cents) ? Math.max(0, Math.min(MAX_INCOMING_SUBSTITUTE, driftOf(runtime), cents)) : INCOMING_DEFAULT_SUBSTITUTE;
+};
 export const stepsOf = runtime => Number(runtime?.incomingSnapModSteps) === 2 ? 2 : 1;
 export const windowOf = runtime => {
   const ms = Number(runtime?.incomingSnapWindowMs ?? INCOMING_DEFAULT_WINDOW_MS);
@@ -81,7 +92,7 @@ export const windowOf = runtime => {
 /** Every setting that places sounding notes, as one comparable key. */
 export const placementKey = runtime => [driftOf(runtime), radiusOf(runtime), protectOf(runtime), deviationOf(runtime),
   stabilityOf(runtime), depthOf(runtime), costOf(runtime), stepsOf(runtime), adaptsAll(runtime), adaptsAuto(runtime),
-  homewardOf(runtime)].join("|");
+  homewardOf(runtime), substituteOf(runtime)].join("|");
 
 /** Cents of scale step `step` (equaves included). */
 export const stepCents = (tuning, step) => {
@@ -119,6 +130,9 @@ export const frameOf = (collection, hex) => resolveFrame(collection, hex?._incom
 /** The pitch a snapped note sounds, as a monzo; null without a collection. */
 export const soundingMonzo = (collection, hex) =>
   collection ? stepMonzo(collection, frameOf(collection, hex), hex._incomingSnapSteps) : null;
+
+/** The frame note `i` of a result sounds in: its substitute's (Enharmonic Substitution), else the chord's. */
+export const frameAt = (result, i) => result?.frames?.[i] ?? result?.frame ?? null;
 
 /** Cents a frame transposes by: 0 at home or without one. */
 export const frameCentsOf = frame => Number.isFinite(frame?.cents) ? frame.cents : 0;

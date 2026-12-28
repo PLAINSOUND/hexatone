@@ -16,7 +16,8 @@ const STABILITY_TOOLTIP = "All Notes Adapt: how firmly sounding notes keep the k
 import {
   INCOMING_ADAPT_ALL, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
   INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_MOD_COST,
-  INCOMING_ADAPT_AUTO, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, MAX_INCOMING_HOMEWARD, incomingSnapFrameNow,
+  INCOMING_ADAPT_AUTO, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_SUBSTITUTE, MAX_INCOMING_HOMEWARD,
+  MAX_INCOMING_SUBSTITUTE, incomingSnapFrameNow,
 } from "../shared/keyboard/incoming-snap-drift.js";
 import { MAX_MODULATION_DEPTH, framesAtDepth, snapFrames } from "../shared/tuning/adaptive/frames.js";
 
@@ -24,6 +25,7 @@ const MOD_DEPTH_TOOLTIP = "Testing. How many transposition frames the chord may 
 const MOD_STEPS_TOOLTIP = "Testing. 1: frames one transposition from home. 2: also two transpositions combined.";
 const MOD_COST_TOOLTIP = "Testing. How much a frame's distance from home weighs against chord radius. 0 modulates freely.";
 const FIRST_PULL_TOOLTIP = "Testing. A note played alone, before any chord of the phrase, takes the pitch simplest against 1/1 within this many cents of it (up to Chord Drift), at home or in a frame Modulation Depth allows. A note within 1¢ of a home key keeps it. 0 turns it off.";
+const SUBSTITUTE_TOOLTIP = "Testing. A note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (49 counts as one), or more than 1 for primes 17 and up, takes the nearest pitch within this many cents (up to 6¢ and Chord Drift) spelled within both limits, else within 3 accidentals, from home or any frame within Modulation Depth. With none that near, it keeps its spelling. 0 turns it off.";
 const HOMEWARD_TOOLTIP = "Testing. Auto Adapt: how far sounding notes may retune in place to bring the chord home or into a simpler frame. 0 turns it off.";
 
 /** The frame live Snap is in, as the keyboard announces it. */
@@ -78,6 +80,8 @@ const GeneralInputSettings = ({
   const homeward = settings.midiin_incoming_homeward ?? INCOMING_DEFAULT_HOMEWARD;
   // Its window never exceeds Chord Drift: the fader ends there.
   const firstPull = Math.min(Number(settings.midiin_incoming_first_pull ?? INCOMING_DEFAULT_FIRST_PULL), drift);
+  const substituteMax = Math.min(MAX_INCOMING_SUBSTITUTE, drift);
+  const substitute = Math.min(Number(settings.midiin_incoming_substitute ?? INCOMING_DEFAULT_SUBSTITUTE), substituteMax);
   const liveFrame = useIncomingFrame();
   return (
   <>
@@ -321,6 +325,21 @@ const GeneralInputSettings = ({
               onCommitValue={(value) => onChange("midiin_incoming_mod_cost", Number(value))} />
             <span class="settings-form__range-value settings-form__range-value--short">
               {Number(modCost).toFixed(2)}
+            </span>
+          </span>
+        </label>
+        <label title={SUBSTITUTE_TOOLTIP}>
+          Enharmonic Substitution
+          <span class="sidebar-input settings-form__range-row">
+            <CustomRangeSlider
+              bindingTarget="midiin_incoming_substitute" ariaLabel="Incoming MIDI Enharmonic Substitution"
+              defaultValue={INCOMING_DEFAULT_SUBSTITUTE} min={0} max={substituteMax} step={0.1} fineDrag
+              disabled={!modOn || !(modDepth > 0)}
+              value={substitute}
+              onInputValue={(value) => onChange("midiin_incoming_substitute", Number(value))}
+              onCommitValue={(value) => onChange("midiin_incoming_substitute", Number(value))} />
+            <span class="settings-form__range-value settings-form__range-value--short">
+              {substitute.toFixed(1)}¢
             </span>
           </span>
         </label>

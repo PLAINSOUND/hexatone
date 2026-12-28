@@ -33,13 +33,13 @@
 // itself retunes every sounding note in place, whatever the rearticulation
 // setting (followIncomingSnapChange in incoming-tuning-runtime.js).
 
-import { frameIdentity, framesAtDepth, stepInFrame, stepMonzo, transpositionRadius } from "../tuning/adaptive/frames.js";
+import { enharmonicSubstitute, frameIdentity, framesAtDepth, stepInFrame, stepMonzo, transpositionRadius } from "../tuning/adaptive/frames.js";
 import { incomingSnapFrameLabel } from "./incoming-snap-labels.js";
 import { MAX_FRAMES_TRIED, fixSoundingFifthsOctaves, movesFor, settleFrame, solve, solveNewNotes, soundingChord,
   startCleanAfterPause } from "./incoming-snap-search.js";
 import {
-  FIRST_NOTE_EXACT, adaptsAll, adaptsAuto, collectionOf, depthOf, driftOf, firstPullOf, frameCentsOf, frameOf, placementKey,
-  radiusOf, shiftByFrame, soundingMonzo, stepCents,
+  FIRST_NOTE_EXACT, adaptsAll, adaptsAuto, collectionOf, depthOf, driftOf, firstPullOf, frameAt, frameCentsOf, frameOf, placementKey,
+  radiusOf, shiftByFrame, soundingMonzo, stepCents, substituteOf,
 } from "./incoming-snap-settings.js";
 import { chordRadiusScorer } from "../tuning/adaptive/radius.js";
 import { findNearestDegree } from "../input/scale-mapper.js";
@@ -49,8 +49,8 @@ import { moveSustainedHexCoords } from "./sounding-note-runtime.js";
 export {
   INCOMING_ADAPT_ALL, INCOMING_ADAPT_AUTO, INCOMING_ADAPT_NEW, INCOMING_AUTO_MAX_MOVE, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT,
   INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
-  INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_HOMEWARD, MAX_INCOMING_MOD_COST,
-  incomingSnapFrameOffset,
+  INCOMING_DEFAULT_SUBSTITUTE, INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_HOMEWARD,
+  MAX_INCOMING_MOD_COST, MAX_INCOMING_SUBSTITUTE, incomingSnapFrameOffset,
 } from "./incoming-snap-settings.js";
 export { MAX_FRAMES_TRIED, incomingSnapFrameNow } from "./incoming-snap-search.js";
 export { incomingSnapFrameLabel };
@@ -99,7 +99,7 @@ export function snapIncomingNote(keys, notePlayed, pitchCents) {
     return { steps, frame, moves: [], settle };
   }
   const { result, chord: placed } = place(keys, chord, [pitchCents]);
-  return { steps: result.steps.at(-1), frame: result.frame, moves: movesFor(placed, result),
+  return { steps: result.steps.at(-1), frame: frameAt(result, result.steps.length - 1), moves: movesFor(placed, result),
     settle: () => settleFrame(keys, placed, result, 1) };
 }
 
@@ -151,13 +151,20 @@ function placeLone(keys, pitch, nearest = findNearestDegree(pitch, keys.tuning.s
   if (distanceOf(home.steps, home.frame) <= LONE_HOME_TOLERANCE) return home;
   // Home is held to the margin: it wins unless a frame is clearly nearer.
   const homeDistance = distanceOf(home.steps, home.frame) - LONE_HOME_MARGIN;
+  const window = substituteOf(runtime);
   let best = null;
   for (const frame of collection.frames.slice(0, Math.min(count, MAX_FRAMES_TRIED))) {
     const found = findNearestDegree(pitch - frameCentsOf(frame), keys.tuning.scale, keys.tuning.equivInterval);
     if (!found) continue;
-    const distance = distanceOf(found.steps, frame);
+    // Enharmonic Substitution: a key spelled too complex in this frame gives way to its substitute, if one lies within the window.
+    let spot = { steps: found.steps, frame };
+    if (window > 0) {
+      const substitute = enharmonicSubstitute(collection, stepMonzo(collection, frame, found.steps), window, count, radiusOf(runtime));
+      if (substitute) spot = { steps: substitute.steps, frame: substitute.frame };
+    }
+    const distance = distanceOf(spot.steps, spot.frame);
     if (distance <= limit && distance < homeDistance && (!best || distance < best.distance - 1e-7)) {
-      best = { steps: found.steps, frame, distance };
+      best = { ...spot, distance };
     }
   }
   if (!best) return home;
@@ -165,7 +172,7 @@ function placeLone(keys, pitch, nearest = findNearestDegree(pitch, keys.tuning.s
   if (context.length) {
     const result = solve(keys, context, [pitch]);
     const steps = result?.steps.at(-1);
-    const frame = result?.frame;
+    const frame = result ? frameAt(result, result.steps.length - 1) : null;
     if (frame && frame.index <= count && collection.byKey.get(frame.key) === frame &&
         distanceOf(steps, frame) <= limit && distanceOf(steps, frame) < homeDistance) return { steps, frame };
   }
@@ -354,7 +361,7 @@ export function snapIncomingNotesInPlace(keys, notes) {
   const chord = soundingChord(keys, true);
   const result = driftOf(keys.inputRuntime) > 0 && chord.length > 1 ? solve(keys, chord) : null;
   const target = new Map(chord.map((entry, i) => [entry.hex, result
-    ? { steps: result.steps[i], frame: result.frame } : { steps: entry.hex._incomingSnapSteps, frame: home }]));
+    ? { steps: result.steps[i], frame: frameAt(result, i) } : { steps: entry.hex._incomingSnapSteps, frame: home }]));
   // Notes already snapped move as in All Notes Adapt; the new ones leave their placeholder keys.
   const switched = new Set(placed.map(note => note.hex));
   for (const entry of chord) {

@@ -15,7 +15,7 @@
 
 import { applyIncomingSnapMoves, place, showChordInFrame } from "./incoming-snap-drift.js";
 import { movesFor, settleFrame, soundingChord } from "./incoming-snap-search.js";
-import { adaptsAll, driftOf, windowOf } from "./incoming-snap-settings.js";
+import { adaptsAll, driftOf, frameAt, windowOf } from "./incoming-snap-settings.js";
 
 /** Cents the current modulation frame transposes Snap input by (see resolveScaleInputPitchCents). */
 function transpositionOf(keys) {
@@ -128,7 +128,7 @@ export function flushChordWindow(keys) {
     placeable.forEach((note, i) => {
       const step = result.steps[chord.length + i];
       if (!Number.isFinite(step)) return;
-      keys._incomingSnapForcedSteps.set(note.notePlayed, { steps: step, frame: result.frame, pitch: note.pitch, hz: note.hz });
+      keys._incomingSnapForcedSteps.set(note.notePlayed, { steps: step, frame: frameAt(result, chord.length + i), pitch: note.pitch, hz: note.hz });
       keys.midinoteOn(note.event);
       keys._incomingSnapForcedSteps.delete(note.notePlayed);
       sounded ||= keys.state.activeMidi?.has(note.notePlayed);

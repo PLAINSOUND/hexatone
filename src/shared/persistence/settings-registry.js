@@ -333,6 +333,13 @@ export const SETTINGS_REGISTRY = [
     description: "Snapped incoming MIDI (testing): First Note Pull, the window (cents, at most Chord Drift) in which a note played alone, before any chord of the phrase, takes the pitch simplest against 1/1, at home or in a frame Modulation Depth allows; a note within 1 cent of a home key keeps it; 0 turns it off",
   },
   {
+    key: "midiin_incoming_substitute",
+    tier: "stored",
+    type: "float",
+    default: 0,
+    description: "Snapped incoming MIDI (testing): Enharmonic Substitution, the window (cents, at most 6 and Chord Drift) in which a note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (49 counts as one), or more than 1 for primes 17 and up, takes the nearest pitch spelled within both limits, else within 3 accidentals, from home or any frame within Modulation Depth; with none in the window it keeps its spelling; 0 turns it off",
+  },
+  {
     key: "midiin_incoming_protect",
     tier: "stored",
     type: "string",

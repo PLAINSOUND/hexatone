@@ -185,7 +185,7 @@ import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./sequen
 import ChordSnapControls from "./sequencer_tab/chord-snap-controls.jsx";
 import {
   INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH,
-  INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_WINDOW_MS,
+  INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_SUBSTITUTE, INCOMING_DEFAULT_WINDOW_MS,
 } from "./shared/keyboard/incoming-snap-drift.js";
 import { snapFrames } from "./shared/tuning/adaptive/frames.js";
 import { CHORD_RADIUS_HARMONIC } from "./shared/tuning/adaptive/radius.js";
@@ -4928,6 +4928,7 @@ const App = () => {
       incomingSnapModCost: settings.midiin_incoming_mod_cost ?? INCOMING_DEFAULT_MOD_COST,
       incomingSnapHomeward: settings.midiin_incoming_homeward ?? INCOMING_DEFAULT_HOMEWARD,
       incomingSnapFirstPull: settings.midiin_incoming_first_pull ?? INCOMING_DEFAULT_FIRST_PULL,
+      incomingSnapSubstitute: settings.midiin_incoming_substitute ?? INCOMING_DEFAULT_SUBSTITUTE,
       incomingSnapModSteps: settings.midiin_incoming_mod_steps ?? 1,
       incomingSnapWindowMs: settings.midiin_incoming_window ?? INCOMING_DEFAULT_WINDOW_MS,
       layoutMode:
@@ -4998,6 +4999,7 @@ const App = () => {
       settings.midiin_incoming_mod_cost,
       settings.midiin_incoming_homeward,
       settings.midiin_incoming_first_pull,
+      settings.midiin_incoming_substitute,
       settings.midiin_incoming_mod_steps,
       settings.midiin_incoming_window,
       lumatoneSequentialInput,
