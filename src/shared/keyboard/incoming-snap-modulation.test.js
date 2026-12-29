@@ -4,7 +4,7 @@ import { findNearestDegree } from "../input/scale-mapper.js";
 import { snapFrames, stepMonzo } from "../tuning/adaptive/frames.js";
 import { MAX_CHORD_DRIFT } from "../tuning/adaptive/chord-search.js";
 import { applyIncomingSnapMoves, followIncomingDriftChange, followIncomingRelease, recordIncomingSnapEntry, place,
-  snapIncomingNote } from "./incoming-snap-drift.js";
+  snapIncomingNote, snapIncomingNotesInPlace } from "./incoming-snap-drift.js";
 import { INCOMING_AUTO_MAX_MOVE, INCOMING_PAUSE_MS, collectionOf, frameCentsOf, resolveFrame, stepCents as tuningStepCents } from "./incoming-snap-settings.js";
 import set55 from "../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/55-19-limit-256.json";
 
@@ -19,9 +19,10 @@ describe("live Snap modulation", () => {
   const fakeKeys = (runtime) => {
     const keys = {
       tuning: ji12,
-      // The defaults before the testing ones (Depth 100, Steps 2, Pull Home 1, First Note Pull 6, Substitution 6).
+      // The defaults before the testing ones (Depth 100, Steps 2, Pull Home 1, First Note Pull 6, Substitution 6),
+      // with frames ordered as the chord search's radius was.
       inputRuntime: { incomingSnap: true, incomingSnapAdapt: "all", incomingSnapDrift: 12.8,
-        incomingSnapRadius: "harmonic", incomingSnapProtect: "quarter", incomingSnapDeviation: 15.7,
+        incomingSnapRadius: "harmonic", incomingSnapFrameOrder: "harmonic", incomingSnapProtect: "quarter", incomingSnapDeviation: 15.7,
         incomingSnapModDepth: 15, incomingSnapModSteps: 1, incomingSnapHomeward: 7.2, incomingSnapFirstPull: 0,
         incomingSnapSubstitute: 0, ...runtime },
       state: { activeMidi: new Map(), sustainedNotes: [] },
@@ -142,9 +143,11 @@ describe("live Snap modulation", () => {
     const lone = snapIncomingNote(keys, 69, 1200 * Math.log2(32768 / 19683));
     expect(lone.frame.ratioText).toBe("4/3");
     expect(tuningStepCents(tuning, lone.steps) + frameCentsOf(lone.frame)).toBeCloseTo(1200 * Math.log2(5 / 3), 6);
-    // A wide Chord Drift lets home's 27/16 pass, but 5/3 stays nearer.
+    // A wide Chord Drift lets home's 27/16 (23.5¢ away) compete with First Note Pull's window; as a pitch class it is simpler.
     keys.inputRuntime = { ...keys.inputRuntime, incomingSnapDrift: 30 };
-    expect(snapIncomingNote(keys, 69, 1200 * Math.log2(32768 / 19683)).frame.ratioText).toBe("4/3");
+    const wide = snapIncomingNote(keys, 69, 1200 * Math.log2(32768 / 19683));
+    expect(wide.frame.index).toBe(0);
+    expect(tuningStepCents(tuning, wide.steps)).toBeCloseTo(1200 * Math.log2(27 / 16), 6);
     // An exact home key keeps home, though other frames hold the same pitch.
     expect(snapIncomingNote(keys, 60, 0).frame.index).toBe(0);
     keys.inputRuntime = { ...keys.inputRuntime, incomingSnapDrift: 20 };
@@ -234,7 +237,7 @@ describe("live Snap modulation", () => {
     const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
     const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
     const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18,
-      incomingSnapRadius: "prime", incomingSnapModDepth: 100, incomingSnapModCost: 1, ...runtime }), tuning,
+      incomingSnapRadius: "prime", incomingSnapFrameOrder: "prime", incomingSnapModDepth: 100, incomingSnapModCost: 1, ...runtime }), tuning,
     hexCoordsToCents: coords => [tuningStepCents(tuning, coords.steps), null, coords.steps, 0, 81,
       tuningStepCents(tuning, coords.steps - 1), tuningStepCents(tuning, coords.steps + 1)] };
     let seed = 1;
@@ -337,11 +340,11 @@ describe("live Snap modulation", () => {
 
   it("Pull Home sets how far held notes may retune to go home; 0 turns it off", { timeout: 30000 }, async () => {
     const off = await treeWalk({ incomingSnapHomeward: 0 });
-    const wide = await treeWalk({ incomingSnapHomeward: 27.3 });
+    const wide = await treeWalk({ incomingSnapHomeward: 10 });
     // Off: the chord stays in frames holding its notes (as before the pull home).
     expect(off.home).toBeLessThan(0.7);
     expect(off.longest).toBeGreaterThan(25);
-    // Up to 64/63: home nearly always (never past Chord Drift from what is played).
+    // At the most, 10¢: home nearly always (never past Chord Drift from what is played).
     expect(wide.home).toBeGreaterThanOrEqual(0.9);
     expect(wide.longest).toBeLessThanOrEqual(10);
     expect(Math.max(...wide.retunes)).toBeLessThanOrEqual(INCOMING_AUTO_MAX_MOVE + 1e-6);
@@ -440,23 +443,25 @@ describe("live Snap modulation", () => {
 
   it("First Note Pull takes Enharmonic Substitution as any lone note does", async () => {
     const { spellingTier } = await import("../tuning/adaptive/frames.js");
-    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
-    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
-    // A narrow pull: near some pitches only keys spelled with many accidentals lie within it.
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(set55));
+    // A narrow pull: near some pitches only keys spelled with many accidentals lie within it, and none at home is simpler
+    // (in The Tree the nearest home key always is).
     const messy = substitute => {
       let count = 0;
       for (let pitch = 0; pitch < 1200; pitch += 0.5) {
         const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18, incomingSnapRadius: "prime",
-          incomingSnapModDepth: 100, incomingSnapFirstPull: 3, incomingSnapSubstitute: substitute }), tuning };
+          incomingSnapFrameOrder: "prime", incomingSnapModDepth: 100, incomingSnapFirstPull: 3, incomingSnapSubstitute: substitute }), tuning };
         const snap = snapIncomingNote(keys, 1, pitch);
-        expect(Math.abs(tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame) - pitch)).toBeLessThanOrEqual(3 + 1e-6);
+        // Within the pull, or the nearest home key (which no key within it was simpler than).
+        const nearest = findNearestDegree(pitch, tuning.scale, tuning.equivInterval);
+        const home = Math.abs(tuningStepCents(tuning, nearest.steps) - pitch);
+        expect(Math.abs(tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame) - pitch)).toBeLessThanOrEqual(Math.max(3, home) + 1e-6);
         if (spellingTier(stepMonzo(collectionOf(keys), snap.frame, snap.steps)) > 0) count++;
       }
       return count;
     };
-    const off = messy(0);
-    expect(off).toBeGreaterThan(10);
-    expect(messy(6)).toBeLessThan(off / 5);
+    expect(messy(0)).toBeGreaterThan(5);
+    expect(messy(6)).toBe(0);
   });
 
   it("a substituted new note reports the chord's frame apart from its own", { timeout: 30000 }, async () => {
@@ -489,12 +494,13 @@ describe("live Snap modulation", () => {
       expect(Math.abs(sounds.at(-1) - pitch)).toBeLessThanOrEqual(14 + 18 + 1e-6);
       if (!chord.some((entry, i) => frameAt(result, i).key !== result.frame.key)) return;
       mixed++;
-      // Scored as in any frame: the radius plus Modulation Cost times the frame's.
+      // Scored as in any frame: the radius plus Modulation Cost times the frame's
+      // (a pivot's radius as read in its frame, the held notes as its keys).
       const runtime = keys.inputRuntime;
       keys.inputRuntime = { ...runtime, incomingSnapModCost: 1 };
       const costed = solve(keys, chord, [pitch]);
       keys.inputRuntime = runtime;
-      if (chord.some((entry, i) => frameAt(costed, i).key !== costed.frame.key)) {
+      if (!costed.pivot && chord.some((entry, i) => frameAt(costed, i).key !== costed.frame.key)) {
         expect(costed.score).toBeCloseTo((costed.radius ?? Infinity) + costed.frame.radius, 9);
       }
     });
@@ -504,10 +510,10 @@ describe("live Snap modulation", () => {
   it("the pull home only tries frames simpler than the chord's", { timeout: 30000 }, async () => {
     const { solve, soundingChord } = await import("./incoming-snap-search.js");
     let checked = 0;
-    await treeWalk({ incomingSnapHomeward: 27.3 }, keys => {
+    await treeWalk({ incomingSnapHomeward: 10 }, keys => {
       const current = keys._incomingSnapFrame;
       if (!current || current.index === 0) return;
-      const result = solve(keys, soundingChord(keys, true), [], { hold: 27.3, simplerThan: current });
+      const result = solve(keys, soundingChord(keys, true), [], { hold: 10, simplerThan: current });
       if (result) expect(result.frame.radius).toBeLessThan(current.radius);
       checked++;
     });
@@ -533,12 +539,14 @@ describe("live Snap modulation", () => {
     expect(f.home).toBe(false);
     expect(f.cents).toBeCloseTo(1200 * Math.log2(4 / 3), 6);
     // Modulation Depth 0: home only.
-    expect(first({ incomingSnapFirstPull: 14, incomingSnapModDepth: 0 }, 500)).toMatchObject({ name: "43/32", home: true });
+    // As pitch classes, 85 (5·17) is simpler than 43 and 171.
+    expect(first({ incomingSnapFirstPull: 14, incomingSnapModDepth: 0 }, 500)).toMatchObject({ name: "85/64", home: true });
     expect(first({ incomingSnapFirstPull: 14 }, 1100).name).toBe("15/8");
     expect(first({ incomingSnapFirstPull: 14 }, 900).name).toBe("27/16");
-    // Never wider than Chord Drift: at 10¢ B cannot reach 15/8 (11.7¢ away); it takes 17/9 (+1¢) in a frame.
+    // Never wider than Chord Drift: at 10¢ B cannot reach 15/8 (11.7¢ away); home's 243/128 (+9.8¢), as a
+    // pitch class simpler than 17/9 (+1¢, in a frame), wins.
     const b = first({ incomingSnapFirstPull: 14, incomingSnapDrift: 10 }, 1100);
-    expect(b.cents).toBeCloseTo(1200 * Math.log2(17 / 9), 6);
+    expect(b).toMatchObject({ name: "243/128", home: true });
     // Exact input keeps its key.
     expect(first({ incomingSnapFirstPull: 14 }, tuningStepCents(tuning, names.indexOf("161/128"))).name).toBe("161/128");
     // Repeated single notes, however close together, get the same pitch.
@@ -551,16 +559,23 @@ describe("live Snap modulation", () => {
       repeated.push(tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame));
     }
     repeated.forEach(value => expect(value).toBeCloseTo(1200 * Math.log2(4 / 3), 6));
-    // After a chord of the phrase, a lone note follows it: First Note Pull does not apply.
-    const home = collectionOf(keys).home;
-    const withChord = runtime => {
+    // After a chord of the phrase, a lone note is pulled too, however soon it comes; the chord's frame wins a tie.
+    const collection = collectionOf(keys);
+    const withChord = (runtime, frame = collection.home) => {
       const k = keysWith(runtime);
-      k._incomingSnapLastChord = { collection: collectionOf(k), notes: [{ steps: 0, frame: home }, { steps: names.indexOf("171/128"), frame: home }] };
+      k._incomingSnapLastChord = { collection: collectionOf(k), notes: [{ steps: 0, frame }, { steps: names.indexOf("171/128"), frame }] };
       k._incomingSnapPhraseChord = true;
+      k._incomingSnapFrame = k._incomingSnapPhraseFrame = frame;
       const snap = snapIncomingNote(k, 60, 400);
-      return tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame);
+      return { cents: tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame), frame: snap.frame };
     };
-    expect(withChord({ incomingSnapFirstPull: 14 })).toBe(withChord({}));
+    expect(withChord({ incomingSnapFirstPull: 14 }).cents).toBeCloseTo(1200 * Math.log2(5 / 4), 6);
+    const fifth = collection.frames.find(frame => frame.ratioText === "5/4");
+    const kept = withChord({ incomingSnapFirstPull: 14 }, fifth);
+    expect(kept.cents).toBeCloseTo(1200 * Math.log2(5 / 4), 6);
+    expect(kept.frame).toBe(fifth);
+    // With First Note Pull off, the lone note follows the last chord as before.
+    expect(withChord({}).cents).toBeCloseTo(tuningStepCents(tuning, names.indexOf("161/128")), 6);
   });
 
   it("a chord at Modulation Depth 0 replaces the last chord, so an older one does not return with frames", () => {
@@ -578,14 +593,277 @@ describe("live Snap modulation", () => {
     expect(keys._incomingSnapLastChord).toBeNull();
   });
 
-  it("First Note Pull takes a key within its window over a simpler one outside it", () => {
-    // 15¢ above 1/1: 1/1 lies outside a 14¢ window, 81/80 (in a frame) 6.5¢ away.
+  it("First Note Pull takes a key within its window over a simpler home key past Chord Drift", () => {
+    // 15¢ above 1/1: 1/1, the nearest home key, lies past a 14¢ Chord Drift; 81/80 (in a frame) 6.5¢ away.
     const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapModDepth: 100,
       incomingSnapFirstPull: 14 }) };
     const snap = snapIncomingNote(keys, 60, 15);
     const sounding = stepCents(snap.steps) + frameCentsOf(snap.frame);
     expect(Math.abs(sounding - 15)).toBeLessThanOrEqual(14);
     expect(sounding).toBeCloseTo(1200 * Math.log2(81 / 80), 6);
+  });
+
+  it("Frame Ordering picks the frame collection, Prime Radius when unset or unknown", () => {
+    const keys = fakeKeys({ incomingSnapModSteps: 2 });
+    for (const order of ["harmonic", "prime", "harmonic-odd", "prime-odd"]) {
+      keys.inputRuntime = { ...keys.inputRuntime, incomingSnapFrameOrder: order };
+      expect(collectionOf(keys)).toBe(snapFrames(ji12, order, 2));
+    }
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapFrameOrder: undefined };
+    expect(collectionOf(keys)).toBe(snapFrames(ji12, "prime", 2));
+    keys.inputRuntime = { ...keys.inputRuntime, incomingSnapFrameOrder: "nonsense" };
+    expect(collectionOf(keys)).toBe(snapFrames(ji12, "prime", 2));
+  });
+
+  it("First Note Pull never takes a pitch less simple than the nearest home key", async () => {
+    // A Pythagorean C# (113.7¢) in The Tree: 17/16 (105.0¢) is the nearest key, outside a 3.3¢ window.
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    const pull = order => {
+      const keys = { ...fakeKeys({ incomingSnapAdapt: "new", incomingSnapDrift: 14, incomingSnapRadius: "prime", incomingSnapFrameOrder: order,
+        incomingSnapModDepth: 100, incomingSnapModCost: 0, incomingSnapFirstPull: 3.3 }), tuning };
+      const snap = snapIncomingNote(keys, 60, 1200 * Math.log2(2187 / 2048));
+      return tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame);
+    };
+    // Harmonic ordering reaches no frame holding 16/15 within the frames tried; 77/72 there is less simple than 17/16.
+    expect(pull("harmonic")).toBeCloseTo(1200 * Math.log2(17 / 16), 6);
+    expect(pull("prime")).toBeCloseTo(1200 * Math.log2(16 / 15), 6);
+  });
+
+  it("equal scores go to the pitches simpler against 1/1: D# and G as 6/5 and 3/2, not another 4:5", async () => {
+    // At Modulation Cost 0 every 4:5 within Chord Drift scores the same (153/128 : 765/512, 29/24 : 145/96, 77/64 : 385/256, ...).
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    const ds = 1200 * Math.log2(19683 / 16384), g = 1200 * Math.log2(3 / 2);
+    for (const adapt of ["new", "all"]) for (const order of ["harmonic", "prime-odd"]) for (const pitches of [[ds, g], [g, ds]]) {
+      const keys = { ...fakeKeys({ incomingSnapAdapt: adapt, incomingSnapDrift: 14, incomingSnapDeviation: 18, incomingSnapRadius: "harmonic",
+        incomingSnapProtect: "off", incomingSnapFrameOrder: order, incomingSnapModDepth: 100, incomingSnapModCost: 0 }), tuning };
+      const { result } = place(keys, [], pitches);
+      const sounding = result.steps.map((step, i) => tuningStepCents(tuning, step) + frameCentsOf(result.frames?.[i] ?? result.frame));
+      const want = pitches.map(pitch => pitch === g ? g : 1200 * Math.log2(6 / 5));
+      sounding.forEach((cents, i) => expect(cents).toBeCloseTo(want[i], 6));
+    }
+  });
+
+  it("D# then G soon after a phrase in the 7/4 frame: D# is pulled to 6/5, not kept as 77/64", async () => {
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18, incomingSnapRadius: "harmonic",
+      incomingSnapFrameOrder: "prime", incomingSnapModDepth: 100, incomingSnapModSteps: 2, incomingSnapModCost: 0, incomingSnapFirstPull: 6 }), tuning };
+    let t = 0;
+    const play = cents => {
+      const snap = snapIncomingNote(keys, ++t, cents);
+      const hex = { _incomingSnap: true, release: false, _incomingSnapCents: cents, _incomingSnapSteps: snap.steps,
+        cents: tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame), coords: { steps: snap.steps }, retune(value) { this.cents = value; } };
+      keys.state.activeMidi.set(t, hex);
+      recordIncomingSnapEntry(keys, hex, snap.frame);
+      snap.settle?.();
+      applyIncomingSnapMoves(keys, snap.moves);
+      return hex;
+    };
+    play(1200 * Math.log2(77 / 64));
+    play(1200 * Math.log2(385 / 256));
+    expect(keys._incomingSnapFrame.ratioText).toBe("7/4");
+    for (const key of [...keys.state.activeMidi.keys()]) { keys.state.activeMidi.delete(key); followIncomingRelease(keys); }
+    // At once: no pause ends the phrase.
+    keys._incomingSnapReleasedAt = Date.now();
+    const ds = play(1200 * Math.log2(19683 / 16384)), g = play(1200 * Math.log2(3 / 2));
+    expect(ds.cents).toBeCloseTo(1200 * Math.log2(6 / 5), 6);
+    expect(g.cents).toBeCloseTo(1200 * Math.log2(3 / 2), 6);
+  });
+
+  it("Pull Home does not shift a pure chord off 1/1 into a simpler frame", async () => {
+    // 53-Tertial C, septimal E♭ (3^-15) and G, then F♯ (1024/729) for G: 1/1, 7/6, 7/5 in the 16/15 frame.
+    // Pull Home 6 could retune C and E♭ up 385/384 into the 11/9 frame (simpler by Harmonic order): the same
+    // chord, but 1/1 lost and every pitch more complex against it.
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    const c = ratio => 1200 * Math.log2(ratio);
+    const keys = { ...fakeKeys({ incomingSnapAdapt: "auto", incomingSnapDrift: 14, incomingSnapDeviation: 18, incomingSnapRadius: "harmonic",
+      incomingSnapFrameOrder: "harmonic", incomingSnapModDepth: 100, incomingSnapModSteps: 2, incomingSnapModCost: 1,
+      incomingSnapHomeward: 6, incomingSnapSubstitute: 6, incomingSnapFirstPull: 6 }), tuning,
+    hexCoordsToCents: coords => [tuningStepCents(tuning, coords.steps), null, coords.steps, 0, 81,
+      tuningStepCents(tuning, coords.steps - 1), tuningStepCents(tuning, coords.steps + 1)] };
+    let t = 0;
+    const play = cents => {
+      const snap = snapIncomingNote(keys, ++t, cents);
+      const hex = { _incomingSnap: true, release: false, _incomingSnapCents: cents, _incomingSnapSteps: snap.steps,
+        cents: tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame), coords: { steps: snap.steps }, retune(value) { this.cents = value; } };
+      hex._baseCents = hex.cents;
+      keys.state.activeMidi.set(t, hex);
+      recordIncomingSnapEntry(keys, hex, snap.frame);
+      snap.settle?.();
+      applyIncomingSnapMoves(keys, snap.moves);
+      return hex;
+    };
+    const C = play(0), eb = play(c(2 ** 24 / 3 ** 15)), g = play(c(3 / 2));
+    expect([C, eb, g].map(hex => hex.cents)).toEqual([0, c(7 / 6), c(3 / 2)].map(x => expect.closeTo(x, 6)));
+    keys.state.activeMidi.delete(3);
+    followIncomingRelease(keys);
+    const fs = play(c(1024 / 729));
+    expect([C, eb, fs].map(hex => hex.cents)).toEqual([0, c(7 / 6), c(7 / 5)].map(x => expect.closeTo(x, 6)));
+  });
+
+  it("Enharmonic Substitution pivots where a pumping progression is stuck, keeping more chords pure", { timeout: 30000 }, async () => {
+    // Major, septimal minor, subharmonic diminished, harmonic diminished, and minor triads, each over a common
+    // tone held from the last, played on 53edo keys (as 53-Tertial): the pure chords drift by 225/224 and others.
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    const c = ratio => 1200 * Math.log2(ratio);
+    const types = [[4, 5, 6], [6, 7, 9], [30, 35, 42], [5, 6, 7], [10, 12, 15]].map(h => h.map(x => c(x / h[0])));
+    const pure = (substitute, seed) => {
+      const keys = { ...fakeKeys({ incomingSnapAdapt: "new", incomingSnapDrift: 14, incomingSnapDeviation: 18, incomingSnapRadius: "harmonic",
+        incomingSnapFrameOrder: "prime", incomingSnapModDepth: 100, incomingSnapModSteps: 2, incomingSnapModCost: 0.5,
+        incomingSnapFirstPull: 6, incomingSnapSubstitute: substitute }), tuning };
+      let s = seed, t = 0, count = 0;
+      const random = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+      const play = ji => {
+        const pitch = Math.round(ji / (1200 / 53)) * (1200 / 53);
+        const snap = snapIncomingNote(keys, ++t, pitch);
+        const hex = { _incomingSnap: true, release: false, _incomingSnapCents: pitch, _incomingSnapSteps: snap.steps, ji,
+          cents: tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame), coords: { steps: snap.steps }, retune(value) { this.cents = value; } };
+        keys.state.activeMidi.set(t, hex);
+        recordIncomingSnapEntry(keys, hex, snap.frame);
+        snap.settle?.();
+        applyIncomingSnapMoves(keys, snap.moves);
+        return hex;
+      };
+      let chord = [0, c(5 / 4), c(3 / 2)].map(play);
+      for (let n = 0; n < 60; n++) {
+        const type = types[Math.floor(random() * types.length)];
+        const kept = chord[Math.floor(random() * 3)], role = Math.floor(random() * 3);
+        for (const [key, hex] of [...keys.state.activeMidi]) if (hex !== kept) { keys.state.activeMidi.delete(key); followIncomingRelease(keys); }
+        chord = type.map((offset, r) => {
+          if (r === role) return kept;
+          let ji = kept.ji - type[role] + offset;
+          while (ji > 2400) ji -= 1200;
+          while (ji < -1200) ji += 1200;
+          return play(ji);
+        });
+        const error = Math.max(...chord.flatMap(a => chord.map(b => Math.abs((a.cents - b.cents) - (a.ji - b.ji)))));
+        if (error < 0.01) count++;
+      }
+      return count;
+    };
+    const total = substitute => [3, 11, 19].reduce((sum, seed) => sum + pure(substitute, seed), 0);
+    expect(total(8)).toBeGreaterThan(total(0));
+  });
+
+  it("First Note Pull keeps only a home key within 0.25¢ as exact input", async () => {
+    // A Pythagorean G♯ (6561/4096, 815.64¢) lies 0.26¢ from The Tree's 205/128: not exact; 8/5 (in a frame, 1.95¢) is simpler.
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    const keys = () => ({ ...fakeKeys({ incomingSnapAdapt: "new", incomingSnapDrift: 14, incomingSnapRadius: "prime", incomingSnapFrameOrder: "prime",
+      incomingSnapModDepth: 100, incomingSnapModCost: 0, incomingSnapFirstPull: 3.3 }), tuning });
+    const sounding = pitch => { const snap = snapIncomingNote(keys(), 60, pitch); return tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame); };
+    expect(sounding(1200 * Math.log2(6561 / 4096))).toBeCloseTo(1200 * Math.log2(8 / 5), 6);
+    // 205/128 itself, or 0.2¢ off it, keeps its key.
+    const key = 1200 * Math.log2(205 / 128);
+    expect(sounding(key)).toBeCloseTo(key, 6);
+    expect(sounding(key + 0.2)).toBeCloseTo(key, 6);
+  });
+
+  it("First Note Pull ranks pitch classes, the factors of 2 left out", async () => {
+    // A Pythagorean F# (729/512, 611.7¢) in The Tree: 91/64 at home lies 2.4¢ below it, 37/26 (in the
+    // 16/13 frame) 0.9¢. With the 2s, 37/26 is simpler by Harmonic Radius; as pitch classes, 91 beats 37·13.
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    for (const radius of ["harmonic", "prime"]) for (const depth of [0, 100]) {
+      const keys = { ...fakeKeys({ incomingSnapAdapt: "new", incomingSnapDrift: 14, incomingSnapRadius: radius, incomingSnapFrameOrder: "harmonic",
+        incomingSnapModDepth: depth, incomingSnapModCost: 0, incomingSnapFirstPull: 3.3 }), tuning };
+      const snap = snapIncomingNote(keys, 60, 1200 * Math.log2(729 / 512));
+      expect(tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame)).toBeCloseTo(1200 * Math.log2(91 / 64), 6);
+      expect(snap.frame?.index ?? 0).toBe(0);
+    }
+  });
+
+  // Notes played, held, and released one by one at the default settings (`runtime` over them).
+  const defaults = Object.fromEntries(["Adapt", "Drift", "Radius", "FrameOrder", "Protect", "Deviation", "ModDepth", "ModSteps",
+    "Homeward", "FirstPull", "Substitute"].map(name => [`incomingSnap${name}`, undefined]));
+  const player = (tuning = ji12, runtime = {}) => {
+    const size = tuning.scale.length;
+    const keys = { ...fakeKeys({ ...defaults, ...runtime }), tuning,
+      hexCoordsToCents: coords => [tuningStepCents(tuning, coords.steps), null, coords.steps, 0, size,
+        tuningStepCents(tuning, coords.steps - 1), tuningStepCents(tuning, coords.steps + 1)] };
+    return {
+      keys,
+      on(id, pitch) {
+        const snap = snapIncomingNote(keys, id, pitch);
+        const cents = tuningStepCents(tuning, snap.steps) + frameCentsOf(snap.frame);
+        const hex = { _incomingSnap: true, release: false, _incomingSnapCents: pitch, _incomingSnapSteps: snap.steps,
+          cents, _baseCents: cents, coords: { steps: snap.steps }, retune(value) { this.cents = value; } };
+        keys.state.activeMidi.set(id, hex);
+        recordIncomingSnapEntry(keys, hex, snap.frame);
+        snap.settle?.();
+        applyIncomingSnapMoves(keys, snap.moves);
+        return hex;
+      },
+      off(...ids) { for (const id of ids) { keys.state.activeMidi.delete(id); followIncomingRelease(keys); } },
+      chord(...pitches) { pitches.forEach((pitch, i) => this.on(i + 1, pitch)); return this; },
+    };
+  };
+
+  it("a lone note after a chord stays within Chord Drift, though First Note Pull finds no key near it", () => {
+    for (let pitch = 0; pitch < 1200; pitch += 7) {
+      const play = player().chord(200, 600, 900);
+      expect(play.keys._incomingSnapFrame.ratioText).toBe("3/2");
+      play.off(1, 2, 3);
+      expect(Math.abs(play.on(9, pitch).cents - pitch)).toBeLessThanOrEqual(14 + 1e-6);
+    }
+  });
+
+  it("First Note Pull keeps the chord's frame only while Modulation Depth allows it", () => {
+    for (let pitch = 0; pitch < 1200; pitch += 13) {
+      const play = player().chord(200, 600, 900);
+      play.off(1, 2, 3);
+      play.keys.inputRuntime = { ...play.keys.inputRuntime, incomingSnapModDepth: 0 };
+      play.on(9, pitch);
+      expect(play.keys._incomingSnapFrame.index).toBe(0);
+    }
+  });
+
+  it("a melody returns to the chord's frame after a note outside it, until a pause", () => {
+    const play = player().chord(200, 600, 900);
+    play.off(1, 2, 3);
+    const frames = [700, 400, 700].map(pitch => {
+      const { ratioText } = play.on(9, pitch)._incomingSnapFrame;
+      play.off(9);
+      return ratioText;
+    });
+    expect(frames).toEqual(["3/2", "1/1", "3/2"]);
+    play.keys._incomingSnapReleasedAt = Date.now() - INCOMING_PAUSE_MS;
+    expect(play.on(9, 700)._incomingSnapFrame.ratioText).toBe("1/1");
+  });
+
+  it("Enharmonic Substitution does not pivot to a remote frame that still breaks Interval Deviation", () => {
+    // Augmented triads: home breaks it by 9.4¢, a pivot to 2048/1215 by 7.4¢.
+    for (const [pitches, ratios] of [[[200, 600, 1000], [9 / 8, 45 / 32, 9 / 5]], [[100, 500, 900], [16 / 15, 4 / 3, 5 / 3]]]) {
+      const { keys } = player().chord(...pitches);
+      expect(sounding(keys)).toEqual(ratios.map(cents));
+      expect(keys._incomingSnapFrame.index).toBe(0);
+    }
+  });
+
+  it("switching Snap on under one held note gives the pitch the note would have been played at", async () => {
+    const tree = (await import("../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json")).default;
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree));
+    for (const [note, expected] of [[65, cents(4 / 3)], [64, null], [70, null]]) {
+      const pitch = (note - 60) * 100;
+      const played = player(tuning).on(note, pitch).cents;
+      const { keys } = player(tuning);
+      keys._resolveScaleInputPitchCents = (_, number) => (number - 60) * 100;
+      const hex = { _incomingPlayedHz: 1, release: false, coords: { steps: 0 }, cents: pitch, _baseCents: pitch, retune(value) { this.cents = value; } };
+      keys.state.activeMidi.set(note, hex);
+      snapIncomingNotesInPlace(keys, [{ hex, notePlayed: note }]);
+      expect(hex.cents).toBeCloseTo(played, 6);
+      if (expected != null) expect(hex.cents).toBeCloseTo(expected, 2);
+    }
+  });
+
+  it("Pull Home takes the best frame it may, when a better one is barred by its rules", () => {
+    // From the 256/243 frame, the 16/9 frame scores best but leaves the notes less simple against 1/1; 27/16 does not.
+    const { keys } = player(ji12, { incomingSnapHomeward: 6 }).chord(300, 1400);
+    expect(keys._incomingSnapFrame.ratioText).toBe("27/16");
   });
 
   it("a note's frame outside the current collection still places it", () => {

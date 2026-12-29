@@ -10,6 +10,7 @@ import { cancelModulation } from "../tuning/modulation-runtime.js";
 import { panicFluidSynth } from "../audio/fluidsynth/index.js";
 import { cancelPressureHandoff } from "../input/pressure-handoff.js";
 import { cancelChordWindow } from "./incoming-chord-window.js";
+import { forgetSnapContext } from "./incoming-snap-search.js";
 
 export function panic(keys) {
   keys._retuneGlides.clear();
@@ -50,6 +51,8 @@ export function panic(keys) {
   keys.stopSnapshot();
   if (keys.synth?.allSoundOff) keys.synth.allSoundOff();
   panicFluidSynth();
+  // Snap starts again at home, without the last chord.
+  forgetSnapContext(keys);
 
   keys.state.sustainedNotes = [];
   keys.state.sustainedCoords.clear();

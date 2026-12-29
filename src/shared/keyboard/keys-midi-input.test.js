@@ -12022,6 +12022,21 @@ describe("MIDI with Incoming Tuning", () => {
       incomingSnapRadius: "harmonic", incomingSnapModDepth: 100, incomingSnapModCost: 1, ...extra });
     const sounding = keys => [...keys.state.activeMidi.values()].map(hex => hex.cents).sort((a, b) => a - b);
 
+    it("Chord Window places a repeated note without the voice it replaces", () => {
+      vi.useFakeTimers();
+      const { keys } = incomingKeys([], modRuntime("auto", { incomingSnapWindowMs: 8 }), { equivSteps: 12 }, ji12);
+      try {
+        [71, 75, 78].forEach(note => keys.midinoteOn(makeMidiEvent(note, 1)));
+        vi.advanceTimersByTime(10);
+        const earlier = keys.state.activeMidi.get(71);
+        keys.midinoteOn(makeMidiEvent(71, 1));
+        vi.advanceTimersByTime(10);
+        expect(keys.state.activeMidi.get(71)).not.toBe(earlier);
+        // The chord it was placed in: the two other notes and itself.
+        expect(keys._incomingSnapLastChord.notes).toHaveLength(3);
+      } finally { keys.deconstruct(); vi.useRealTimers(); }
+    });
+
     it("All Notes Adapt sounds the chord in a frame: keys light, pitches transposed", () => {
       const voices = [];
       const { keys } = incomingKeys(voices, modRuntime("all"), { equivSteps: 12 }, ji12);
@@ -12200,7 +12215,7 @@ describe("MIDI with Incoming Tuning", () => {
         expect(nameOf(hex)).toBe("1/1");
         expect(hex.cents).toBeCloseTo(400, 6);
       } finally { keys.deconstruct(); }
-      // A chord ends First Note Pull for the phrase, Modulation Depth 0 too.
+      // A lone note after a chord of the phrase is pulled too, Modulation Depth 0 too.
       for (const depth of [0, 15]) {
         const { keys: k, listeners: l } = incomingKeys([], { ...runtime, incomingSnapModDepth: depth },
           { scale: tree.scale, equivSteps: 81, fundamental: C, reference_degree: 0 }, tuning);
@@ -12209,7 +12224,7 @@ describe("MIDI with Incoming Tuning", () => {
           [60, 67].forEach(note => k.midinoteOff(makeMidiEvent(note, 1)));
           l.sysex(mtsNote(64, 64));
           k.midinoteOn(makeMidiEvent(64, 1));
-          expect(nameOf(k.state.activeMidi.get(64))).not.toBe("5/4");
+          expect(nameOf(k.state.activeMidi.get(64))).toBe("5/4");
         } finally { k.deconstruct(); }
       }
     });
@@ -12372,6 +12387,92 @@ describe("MIDI with Incoming Tuning", () => {
       vi.advanceTimersByTime(3);
       expect(keys.state.activeMidi.has(67)).toBe(false);
     } finally { keys.deconstruct(); vi.useRealTimers(); }
+  });
+
+  it("switching Snap keeps an MPE note's bend measured from its attack, both ways", () => {
+    // Notes: played pre-bent up 3 semitones (12edo E♭), or straight and then bent there.
+    const up = 8192 + 2048, note = 60, id = note + 128;
+    const start = (snapped, before, after) => {
+      const { keys, listeners } = incomingKeys([], { ...(snapped ? snapRuntime("new", { incomingSnapDrift: 14 }) : { incomingSnapWindowMs: 0 }),
+        mpeInput: true, scaleBendRange: 12, bendRange: null }, { midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });
+      const bend = value => listeners.pitchbend(makePitchBendEvent(value, 2));
+      if (before != null) bend(before);
+      keys.midinoteOn(makeMidiEvent(note, 2));
+      if (after != null) bend(after);
+      const snap = on => keys.updateInputRuntime({ ...keys.inputRuntime, incomingTuning: !on, incomingSnap: on,
+        incomingSnapDrift: 14, incomingSnapAdapt: "new", incomingSnapWindowMs: 0 });
+      return { keys, bend, snap, cents: () => keys.state.activeMidi.get(id).cents };
+    };
+    for (const [before, after] of [[up, null], [null, up], [8192, null], [up, 8192]]) {
+      const plain = start(true, before, after), switched = start(false, before, after);
+      try {
+        for (let pass = 0; pass < 2; pass++) {
+          switched.snap(true);
+          for (const value of [null, 8192, 9216, up, 8192]) {
+            if (value != null) { plain.bend(value); switched.bend(value); }
+            expect(switched.cents()).toBeCloseTo(plain.cents(), 6);
+          }
+          expect(switched.cents()).toBeCloseTo(centsOf(note), 6);
+          // Off again: the played pitch, bent from the unbent note.
+          switched.snap(false);
+          expect(switched.cents()).toBeCloseTo(centsOf(note), 6);
+          switched.bend(up);
+          expect(switched.cents()).toBeCloseTo(centsOf(note + 3), 2);
+          switched.bend(8192);
+          expect(switched.cents()).toBeCloseTo(centsOf(note), 6);
+        }
+      } finally { plain.keys.deconstruct(); switched.keys.deconstruct(); }
+    }
+  });
+
+  it("Chord Window measures an MPE bend from where it stood as the note arrived", () => {
+    // Bend before the note, inside the window, and after it; with and without the window.
+    const play = (ms, before, inside, after) => {
+      vi.useFakeTimers();
+      const { keys, listeners } = incomingKeys([], snapRuntime("new", { incomingSnapWindowMs: ms, incomingSnapDrift: 14,
+        mpeInput: true, scaleBendRange: 12, bendRange: null }), { midiin_mpe_input_manager_ch: "off", midiin_mpe_lo_ch: 1, midiin_mpe_hi_ch: 16 });
+      const bend = value => { if (value != null) listeners.pitchbend(makePitchBendEvent(value, 2)); };
+      try {
+        bend(before);
+        keys.midinoteOn(makeMidiEvent(60, 2));
+        vi.advanceTimersByTime(4);
+        bend(inside);
+        vi.advanceTimersByTime(200);
+        const hex = keys.state.activeMidi.get(60 + 128);
+        const moved = [hex.cents - hex._baseCents];
+        bend(after);
+        vi.advanceTimersByTime(200);
+        moved.push(hex.cents - hex._baseCents);
+        return moved.map(value => Number(value.toFixed(3)));
+      } finally { keys.deconstruct(); vi.useRealTimers(); }
+    };
+    for (const bends of [[8192, 10240, 8192], [null, 10240, 8192], [9216, 8192, 9216], [9216, null, 8192], [8192, null, 10240]]) {
+      expect(play(8, ...bends)).toEqual(play(0, ...bends));
+    }
+    const [bent, centred] = play(8, 8192, 10240, 8192);
+    expect(bent).toBeGreaterThan(0);
+    expect(centred).toBe(0);
+  });
+
+  it("PANIC and a lost input make Snap start again at home, without the last chord", async () => {
+    const { incomingSnapFrameNow } = await import("./incoming-snap-search.js");
+    for (const end of [keys => keys.panic(), keys => keys.allnotesOff({ disconnect: true })]) {
+      const { keys } = incomingKeys([], snapRuntime("auto", { incomingSnapDrift: 14 }));
+      try {
+        [62, 66, 69].forEach(note => keys.midinoteOn(makeMidiEvent(note, 1)));
+        keys._incomingSnapFrame = keys._incomingSnapPhraseFrame = { key: "elsewhere", index: 3, cents: 702, monzo: [-1, 1] };
+        // The frames are not built for it (they may take a while).
+        let lookedUp = false;
+        const degreeIntervals = () => { lookedUp ||= new Error().stack.includes("snapFrames"); return null; };
+        keys.tuning = Object.defineProperty({ ...keys.tuning }, "degreeIntervals", { get: degreeIntervals });
+        end(keys);
+        expect(lookedUp).toBe(false);
+        expect(keys._incomingSnapFrame).toBeNull();
+        expect(incomingSnapFrameNow()).toEqual({ ratioText: "1/1", cents: 0, index: 0 });
+        expect([keys._incomingSnapPhraseChord, keys._incomingSnapPhraseFrame, keys._incomingSnapLastChord,
+          keys._incomingSnapLastMonzos, keys._incomingSnapReleasedAt]).toEqual([false, null, null, null, null]);
+      } finally { keys.deconstruct(); }
+    }
   });
 
   it("Chord Window plays both attacks of a note repeated inside it", () => {

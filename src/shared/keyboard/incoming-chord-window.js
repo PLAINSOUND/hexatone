@@ -2,12 +2,13 @@
 // within it of the first are held back and placed together, as a chord, then
 // played. 0 plays each note at once. This module owns every pending attack
 // and every release it defers:
-// - keys._incomingChordWindow: { events: notePlayed → { event, pitch, hz, at, release }, timer }
+// - keys._incomingChordWindow: { events: notePlayed → { event, pitch, hz, bend, at, release }, timer }
 // - keys._incomingChordReleases: notePlayed → { hex, timer }, notes released
 //   inside the window, still sounding until their delayed release.
 // A note keeps the pitch it arrived with, even if MTS retunes its note number
 // before the window ends (a sender may retune a note number for its next use),
-// or the modulation frame changes.
+// or the modulation frame changes. Its bend is measured from where it stood as
+// the note arrived (`bend`), so movement inside the window is heard.
 // A release is decided by the sustain pedal and Latch as they are when the
 // note is let go: with either on, the window plays at once and the release
 // goes through them as usual; with both off, the note plays for as long as
@@ -34,11 +35,11 @@ export function holdForChordWindow(keys, event, notePlayed, pitchOf) {
   // The same note again: the window holding it plays first, so both attacks sound.
   if (keys._incomingChordWindow?.events.has(notePlayed)) flushChordWindow(keys);
   const pending = keys._incomingChordWindow ??= { events: new Map(), timer: null };
-  // pitchOf gives { cents, hz }, as the note arrives.
+  // pitchOf gives { cents, hz, bend }, as the note arrives.
   // The pitch is relative to the modulation frame it arrives in; `shift`
   // records that frame, so a modulation before the window ends keeps the pitch.
-  const { cents, hz } = pitchOf(event) ?? {};
-  pending.events.set(notePlayed, { event, pitch: cents, hz, shift: transpositionOf(keys), at: Date.now(), release: null });
+  const { cents, hz, bend } = pitchOf(event) ?? {};
+  pending.events.set(notePlayed, { event, pitch: cents, hz, bend, shift: transpositionOf(keys), at: Date.now(), release: null });
   if (pending.timer == null) pending.timer = setTimeout(() => flushChordWindow(keys), ms);
   return true;
 }
@@ -116,11 +117,13 @@ export function flushChordWindow(keys) {
   keys._incomingChordWindow = null;
   if (!pending?.events.size) return;
   const group = [...pending.events.entries()]
-    .map(([notePlayed, { event, pitch, hz, shift, release }]) =>
-      ({ notePlayed, event, pitch: pitch + shift - transpositionOf(keys), hz, release }));
+    .map(([notePlayed, { event, pitch, hz, bend, shift, release }]) =>
+      ({ notePlayed, event, pitch: pitch + shift - transpositionOf(keys), hz, bend, release }));
   const placeable = group.filter(note => Number.isFinite(note.pitch));
   if (placeable.length) {
-    const chord = soundingChord(keys, adaptsAll(keys.inputRuntime));
+    // A note played again ends its earlier voice: that one takes no part, as without the window.
+    const replaced = new Set(placeable.map(note => keys.state.activeMidi?.get(note.notePlayed)));
+    const chord = soundingChord(keys, adaptsAll(keys.inputRuntime)).filter(entry => !replaced.has(entry.hex));
     // A lone note gets its nearest degree (the search needs two notes).
     const { result, chord: placed } = place(keys, chord, placeable.map(note => note.pitch));
     keys._incomingSnapForcedSteps ??= new Map();
@@ -128,7 +131,7 @@ export function flushChordWindow(keys) {
     placeable.forEach((note, i) => {
       const step = result.steps[chord.length + i];
       if (!Number.isFinite(step)) return;
-      keys._incomingSnapForcedSteps.set(note.notePlayed, { steps: step, frame: frameAt(result, chord.length + i), pitch: note.pitch, hz: note.hz });
+      keys._incomingSnapForcedSteps.set(note.notePlayed, { steps: step, frame: frameAt(result, chord.length + i), pitch: note.pitch, hz: note.hz, bend: note.bend });
       keys.midinoteOn(note.event);
       keys._incomingSnapForcedSteps.delete(note.notePlayed);
       sounded ||= keys.state.activeMidi?.has(note.notePlayed);

@@ -5,10 +5,10 @@
 // written once. The search inside one frame (chooseChordSteps) keeps its own
 // faster ranking; its result is measured here too.
 
-import { chordHarmonicRadius, monzoChordRadius } from "../tuning/adaptive/radius.js";
+import { CHORD_RADIUS_PRIME, chordHarmonicRadius, monzoChordRadius } from "../tuning/adaptive/radius.js";
 import { chordProtectExcess } from "../tuning/adaptive/protect.js";
 import { MAX_CHORD_DRIFT, PITCH_ORDER_BREAK, clampChordStability } from "../tuning/adaptive/chord-search.js";
-import { stepMonzo } from "../tuning/adaptive/frames.js";
+import { FRAME_ORDER_HARMONIC_ODD, FRAME_ORDER_PRIME_ODD, stepMonzo, transpositionRadius } from "../tuning/adaptive/frames.js";
 import {
   adaptsAll, deviationOf, frameAt, frameCentsOf, frameOf, protectOf, radiusOf, stabilityOf, stepCents,
 } from "./incoming-snap-settings.js";
@@ -26,13 +26,21 @@ export const resultCents = (keys, result) =>
  * pitch-order violation, then the least Protect Simple Ratios excess, then
  * Stability's limit (or Auto Adapt's hold) kept, then the lowest score
  * (radius plus Modulation Cost times the frame's distance from home; none
- * counts as worst). Where Stability is absolute, callers drop results that
- * break it before ranking.
+ * counts as worst). Equal scores (the same chord in several frames, or any
+ * chord at Modulation Cost 0) go to the pitches simpler against 1/1 (`unison`:
+ * their mean pitch-class radius, as First Note Pull's), then to the frame
+ * nearer home. Where Stability is absolute, callers drop results that break
+ * it before ranking.
  */
+const finite = value => Number.isFinite(value) ? value : Infinity;
+// Apart by more than 1e-9 (two missing values are equal).
+const apart = (x, y) => x !== y && !(Math.abs(x - y) <= 1e-9);
 export const better = (a, b) => Math.abs((a.violation ?? 0) - (b.violation ?? 0)) > 1e-7 ? (a.violation ?? 0) < (b.violation ?? 0)
   : Math.abs(a.excess - b.excess) > 1e-7 ? a.excess < b.excess
     : a.holds !== b.holds ? !!a.holds
-      : (Number.isFinite(a.score) ? a.score : Infinity) < (Number.isFinite(b.score) ? b.score : Infinity) - 1e-9;
+      : apart(finite(a.score), finite(b.score)) ? finite(a.score) < finite(b.score)
+        : apart(finite(a.unison), finite(b.unison)) ? finite(a.unison) < finite(b.unison)
+          : (a.frame?.radius ?? 0) < (b.frame?.radius ?? 0) - 1e-9;
 
 /**
  * Measures for one chord: `chord` the sounding notes (entry.movable: may
@@ -84,6 +92,18 @@ export function evaluator(keys, collection, chord, newPitches = [], { hold = nul
     ? (collection ? monzoChordRadius(result.steps.map((step, i) => stepMonzo(collection, frameAt(result, i), step)), measure) : null)
     : chordHarmonicRadius(result.steps, { ...keys.tuning, chordRadius: measure });
   const scoreOf = result => cost == null ? undefined : (result.radius ?? Infinity) + cost * (result.frame?.radius ?? 0);
+  // Mean pitch-class radius against 1/1 (factors of 2 left out); null without exact ratios.
+  const pitchClass = measure === CHORD_RADIUS_PRIME ? FRAME_ORDER_PRIME_ODD : FRAME_ORDER_HARMONIC_ODD;
+  const unisonOf = result => {
+    if (!collection || !result.steps.length) return null;
+    let total = 0;
+    for (let i = 0; i < result.steps.length; i++) {
+      const frame = frameAt(result, i);
+      if (!frame?.monzo) return null;
+      total += transpositionRadius(stepMonzo(collection, frame, result.steps[i]), pitchClass);
+    }
+    return total / result.steps.length;
+  };
   return {
     played,
     excessOf,
@@ -101,6 +121,7 @@ export function evaluator(keys, collection, chord, newPitches = [], { hold = nul
       result.radius = radiusOfResult(result);
       const score = scoreOf(result);
       if (score !== undefined) result.score = score;
+      result.unison = unisonOf(result);
       result.fits = !limits || limits.withinCents(cents);
       return result;
     },

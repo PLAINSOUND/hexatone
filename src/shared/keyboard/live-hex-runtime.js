@@ -261,15 +261,13 @@ export function hexOn(keys, coords, note_played, velocity_played, bend, options 
         bentCents: cents,
       };
       mpePrimedBeforeNoteOn = true;
-    } else if (keys.inputRuntime.mpeInput && keys.inputRuntime.target === "scale" && bend14 != null) {
-      hex._scaleModeBendAnchor14 = keys._normalizePitchBend14(bend14);
-      hex._scaleModeBendAnchor21 = bend21 ?? null;
-      hex._mpePrimedBeforeNoteOn = {
-        channel: inputChannel,
-        bend14,
-        bend21: bend21 ?? null,
-        bentCents: cents,
-      };
+    } else if (keys.inputRuntime.mpeInput && keys.inputRuntime.target === "scale" && (options?.bendAnchor ?? bend14) != null) {
+      // A note from the Chord Window is anchored to the bend it arrived with;
+      // midinoteOn applies any movement since.
+      const anchor = options?.bendAnchor ?? { bend14, bend21: bend21 ?? null };
+      hex._scaleModeBendAnchor14 = keys._normalizePitchBend14(anchor.bend14);
+      hex._scaleModeBendAnchor21 = anchor.bend21;
+      hex._mpePrimedBeforeNoteOn = { channel: inputChannel, ...anchor, bentCents: cents };
       mpePrimedBeforeNoteOn = true;
     } else if (!options?.rasterAttack && bend14 != null && bend14 !== 8192 && hex.retune &&
         !suppressesMpePitchBend(keys.inputRuntime)) {

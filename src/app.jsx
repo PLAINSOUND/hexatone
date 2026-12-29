@@ -184,8 +184,8 @@ import { reverseCueNotes } from "./sequencer_tab/trigger-groups.js";
 import { deriveSequenceLegatoFlags, normalizeSequenceLegatoMode } from "./sequencer_tab/legato.js";
 import ChordSnapControls from "./sequencer_tab/chord-snap-controls.jsx";
 import {
-  INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_MOD_STEPS,
-  INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_SUBSTITUTE, INCOMING_DEFAULT_WINDOW_MS,
+  INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_FRAME_ORDER, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH,
+  INCOMING_DEFAULT_MOD_STEPS, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS, INCOMING_DEFAULT_SUBSTITUTE, INCOMING_DEFAULT_WINDOW_MS,
 } from "./shared/keyboard/incoming-snap-drift.js";
 import { framesAtDepth, snapFrames, stopSubstitutes, warmSubstitutes } from "./shared/tuning/adaptive/frames.js";
 import { CHORD_RADIUS_HARMONIC } from "./shared/tuning/adaptive/radius.js";
@@ -4921,6 +4921,7 @@ const App = () => {
       incomingSnapDrift: settings.midiin_incoming_drift ?? INCOMING_DEFAULT_DRIFT,
       incomingSnapAdapt: settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT,
       incomingSnapRadius: settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS,
+      incomingSnapFrameOrder: settings.midiin_incoming_frame_order ?? INCOMING_DEFAULT_FRAME_ORDER,
       incomingSnapProtect: settings.midiin_incoming_protect ?? INCOMING_DEFAULT_PROTECT,
       incomingSnapDeviation: settings.midiin_incoming_deviation ?? INCOMING_DEFAULT_DEVIATION,
       incomingSnapStability: settings.midiin_incoming_stability ?? 0,
@@ -4992,6 +4993,7 @@ const App = () => {
       settings.midiin_incoming_drift,
       settings.midiin_incoming_adapt,
       settings.midiin_incoming_radius,
+      settings.midiin_incoming_frame_order,
       settings.midiin_incoming_protect,
       settings.midiin_incoming_deviation,
       settings.midiin_incoming_stability,
@@ -5048,7 +5050,7 @@ const App = () => {
     const idle = globalThis.requestIdleCallback ?? (callback => setTimeout(callback, 50));
     const cancel = globalThis.cancelIdleCallback ?? clearTimeout;
     const handle = idle(() => {
-      const collection = snapFrames(tuningRuntime, inputRuntime.incomingSnapRadius, inputRuntime.incomingSnapModSteps);
+      const collection = snapFrames(tuningRuntime, inputRuntime.incomingSnapFrameOrder, inputRuntime.incomingSnapModSteps);
       if (incomingSnapSubstitutes && collection) {
         warmSubstitutes(collection, framesAtDepth(collection, inputRuntime.incomingSnapModDepth));
       }
@@ -5057,7 +5059,7 @@ const App = () => {
       cancel(handle);
       stopSubstitutes();
     };
-  }, [incomingSnapFramesNeeded, incomingSnapSubstitutes, tuningRuntime, inputRuntime.incomingSnapRadius,
+  }, [incomingSnapFramesNeeded, incomingSnapSubstitutes, tuningRuntime, inputRuntime.incomingSnapFrameOrder,
     inputRuntime.incomingSnapModSteps, inputRuntime.incomingSnapModDepth]);
   const lumatoneAutoSyncEligible =
     inputController?.id === "lumatone" &&

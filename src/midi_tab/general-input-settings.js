@@ -16,16 +16,21 @@ const STABILITY_TOOLTIP = "All Notes Adapt: how far a sounding note may move fro
 import {
   INCOMING_ADAPT_ALL, INCOMING_DEFAULT_ADAPT, INCOMING_DEFAULT_DEVIATION, INCOMING_DEFAULT_DRIFT, INCOMING_DEFAULT_MOD_COST, INCOMING_DEFAULT_MOD_DEPTH, INCOMING_DEFAULT_MOD_STEPS, INCOMING_DEFAULT_PROTECT, INCOMING_DEFAULT_RADIUS,
   INCOMING_DEFAULT_WINDOW_MS, INCOMING_FRAME_EVENT, MAX_INCOMING_CHORD_WINDOW_MS, MAX_INCOMING_MOD_COST,
-  INCOMING_ADAPT_AUTO, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_SUBSTITUTE, MAX_INCOMING_HOMEWARD,
+  INCOMING_ADAPT_AUTO, INCOMING_DEFAULT_FIRST_PULL, INCOMING_DEFAULT_FRAME_ORDER, INCOMING_DEFAULT_HOMEWARD, INCOMING_DEFAULT_SUBSTITUTE, MAX_INCOMING_HOMEWARD,
   MAX_INCOMING_SUBSTITUTE, incomingSnapFrameNow,
 } from "../shared/keyboard/incoming-snap-drift.js";
-import { MAX_MODULATION_DEPTH, framesAtDepth, snapFrames } from "../shared/tuning/adaptive/frames.js";
+import { homewardOf } from "../shared/keyboard/incoming-snap-settings.js";
+import {
+  FRAME_ORDERS, FRAME_ORDER_HARMONIC, FRAME_ORDER_HARMONIC_ODD, FRAME_ORDER_PRIME, FRAME_ORDER_PRIME_ODD, MAX_MODULATION_DEPTH,
+  framesAtDepth, snapFrames,
+} from "../shared/tuning/adaptive/frames.js";
 
+const FRAME_ORDER_TOOLTIP = "Testing. How frames are ranked, simplest first, for Modulation Depth and Cost: by the Harmonic or Prime Radius of the transposition, with or without the factors of 2. Equal radii go first to a frame that keeps 1/1.";
 const MOD_DEPTH_TOOLTIP = "Testing. How many transposition frames the chord may use, simplest first; 0 stays at home.";
 const MOD_STEPS_TOOLTIP = "Testing. 1: frames one transposition from home. 2: also two transpositions combined.";
 const MOD_COST_TOOLTIP = "Testing. How much a frame's distance from home weighs against chord radius. 0 modulates freely.";
-const FIRST_PULL_TOOLTIP = "Testing. A note played alone, before any chord of the phrase, takes the pitch simplest against 1/1 within this many cents of it (up to Chord Drift), at home or in a frame Modulation Depth allows. A note within 1¢ of a home key keeps it. 0 turns it off.";
-const SUBSTITUTE_TOOLTIP = "Testing. Replace complex HEJI spellings with the nearest simpler pitch within this many cents (up to 6¢ and Chord Drift), respecting Modulation Depth and all tuning constraints. Aim for at most 3 accidentals, including at most 1 for primes 17 and up. 0 turns it off.";
+const FIRST_PULL_TOOLTIP = "Testing. A note played alone, nothing else sounding, takes the pitch simplest against 1/1 within this many cents of it (up to Chord Drift), at home or in a frame Modulation Depth allows. A note within 0.25¢ of a home key keeps it. 0 turns it off.";
+const SUBSTITUTE_TOOLTIP = "Testing. Replace complex HEJI spellings with the nearest simpler pitch within this many cents (up to 10¢ and Chord Drift), respecting Modulation Depth and all tuning constraints. Aim for at most 3 accidentals, including at most 1 for primes 17 and up. Where a pumping progression gets stuck, new notes may also pivot to a frame whose keys lie this near the held notes, so a pumping progression goes on (8.5¢ covers 225/224 and the kleisma). 0 turns it off.";
 const HOMEWARD_TOOLTIP = "Testing. Auto Adapt: how far sounding notes may retune in place to bring the chord home or into a simpler frame. Needs Modulation Cost above 0: at 0, frames are free and nothing pulls home. 0 turns it off.";
 
 /** The frame live Snap is in, as the keyboard announces it. */
@@ -67,17 +72,19 @@ const GeneralInputSettings = ({
   const driftOn = drift > 0;
   // Stability moves sounding notes, so only All Notes Adapt shows it (unset: Auto Adapt, the default).
   const adaptsAll = (settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_ALL;
-  const radius = settings.midiin_incoming_radius ?? INCOMING_DEFAULT_RADIUS;
   const modSteps = Number(settings.midiin_incoming_mod_steps ?? INCOMING_DEFAULT_MOD_STEPS) === 2 ? 2 : 1;
+  const frameOrder = FRAME_ORDERS.includes(settings.midiin_incoming_frame_order)
+    ? settings.midiin_incoming_frame_order : INCOMING_DEFAULT_FRAME_ORDER;
   // Frames are built only while Snap is on (large scales take a moment).
   const snapOn = !!settings.midiin_incoming_snap;
-  const frames = useMemo(() => snapOn ? snapFrames(tuningRuntime, radius, modSteps) : null,
-    [snapOn, tuningRuntime, radius, modSteps]);
+  const frames = useMemo(() => snapOn ? snapFrames(tuningRuntime, frameOrder, modSteps) : null,
+    [snapOn, tuningRuntime, frameOrder, modSteps]);
   const modDepth = settings.midiin_incoming_mod_depth ?? INCOMING_DEFAULT_MOD_DEPTH;
   const modCost = settings.midiin_incoming_mod_cost ?? INCOMING_DEFAULT_MOD_COST;
   const modOn = driftOn && !!frames;
   const adaptsAuto = (settings.midiin_incoming_adapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_AUTO;
-  const homeward = settings.midiin_incoming_homeward ?? INCOMING_DEFAULT_HOMEWARD;
+  // As the search reads it: a value stored under the older, wider limit shows as what it does.
+  const homeward = homewardOf({ incomingSnapHomeward: settings.midiin_incoming_homeward });
   // Its window never exceeds Chord Drift: the fader ends there.
   const firstPull = Math.min(Number(settings.midiin_incoming_first_pull ?? INCOMING_DEFAULT_FIRST_PULL), drift);
   const substituteMax = Math.min(MAX_INCOMING_SUBSTITUTE, drift);
@@ -291,6 +298,16 @@ const GeneralInputSettings = ({
             </span>
           </label>
         )}
+        <label title={FRAME_ORDER_TOOLTIP}>
+          Frame Ordering
+          <select class="sidebar-input" disabled={!modOn} value={frameOrder}
+            onChange={(e) => onChange("midiin_incoming_frame_order", e.target.value)}>
+            <option value={FRAME_ORDER_HARMONIC}>Harmonic Radius</option>
+            <option value={FRAME_ORDER_PRIME}>Prime Radius</option>
+            <option value={FRAME_ORDER_HARMONIC_ODD}>Harmonic Radius, no 2s</option>
+            <option value={FRAME_ORDER_PRIME_ODD}>Prime Radius, no 2s</option>
+          </select>
+        </label>
         <label title={MOD_DEPTH_TOOLTIP}>
           Modulation Depth
           <span class="sidebar-input settings-form__range-row">

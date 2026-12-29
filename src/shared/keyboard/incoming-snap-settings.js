@@ -5,7 +5,7 @@
 import { CHORD_RADIUS_PRIME } from "../tuning/adaptive/radius.js";
 import { CHORD_PROTECT_QUARTER } from "../tuning/adaptive/protect.js";
 import { clampChordDrift, clampChordStability } from "../tuning/adaptive/chord-search.js";
-import { MAX_MODULATION_DEPTH, snapFrames, stepMonzo } from "../tuning/adaptive/frames.js";
+import { FRAME_ORDERS, FRAME_ORDER_PRIME, MAX_MODULATION_DEPTH, snapFrames, stepMonzo } from "../tuning/adaptive/frames.js";
 
 export const INCOMING_ADAPT_NEW = "new";
 export const INCOMING_ADAPT_ALL = "all";
@@ -18,18 +18,25 @@ export const INCOMING_AUTO_MAX_MOVE = 1200 * Math.log2(64 / 63);
 // by at most this when that brings the chord home or into a simpler frame.
 // Default 1¢ (testing); at most 64/63; 0 turns it off.
 export const INCOMING_DEFAULT_HOMEWARD = 1;
-export const MAX_INCOMING_HOMEWARD = INCOMING_AUTO_MAX_MOVE;
-// First Note Pull: the first note of a phrase takes, within this many cents of
-// its pitch (and within Chord Drift), the home key simplest against 1/1. A
-// note within FIRST_NOTE_EXACT of a key keeps it. 0 turns it off.
+// Up to 10¢: walks of pumping progressions keep the most chords pure at 3–6¢,
+// fewer from 9¢ up; 10¢ still covers 225/224 (7.7¢).
+export const MAX_INCOMING_HOMEWARD = 10;
+// First Note Pull: a note played alone takes, within this many cents of
+// its pitch (and within Chord Drift), the pitch simplest against 1/1. A note
+// within FIRST_NOTE_EXACT of a home key keeps it: exact input, allowing for
+// pitch bend's resolution, but not a pitch of another tuning that happens to
+// lie near (Pythagorean G♯ lies 0.26¢ from The Tree's 205/128). 0 turns it off.
 export const INCOMING_DEFAULT_FIRST_PULL = 6;
-export const FIRST_NOTE_EXACT = 1;
+export const FIRST_NOTE_EXACT = 0.25;
 // Enharmonic Substitution: a note in a frame whose HEJI spelling is too
 // complex (enharmonicSubstitute in frames.js) takes a simpler pitch within
 // this many cents (at most MAX_INCOMING_SUBSTITUTE and Chord Drift), if there
-// is one. 0 turns it off.
+// is one; where nothing keeps Interval Deviation, or Chord Drift forces an
+// impure chord, new notes may pivot to a frame whose keys lie this near the held notes (pivot in incoming-snap-search.js). Up to
+// 10¢: past 225/224 (7.7¢) and the kleisma 15625/15552 (8.1¢), commas 53-Tertial
+// tempers, and short of 81/80. 0 turns it off.
 export const INCOMING_DEFAULT_SUBSTITUTE = 6;
-export const MAX_INCOMING_SUBSTITUTE = 6;
+export const MAX_INCOMING_SUBSTITUTE = 10;
 // Silence this long (ms, from the last release) ends a phrase: the next notes
 // start at home, with no last chord as their context.
 export const INCOMING_PAUSE_MS = 300;
@@ -41,6 +48,8 @@ export const INCOMING_DEFAULT_MOD_DEPTH = 100;
 export const INCOMING_DEFAULT_MOD_STEPS = 2;
 export const INCOMING_DEFAULT_WINDOW_MS = 8;
 export const INCOMING_DEFAULT_RADIUS = CHORD_RADIUS_PRIME;
+// Frame Ordering (testing): how frames are ranked for Modulation Depth and Cost.
+export const INCOMING_DEFAULT_FRAME_ORDER = FRAME_ORDER_PRIME;
 export const INCOMING_DEFAULT_ADAPT = INCOMING_ADAPT_AUTO;
 export const INCOMING_DEFAULT_PROTECT = CHORD_PROTECT_QUARTER;
 
@@ -60,6 +69,8 @@ export const driftOf = runtime => clampChordDrift(runtime?.incomingSnapDrift ?? 
 export const adaptsAll = runtime => (runtime?.incomingSnapAdapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_ALL;
 export const adaptsAuto = runtime => (runtime?.incomingSnapAdapt ?? INCOMING_DEFAULT_ADAPT) === INCOMING_ADAPT_AUTO;
 export const radiusOf = runtime => runtime?.incomingSnapRadius ?? INCOMING_DEFAULT_RADIUS;
+export const frameOrderOf = runtime => FRAME_ORDERS.includes(runtime?.incomingSnapFrameOrder)
+  ? runtime.incomingSnapFrameOrder : INCOMING_DEFAULT_FRAME_ORDER;
 export const protectOf = runtime => runtime?.incomingSnapProtect ?? INCOMING_DEFAULT_PROTECT;
 export const deviationOf = runtime => clampChordDrift(runtime?.incomingSnapDeviation ?? INCOMING_DEFAULT_DEVIATION);
 // Stored as a percent (0–100).
@@ -92,7 +103,7 @@ export const windowOf = runtime => {
 
 /** Every setting that places sounding notes, as one comparable key. */
 export const placementKey = runtime => [driftOf(runtime), radiusOf(runtime), protectOf(runtime), deviationOf(runtime),
-  stabilityOf(runtime), depthOf(runtime), costOf(runtime), stepsOf(runtime), adaptsAll(runtime), adaptsAuto(runtime),
+  stabilityOf(runtime), depthOf(runtime), costOf(runtime), stepsOf(runtime), frameOrderOf(runtime), adaptsAll(runtime), adaptsAuto(runtime),
   // Pull Home acts only in Auto Adapt.
   adaptsAuto(runtime) ? homewardOf(runtime) : null, substituteOf(runtime)].join("|");
 
@@ -109,7 +120,7 @@ export const stepCents = (tuning, step) => {
 export const collectionOf = keys => {
   const runtime = keys.inputRuntime;
   const away = keys._incomingSnapFrame != null && keys._incomingSnapFrame.index !== 0;
-  return depthOf(runtime) > 0 || away ? snapFrames(keys.tuning, radiusOf(runtime), stepsOf(runtime)) : null;
+  return depthOf(runtime) > 0 || away ? snapFrames(keys.tuning, frameOrderOf(runtime), stepsOf(runtime)) : null;
 };
 
 /** Whether a frame (from any collection) can place pitches in this one. */

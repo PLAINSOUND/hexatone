@@ -11,6 +11,7 @@ import {
   snapIncomingNote,
 } from "./incoming-snap-drift.js";
 import { cancelChordWindow, holdForChordWindow, releaseFromChordWindow } from "./incoming-chord-window.js";
+import { forgetSnapContext } from "./incoming-snap-search.js";
 import { usesRecentPressure } from "../input/pressure-handoff.js";
 import { releaseMidiPedals } from "./sustain-runtime.js";
 import { notes } from "../input/played-notes.js";
@@ -514,6 +515,11 @@ function pitchHzForScaleInput(event) {
   );
 }
 
+/** The channel bend pitchHzForScaleInput reads an MPE note's pitch with. */
+function scaleInputBend(keys, channel) {
+  return { bend14: keys._scaleModePreBend.get(channel) ?? 8192, bend21: keys._scaleModePreBend21.get(channel) ?? null };
+}
+
 function continuumScaleTrackingStepOffset(keys, bend14, anchor14 = 8192) {
   let norm = (bend14 - anchor14) / 8192;
   const degreeSpan = Math.max(0, Number(keys.inputRuntime.scaleBendRange ?? 48) || 0);
@@ -548,7 +554,8 @@ export function midinoteOn(event) {
   const latchToggle = this.state.latch && this.state.activeMidi.has(notePlayed);
   if (this.inputRuntime.incomingSnap && !latchToggle && holdForChordWindow(this, event, notePlayed, (held) => {
     const hz = pitchHzForScaleInput.call(this, held);
-    return { hz, cents: this._resolveScaleInputPitchCents(held.message.channel, held.note.number, hz) };
+    return { hz, cents: this._resolveScaleInputPitchCents(held.message.channel, held.note.number, hz),
+      bend: this.inputRuntime.mpeInput ? scaleInputBend(this, held.message.channel) : null };
   })) return;
 
   const existingHex = this.state.activeMidi.get(notePlayed);
@@ -582,6 +589,8 @@ export function midinoteOn(event) {
   let incomingSnapFrame = null;
   let incomingChordFrame = null;
   let incomingSnapSettle = null;
+  // From the Chord Window: the bend the note arrived with.
+  let incomingSnapBend = null;
   // The frequency an incoming note arrives with: switching Snap retunes it from here.
   let incomingPlayedHz = null;
 
@@ -624,6 +633,7 @@ export function midinoteOn(event) {
       // The chord's frame: a substituted note sounds in its own (snap.frame).
       incomingChordFrame = snap.chordFrame ?? incomingSnapFrame;
       incomingSnapSettle = snap.settle ?? null;
+      incomingSnapBend = snap.bend ?? null;
     }
     const inputAddress = {
       channel: event.message.channel,
@@ -694,6 +704,7 @@ export function midinoteOn(event) {
   if (this.inputRuntime.incomingSnap) hexOptions.incomingSnap = true;
   // A modulated chord: the key sounds its frame's transposition higher.
   if (incomingSnapFrame?.cents) hexOptions.snapFrameCents = incomingSnapFrame.cents;
+  if (incomingSnapBend) hexOptions.bendAnchor = incomingSnapBend;
   const hex = this.hexOn(coords, notePlayed, velocityPlayed, bend, hexOptions);
   if (!hex) {
     if (this._lastHexOnSuppressed) this._suppressedMidiNotes?.add(notePlayed);
@@ -704,7 +715,11 @@ export function midinoteOn(event) {
   // The modulation it started in: Snap's chord search only relates notes of one.
   hex._modulationCents = Number(this._activeFrame?.()?.transpositionCents ?? 0);
   if (Number.isFinite(incomingCents)) hex._incomingNoteHz = incomingHz;
-  if (Number.isFinite(incomingPlayedHz)) hex._incomingPlayedHz = incomingPlayedHz;
+  if (Number.isFinite(incomingPlayedHz)) {
+    hex._incomingPlayedHz = incomingPlayedHz;
+    // The bend that pitch includes: switching Snap on measures later bends from it.
+    hex._incomingPlayedBend = incomingSnapBend ?? (this.inputRuntime.mpeInput ? scaleInputBend(this, event.message.channel) : null);
+  }
   if (Number.isFinite(incomingSnapCents)) {
     hex._incomingSnapCents = incomingSnapCents;
     hex._incomingSnapSteps = rasterOnsetStepsOverride;
@@ -783,9 +798,12 @@ export function midinoteOn(event) {
     entry.baseCents = hex._baseCents ?? hex.cents;
     entry.hexes.add(hex);
     const bend14 = this._mpeInputBendByChannel.get(event.message.channel);
-    if (!rasterAttack && usesPerChannelPitchBend(this.inputRuntime) && bend14 != null && bend14 !== 8192) {
-      const primed = hex._mpePrimedBeforeNoteOn;
-      if (primed?.channel === event.message.channel && primed?.bend14 === bend14) {
+    const primed = hex._mpePrimedBeforeNoteOn;
+    // Moved since the note arrived in the Chord Window (back to centre, too).
+    const movedInWindow = !!incomingSnapBend && !!primed && (primed.bend14 !== bend14 ||
+      primed.bend21 !== (this._hakenMpeBend21ByChannel.get(event.message.channel) ?? null));
+    if (!rasterAttack && usesPerChannelPitchBend(this.inputRuntime) && bend14 != null && (bend14 !== 8192 || movedInWindow)) {
+      if (primed?.channel === event.message.channel && primed?.bend14 === bend14 && !movedInWindow) {
         hex._lastPitchBend14 = bend14;
         hex._lastPitchBend21 = primed?.bend21 ?? null;
         hex._lastPitchBendCents = primed.bentCents;
@@ -949,6 +967,7 @@ export function allnotesOff({ disconnect = false } = {}) {
     // unless Space or the latch still holds them.
     releaseMidiPedals(this);
     centerMidiInputBends(this);
+    forgetSnapContext(this);
   }
   flushAllPendingRasterReleases(this);
   this._retuneGlides.clear();

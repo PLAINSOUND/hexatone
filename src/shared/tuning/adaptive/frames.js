@@ -3,14 +3,16 @@
 // A frame is the current scale transposed by one interval between two of its
 // degrees (degree j − degree i, octave-reduced), so every frame lies one step
 // from home and the collection never grows. With Modulation Steps 2, sums of
-// two such transpositions join them (each still measured from home). Frames are sorted by the radius
-// of that transposition (Harmonic or Prime Radius, as the chord search), so
-// Modulation Depth selects the simplest ones first.
+// two such transpositions join them (each still measured from home). Frames are
+// sorted by the radius of that transposition (Frame Ordering: Harmonic or Prime
+// Radius, with or without the factors of 2), so Modulation Depth selects the
+// simplest ones first. Equal radii go first to a frame that keeps 1/1, then to
+// the simpler numerator, then to the smaller move.
 //
 // Pitches here are monzos on CANONICAL_MONZO_BASIS; index 0 is the power of 2.
 // Frames need exact ratios on every degree and a 2/1 equave.
 
-import { chordDegreeMonzos, CHORD_RADIUS_PRIME } from "./radius.js";
+import { chordDegreeMonzos, CHORD_RADIUS_HARMONIC, CHORD_RADIUS_PRIME } from "./radius.js";
 import { CANONICAL_MONZO_BASIS, monzoToSafeFractionOnBasis } from "../interval.js";
 
 const LOG2 = CANONICAL_MONZO_BASIS.map(prime => Math.log2(prime));
@@ -30,18 +32,43 @@ function nearOctave(monzo) {
   return out;
 }
 
-/** Radius of the dyad 1 : T, T octave-reduced into [1, 2), in the chord search's units. */
-export function transpositionRadius(monzo, measure) {
+// Frame Ordering: the chord search's two measures, and the same without the
+// factors of 2 (octave-reduced pitch classes; 3/2 and 4/3 tie).
+export const FRAME_ORDER_HARMONIC = CHORD_RADIUS_HARMONIC;
+export const FRAME_ORDER_PRIME = CHORD_RADIUS_PRIME;
+export const FRAME_ORDER_HARMONIC_ODD = "harmonic-odd";
+export const FRAME_ORDER_PRIME_ODD = "prime-odd";
+export const FRAME_ORDERS = [FRAME_ORDER_HARMONIC, FRAME_ORDER_PRIME, FRAME_ORDER_HARMONIC_ODD, FRAME_ORDER_PRIME_ODD];
+const withoutTwos = measure => measure === FRAME_ORDER_HARMONIC_ODD || measure === FRAME_ORDER_PRIME_ODD;
+const primeMeasure = measure => measure === FRAME_ORDER_PRIME || measure === FRAME_ORDER_PRIME_ODD;
+
+/** Numerator and denominator terms of 1 : T, T octave-reduced into [1, 2) (without 2s for the odd orders). */
+function transpositionSides(monzo, measure) {
   const reduced = [...monzo];
-  reduced[0] -= Math.floor(centsOfMonzo(monzo) / 1200 + 1e-9);
+  reduced[0] = withoutTwos(measure) ? 0 : reduced[0] - Math.floor(centsOfMonzo(monzo) / 1200 + 1e-9);
   let numerator = 0, denominator = 0, topN = 0, topD = 0;
   reduced.forEach((e, p) => {
     if (e > 0) { numerator += e * LOG2[p]; topN = LOG2[p]; }
     if (e < 0) { denominator += -e * LOG2[p]; topD = LOG2[p]; }
   });
-  return measure === CHORD_RADIUS_PRIME
-    ? ((numerator + topN) / 2 + (denominator + topD) / 2) / 2
-    : (numerator + denominator) / 2;
+  return primeMeasure(measure) ? [(numerator + topN) / 2, (denominator + topD) / 2] : [numerator, denominator];
+}
+
+/** Radius of the dyad 1 : T, T octave-reduced into [1, 2), in the chord search's units. */
+export function transpositionRadius(monzo, measure) {
+  const [numerator, denominator] = transpositionSides(monzo, measure);
+  return (numerator + denominator) / 2;
+}
+
+// Frames by radius; equal radii (within 1e-9): one keeping 1/1 first, then the
+// simpler numerator, then the smaller move, then the lower one.
+const TIE = 1e-9;
+function compareFrames(a, b) {
+  if (Math.abs(a.radius - b.radius) > TIE) return a.radius - b.radius;
+  if (a.keepsUnison !== b.keepsUnison) return a.keepsUnison ? -1 : 1;
+  if (Math.abs(a.numerator - b.numerator) > TIE) return a.numerator - b.numerator;
+  if (Math.abs(Math.abs(a.cents) - Math.abs(b.cents)) > TIE) return Math.abs(a.cents) - Math.abs(b.cents);
+  return a.cents - b.cents;
 }
 
 function ratioText(monzo) {
@@ -68,8 +95,11 @@ function build(tuning, measure, steps = 1) {
   degrees.forEach((monzo, k) => { if (!degreeByKey.has(oddKey(monzo))) degreeByKey.set(oddKey(monzo), k); });
   const make = monzo => {
     const near = nearOctave(monzo);
+    const [numerator, denominator] = transpositionSides(near, measure);
     return { monzo: near, key: oddKey(near), cents: centsOfMonzo(near),
-      radius: transpositionRadius(near, measure), ratioText: ratioText(near) };
+      radius: (numerator + denominator) / 2, numerator, ratioText: ratioText(near),
+      // 1/1 sounds in the frame when T⁻¹ is a degree.
+      keepsUnison: degreeByKey.has(oddKey(near.map(e => -e))) };
   };
   const home = make(new Array(length).fill(0));
   const byKey = new Map();
@@ -82,7 +112,7 @@ function build(tuning, measure, steps = 1) {
     }
   }
   if (steps >= 2) {
-    const base = [...byKey.values()].sort((a, b) => a.radius - b.radius || a.cents - b.cents)
+    const base = [...byKey.values()].sort(compareFrames)
       .slice(0, MAX_TWO_STEP_BASE);
     for (let a = 0; a < base.length; a++) {
       for (let b = a; b < base.length; b++) {
@@ -93,7 +123,7 @@ function build(tuning, measure, steps = 1) {
       }
     }
   }
-  const frames = [...byKey.values()].sort((a, b) => a.radius - b.radius || a.cents - b.cents);
+  const frames = [...byKey.values()].sort(compareFrames);
   frames.forEach((frame, index) => { frame.index = index + 1; });
   home.index = 0;
   byKey.set(home.key, home);

@@ -38,7 +38,7 @@ describe("General MIDI input settings", () => {
     };
     const shared = ["Snap to Current Hexatone Tuning", "Adaptive Tuning", "Radius", "Protect Simple Ratios",
       "Chord Window", "Chord Drift", "Interval Deviation", "First Note Pull"];
-    const frames = ["Modulation Depth", "Modulation Steps", "Modulation Cost"];
+    const frames = ["Frame Ordering", "Modulation Depth", "Modulation Steps", "Modulation Cost"];
     expect(labels("new")).toEqual([...shared, ...frames, "Enharmonic Substitution", "Frames"]);
     expect(labels("all")).toEqual([...shared, "Stability", ...frames, "Enharmonic Substitution", "Frames"]);
     expect(labels("auto")).toEqual([...shared, ...frames, "Pull Home", "Enharmonic Substitution", "Frames"]);
@@ -55,6 +55,14 @@ describe("General MIDI input settings", () => {
       midiin_mapping_target: INCOMING_TUNING_TARGET, midiin_incoming_snap: true, midiin_incoming_mod_depth: 100 }} />);
     expect(screen.getByTestId("incoming-mod-frames").textContent).toContain("now 3/2");
     settleFrame(keys, [], { frame: snapFrames(tuning, "harmonic", 1).home, steps: [] });
+  });
+
+  it("Pull Home shows the limit it uses for a value stored under the older, wider one", () => {
+    render(<GeneralInputSettings {...props} hasBasicMidi tuningRuntime={null} settings={{ ...props.settings,
+      midiin_mapping_target: INCOMING_TUNING_TARGET, midiin_incoming_snap: true, midiin_incoming_adapt: "auto",
+      midiin_incoming_homeward: 27.3 }} />);
+    const label = [...document.querySelectorAll("label")].find(node => node.firstChild?.textContent?.trim() === "Pull Home");
+    expect(label.textContent).toContain("10.0¢");
   });
 
   it("First Note Pull's fader ends at Chord Drift", () => {
@@ -74,7 +82,7 @@ describe("General MIDI input settings", () => {
     expect(fader(10, 14).text).toContain("10.0¢");
   });
 
-  it("Enharmonic Substitution's fader ends at 6¢, or at Chord Drift below that", () => {
+  it("Enharmonic Substitution's fader ends at 10¢, or at Chord Drift below that", () => {
     const fader = (cents, drift) => {
       render(<GeneralInputSettings {...props} hasBasicMidi tuningRuntime={null} settings={{ ...props.settings,
         midiin_mapping_target: INCOMING_TUNING_TARGET, midiin_incoming_snap: true, midiin_incoming_substitute: cents,
@@ -84,7 +92,7 @@ describe("General MIDI input settings", () => {
       cleanup();
       return found;
     };
-    expect(fader(2, 14)).toMatchObject({ max: 6 });
+    expect(fader(2, 14)).toMatchObject({ max: 10 });
     expect(fader(2, 14).text).toContain("2.0¢");
     expect(fader(6, 4)).toMatchObject({ max: 4 });
     expect(fader(6, 4).text).toContain("4.0¢");

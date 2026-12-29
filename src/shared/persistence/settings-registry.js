@@ -312,6 +312,13 @@ export const SETTINGS_REGISTRY = [
     description: "Snapped incoming MIDI (testing): Modulation Steps, 1 (frames one transposition from home) or 2 (also sums of two)",
   },
   {
+    key: "midiin_incoming_frame_order",
+    tier: "stored",
+    type: "string",
+    default: "prime",
+    description: "Snapped incoming MIDI (testing): Frame Ordering, the transposition's harmonic or prime radius, with the factors of 2 (harmonic, prime) or without (harmonic-odd, prime-odd)",
+  },
+  {
     key: "midiin_incoming_mod_cost",
     tier: "stored",
     type: "float",
@@ -323,7 +330,7 @@ export const SETTINGS_REGISTRY = [
     tier: "stored",
     type: "float",
     default: 1,
-    description: "Snapped incoming MIDI (testing), Auto Adapt: Pull Home, the most sounding notes retune in place (cents, 0 to 64/63) to bring the chord home or into a simpler frame; 0 turns it off",
+    description: "Snapped incoming MIDI (testing), Auto Adapt: Pull Home, the most sounding notes retune in place (cents, 0 to 10) to bring the chord home or into a simpler frame; 0 turns it off",
   },
   {
     key: "midiin_incoming_first_pull",
@@ -337,7 +344,7 @@ export const SETTINGS_REGISTRY = [
     tier: "stored",
     type: "float",
     default: 6,
-    description: "Snapped incoming MIDI (testing): Enharmonic Substitution, the window (cents, at most 6 and Chord Drift) in which a note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (49 counts as one), or more than 1 for primes 17 and up, takes the nearest pitch spelled within both limits, else within 3 accidentals, from home or any frame within Modulation Depth; with none in the window, or if it would take the chord past Stability, Chord Drift, Interval Deviation, or Protect Simple Ratios, it keeps its spelling; 0 turns it off",
+    description: "Snapped incoming MIDI (testing): Enharmonic Substitution, the window (cents, at most 10 and Chord Drift) in which a note in a frame whose HEJI spelling needs more than 3 accidentals for primes 7 and up (49 counts as one), or more than 1 for primes 17 and up, takes the nearest pitch spelled within both limits, else within 3 accidentals, from home or any frame within Modulation Depth; with none in the window, or if it would take the chord past Stability, Chord Drift, Interval Deviation, or Protect Simple Ratios, it keeps its spelling; where nothing keeps Interval Deviation, or Chord Drift forces a less simple chord, new notes may pivot to a frame whose keys lie within the window of the held notes, placed against those keys; 0 turns it off",
   },
   {
     key: "midiin_incoming_protect",

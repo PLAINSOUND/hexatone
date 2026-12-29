@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createScaleWorkspace, normalizeWorkspaceForKeys } from "../workspace.js";
-import { enharmonicSubstitute, framesAtDepth, hejiAccidentals, highAccidentals, prepareSubstitutes, spellingTier,
+import { FRAME_ORDERS, enharmonicSubstitute, framesAtDepth, hejiAccidentals, highAccidentals, prepareSubstitutes, spellingTier,
   stopSubstitutes, substitutePoolState, warmSubstitutes, snapFrames, stepInFrame, stepMonzo,
   transpositionRadius } from "./frames.js";
 import tree47 from "../../../hexatone_tab/preset-tunings/odd-partial-pitch-class-sets/81-47-limit-256-sabat-the-tree.json";
@@ -47,6 +47,27 @@ describe("snap modulation frames", () => {
     const prime = snapFrames(ji12, "prime").frames.map(frame => frame.ratioText);
     expect(new Set(prime)).toEqual(new Set(harmonic));
     expect(prime[0]).toBe("3/2");
+  });
+
+  it("orders The Tree's frames four ways, ties first to a frame that keeps 1/1", () => {
+    const tuning = normalizeWorkspaceForKeys(createScaleWorkspace(tree47));
+    const top = order => snapFrames(tuning, order).frames.slice(0, 24);
+    const ratios = order => top(order).map(frame => frame.ratioText);
+    expect(ratios("harmonic").slice(0, 4)).toEqual(["3/2", "4/3", "5/3", "5/4"]);
+    expect(ratios("prime").slice(0, 4)).toEqual(["3/2", "4/3", "5/4", "5/3"]);
+    // Without 2s, 4/3 ties 3/2 and keeps 1/1 (3/2 is a degree; 4/3 is not); 8/5 ties 5/4 the same way.
+    expect(ratios("harmonic-odd").slice(0, 4)).toEqual(["4/3", "3/2", "8/5", "5/4"]);
+    expect(ratios("prime-odd").slice(0, 4)).toEqual(["4/3", "3/2", "8/5", "5/4"]);
+    expect(top("harmonic-odd").filter(frame => frame.keepsUnison).length).toBe(10);
+    expect(top("prime-odd").filter(frame => frame.keepsUnison).length).toBe(11);
+    expect(top("harmonic").filter(frame => frame.keepsUnison).length).toBe(3);
+    // Every order lists the same frames, and its radii never fall.
+    const all = new Set(snapFrames(tuning, "harmonic").frames.map(frame => frame.key));
+    for (const order of FRAME_ORDERS) {
+      const frames = snapFrames(tuning, order).frames;
+      expect(new Set(frames.map(frame => frame.key))).toEqual(all);
+      frames.forEach((frame, i) => { if (i) expect(frame.radius).toBeGreaterThanOrEqual(frames[i - 1].radius - 1e-9); });
+    }
   });
 
   it("finds a pitch's key in a frame, or none", () => {
