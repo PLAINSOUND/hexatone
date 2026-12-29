@@ -266,7 +266,7 @@ export const SETTINGS_REGISTRY = [
     key: "midiin_incoming_drift",
     tier: "stored",
     type: "float",
-    default: 14,
+    default: 30,
     description: "Snapped incoming MIDI: Chord Drift in cents (0 snaps each note to its nearest key)",
   },
   {
@@ -287,7 +287,7 @@ export const SETTINGS_REGISTRY = [
     key: "midiin_incoming_deviation",
     tier: "stored",
     type: "float",
-    default: 18,
+    default: 36,
     description: "Snapped incoming MIDI: Interval Deviation in cents (how far each interval may move; 0 moves the chord only as a whole)",
   },
   {
@@ -322,7 +322,7 @@ export const SETTINGS_REGISTRY = [
     key: "midiin_incoming_mod_cost",
     tier: "stored",
     type: "float",
-    default: 1,
+    default: 0.25,
     description: "Snapped incoming MIDI (testing): Modulation Cost, the weight of a frame's radius from home against the chord's radius",
   },
   {
@@ -357,7 +357,7 @@ export const SETTINGS_REGISTRY = [
     key: "midiin_incoming_window",
     tier: "stored",
     type: "int",
-    default: 8,
+    default: 0,
     description: "Snapped incoming MIDI: ms to gather notes played together before placing them as a chord",
   },
   {

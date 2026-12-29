@@ -41,12 +41,14 @@ export const MAX_INCOMING_SUBSTITUTE = 10;
 // start at home, with no last chord as their context.
 export const INCOMING_PAUSE_MS = 300;
 
-// Live defaults (the Sequencer keeps 33¢ drift and Harmonic Radius).
-export const INCOMING_DEFAULT_DRIFT = 14;
-export const INCOMING_DEFAULT_DEVIATION = 18;
+// Live defaults (the Sequencer keeps 33¢ drift and Harmonic Radius). Drift and
+// Deviation suit 12edo, the tuning of MIDI that brings none: its septimal
+// intervals (7/6, 7/4, 9/7) lie 31 to 35.1¢ from just.
+export const INCOMING_DEFAULT_DRIFT = 30;
+export const INCOMING_DEFAULT_DEVIATION = 36;
 export const INCOMING_DEFAULT_MOD_DEPTH = 100;
 export const INCOMING_DEFAULT_MOD_STEPS = 2;
-export const INCOMING_DEFAULT_WINDOW_MS = 8;
+export const INCOMING_DEFAULT_WINDOW_MS = 0; // no added latency
 export const INCOMING_DEFAULT_RADIUS = CHORD_RADIUS_PRIME;
 // Frame Ordering (testing): how frames are ranked for Modulation Depth and Cost.
 export const INCOMING_DEFAULT_FRAME_ORDER = FRAME_ORDER_PRIME;
@@ -55,7 +57,7 @@ export const INCOMING_DEFAULT_PROTECT = CHORD_PROTECT_QUARTER;
 
 // Modulation (testing): Depth selects the simplest frames (framesAtDepth),
 // Cost weighs each frame's radius from home against the chord's radius.
-export const INCOMING_DEFAULT_MOD_COST = 1;
+export const INCOMING_DEFAULT_MOD_COST = 0.25;
 export const MAX_INCOMING_MOD_COST = 4;
 
 // Chord Window: notes arriving within this time of the first are held back and

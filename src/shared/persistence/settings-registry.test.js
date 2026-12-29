@@ -13,6 +13,8 @@ import {
   PRESET_SKIP_KEYS,
   buildRegistryDefaults,
 } from "./settings-registry.js";
+import { midiSettingBindings } from "../input/midi-setting-bindings.js";
+import * as snap from "../keyboard/incoming-snap-settings.js";
 
 import {
   sessionInt,
@@ -121,6 +123,18 @@ describe("buildRegistryDefaults", () => {
     expect(defaults.auto_colors).toBe(true);
     expect(defaults.spectrum_colors).toBe(false);
     expect(defaults.key_labels).toBe("heji");
+  });
+});
+
+describe("incoming Snap defaults", () => {
+  it.each([
+    ["drift", snap.INCOMING_DEFAULT_DRIFT, 30], ["deviation", snap.INCOMING_DEFAULT_DEVIATION, 36],
+    ["mod_cost", snap.INCOMING_DEFAULT_MOD_COST, 0.25], ["mod_depth", snap.INCOMING_DEFAULT_MOD_DEPTH, 100],
+    ["homeward", snap.INCOMING_DEFAULT_HOMEWARD, 1], ["first_pull", snap.INCOMING_DEFAULT_FIRST_PULL, 6],
+    ["substitute", snap.INCOMING_DEFAULT_SUBSTITUTE, 6], ["window", snap.INCOMING_DEFAULT_WINDOW_MS, 0],
+  ])("%s is the same in the registry, the binding, and the engine", (name, engine, value) => {
+    const key = `midiin_incoming_${name}`;
+    expect([engine, REGISTRY_BY_KEY[key].default, midiSettingBindings[key].fallback]).toEqual([value, value, value]);
   });
 });
 

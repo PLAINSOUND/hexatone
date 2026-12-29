@@ -803,12 +803,12 @@ describe("live Snap modulation", () => {
     };
   };
 
-  it("a lone note after a chord stays within Chord Drift, though First Note Pull finds no key near it", () => {
+  it.each([[14, 18], [30, 36]])("a lone note after a chord stays within a Chord Drift of %s¢, though First Note Pull finds no key near it", (drift, deviation) => {
     for (let pitch = 0; pitch < 1200; pitch += 7) {
-      const play = player().chord(200, 600, 900);
+      const play = player(ji12, { incomingSnapDrift: drift, incomingSnapDeviation: deviation }).chord(200, 600, 900);
       expect(play.keys._incomingSnapFrame.ratioText).toBe("3/2");
       play.off(1, 2, 3);
-      expect(Math.abs(play.on(9, pitch).cents - pitch)).toBeLessThanOrEqual(14 + 1e-6);
+      expect(Math.abs(play.on(9, pitch).cents - pitch)).toBeLessThanOrEqual(drift + 1e-6);
     }
   });
 
@@ -862,7 +862,7 @@ describe("live Snap modulation", () => {
 
   it("Pull Home takes the best frame it may, when a better one is barred by its rules", () => {
     // From the 256/243 frame, the 16/9 frame scores best but leaves the notes less simple against 1/1; 27/16 does not.
-    const { keys } = player(ji12, { incomingSnapHomeward: 6 }).chord(300, 1400);
+    const { keys } = player(ji12, { incomingSnapHomeward: 6, incomingSnapDrift: 14, incomingSnapDeviation: 18, incomingSnapModCost: 1 }).chord(300, 1400);
     expect(keys._incomingSnapFrame.ratioText).toBe("27/16");
   });
 
