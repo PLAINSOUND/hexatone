@@ -176,7 +176,7 @@
   "center_degree": 0,
   "rSteps": 9,
   "drSteps": 4,
-  "hexSize": 42,
+  "hexSize": 38,
   "rotation": -16.102113751,
   "lumatone_anchor_channel": 3,
   "lumatone_anchor_note": 27,
