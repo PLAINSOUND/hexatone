@@ -1,4 +1,4 @@
-import { transferColor } from "./color-transfer.js";
+import { COLOR_PAIRS, transferColor } from "./color-transfer.js";
 import { monzoToSuggestedColor } from "../../hexatone_tab/scale/monzo-color.js";
 
 describe("transferColor", () => {
@@ -27,5 +27,19 @@ describe("transferColor", () => {
     expect(transferColor("#c4ffae")).not.toBe("#7cb849");
     expect(transferColor("#deffd5")).not.toBe(transferColor("#dfffd6"));
     expect(transferColor("#c4ffae")).not.toBe(transferColor("#c3ffad"));
+  });
+
+  it("gives 37° its own silver key colour", () => {
+    expect(transferColor("#cee3e2")).toBe("#779a8b");
+  });
+
+  it("never lists one screen colour with two different key colours", () => {
+    const seen = new Map();
+    const conflicts = [];
+    for (const [screen, key] of COLOR_PAIRS) {
+      if (seen.has(screen) && seen.get(screen) !== key) conflicts.push(screen);
+      seen.set(screen, key);
+    }
+    expect(conflicts).toEqual([]);
   });
 });

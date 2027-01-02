@@ -201,6 +201,9 @@ export const LINNS_COLOR_PAIRS = [
   ["e4fbe6", 3], // 11°u7 (pale green) → Green
   ["e1d0e1", 10], // 5°u11 (mauve) → Lime
   ["e2eecd", 10], // 11°u5 (yellow-green) → Lime
+  ["9fe48c", 3], // u11 (mid green) → Green
+  ["b6e9a1", 10], // 5°u11 (pale green) → Lime
+  ["b6e8a1", 10], // u11 (pale green) → Lime
   ["f5ffe0", 10], // 55-Luma yellow-green → Lime
   ["ddfde3", 3], // 55-Luma blue-green → Green
 
@@ -225,10 +228,11 @@ export const LINNS_COLOR_PAIRS = [
   ["ada5c0", 7], // (grey-violet) → Off
 
   // ── 19-limit / Pale blue group ────────────────────────────────────────────
-  ["d6f7ff", 4], // 19° 57° 171° (pale sky) → Cyan
+  // Retired screen colours: d6f7ff (19° 57° 171°) and e5fff9 (95°).
+  ["bdf2ff", 4], // 19° 57° 171° (pale sky) → Cyan
   ["d8f7fd", 4], // 55-Luma blue → Cyan
   ["bedce4", 4], // u19 / pale silver-blue → Cyan
-  ["e5fff9", 4], // 95° (pale cyan-green) → Cyan
+  ["d1fffc", 4], // 95° (pale cyan-green) → Cyan
   ["f4e6f2", 4], // 133° (pale mauve) → Cyan
   ["caf7e3", 4], // 209° (pale mint) → Cyan
   ["dbe6ff", 4], // 247° (pale blue) → Cyan

@@ -556,7 +556,7 @@ Lumatone has two modes. In the default 2D mode, Hexatone uses a layout matching 
 
 `Mod Wheel → Timbre` (CC1, on) and `Foot Controller → Timbre` (CC4, off) drive the timbre of the active outputs. With both on, soft pickup prevents jumps. The foot controller is calibrated: 18 and below give 0, 125 and above give 127.
 
-`Automatically Send Layout and Colours` (on by default) sends the layout and colours once Hexatone has found the Lumatone's input and output, and sends later colour changes. In 2D bypass, sending the layout is manual.
+`Automatically Send Layout and Colours` (on by default) sends the layout and colours once Hexatone has found the Lumatone's input and output, and sends later colour changes, including unsaved edits in the scale table. In 2D bypass, sending the layout is manual.
 
 `LED Brightness` and `LED Saturation` (0–200%, original at 100%) adjust the LEDs without changing the screen palette; 0% brightness turns them off, 0% saturation makes them grey.
 

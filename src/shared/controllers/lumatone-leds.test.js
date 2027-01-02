@@ -518,6 +518,27 @@ describe("LumatoneLEDs", () => {
     leds.destroy();
   });
 
+  it("applies brightness and saturation to a live edit on old and new firmware", async () => {
+    for (const version of [[1, 4, 3], [1, 5, 0]]) {
+      const { leds, output } = await connectFirmware(version);
+      const bulk = version[1] === 5;
+      leds.setColourAdjustments(0.5, 0);
+      if (bulk) {
+        leds.sendAll(completeColours());
+        vi.advanceTimersByTime(600);
+        reply(leds, 0, 0x55);
+      }
+      leds.updateDegree([{ board: 1, key: 0, hexColor: "#804020" }], { first: true });
+      if (!bulk) vi.advanceTimersByTime(600);
+      const message = output.send.mock.lastCall[0];
+      expect(message[5]).toBe(bulk ? 0x55 : 0x01);
+      // 0x80 at half brightness and no saturation is grey 0x40, 32 in 7 bits.
+      expect(bulk ? message.slice(6, 9) : message.slice(7, -1))
+        .toEqual(bulk ? [32, 32, 32] : [4, 0, 4, 0, 4, 0]);
+      leds.destroy();
+    }
+  });
+
   it.each([false, true])("gates probe traffic and timeout logging with MIDI debug set to %s", async (enabled) => {
     const { output, input } = makePorts();
     const leds = new LumatoneLEDs(output, input);
@@ -603,6 +624,38 @@ describe("LumatoneLEDs", () => {
       data: new Uint8Array([0xf0, 0x00, 0x21, 0x50, 1, 0x01, 0x01, 0xf7]),
     });
     expect(output.send).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends a live edit before waiting colours without holding back its later keys", () => {
+    const { output, input } = makePorts();
+    const leds = new LumatoneLEDs(output, input);
+    const queued = () => leds._queue.map(entry => `${entry.key}:${entry.r.toString(16)}`);
+    const edit = hexColor => [3, 4].map(key => ({ board: 1, key, hexColor }));
+    const acknowledge = () => leds._onMessage({ data: [0xf0, 0, 0x21, 0x50, 1, 1, 1, 0xf7] });
+    leds.sendAll([0, 1, 2, 3, 4].map(key => ({ board: 1, key, hexColor: "#111111" })));
+    vi.advanceTimersByTime(600);
+    leds.updateDegree(edit("#222222"), { first: true });
+    expect(queued()).toEqual(["0:11", "3:22", "4:22", "1:11", "2:11"]);
+    acknowledge();
+    acknowledge();
+    // Key 3 is done and key 4 in flight; the next drag step queues both again.
+    leds.updateDegree(edit("#333333"), { first: true });
+    expect(queued()).toEqual(["4:22", "3:33", "4:33", "1:11", "2:11"]);
+    acknowledge();
+    acknowledge();
+    leds.updateDegree(edit("#444444"), { first: true });
+    expect(queued()).toEqual(["4:33", "3:44", "4:44", "1:11", "2:11"]);
+    leds.destroy();
+  });
+
+  it("keeps assignments in order when a live edit arrives during a layout transfer", () => {
+    const { output, input } = makePorts();
+    const leds = new LumatoneLEDs(output, input);
+    leds.sendLayout(layout());
+    leds.updateDegree([{ board: 1, key: 1, hexColor: "#abcdef" }], { first: true });
+    expect(leds._queue.map(entry => `${entry.cmd}:${entry.key}`)).toEqual(["0:0", "1:0", "0:1", "1:1"]);
+    expect(leds._queue[3].r).toBe(0xab);
+    leds.destroy();
   });
 
   it("discards an in-flight batch during sleep and resumes one fresh colour batch", () => {

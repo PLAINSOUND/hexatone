@@ -194,8 +194,10 @@ export class LumatoneLEDs {
    * even with rapid colour-picker drags.
    *
    * @param {Array<{ board: number, key: number, hexColor: string }>} entries
+   * @param {{ first?: boolean }} [options]  first: send these keys before other
+   *   waiting colours, for a live edit. Ignored while a layout is being sent.
    */
-  updateDegree(entries) {
+  updateDegree(entries, { first = false } = {}) {
     const parsed = entries.map(({ board, key, hexColor }) => ({
       cmd: 0x01,
       board,
@@ -216,6 +218,13 @@ export class LumatoneLEDs {
     // If an entry is in flight, leave index 0 alone — start replacement from 1.
     const startIdx = this._pending ? 1 : 0;
 
+    if (first && !this._queue.some(entry => entry.cmd === 0x00)) {
+      this._queueFirst(parsed, startIdx);
+      this._refreshInitialSendDelay();
+      if (!this._pending) this._advance();
+      return;
+    }
+
     for (const newEntry of parsed) {
       const idx = this._queue.findIndex(
         (q, i) => i >= startIdx && q.cmd === 0x01 && q.board === newEntry.board && q.key === newEntry.key,
@@ -229,6 +238,26 @@ export class LumatoneLEDs {
 
     this._refreshInitialSendDelay();
     if (!this._pending) this._advance();
+  }
+
+  /** Put live edits ahead of the other waiting colours. Edits already waiting
+   *  keep their place, so a fast drag cannot hold back the later keys. */
+  _queueFirst(parsed, startIdx) {
+    const keyOf = entry => entry.cmd === 0x01 ? `${entry.board}.${entry.key}` : null;
+    const incoming = new Map(parsed.map(entry => [keyOf(entry), { ...entry, live: true }]));
+    const edited = new Set(incoming.keys());
+    const live = [];
+    const others = [];
+    for (const entry of this._queue.slice(startIdx)) {
+      const key = keyOf(entry);
+      if (!entry.live) {
+        if (!edited.has(key)) others.push(entry);
+        continue;
+      }
+      live.push(incoming.get(key) ?? entry);
+      incoming.delete(key);
+    }
+    this._queue = [...this._queue.slice(0, startIdx), ...live, ...incoming.values(), ...others];
   }
 
   /** Drain the queue without sending anything further. */

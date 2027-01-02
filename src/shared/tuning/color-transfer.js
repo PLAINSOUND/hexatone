@@ -174,7 +174,6 @@ export const COLOR_PAIRS = [
   ["ddfe95", "bbff05"], // 55° 165°
   ["e9ecc1", "829000"], // 77° 231°
   ["c3ffad", "30b604"], // 121°
-  ["cee3e2", "578d78"], // u11
   ["bae5f7", "6591a3"], // 7°u11
   ["e4fbe6", "3d9c43"], // 11°u7
   ["e1d0e1", "7e9b60"], // 5°u11
@@ -198,8 +197,9 @@ export const COLOR_PAIRS = [
   ["c3b4d5", "493959"], // 221°
 
   // ── Pale blue / 19-limit ─────────────────────────────────────────────────
-  ["d6f7ff", "9dbfef"], // 19° 57° 171°
-  ["e5fff9", "5b8d8d"], // 95°
+  // Retired screen colours: d6f7ff (19° 57° 171°) and e5fff9 (95°, key colour 5b8d8d).
+  ["bdf2ff", "9dbfef"], // 19° 57° 171°
+  ["d1fffc", "a4e0d0"], // 95°: close to 19°, warmer
   ["f4e6f2", "a68fb8"], // 133°
   ["caf7e3", "87ec85"], // 209°
   ["dbe6ff", "8b8ed4"], // 247°
@@ -221,8 +221,7 @@ export const COLOR_PAIRS = [
   ["0fd2c8", "095e72"], // 217°
 
   // ── Silver / 37-limit ────────────────────────────────────────────────────
-  // cee3e2 also appears as u11; first entry (u11 = 578d78) wins for exact-match.
-  // This 37° variant (779a8b) still contributes to interpolation.
+  // cee3e2 was also u11 (key colour 578d78) until u11 moved to 9fe48c.
   ["cee3e2", "779a8b"], // 37° 111°
   ["dfebdb", "98b585"], // 185°
 

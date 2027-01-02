@@ -82,6 +82,29 @@ export function canAutoSendLinnstrumentColors() {
   );
 }
 
+// Shows one degree's colour edit on the controllers while it is still unsaved.
+// Only that degree's keys are sent, so a picker drag stays live.
+function syncDegreeColorToControllers(degree) {
+  if (
+    this.lumatoneLEDs &&
+    this.settings.lumatone_led_sync &&
+    canAutoSendLumatoneColors.call(this)
+  ) {
+    const entries = this._buildLumatoneColorEntries(degree);
+    if (entries.length) this.lumatoneLEDs.updateDegree(entries, { first: true });
+  }
+  if (this.exquisLEDs && this.settings.exquis_led_sync && canAutoSendExquisColors.call(this)) {
+    this.exquisLEDs.updateColors(this._buildExquisColorArray());
+  }
+  if (
+    this.linnstrumentLEDs &&
+    this.settings.linnstrument_led_sync &&
+    canAutoSendLinnstrumentColors.call(this)
+  ) {
+    this.linnstrumentLEDs.updatePaletteValues(this._buildLinnstrumentColorArray());
+  }
+}
+
 export function updateColors(colors, options = {}) {
   // A preview is a temporary override: remember the committed colours of each
   // previewed degree so cancelColorPreview can put them back.
@@ -105,6 +128,7 @@ export function updateColors(colors, options = {}) {
       this.settings.spectrum_colors = colors.spectrum_colors;
       this.settings.fundamental_color = colors.fundamental_color;
       this.scheduleColorPreviewRedraw(options.degreeIndex);
+      syncDegreeColorToControllers.call(this, options.degreeIndex);
       return;
     }
   } else if (!options.preview) {
@@ -117,6 +141,9 @@ export function updateColors(colors, options = {}) {
 
   if (options.preview) {
     this.scheduleColorPreviewRedraw(options.degreeIndex);
+    if (Number.isInteger(options.degreeIndex)) {
+      syncDegreeColorToControllers.call(this, options.degreeIndex);
+    }
     return;
   }
 
@@ -159,6 +186,7 @@ export function cancelColorPreview(degree) {
     this._colorPreviewCommitted = null;
   }
   this.scheduleColorPreviewRedraw(degree);
+  syncDegreeColorToControllers.call(this, degree);
 }
 
 export function syncLumatoneLEDs() {
@@ -360,7 +388,8 @@ export function sendLumatoneBypassLayout() {
   return payload;
 }
 
-export function buildLumatoneColorEntries() {
+/** Key colours for the Lumatone: every mapped key, or one degree's keys. */
+export function buildLumatoneColorEntries(degree = null) {
   const entries = [];
   const darkMode = !!this.settings?.lumatone_degree_filter_dark;
   const degreeFilter = degreeFilterSetFromSettings(this.settings,
@@ -371,6 +400,7 @@ export function buildLumatoneColorEntries() {
     const key = parseInt(mapKey.slice(dotIdx + 1), 10);
     const mappedCoords = controllerCoordsForDisplay.call(this, coords);
     const [, reducedSteps] = this.hexCoordsToCents(mappedCoords);
+    if (degree !== null && reducedSteps !== degree) continue;
     const hexColor =
       darkMode || (degreeFilter && !degreeFilter.has(reducedSteps))
         ? "#000000"

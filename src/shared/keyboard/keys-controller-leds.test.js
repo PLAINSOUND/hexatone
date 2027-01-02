@@ -13,35 +13,90 @@ import {
 } from "./keys-controller-leds.js";
 
 describe("updateColors", () => {
-  it("uses the display-only redraw path and skips controller output for previews", () => {
+  const makeCtx = (controllerId, settings = {}) => {
     const ctx = {
       settings: {
+        note_colors: ["#aaaaaa", "#bbbbbb", "#cccccc"],
+        spectrum_colors: false,
+        fundamental_color: "ffffff",
+        equivSteps: 3,
         lumatone_led_sync: true,
+        exquis_led_sync: true,
+        linnstrument_led_sync: true,
         midiin_controller_override: "auto",
         midi_passthrough: false,
+        ...settings,
       },
-      controller: { id: "lumatone" },
-      controllerMap: new Map(),
+      controller: { id: controllerId },
+      controllerMap: new Map([["1.0", { x: 0 }], ["1.1", { x: 1 }], ["1.2", { x: 2 }], ["2.0", { x: 1 }]]),
       inputRuntime: {},
-      lumatoneLEDs: { sendAll: vi.fn() },
+      _modulatedControllerCoords: (coords) => coords,
+      hexCoordsToCents: ({ x }) => [x * 400, x, x, 0],
+      _getLumatoneHexColor: ({ x }) => ctx.settings.note_colors[x],
+      _getScreenHexColor: (_cents, degree) => ctx.settings.note_colors[degree],
+      _buildLumatoneColorEntries: (degree) => buildLumatoneColorEntries.call(ctx, degree),
+      _buildExquisColorArray: () => [...ctx.settings.note_colors],
+      _buildLinnstrumentColorArray: () => buildLinnstrumentColorArray.call(ctx),
+      lumatoneLEDs: { sendAll: vi.fn(), updateDegree: vi.fn() },
+      exquisLEDs: { sendColors: vi.fn(), updateColors: vi.fn() },
+      linnstrumentLEDs: { sendPaletteValues: vi.fn(), updatePaletteValues: vi.fn() },
       scheduleGridRedraw: vi.fn(),
       scheduleColorPreviewRedraw: vi.fn(),
     };
+    return ctx;
+  };
+  const preview = (ctx, degree, hex) => {
+    const note_colors = [...ctx.settings.note_colors];
+    note_colors[degree] = hex;
+    updateColors.call(ctx, { note_colors, spectrum_colors: false, fundamental_color: "ffffff" },
+      { preview: true, degreeIndex: degree });
+  };
+  const driverCalls = (ctx) => [ctx.lumatoneLEDs, ctx.exquisLEDs, ctx.linnstrumentLEDs]
+    .flatMap((driver) => Object.values(driver)).reduce((sum, fn) => sum + fn.mock.calls.length, 0);
 
-    updateColors.call(
-      ctx,
-      {
-        note_colors: ["ffffff"],
-        spectrum_colors: false,
-        fundamental_color: "ffffff",
-      },
-      { preview: true, degreeIndex: 3 },
-    );
-
-    expect(ctx.settings.note_colors).toEqual(["ffffff"]);
-    expect(ctx.scheduleColorPreviewRedraw).toHaveBeenCalledWith(3);
+  it("sends only the edited degree's keys to the Lumatone, and its saved colour on cancel", () => {
+    const ctx = makeCtx("lumatone");
+    preview(ctx, 1, "#123456");
+    expect(ctx.scheduleColorPreviewRedraw).toHaveBeenCalledWith(1);
     expect(ctx.scheduleGridRedraw).not.toHaveBeenCalled();
     expect(ctx.lumatoneLEDs.sendAll).not.toHaveBeenCalled();
+    expect(ctx.lumatoneLEDs.updateDegree).toHaveBeenLastCalledWith([
+      { board: 1, key: 1, hexColor: "#123456" },
+      { board: 2, key: 0, hexColor: "#123456" },
+    ], { first: true });
+    cancelColorPreview.call(ctx, 1);
+    expect(ctx.lumatoneLEDs.updateDegree.mock.lastCall[0].map((entry) => entry.hexColor))
+      .toEqual(["#bbbbbb", "#bbbbbb"]);
+    expect(driverCalls(ctx)).toBe(2);
+  });
+
+  it("keeps filtered Lumatone keys dark during an edit", () => {
+    const ctx = makeCtx("lumatone", { lumatone_degree_filter_dark: true });
+    preview(ctx, 1, "#123456");
+    expect(ctx.lumatoneLEDs.updateDegree.mock.lastCall[0].map((entry) => entry.hexColor))
+      .toEqual(["#000000", "#000000"]);
+  });
+
+  it("sends an edit to the Exquis and LinnStrument as changed pads only", () => {
+    const exquis = makeCtx("exquis");
+    preview(exquis, 1, "#123456");
+    expect(exquis.exquisLEDs.updateColors).toHaveBeenCalledWith(["#aaaaaa", "#123456", "#cccccc"]);
+    expect(driverCalls(exquis)).toBe(1);
+    const linnstrument = makeCtx("linnstrument");
+    preview(linnstrument, 1, "#123456");
+    expect(linnstrument.linnstrumentLEDs.updatePaletteValues).toHaveBeenCalledOnce();
+    expect(driverCalls(linnstrument)).toBe(1);
+  });
+
+  it("leaves the controllers alone during an edit with automatic sending or 2D mode off", () => {
+    for (const id of ["lumatone", "exquis", "linnstrument"]) {
+      for (const settings of [{ [`${id}_led_sync`]: false }, { midi_passthrough: true }]) {
+        const ctx = makeCtx(id, settings);
+        preview(ctx, 1, "#123456");
+        expect(ctx.settings.note_colors[1]).toBe("#123456");
+        expect(driverCalls(ctx)).toBe(0);
+      }
+    }
   });
 });
 

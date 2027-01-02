@@ -42,6 +42,43 @@ describe("Exquis orientation", () => {
     expect(frames.some(frame => frame[4] === 0x14 && frame[6] > 0)).toBe(true);
     driver.exit();
   });
+  it("sends only changed pads for a live colour edit and restores the edited colours", () => {
+    vi.useFakeTimers();
+    const out = { send: vi.fn() };
+    const driver = new ExquisLEDs(out, null);
+    const colors = Array(61).fill("#ff0000");
+    out.send.mockClear();
+    driver.updateColors(colors);
+    expect(out.send).not.toHaveBeenCalled();
+    driver._onMessage({ data: [0xf0, 0, 0x21, 0x7e, 0, 3, 0, 0, 0xf7] });
+    vi.advanceTimersByTime(200);
+    const pads = () => out.send.mock.calls.map(([frame]) => frame).filter((frame) => frame[4] === 0x14);
+    out.send.mockClear();
+    driver.updateColors(colors);
+    expect(pads()).toHaveLength(61);
+    out.send.mockClear();
+    driver.updateColors(colors.map((color, pad) => (pad === 4 || pad === 9 ? "#0000ff" : color)));
+    expect(pads().map((frame) => frame[5])).toEqual([4, 9]);
+    // An edited pad goes through the same saturation as a full send; the
+    // luminosity is a device setting that an edit must not touch.
+    driver.updateColors(colors);
+    driver.setSaturation(0.75);
+    const edited = colors.map((color, pad) => (pad === 4 ? "#8060ff" : color));
+    out.send.mockClear();
+    driver.updateColors(edited);
+    expect(out.send).toHaveBeenCalledOnce();
+    const live = [...pads()[0]];
+    out.send.mockClear();
+    driver.sendColors(edited);
+    expect([...pads()[4]]).toEqual(live);
+    expect(live.slice(6, 9)).not.toEqual([0x40, 0x30, 0x7f]);
+    driver.updateColors(colors.map((color, pad) => (pad === 4 ? "#0000ff" : color)));
+    out.send.mockClear();
+    driver.setSaturation(1);
+    expect(pads()).toHaveLength(61);
+    expect(pads()[4][8]).toBeGreaterThan(pads()[4][6]);
+    driver.exit();
+  });
   it("waits for pads held before driver construction before writing MPE and mapping", () => {
     vi.useFakeTimers();
     const out = { send: vi.fn() };

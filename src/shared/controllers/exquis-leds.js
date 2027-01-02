@@ -201,6 +201,22 @@ export class ExquisLEDs {
     }
   }
 
+  /** Send only the pads whose colour differs from the last one requested. */
+  updateColors(colors) {
+    if (!this._ready || !this._out) return;
+    const previous = this._lastColors;
+    if (!previous || this._recoveryPending) {
+      this.sendColors(colors);
+      return;
+    }
+    this._lastColors = colors;
+    for (let noteId = 0; noteId < 61; noteId++) {
+      if (colors[noteId] === previous[noteId]) continue;
+      const { r, g, b } = _boostSaturation(colors[noteId] ?? "#000000", this._saturation);
+      this._out.send(new Uint8Array([...HDR, 0x14, noteId, r >> 1, g >> 1, b >> 1, 0xf7]));
+    }
+  }
+
   /** Send black to all 61 pads. No-op if not ready. */
   clearColors() {
     if (!this._ready || !this._out) return;

@@ -58,6 +58,12 @@ describe("LinnStrumentLEDs", () => {
     expect(hexToLinnsPaletteValue("#bedce4")).toBe(4);
   });
 
+  it("keeps the generated u11 greens in the green family", () => {
+    expect(hexToLinnsPaletteValue("#9fe48c")).toBe(3); // u11
+    expect(hexToLinnsPaletteValue("#b6e8a1")).toBe(10); // u11, lighter
+    expect(hexToLinnsPaletteValue("#b6e9a1")).toBe(10); // 5°u11
+  });
+
   it("maps genuinely dark colors to Off", () => {
     expect(hexToLinnsPaletteValue("#222222")).toBe(7);
   });

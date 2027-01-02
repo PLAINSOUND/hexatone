@@ -1657,8 +1657,8 @@ class Keys {
 
   /**
    * Imperatively update colors and redraw without reconstructing the Keys instance.
-   * Picker previews use the RAF-batched display-only path; committed updates also
-   * flow through the normal controller-colour synchronization path.
+   * Picker previews redraw one degree and send its keys to the controllers that
+   * follow colours automatically; committed updates send the whole surface.
    */
   cancelColorPreview = (degree) => KeysControllerLeds.cancelColorPreview.call(this, degree);
 
@@ -2033,8 +2033,8 @@ class Keys {
    *
    * @returns {Array<{ board: number, key: number, hexColor: string }>}
    */
-  _buildLumatoneColorEntries() {
-    return KeysControllerLeds.buildLumatoneColorEntries.call(this);
+  _buildLumatoneColorEntries(degree = null) {
+    return KeysControllerLeds.buildLumatoneColorEntries.call(this, degree);
   }
 
   // ── Exquis LED helpers ──────────────────────────────────────────────────────
