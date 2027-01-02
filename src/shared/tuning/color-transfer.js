@@ -199,7 +199,7 @@ export const COLOR_PAIRS = [
   // ── Pale blue / 19-limit ─────────────────────────────────────────────────
   // Retired screen colours: d6f7ff (19° 57° 171°) and e5fff9 (95°, key colour 5b8d8d).
   ["bdf2ff", "9dbfef"], // 19° 57° 171°
-  ["d1fffc", "a4e0d0"], // 95°: close to 19°, warmer
+  ["d1fffc", "b0ebe8"], // 95°: close to 19°, lighter and warmer
   ["f4e6f2", "a68fb8"], // 133°
   ["caf7e3", "87ec85"], // 209°
   ["dbe6ff", "8b8ed4"], // 247°
